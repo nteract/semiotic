@@ -6,6 +6,7 @@ import { verifyShifts } from "./lib/check-v4-shifts.mjs"
 import { verifyMetaphors } from "./lib/check-v4-metaphors.mjs"
 import { verifyStacks } from "./lib/check-v4-stacks.mjs"
 import { verifyEvidence } from "./lib/check-v4-evidence.mjs"
+import { verifyLedgers } from "./lib/check-v4-ledgers.mjs"
 import { verifyMotion } from "./lib/check-v4-motion.mjs"
 import { verifyGeo } from "./lib/check-v4-geo.mjs"
 import { verifyFerries } from "./lib/check-v4-ferries.mjs"
@@ -797,6 +798,7 @@ try {
   await verifyTransactions(page)
   await verifyDistributions(page)
   await verifyLinkedOrders(page)
+  await verifyLedgers(page)
   await page.goto("/")
   await page.getByRole("heading", { name: /the chart handbook/i }).waitFor()
   await page.getByRole("link", { name: /Use the preview outside the browser/ }).click()

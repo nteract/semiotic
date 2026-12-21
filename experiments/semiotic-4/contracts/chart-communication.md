@@ -89,6 +89,14 @@ Pass the same object on stdin to `semiotic4-communicate change`. This comparison
 
 Try day 2 alone to see the $5 removal, then day 3 alone to see the $7 charge. On days 2–3 North already led by $22 and now leads by $34. The same correction changes the margin without changing the winner. In the [library exercise](../../../docs/src/v4/deliveryComparison.js), two different deliveries can produce the same totals and identical delivery logs can leave different branches ahead. Keep both views to answer both questions.
 
+### What can a reader tell from the bars?
+
+Try [orders first](/features/linked-charts?reading=orders) or [books first](/features/linked-charts?reading=books). Either link starts a fresh session without showing the dashboard. Each pair of charts uses one scale. The tables under the charts give the same totals as the labels.
+
+Choose the leading category before and after the correction, the size of the swing and the changed record ID. Choose **Can’t tell** if the evidence is insufficient. Record your confidence, then open the records and revise any answers. Both ledgers finish before you see feedback. A correct ID guessed from the totals alone still counts as unsupported.
+
+**Save my readings** downloads the four passes as JSON. The file includes confidence, answers and outcomes. Unrecognized IDs become “Other ID”. Closing the exercise clears the session. The [offline evaluation](../../../evals/v4-ledgers.md) uses the same records and chart requests to test what a model can establish from a PNG, structured evidence or both.
+
 ## Interpret the unit before comparing
 
 | Owners | What a row means | A meaningful reading |

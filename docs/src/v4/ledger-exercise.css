@@ -1,0 +1,65 @@
+.ledger-start {
+  display: flex;
+  gap: .6rem;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block: .9rem;
+  border-block: 1px solid var(--border, #c7d3d3);
+}
+.ledger-start button, .ledger-session :is(input:not([type="checkbox"]), select) {
+  border: 1px solid currentColor;
+  border-radius: .35rem;
+  color: inherit;
+  background: var(--surface-0, white);
+  padding: .45rem .7rem;
+  font: inherit;
+}
+.ledger-start button { font-weight: 600; cursor: pointer; }
+.ledger-session {
+  color: var(--text-primary, #162e3b);
+  background: var(--surface-0, white);
+  width: min(48rem, 96vw);
+  max-width: none;
+  max-height: 92dvh;
+  box-sizing: border-box;
+  border: none;
+  border-radius: .75rem;
+  padding: clamp(.7rem, 3vw, 1.5rem);
+  overscroll-behavior: contain;
+}
+.ledger-session::backdrop { background: #203643; }
+.ledger-session header { display: flex; justify-content: space-between; align-items: center; }
+.ledger-start .ledger-session :is(h2, h3) { margin: .6rem 0; }
+.ledger-session p { margin: .6rem 0 1rem; }
+.ledger-session small { display: block; margin: .45rem 0; }
+.ledger-session > small { margin-top: 1rem; }
+.ledger-session :focus-visible, .ledger-start > button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.ledger-pair, .ledger-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+.ledger-pair > *, .ledger-fields > * { min-width: 0; }
+.ledger-session table {
+  width: 100%;
+  font-size: .92rem;
+  border-collapse: collapse;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 1rem;
+}
+.ledger-session caption { text-align: left; padding: .5rem 0; }
+.ledger-session :is(td, th) { text-align: left; padding: .35rem; border-bottom: 1px solid var(--border, #c7d3d3); }
+.ledger-session .v4-quickstart-plot { padding: .3rem; }
+.ledger-session .v4-quickstart-plot table { margin-bottom: 0; }
+.ledger-session form :is(select, input:not([type="checkbox"])) {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: .25rem 0;
+}
+.ledger-session input:disabled { opacity: .5; }
+.ledger-session form > label { display: block; margin: 1rem 0; }
+.ledger-session button[type="submit"] { background: #165c70; color: white; border-color: #165c70; }
+.ledger-session button[type="submit"]:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+.ledger-session a { text-decoration: underline; color: inherit; }

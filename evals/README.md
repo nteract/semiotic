@@ -11,6 +11,8 @@ surfaces. The fixtures intentionally contain no private prompts or production da
 - `grounding/fixtures.json` defines 50 answerable and deliberately
   unanswerable questions, expanded across PNG-only, combined, and
   grounding-only conditions.
+- The separate [Semiotic 4 ledger exercise](v4-ledgers.md) pairs the linked
+  dashboard with 42 grounding jobs and scores first answers and repairs.
 
 The runners report their raw per-fixture results. They do not claim model
 quality: model/client runs belong in separately versioned compatibility reports

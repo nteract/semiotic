@@ -18,6 +18,7 @@ const ChartChoice = lazy(() => import("./examples/ChartChoice.jsx"))
 const ChartReport = lazy(() => import("./ChartReport.jsx"))
 const Quickstart = lazy(() => import("./Quickstart.jsx"))
 const TransactionScatterDemo = lazy(() => import("./TransactionScatterDemo.jsx"))
+const LedgerExercise = lazy(() => import("./LedgerExercise.jsx"))
 const OrdinaryChartArticle = lazy(() => import("./OrdinaryChartArticle.jsx"))
 const Reference = lazy(() => import("./Reference.jsx"))
 const FrameExplorer = lazy(() => import("./FrameExplorer.jsx"))
@@ -333,7 +334,15 @@ export default function Handbook() {
     />
   }
   let content
+  const reading = path === "/features/linked-charts" && new URLSearchParams(location.search).get("reading")
   if (path === "/") content = <Home />
+  else if (reading === "orders" || reading === "books") content = (
+    <article className="v4-quickstart">
+      <h1>Read two ledgers</h1>
+      <LedgerExercise key={reading} startWith={reading} />
+      <p><Link to={path}>Explore the linked dashboard</Link></p>
+    </article>
+  )
   else if (page === stackStory) content = <Stacks />
   else if (page === ferryStory) content = <Ferries />
   else if (page === hierarchyStory) content = <Hierarchy />
@@ -365,6 +374,7 @@ export default function Handbook() {
         {path === "/features/linked-charts" && (
           <article className="v4-quickstart v4-linked-dashboard">
             <h2>Follow a region across charts</h2>
+            <LedgerExercise />
             <p>Correct the refund and watch the lead change hands. Choose a date range, then save the totals
               as SVG. The file includes the filtered bars and the lead when both regions have different totals.</p>
             <TransactionScatterDemo distributions linked />
