@@ -99,7 +99,7 @@ Use this subset when the first server response, a saved SVG and the mounted char
 }
 ```
 
-Pass this request to `semiotic4-static frame`, `semiotic4-static svg` or the function returned by `await loadStaticRenderer()`. An ID refers to a displayed line point or the signed endpoint of a bar. A coordinate label uses either numeric `x` and `y` on a line or `category` and numeric `value` on a bar. Choose one anchor per label. A gap, evicted record, absent category or missing ID produces no note. Zero is a reading.
+Pass this request to `semiotic4-static frame`, `semiotic4-static svg` or the function returned by `await loadStaticRenderer()`. An ID refers to a displayed line point or the signed endpoint of a bar. A coordinate label uses either numeric `x` and `y` on a line or `category` and numeric `value` on a bar. Choose one anchor per label. A gap, evicted record, absent category or missing ID produces no note. Zero is a reading. The mounted chart and SVG export both check the projected anchor before applying offsets. An anchor on the plot edge is valid. If it projects outside the plot, the label is omitted even when its offset would move the text inside.
 
 The upper left of the box is offset from the anchor by `dx` and `dy` in pixels, each zero by default. Choose offsets that leave room inside the plot, especially near an edge. The export uses the intrinsic size and a conservative text width. A mounted chart measures the font and keeps the offsets in CSS pixels as the chart resizes. Fixed labels can overlap or clip. Use browser placement for automatic layout, wrapping, custom styles, widgets or callouts.
 
