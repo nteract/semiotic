@@ -155,7 +155,7 @@ const entries = {
     "ChartGrid, ContextLayout and the other v3 composition components still need v4 equivalents.",
   ),
   "/features/linked-charts": partial(
-    "linkCharts() traces marks and legend entries across mounted charts. Hover or focus to preview and click to lock several entries. Shared records, containment and partial overlap have customizable outlines. createLinkedSelection() links a pin, hover and filters. Give each control a clause. Choose intersect, union or crossfilter and use predicateFor() to keep each control’s alternatives available.",
+    "linkCharts() traces marks and legend entries across mounted charts. Hover or focus to preview and click to lock several entries. Shared records, containment and partial overlap have customizable outlines. Regional bars retain their contributing orders. You can include IDs and amounts when saving the filtered SVG. createLinkedSelection() links a pin, hover and filters. Give each control a clause. Choose intersect, union or crossfilter and use predicateFor() to keep each control’s alternatives available.",
     "The LinkedCharts component and multi-user selection policies use v3.",
     interaction,
   ),

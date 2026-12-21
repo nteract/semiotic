@@ -305,6 +305,12 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         }
     }
     let corner = theme.marks.bar.corner_radius;
+    // Geometry skips missing values and follows display order.
+    let bar_rows = match scene.rows.as_ref() {
+        crate::input::Rows::Bar(rows) => rows.as_slice(),
+        _ => &[],
+    };
+    let mut painted = bar_rows.iter().filter(|row| row.value.is_some());
     for (record, b) in g.bars.iter().enumerate() {
         let bar = b.paint_rect(scene.plot, scene.horizontal());
         let style = paint(MarkKind::Fill, record, 0.0);
@@ -323,6 +329,13 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             num(bar.width),
             num(bar.height)
         )?;
+        if let Some(trace) = painted.next().and_then(|row| row.bar_trace.as_ref()) {
+            let json = serde_json::to_string(trace).map_err(|_| fmt::Error)?;
+            write!(out, r#" data-bar-trace="{}""#, xml(&json))?;
+            if b.value != 0.0 {
+                write!(out, r#" data-value="{}""#, b.value)?;
+            }
+        }
         if corner > 0.0 {
             write!(out, r#" rx="{corner}""#)?;
         }

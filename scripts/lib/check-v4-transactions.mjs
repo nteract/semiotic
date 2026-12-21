@@ -378,14 +378,35 @@ export async function verifyLinkedOrders(page) {
   await expect(from).toHaveAttribute("aria-valuetext", "Day 2, 2 orders")
   await expect(through).toHaveAttribute("aria-valuetext", "Day 3, 3 orders")
   await expect(lead).toHaveText("Lead $34")
-  const [download] = await Promise.all([page.waitForEvent("download"), button("Save totals as SVG").click()])
-  assert.equal(download.suggestedFilename(), "regional-totals-days-2-3-r5.svg")
-  const parts = []
-  for await (const chunk of await download.createReadStream()) parts.push(chunk)
-  const image = Buffer.concat(parts).toString()
+  async function downloadTotals(revision) {
+    const [download] = await Promise.all([page.waitForEvent("download"), button("Save totals as SVG").click()])
+    assert.equal(download.suggestedFilename(), `regional-totals-days-2-3-r${revision}.svg`)
+    const parts = []
+    for await (const chunk of await download.createReadStream()) parts.push(chunk)
+    return Buffer.concat(parts).toString()
+  }
+  const include = demo.getByRole("checkbox", { name: "Include order IDs and amounts in SVG" })
+  await expect(include).not.toBeChecked()
+  const image = await downloadTotals(5)
+  assert.doesNotMatch(image, /data-bar-trace|Refund|Pickup|Pending/)
   assert.match(image, /data-annotation-id="lead"/)
   assert.match(image, />Lead \$34<\/text>/)
   assert.match(image, /data-source-id="North"[\s\S]*data-source-id="South"/)
+  const exported = async revision => page.evaluate(svg => {
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml")
+    return Array.from(doc.querySelectorAll("rect[data-source-id]"), rect => ({
+      region: rect.getAttribute("data-source-id"), value: Number(rect.getAttribute("data-value")),
+      trace: JSON.parse(rect.getAttribute("data-bar-trace")),
+    }))
+  }, await downloadTotals(revision))
+  const total = (revision, region, value, orders) => ({ region, value, trace: { revision, unit: "USD", aggregate: "sum",
+    inputs: orders.map(([sourceId, amount]) => ({ sourceId, value: amount })) } })
+  const southOrders = [["Refund", -7], ["Retail", 20], ["Store", 28]]
+  await include.check()
+  assert.deepEqual(await exported(5), [
+    total(5, "North", 75, [["Pickup", 35], ["Delivery", 40]]),
+    total(5, "South", 41, southOrders),
+  ])
   await expect(status).toContainText("Pinned North · $75")
   await expect(status).toContainText("North leads by $34.")
   await expect(explanation).toContainText("North by $22 → North by $34")
@@ -406,6 +427,7 @@ export async function verifyLinkedOrders(page) {
   await expect(trend.locator("[data-selection]")).toBeHidden()
   await expect(rank()).toHaveText(["South"])
   await expect(lead).toHaveCount(0)
+  assert.deepEqual(await exported(6), [total(6, "South", 41, southOrders)])
   await button("Reset dates").press("Enter")
   await expect(button("South $147")).toHaveAttribute("aria-pressed", "true")
   await expect(counts).toHaveText(["1", "1", "2", "1", "0"])

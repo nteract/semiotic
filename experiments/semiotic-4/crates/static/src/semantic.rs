@@ -224,6 +224,12 @@ fn describe<'a, I>(
                         .map(|series| json!({"category":series}))
                 });
         }
+    } else if let Rows::Bar(rows) = scene.rows.as_ref() {
+        for row in &mut semantic.table.rows {
+            if let Some(trace) = &rows[row.row_index].bar_trace {
+                row.details = Some(json!({"barTrace":trace}));
+            }
+        }
     }
     semantic
 }

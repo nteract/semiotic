@@ -1,3 +1,5 @@
+import { barSum } from "./bar-sum.mjs"
+
 // A sum trace records both the bars a reader saw and the input rows behind them.
 // Match rows by source ID, never by position, category, or the size of a bar.
 function name(value) {
@@ -9,16 +11,7 @@ function finite(value) {
   return value
 }
 
-// Match the compensated reduction in prepareV3Bars, including cancellation.
-function sum(values) {
-  let total = 0, correction = 0
-  for (const value of values) {
-    const next = total + value
-    correction += Math.abs(total) >= Math.abs(value) ? (total - next) + value : (value - next) + total
-    total = next
-  }
-  return finite(total + correction)
-}
+const sum = values => finite(barSum(values))
 
 function read(trace, left, right) {
   if (trace?.aggregate !== "sum" || !name(trace.unit) || !Number.isSafeInteger(trace.revision) ||

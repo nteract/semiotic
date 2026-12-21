@@ -124,6 +124,21 @@ const points = fromV3Chart("Scatterplot", {
 
 By default the converter matches the released server's linear radius interpolation over the observed numeric range, with default radii `[3, 15]` and the midpoint radius for a constant value. Pin `sizeDomain` across filters, or when every size is missing. Supply a field name for `sizeBy`. Materialize callback results first. This profile admits finite nonnegative sizes and increasing radii from 0.5 through 32. Missing sizes remain in the table and have no circle. [Size scale and overlap rules](live-scatter.md#sizing-and-coincident-readings)
 
+### Publishing a filtered total
+
+For a single-series `BarChart`, set `trace.publishContributors` to include the participating IDs and values with each bar. The [live chart and native SVG](static-chart.md#publishing-bar-contributors) then carry enough information to recompute the reading. Grouped and stacked bars still use the separate trace and refuse this option.
+
+```ts
+const { request } = prepareV3Bars("BarChart", {
+  data: revised, categoryAccessor: "region", valueAccessor: "amount"
+}, {
+  plot, aggregate: "sum",
+  trace: { revision: 2, unit: "USD", includeIds: ["sale", "gift", "refund", "pending"], publishContributors: true }
+})
+```
+
+North publishes the $25 sale and the zero gift. South publishes the −$7 refund. The missing order and the excluded order stay out of the request. Use the full local trace to explain omissions. The [linked dashboard](../../../docs/src/v4/RegionalComparison.jsx) uses the published records for cross-highlighting. Its **Save totals as SVG** button strips them unless you select **Include order IDs and amounts in SVG**.
+
 ### Choosing the same order
 
 | v3 input | Portable request | What the reader sees |

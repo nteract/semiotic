@@ -255,10 +255,29 @@ if (process.argv[2] === "--reference") {
     { key: "outside", region: "South", x: 4, y: 1, amount: 10 }
   ]
   const includeIds = transactions.slice(0, -1).map(t => t.key)
-  const report = (data, revision, aggregate = "sum", ids = includeIds) => prepareV3Bars("BarChart",
+  const report = (data, revision, aggregate = "sum", ids = includeIds, publishContributors) => prepareV3Bars("BarChart",
     { categoryAccessor: "region", valueAccessor: "amount", data },
-    { ...options, aggregate, trace: { revision, unit: "USD", includeIds: ids } })
+    { ...options, aggregate, trace: { revision, unit: "USD", includeIds: ids, ...(publishContributors !== undefined && { publishContributors }) } })
   const initial = report(transactions, 1)
+  assert.ok(initial.request.rows.every(row => !("barTrace" in row)))
+  assert.doesNotMatch(evidence(initial.request).svg, /data-bar-trace|refund/)
+  const inherited = Object.assign(Object.create({ publishContributors: true }), { revision: 1, unit: "USD", includeIds })
+  const privateReport = prepareV3Bars("BarChart", { categoryAccessor: "region", valueAccessor: "amount", data: transactions },
+    { ...options, aggregate: "sum", trace: inherited })
+  assert.deepEqual(privateReport.request, initial.request)
+  assert.throws(() => report(transactions, 1, "sum", includeIds, "yes"), /trace.publishContributors/)
+  for (const aggregate of ["sum", "mean", "count"]) {
+    const { request, trace } = report(transactions, 7, aggregate, includeIds, true)
+    const { svg, semanticScene } = evidence(request)
+    assert.doesNotMatch(svg, /outside/)
+    if (aggregate !== "count") assert.doesNotMatch(svg, /"missing"|&quot;missing&quot;/)
+    for (const row of semanticScene.table.rows) {
+      const inputs = trace.inputs.filter(r => r.markId === row.id).map(({ sourceId, value }) => ({ sourceId, value }))
+      assert.deepEqual(row.details.barTrace, { revision: 7, unit: "USD", aggregate, inputs })
+      const sum = inputs.reduce((total, input) => total + input.value, 0)
+      assert.equal(row.cells[1], aggregate === "mean" ? sum / inputs.length : sum)
+    }
+  }
   const before = JSON.stringify(initial.trace)
   const corrected = transactions.map(t => t.key === "refund" ? { ...t, region: "South", amount: -7 } : t)
   const next = report(corrected, 2)
@@ -307,6 +326,8 @@ if (process.argv[2] === "--reference") {
     const { request, sources } = prepareV3Bars(component, props, fixedSeries)
     assert.deepEqual(request, fromV3Chart(component, props, fixedSeries))
     const trace = { revision: 4, unit: "USD" }
+    assert.throws(() => prepareV3Bars(component, props, { ...options, trace: { ...trace, publishContributors: true } }),
+      /trace.publishContributors/)
     const filtered = prepareV3Bars(component, props, { ...options, trace: { ...trace, includeIds: [] } })
     const missing = prepareV3Bars(component, { ...props, data: props.data.map(row => ({ ...row, value: null })) },
       { ...options, aggregate: "sum", trace })

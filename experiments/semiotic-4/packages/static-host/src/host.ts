@@ -518,8 +518,14 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     const { scene } = frame
     function* rows(): Iterable<LinkRow> {
       if (scene.chart === "bar") {
-        for (const bar of scene.bars) yield {
-          id: bar.id, rowIndex: findRow(bar.id)!, cells: [bar.category, bar.value], shape: barShape(scene, bar),
+        for (const bar of scene.bars) {
+          const rowIndex = findRow(bar.id)!
+          const row = scene.rows[rowIndex]
+          yield {
+            id: bar.id, rowIndex, cells: [bar.category, bar.value], shape: barShape(scene, bar),
+            // Only a caller that reads the details needs a copy of the input values.
+            get details() { return "barTrace" in row && row.barTrace ? { barTrace: structuredClone(row.barTrace) } : undefined },
+          }
         }
         return
       }
@@ -924,6 +930,11 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
       () => { if (fallback) fallback.hidden = false },
       () => { if (notify) options.onChartChange?.(null) })
   }
+  // Keep caller edits to a returned frame from changing the displayed contributor index.
+  function publicFrame(frame: StaticFrame) {
+    const first = frame.scene.rows[0]
+    return first && "barTrace" in first ? structuredClone(frame) : frame
+  }
   async function change(batch: StaticRow[] | "flush" | "clear") {
     await ready
     if (!active || !owner || !presentation) throw disposed()
@@ -941,7 +952,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
         present(frame, offered)
       }
     }
-    return frame
+    return publicFrame(frame)
   }
   async function push(input: StaticRow | StaticRow[]) { return change(structuredClone(Array.isArray(input) ? input : [input])) }
   async function setTheme(theme?: Theme, styleRules?: StyleRule[]) {
@@ -952,7 +963,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     // A paused animation presents the restyled frame when it resumes.
     if (animation?.paused) unpresentedCommits++
     else present(frame, 0, true)
-    return frame
+    return publicFrame(frame)
   }
   // Only a successfully opened request can stand in for the current configuration.
   let acceptedKey = valueKey(request)
@@ -1090,6 +1101,19 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     if (!presentation) throw Error("Wait for the chart to be ready before linking it")
     return { ...presentation.highlightSurface(), subscribeGeometry: observations.subscribeGeometry }
   }
+  // Membership follows the displayed frame while a paused owner accepts later updates.
+  function displayedContributors() {
+    if (!presentation) return
+    const { rows } = presentation.scene()
+    if (rows.length && !("barTrace" in rows[0])) return
+    const sourceRevision = presentedRevision
+    return () => ({
+      sourceRevision,
+      marks: rows.map(row => ({
+        id: row.id, members: "barTrace" in row && row.barTrace ? row.barTrace.inputs.map(input => input.sourceId) : [],
+      })),
+    })
+  }
   const focusMark = (id: string) => presentation?.focusMark(id) ?? false
   const select = (id: string | null) => presentation?.select(id) ?? false
   const state = () => observations.state()
@@ -1098,6 +1122,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   const clear = () => change("clear")
   const members = Object.assign(dispose, { dispose, push, focusMark, select, highlightSurface, state, subscribe, setTheme, setRequest, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
     request.chart === "line" ? { flush, clear } : {})
+  if (request.chart === "bar") Object.defineProperty(members, "contributorFrame", { get: displayedContributors })
   Object.defineProperty(members, "animation", { get: () => animation })
   Object.defineProperty(members, "geometryRevision", { get: () => geometryRevision })
   Object.defineProperty(members, "sizes", { get: sizes, enumerable: true })

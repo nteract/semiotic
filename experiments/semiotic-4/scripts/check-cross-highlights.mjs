@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 
 export async function checkLinkedRevisions() {
-  const { linkCharts, mountChart } = await import("@semiotic-experiment/static-host")
+  const { linkCharts, loadContinuity, mountChart } = await import("@semiotic-experiment/static-host")
   const { mountScatterplot, mountWorkerScatter } = await import("@semiotic-experiment/scatter-host")
   const { mountHistogram, mountHeatmap } = await import("@semiotic-experiment/chart-feeds")
   const require = (ok, reason) => { if (!ok) throw Error(reason) }
@@ -96,6 +96,40 @@ export async function checkLinkedRevisions() {
         "Resuming must advance the displayed count and preserve the original pin")
     } finally { mapped?.dispose(); group?.dispose(); chart.dispose() }
   }
+
+  const bar = (id, sourceId) => ({ id, category: id, value: 5,
+    barTrace: { unit: "USD", revision: 9, aggregate: "sum", inputs: [{ sourceId, value: 5 }] } })
+  const totals = mountChart(host, { version: 3, chart: "bar", plot, capacity: 2,
+    rows: [bar("North", "sale"), bar("South", "refund")] }, { animation: { changes: true } })
+  let regions
+  try {
+    await totals.ready
+    await totals.animation.ready
+    const reader = await loadContinuity("orders")
+    const pin = (await reader.read(totals)).pin("North")
+    require(pin.members[0] === "sale", "Displayed bar lost its retained contributor")
+    regions = await linkCharts("orders", { regions: { chart: totals } })
+    regions.pin({ view: "regions", id: "North" })
+    let refusal
+    try { await totals.push(bar("West", "refund")) } catch (error) { refusal = error.code }
+    require(refusal === "invalidBarTrace" && totals.contributorFrame().sourceRevision === 0,
+      "An invalid join changed the displayed snapshot")
+    totals.animation.setPaused(true)
+    const pending = await totals.push(bar("West", "sale"))
+    pending.scene.rows[1].barTrace.inputs[0].sourceId = "edited"
+    await regions.refresh()
+    require(regions.state()?.matches[0]?.id === "North", "An unpresented bar changed the current pin")
+    totals.animation.setPaused(false)
+    await regions.refresh()
+    require(regions.state()?.matches[0]?.id === "West" && (await reader.read(totals)).trace(pin).single === "West",
+      "A retained contributor did not follow the new bar after eviction")
+    const frame = await totals.setTheme("semiotic-dark")
+    frame.scene.rows[1].barTrace.inputs[0].sourceId = "edited"
+    const reading = [...totals.highlightSurface().readMarks().rows][1]
+    require(reading.details.barTrace.inputs[0].sourceId === "sale", "Restyle leaked a mutable contributor list")
+    reading.details.barTrace.inputs[0].sourceId = "edited"
+    require(totals.contributorFrame().marks[1].members[0] === "sale", "An edited reading changed the bar")
+  } finally { regions?.dispose(); totals.dispose() }
 
   const chart = mountChart(host, { version: 3, chart: "line", rows: data.slice(0, 3), plot },
     { animation: { changes: true }, renderer: "svg" })

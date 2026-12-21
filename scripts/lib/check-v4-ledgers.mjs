@@ -85,6 +85,24 @@ export async function verifyLedgers(page) {
   await expect(field("Leader after")).toHaveValue("")
   await submit("Close")
   await expect(dialog).toHaveCount(0)
+  // Open the next session as soon as the old dialog gives focus back.
+  for (const exit of ["Escape", "Close"]) {
+    await start("Orders").press("Enter")
+    await expect(dialog).toHaveAccessibleName("Regional orders · totals only")
+    await start("Orders").evaluate(button => {
+      const books = button.nextElementSibling
+      button.addEventListener("focus", () => queueMicrotask(() => {
+        books.focus()
+        books.click()
+      }), { once: true })
+    })
+    if (exit === "Escape") await page.keyboard.press("Escape")
+    else await submit("Close")
+    await expect(dialog).toHaveAccessibleName("Library stock · totals only")
+    await expect(dialog.getByRole("heading", { name: "Library stock · totals only" })).toBeFocused()
+    await submit("Close")
+    await expect(dialog).toHaveCount(0)
+  }
   for (const [start, title] of [["books", "Library stock"], ["orders", "Regional orders"]]) {
     await page.goto("/features/linked-charts?reading=" + start)
     await expect(dialog).toHaveAccessibleName(title + " · totals only")
