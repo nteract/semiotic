@@ -140,7 +140,7 @@ const entries = {
   ),
   "/features/interaction": partial(
     "Every mounted chart reports the mark its reader hovers, focuses and selects through onChange and subscribe, and select(id) sets the selection from code. Its state says whether a hover began a run of hovers or continues one. A click, Enter or Space selects a mark. Scatter supports painted-mark hit testing. snapBins() maps brush endpoints to bin boundaries. createLinkedSelection() shares a selected source ID across charts that subscribe to the same scope.",
-    "The brush gestures, per-event callbacks and named selection clauses on this page use the v3 components. In v4 the author wires the brush gesture and subscribers.",
+    "The brush gestures and per-event callbacks on this page use the v3 components. In v4 the author connects a brush to a named clause and subscribes to selection changes.",
     interaction,
   ),
   "/features/controls": legacy(
@@ -155,7 +155,7 @@ const entries = {
     "ChartGrid, ContextLayout and the other v3 composition components still need v4 equivalents.",
   ),
   "/features/linked-charts": partial(
-    "linkCharts() traces marks and legend entries across mounted charts. Hover or focus to preview and click to lock several entries. Shared records, containment and partial overlap have customizable outlines. createLinkedSelection() links a pinned ID, a temporary hover and named filters. Use update() to apply them together and subscribeState() to read each revision.",
+    "linkCharts() traces marks and legend entries across mounted charts. Hover or focus to preview and click to lock several entries. Shared records, containment and partial overlap have customizable outlines. createLinkedSelection() links a pin, hover and filters. Give each control a clause. Choose intersect, union or crossfilter and use predicateFor() to keep each control’s alternatives available.",
     "The LinkedCharts component and multi-user selection policies use v3.",
     interaction,
   ),

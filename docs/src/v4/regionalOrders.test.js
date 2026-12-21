@@ -4,7 +4,7 @@ import { createLinkedSelection } from "../../../experiments/semiotic-4/packages/
 import { deliveryComparison } from "./deliveryComparison.js"
 import { regionalOrders, regionalReadings, report } from "./regionalOrders.js"
 
-function v3Filter(min, max, region) {
+function v3Filter(min, max, region, resolution = "intersect", client) {
   const clauses = new Map()
   clauses.set("brush", {
     clientId: "brush", type: "interval", fields: { day: { type: "interval", range: [min, max] } },
@@ -12,8 +12,33 @@ function v3Filter(min, max, region) {
   if (region) clauses.set("legend", {
     clientId: "legend", type: "point", fields: { region: { type: "point", values: new Set([region]) } },
   })
-  return buildPredicate({ name: "orders", resolution: "intersect", clauses })
+  return buildPredicate({ name: "orders", resolution, clauses }, client)
 }
+
+it("agrees with v3 for union, intersection and each control's crossfilter view of the source rows", () => {
+  const links = createLinkedSelection("regions")
+  for (const resolution of ["intersect", "union", "crossfilter"]) {
+    for (let min = 1; min <= 5; min++) {
+      for (let max = min; max <= 5; max++) {
+        for (const region of ["North", "South", null]) {
+          links.update({ resolution, clauses: {
+            brush: { day: { min, max } },
+            legend: region && { region: { values: [region] } },
+          } })
+          const state = links.state()
+          for (const client of [undefined, "brush", "legend"]) {
+            const actual = client ? state.predicateFor(client) : state.matches
+            const expected = v3Filter(min, max, region, resolution, client)
+            for (const corrected of [false, true]) {
+              const rows = regionalOrders(corrected, true)
+              expect(rows.filter(actual)).toEqual(rows.filter(expected))
+            }
+          }
+        }
+      }
+    }
+  }
+})
 
 it("replays the v3 intersection and reconciles the same signed orders in every dashboard interval", () => {
   const links = createLinkedSelection("regions")
@@ -25,8 +50,17 @@ it("replays the v3 intersection and reconciles the same signed orders in every d
       for (let max = min; max <= 5; max++) {
         for (const region of ["North", "South", null]) {
           const expected = orders.filter(v3Filter(min, max, region))
-          links.update({ filters: { day: { min, max }, region: region && { values: [region] } } })
-          const { trace, boxes, points, change } = report(corrected, links.state(), ++revision, true)
+          links.update({ resolution: "crossfilter", clauses: {
+            dates: { day: { min, max } },
+            regions: region && { region: { values: [region] } },
+          } })
+          const { trace, boxes, points, change, totals, dayCounts } = report(corrected, links.state(), ++revision, true)
+          const dates = orders.filter(v3Filter(min, max, region, "crossfilter", "legend"))
+          const regions = orders.filter(v3Filter(min, max, region, "crossfilter", "brush"))
+          expect(totals.flatMap(group => group.sourceIds).sort()).toEqual(
+            dates.filter(r => r.amount !== null).map(r => r.id).sort())
+          expect(dayCounts).toEqual([1, 2, 3, 4, 5].map(day =>
+            regions.filter(r => r.day === day && r.amount !== null).length))
           const { bar, line, members } = regionalReadings(trace, points)
           expect(links.snapshot().id).toBe("North")
           expect(points.map(row => row.id)).toEqual(expected.map(row => row.id))

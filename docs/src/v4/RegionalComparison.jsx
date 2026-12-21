@@ -120,11 +120,13 @@ function lead([a, b]) {
 }
 
 export function DateBrush({ view, show, disabled }) {
-  const { fromDay, throughDay } = view
+  const { fromDay, throughDay, dayCounts, region } = view
+  const count = day => dayCounts[day - 1] + (dayCounts[day - 1] === 1 ? " order" : " orders")
+  const dayLabel = day => "Day " + day + ", " + count(day)
   const start = useRef(null)
   function change(min, max) {
     if (min === fromDay && max === throughDay) return
-    show({ day: min === 1 && max === 5 ? null : { min, max } })
+    show({ dates: min === 1 && max === 5 ? null : { day: { min, max } } })
   }
   function dayAt(event) {
     const { left, width } = event.currentTarget.getBoundingClientRect()
@@ -139,7 +141,9 @@ export function DateBrush({ view, show, disabled }) {
   }
   return (
     <div className="v4-interval" role="group" aria-label="Order dates">
-      <div className="v4-day-strip" aria-hidden="true"
+      <div className="v4-day-counts">Orders with amounts · {region || "Both regions"} · all days</div>
+      <div className="v4-day-strip" role="img"
+        aria-label={(region || "Both regions") + ", orders with amounts. " + dayCounts.map((_, i) => dayLabel(i + 1)).join(". ")}
         onPointerDown={event => {
           if (disabled || !event.isPrimary || event.button !== 0) return
           event.currentTarget.setPointerCapture(event.pointerId)
@@ -149,15 +153,19 @@ export function DateBrush({ view, show, disabled }) {
         onPointerMove={drag} onPointerUp={drag} onPointerCancel={() => { start.current = null }}
         onLostPointerCapture={() => { start.current = null }}>
         {[1, 2, 3, 4, 5].map(day => (
-          <span key={day} data-included={fromDay <= day && day <= throughDay}>Day {day}</span>
+          <span key={day} data-included={fromDay <= day && day <= throughDay}>Day {day}
+            <strong>{dayCounts[day - 1]}</strong>
+          </span>
         ))}
       </div>
       <label>From day {fromDay}
         <input type="range" min="1" max={throughDay} value={fromDay} aria-label="From day" disabled={disabled}
+          aria-valuetext={dayLabel(fromDay)}
           onChange={event => change(Number(event.target.value), throughDay)} />
       </label>
       <label>Through day {throughDay}
         <input type="range" min={fromDay} max="5" value={throughDay} aria-label="Through day" disabled={disabled}
+          aria-valuetext={dayLabel(throughDay)}
           onChange={event => change(fromDay, Number(event.target.value))} />
       </label>
       <button type="button" disabled={disabled} onClick={() => change(1, 5)}>Reset dates</button>

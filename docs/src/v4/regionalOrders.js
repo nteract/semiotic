@@ -10,17 +10,24 @@ export const money = value => (value < 0 ? "−$" : "$") + (Number.isInteger(val
 export const plot = { width: 510, height: 200 }
 
 export function report(corrected, selection, revision, distributions) {
-  const { filters, matches } = selection
-  const region = filters.region?.values[0] ?? ""
-  const { min: fromDay = 1, max: throughDay = 5 } = filters.day ?? {}
+  const { clauses, matches, predicateFor } = selection
+  const region = clauses.regions?.region.values[0] ?? ""
+  const { min: fromDay = 1, max: throughDay = 5 } = clauses.dates?.day ?? {}
   const data = regionalOrders(corrected, distributions)
-  const interval = data.filter(row => row.day >= fromDay && row.day <= throughDay)
   const ids = rows => rows.filter(matches).map(row => row.id)
   const totals = (rows, includeIds, version) => prepareV3Bars("BarChart", {
     data: rows, categoryAccessor: "region", valueAccessor: "amount",
   }, { plot, aggregate: "sum", trace: { revision: version, unit: "USD", includeIds } }).trace
   const included = ids(data)
   const trace = totals(data, included, revision)
+  // Controls keep their alternatives visible. All chart marks use the full intersection.
+  const inDates = predicateFor("regions")
+  const inRegion = predicateFor("dates")
+  const alternatives = inDates === matches ? trace : totals(data, data.filter(inDates).map(row => row.id), revision)
+  const dayCounts = [0, 0, 0, 0, 0]
+  for (const row of data) {
+    if (row.amount !== null && inRegion(row)) dayCounts[row.day - 1]++
+  }
   // Replay the same predicate on the original ledger. A correction can move
   // a record across a date boundary, so the two sets of IDs can differ.
   let change
@@ -34,7 +41,7 @@ export function report(corrected, selection, revision, distributions) {
   return {
     trace, region, corrected, fromDay, throughDay, change,
     boxes: boxes && { ...boxes, labels: boxReadings(boxes.trace) },
-    totals: region ? totals(data, interval.map(row => row.id), revision).groups : trace.groups,
+    totals: alternatives.groups, dayCounts,
     points: data.filter(row => shown.has(row.id)).map(row => ({
       ...row, magnitude: row.amount === null ? null : Math.abs(row.amount),
     })),

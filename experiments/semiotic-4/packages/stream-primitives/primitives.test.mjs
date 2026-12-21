@@ -90,6 +90,80 @@ test("a linked interval, membership, pin and hover are independent and replayabl
   assert.equal(links.state().filters.region, first.filters.region)
 })
 
+test("clients intersect fields on the same source row and can see their own alternatives", () => {
+  const links = createLinkedSelection("orders")
+  const rows = [
+    { day: 1, region: "North", shop: 1 },
+    { day: 2, region: "South", shop: 1 },
+    { day: 2, region: "North", shop: "1" },
+    { day: 3, region: "North", shop: 1 },
+  ]
+  const clauses = {
+    dates: { day: { min: 2, max: 2 } },
+    key: { region: { values: ["North"] }, day: { min: 1, max: 2 } },
+  }
+  links.update({ filters: { shop: { values: [1] } }, clauses })
+  const all = links.state()
+  assert.equal(all.resolution, "intersect")
+  assert.equal(rows.some(all.matches), false, "separate records cannot jointly satisfy an intersection")
+  assert.equal(all.predicateFor("key"), all.matches)
+  links.update({ resolution: "union" })
+  const either = links.state()
+  assert.deepEqual(rows.filter(either.matches), rows.slice(0, 2))
+  assert.equal(either.predicateFor("dates"), either.matches)
+  links.update({ resolution: "crossfilter" })
+  const facets = links.state()
+  const key = facets.predicateFor("key")
+  assert.deepEqual(rows.filter(key), [rows[1]])
+  assert.deepEqual(rows.filter(facets.predicateFor("dates")), [rows[0]])
+  assert.equal(facets.predicateFor("other"), facets.matches)
+  assert.equal(rows.some(facets.matches), false)
+  assert.equal(links.update({ clauses: { key: { day: { min: 1, max: 2 }, region: { values: ["North", "North"] } } } }), false)
+  links.update({ pin: { scope: "orders", id: 0 }, hover: { scope: "orders", id: 1 } })
+  assert.equal(links.state().predicateFor("key"), key)
+  assert.equal(links.state().matches, facets.matches)
+  clauses.key.region.values[0] = "South"
+  assert.equal(facets.clauses.key.region.values[0], "North")
+  assert.ok(Object.isFrozen(facets.clauses.key.region.values))
+  assert.ok(Object.isFrozen(facets.clauses.key))
+  assert.ok(Object.isFrozen(facets.clauses))
+  links.update({ clauses: { key: { region: { values: ["North"] } }, dates: null } })
+  assert.deepEqual(rows.filter(links.state().matches), [rows[0], rows[3]])
+  assert.deepEqual(rows.filter(links.state().predicateFor("key")), [rows[0], rows[1], rows[3]])
+  assert.deepEqual(rows.filter(key), [rows[1]], "an earlier predicate remains bound to its revision")
+  links.update({ clauses: { key: null }, resolution: "union" })
+  assert.deepEqual(rows.filter(links.state().matches), [rows[0], rows[1], rows[3]])
+})
+
+test("client updates validate atomically, including prototype names and queued replacements", () => {
+  const links = createLinkedSelection("places")
+  const seen = []
+  links.subscribeState(state => {
+    seen.push(state)
+    if (state.revision === 1) {
+      links.update({ clauses: { constructor: { id: { values: [] } } } })
+      links.update({ clauses: { ["__proto__"]: null }, resolution: "crossfilter" })
+    }
+  })
+  const pin = { scope: "places", id: "A" }
+  const owner = { ["__proto__"]: { values: ["A"] } }
+  for (const patch of [
+    { resolution: "and" }, { resolution: null }, { clauses: [] }, { clauses: null },
+    { clauses: new Map([["map", owner]]) }, { clauses: { map: new Set() } },
+    { clauses: { "": owner } }, { clauses: { map: {} } }, { clauses: { map: { city: null } } },
+    { clauses: { map: owner, key: { id: { min: 2, max: 1 } } } },
+  ]) assert.throws(() => links.update({ pin, filters: { city: { values: [] } }, ...patch }), TypeError)
+  assert.equal(links.state(), seen[0])
+  assert.throws(() => links.state().predicateFor(""), TypeError)
+  links.update({ pin, clauses: { ["__proto__"]: owner } })
+  assert.deepEqual(seen.map(s => s.revision), [0, 1, 2, 3])
+  assert.equal(seen[1].matches({ ["__proto__"]: "A" }), true)
+  assert.equal(seen[2].matches({ ["__proto__"]: "A" }), false)
+  assert.equal(seen[3].matches({}), false)
+  assert.equal(seen[3].predicateFor("constructor")({}), true)
+  assert.deepEqual(links.snapshot(), pin)
+})
+
 test("stale and foreign snapshots are silent while explicit patches can restore a pin", () => {
   const links = createLinkedSelection("places")
   const empty = links.state()
@@ -193,6 +267,9 @@ test("offline npm consumer can load every public subpath and use the packed WASM
       import { createLinkedSelection } from "@semiotic-experiment/stream-primitives/linked"
       const links = createLinkedSelection("regions")
       links.subscribeState(state => links.update(state))
+      links.update({ resolution: "crossfilter", clauses: { key: { region: { values: ["West"] } } } })
+      const visible = [{ region: "East" }].filter(links.state().predicateFor("key"))
+      const mode: "intersect" | "union" | "crossfilter" = links.state().resolution
     `)
     execFileSync("tsc", ["--noEmit", "--strict", "--module", "NodeNext", "--target", "ES2022", "echo.mts"], { cwd: consumer })
     const script = `
@@ -205,6 +282,10 @@ test("offline npm consumer can load every public subpath and use the packed WASM
       links.update({ hover: { scope: "regions", id: "South" } })
       links.update({ hover: null })
       if (links.state().matches({ day: 1 }) || links.snapshot().id !== "North") throw Error("packed linkage failed")
+      links.update({ resolution: "crossfilter", clauses: { key: { region: { values: ["West"] } } } })
+      const east = { day: 2, region: "East" }
+      if (links.state().matches(east) || !links.state().predicateFor("key")(east))
+        throw Error("packed client filtering failed")
       const { createRetention } = await import(pkg + "/retention")
       const source = await readFile(new URL(import.meta.resolve(pkg + "/retention.wasm")))
       const owner = await createRetention(1, { source })

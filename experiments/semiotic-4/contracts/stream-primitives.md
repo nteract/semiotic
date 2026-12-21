@@ -9,7 +9,7 @@
 | `/worker` | Worker admission, reply consumption and presentation waiting decisions |
 | `/frame` | Validate full and delta frame revisions, request recovery frames and defer while paused |
 | `/attachment` | Bind a possibly asynchronous mount to an independently disposable host surface |
-| `/linked` | Share source identity across chart hosts |
+| `/linked` | Share pin, hover and [per-control filters](interaction.md#filter-several-views-together) across chart hosts |
 
 ## Retention
 
