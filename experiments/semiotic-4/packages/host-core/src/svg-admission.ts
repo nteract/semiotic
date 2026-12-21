@@ -6,7 +6,7 @@ const attributes = new Set([
   "viewBox", "width", "height", "x", "y", "x1", "x2", "y1", "y2", "cx", "cy", "r", "d", "dx", "dy",
   "transform", "overflow", "font-size", "font-weight", "font-family", "text-anchor", "dominant-baseline",
   "stroke-width", "stroke-linecap", "stroke-linejoin", "opacity", "role", "aria-label", "tabindex",
-  "data-layer", "data-axis", "data-source-id", "data-value", "data-record-id", "data-selected", "data-source-revision",
+  "data-layer", "data-axis", "data-source-id", "data-value", "data-bar-trace", "data-record-id", "data-selected", "data-source-revision",
   "fill-opacity", "stroke-opacity", "stroke-dasharray", "rx", "data-state", "data-size", "data-coincident", "aria-hidden"
 ])
 // The three paint forms the engines write: a color, a design system's own

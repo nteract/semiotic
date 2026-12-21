@@ -40,6 +40,12 @@ Here `chart` is the mounted owner. The three `show…` functions belong to the a
 
 The application assigns `sourceId` to an owner or immutable dataset. Keep that binding stable and give different charts distinct IDs. Use `expectedRevision` when following up on a particular commit. Some feeds restart their revision counter when the whole source is replaced. To restrict a follow-up to the original source, also send `expectedGeneration` with the value of `source.generation` from the previous answer. A request that names a generation the chart has left is `stale-source`. A standalone native request has a null revision. Keep its original input or bind it to an immutable application version. Source labels and revision numbers alone do not authenticate an external document.
 
+### Which observations make up this bar?
+
+A lookup on a [traced bar](static-chart.md#publishing-bar-contributors) gives the reduction, unit, number of contributors and ledger revision. The answer table includes `row.details.barTrace.inputs` in reduction order. Use the input count as the divisor for a mean. The chart's own revision still governs whether an answer can be applied.
+
+The reader checks that each total reconciles and that records have distinct IDs across the observed bars. Changing an ID can invalidate an earlier lookup even when the visible total stays the same. A totals-only export has no order IDs to look up.
+
 ### Did a sample in this window exceed a threshold?
 
 Two windows can both plot a mean of 5. If their samples were 0 and 10, one sample exceeded 8. If the samples were 5 and 5, neither did. For an aggregated line, pass the window row's ID from `semanticScene()` to the question. Use `"any"` to test its maximum or `"all"` to test its minimum. Equality with the threshold does not count.

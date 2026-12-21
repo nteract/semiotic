@@ -58,6 +58,8 @@ export interface AnswerSceneRow {
   missing: readonly string[]
   details?: { relationships: AnswerRelationships } | { category: string }
     | { category?: string; size: number | null; sizeLabel: string; coincident: number | null }
+    | { barTrace: { revision: number; unit: string; aggregate: "sum" | "mean" | "count"
+        inputs: readonly { sourceId: string; value: number }[] } }
     | { window: AnswerWindow } |
     { bin: AnswerBin } | { change: { before: number; after: number } }
 }

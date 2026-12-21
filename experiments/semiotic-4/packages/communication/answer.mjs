@@ -1,5 +1,5 @@
 import { groundingDecision } from "./grounding.mjs"
-import { readPage, sameDescription, validId } from "./answer-scene.mjs"
+import { checkBarContributors, readPage, sameDescription, validId } from "./answer-scene.mjs"
 import { windowExceeds } from "./window-threshold.mjs"
 
 const keys = {
@@ -80,6 +80,11 @@ function rowText(row, source) {
     return [...dimensions, count].join(", ")
   }
   const values = row.cells.map((value, i) => source.columns[i] + ": " + (value === null ? "missing" : String(value)))
+  if (row.details?.barTrace) {
+    const { aggregate, inputs, revision, unit } = row.details.barTrace
+    values.push(aggregate + " in " + unit + " from " + inputs.length +
+      (inputs.length === 1 ? " record" : " records") + " at source revision " + revision)
+  }
   if (row.details?.sizeLabel !== undefined) {
     values.push(row.details.sizeLabel + ": " + (row.details.size ?? "missing"))
     if (row.details.coincident) values.push("Other points at these coordinates: " + row.details.coincident)
@@ -130,6 +135,7 @@ const explanations = {
 }
 
 function answer(source, request, generation, sameSource = true) {
+  if (source.component === "BarChart") checkBarContributors(source.rows)
   const q = request.question
   const complete = source.offset === 0 && source.nextOffset === null
   const ids = targets(q)

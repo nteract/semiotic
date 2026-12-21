@@ -1,4 +1,4 @@
-import type { StaticRequest, StaticLineLabel, StaticBarLabel } from "@semiotic-experiment/static-host"
+import type { BarContributionTrace, StaticRequest, StaticLineLabel, StaticBarLabel } from "@semiotic-experiment/static-host"
 
 interface CommonProps {
   data: readonly object[]
@@ -415,6 +415,8 @@ export interface BarTraceOptions {
   unit: string
   /** When present, all other source IDs are recorded as filtered. */
   includeIds?: readonly string[]
+  /** Single-series bars only. Include admitted IDs and values in the request and its SVG. */
+  publishContributors?: boolean
 }
 
 export interface BarTrace {
@@ -431,7 +433,10 @@ export interface BarTrace {
 function startTrace(options: BarTraceOptions, aggregate?: BarReduction) {
   const path = "options.trace"
   const spec = record(options, path)
-  admittedKeys(spec, ["revision", "unit", "includeIds"], path + ".")
+  admittedKeys(spec, ["revision", "unit", "includeIds", "publishContributors"], path + ".")
+  const publishContributors = own(spec, "publishContributors")
+  if (publishContributors !== undefined && typeof publishContributors !== "boolean")
+    fail(path + ".publishContributors", "expected a boolean")
   const revision = number(spec.revision, path + ".revision")
   if (!Number.isSafeInteger(revision) || revision < 0) fail(path + ".revision", "use a nonnegative integer")
   const unit = text(spec.unit, path + ".unit")
@@ -448,7 +453,7 @@ function startTrace(options: BarTraceOptions, aggregate?: BarReduction) {
     }
   }
   const trace: BarTrace = { revision, unit, aggregate: aggregate ?? "identity", inputs: [], groups: [] }
-  return { trace, pending }
+  return { trace, pending, publishContributors }
 }
 
 type TraceOptions = { trace?: BarTraceOptions }
@@ -480,6 +485,9 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
   const field = single ? undefined : name(p[split], "", split)
   const series = seriesKeys(options.series, !single)
   const audit = options.trace === undefined ? undefined : startTrace(options.trace, aggregate)
+  if (!single && audit?.publishContributors)
+    fail("options.trace.publishContributors", "only single-series bars can publish contributors")
+  const contributions = audit?.publishContributors ? new Map<string, BarContributionTrace["inputs"]>() : undefined
   const markId = (category: string, key: string) => single ? category : JSON.stringify(["bar", [category, key]])
   type Cell = { ids: string[]; sum: number; correction: number }
   const groups = new Map<string, Map<string, Cell>>()
@@ -500,6 +508,11 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
       continue
     }
     audit?.trace.inputs.push({ sourceId: id, category, ...(key && { series: key }), value, markId: markId(category, key) })
+    if (contributions) {
+      const inputs = contributions.get(category) ?? []
+      inputs.push({ sourceId: id, value })
+      contributions.set(category, inputs)
+    }
     if (field) series.add(key, path + "." + field)
     const group = groups.get(category) ?? new Map<string, Cell>()
     const cell = group.get(key) ?? { ids: [], sum: 0, correction: 0 }
@@ -545,6 +558,11 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
     const { categoryAccessor: _category, valueAccessor: _value, ...settings } = props
     const request = fromV3Chart("BarChart", { ...settings,
       data: rows.map(({ id, values }) => ({ id, category: id, value: values[0] })) }, { plot })
+    if (contributions && audit && aggregate && request.chart === "bar") {
+      const { revision, unit } = audit.trace
+      for (const row of request.rows)
+        row.barTrace = { revision, unit, aggregate, inputs: contributions.get(row.category)! }
+    }
     return { request, sources, ...(audit && { trace: audit.trace }) }
   }
   const request: MatrixRequest = { version: 1, theme: "semiotic", chart: stacked ? "stacked-bar" : "grouped-bar", plot,

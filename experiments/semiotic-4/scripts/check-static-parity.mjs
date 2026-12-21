@@ -33,7 +33,14 @@ function native(mode, input) {
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"))
 const fixtures = read("../fixtures/static-breadth-v3.json")
 const themes = read("../fixtures/theme-v1.json")
+const traced = { version: 3, chart: "bar", plot: { width: 350, height: 160 }, rows: [{
+  id: "North", category: "North", value: 0.125,
+  barTrace: { revision: 7, unit: "USD", aggregate: "sum", inputs: [
+    { sourceId: 'sale"&<>', value: 1e20 }, { sourceId: "fee", value: 0.125 }, { sourceId: "refund", value: -1e20 },
+  ] },
+}] }
 const cases = [
+  { name: "compensated bar contributors", input: traced },
   ...directionCases.filter(c => c.input.chart === "line"),
   ...orderingCases,
   ...["line", "bar"].map(chart => {
@@ -91,6 +98,7 @@ for (const { name, input, error, code, path } of themes.refusals.filter(refusal 
 }
 const base = read("../examples/line.json")
 for (const [input, error] of [
+  [{ ...traced, rows: [{ ...traced.rows[0], value: 0 }] }, "invalidBarTrace"],
   [{ ...base, xExtent: [2, 0] }, "invalidExtent"],
   [{ ...base, xExtent: null }, "invalidInput"],
   [{ ...base, direction: null }, "invalidInput"],

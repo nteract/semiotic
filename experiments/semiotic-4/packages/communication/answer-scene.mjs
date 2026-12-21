@@ -1,3 +1,5 @@
+import { barSum } from "./bar-sum.mjs"
+
 const integer = value => Number.isSafeInteger(value) && value >= 0
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value)
 export const validId = value => typeof value === "string" || integer(value)
@@ -50,6 +52,41 @@ function readRelationships(value, id) {
   const links = Array.from(value.links, readLink)
   check(links.every(link => link.source === value.id || link.target === value.id), "incident links")
   return { kind: value.kind, id: value.id, links }
+}
+
+const printable = value => typeof value === "string" && /\P{White_Space}/u.test(value) &&
+  !/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/u.test(value)
+const utf8 = new TextEncoder()
+
+function readBarTrace(trace, value) {
+  check(record(trace) && integer(trace.revision) && printable(trace.unit) && [...trace.unit].length <= 120 &&
+    ["count", "sum", "mean"].includes(trace.aggregate) && Array.isArray(trace.inputs) &&
+    trace.inputs.length > 0 && trace.inputs.length <= 50000, "bar trace")
+  const { revision, unit, aggregate } = trace
+  const inputs = Array.from(trace.inputs, input => {
+    check(record(input) && printable(input.sourceId) && utf8.encode(input.sourceId).length <= 256 &&
+      Number.isFinite(input.value) && (aggregate !== "count" || input.value === 1), "bar contributor")
+    return { sourceId: input.sourceId, value: input.value }
+  })
+  const sum = barSum(inputs.map(input => input.value))
+  check(value === sum / (aggregate === "mean" ? inputs.length : 1), "bar total")
+  return { revision, unit, aggregate, inputs }
+}
+
+// The answer may span several pages. Each record must belong to one bar.
+export function checkBarContributors(rows) {
+  const first = rows[0]?.details?.barTrace
+  const ids = new Set()
+  for (const row of rows) {
+    const trace = row.details?.barTrace
+    if (!first && !trace) continue
+    check(first && trace && first.revision === trace.revision && first.unit === trace.unit &&
+      first.aggregate === trace.aggregate && ids.size + trace.inputs.length <= 50000, "bar snapshot")
+    for (const { sourceId } of trace.inputs) {
+      check(!ids.has(sourceId), "duplicate bar contributor")
+      ids.add(sourceId)
+    }
+  }
 }
 
 export function readPage(input) {
@@ -107,7 +144,10 @@ export function readPage(input) {
     const shape = readShape(row.shape)
     const result = { id: row.id, rowIndex: row.rowIndex, cells: [...row.cells], missing: [...row.missing],
       plotted: shape !== null, shape }
-    if (row.details?.relationships !== undefined) {
+    if (row.details?.barTrace !== undefined) {
+      check(component === "BarChart" && shape?.kind === "rect", "bar mark")
+      result.details = { barTrace: readBarTrace(row.details.barTrace, row.cells[1]) }
+    } else if (row.details?.relationships !== undefined) {
       check(basis === "layout" || measure?.origin === "network-report", "relationship basis")
       result.details = { relationships: readRelationships(row.details.relationships, row.id) }
     } else if (row.details?.window !== undefined) {

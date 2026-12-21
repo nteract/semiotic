@@ -78,7 +78,7 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
       if (!active || data !== next) return
       if (!connecting) {
         connecting = linkCharts("orders", {
-          Regions: { chart: bar, members: row => data.members.get(row.id),
+          Regions: { chart: bar,
             legend: { container: legend, title: "Regional totals", series: row => row.id,
               entries: Object.entries(colors).map(([label, fill]) => ({ label, fill })) } },
           Days: { chart: line, members: row => data.members.get(row.id) },
@@ -192,11 +192,12 @@ export default function RegionalComparison({ view, links, state, details, childr
   const [order, setOrder] = useState(null)
   const [removed, setRemoved] = useState(null)
   const [error, setError] = useState("")
-  const { trace, points, boxes, fromDay, throughDay, region } = view
+  const { trace, barRows, points, boxes, fromDay, throughDay, region } = view
   const { groups } = trace
   const pinned = state.pin?.id
   const preview = state.hover?.id
   const group = groups.find(group => group.category === pinned)
+  const [includeOrders, setIncludeOrders] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState("")
   const pending = trace !== presented?.trace
@@ -211,7 +212,9 @@ export default function RegionalComparison({ view, links, state, details, childr
     setSaveError("")
     try {
       const render = await loadStaticRenderer()
-      const { svg } = render(presented.request)
+      const { request } = presented
+      const rows = includeOrders ? request.rows : request.rows.map(({ id, category, value }) => ({ id, category, value }))
+      const { svg } = render({ ...request, rows })
       const download = document.createElement("a")
       download.download = `regional-totals-days-${fromDay}-${throughDay}-r${trace.revision}.svg`
       download.href = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)
@@ -230,7 +233,7 @@ export default function RegionalComparison({ view, links, state, details, childr
     if (!details) return
     let active = true
     async function present() {
-      const next = regionalReadings(trace, points)
+      const next = regionalReadings(barRows, points)
       next.boxes = boxes.labels
       owner.current ??= mountComparison(bars.current, trend.current, legend.current, links, next, details,
         setHighlight, reason => setError(reason.message))
@@ -245,7 +248,7 @@ export default function RegionalComparison({ view, links, state, details, childr
     }
     present().catch(reason => { if (active) setError(reason.message) })
     return () => { active = false }
-  }, [trace, points, boxes, links, details])
+  }, [trace, barRows, points, boxes, links, details])
   useLayoutEffect(() => {
     owner.current?.traceOrder(pinned ? null : order)
     if (pinned) setOrder(null)
@@ -267,6 +270,7 @@ export default function RegionalComparison({ view, links, state, details, childr
         <div className="v4-region-legend" ref={legend} />
         <button type="button" onClick={() => owner.current?.clearLocks()}>Clear locks</button>
         {pinned && <button type="button" onClick={() => links.select(null)}>Unpin {pinned}</button>}
+        <label><input type="checkbox" checked={includeOrders} onChange={event => setIncludeOrders(event.target.checked)} /> Include order IDs and amounts in SVG</label>
         <button type="button" disabled={pending || saving || !groups.length || !!error} onClick={saveTotals}>
           Save totals as SVG
         </button>

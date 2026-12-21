@@ -15,15 +15,15 @@ export function report(corrected, selection, revision, distributions) {
   const { min: fromDay = 1, max: throughDay = 5 } = clauses.dates?.day ?? {}
   const data = regionalOrders(corrected, distributions)
   const ids = rows => rows.filter(matches).map(row => row.id)
-  const totals = (rows, includeIds, version) => prepareV3Bars("BarChart", {
+  const totals = (rows, includeIds, version, publishContributors = false) => prepareV3Bars("BarChart", {
     data: rows, categoryAccessor: "region", valueAccessor: "amount",
-  }, { plot, aggregate: "sum", trace: { revision: version, unit: "USD", includeIds } }).trace
+  }, { plot, aggregate: "sum", trace: { revision: version, unit: "USD", includeIds, publishContributors } })
   const included = ids(data)
-  const trace = totals(data, included, revision)
+  const { trace, request } = totals(data, included, revision, true)
   // Controls keep their alternatives visible. All chart marks use the full intersection.
   const inDates = predicateFor("regions")
   const inRegion = predicateFor("dates")
-  const alternatives = inDates === matches ? trace : totals(data, data.filter(inDates).map(row => row.id), revision)
+  const alternatives = inDates === matches ? trace : totals(data, data.filter(inDates).map(row => row.id), revision).trace
   const dayCounts = [0, 0, 0, 0, 0]
   for (const row of data) {
     if (row.amount !== null && inRegion(row)) dayCounts[row.day - 1]++
@@ -33,13 +33,13 @@ export function report(corrected, selection, revision, distributions) {
   let change
   if (corrected && distributions) {
     const original = regionalOrders(false, true)
-    change = explainTotalChange({ before: totals(original, ids(original), 0), after: trace, left: "North", right: "South" })
+    change = explainTotalChange({ before: totals(original, ids(original), 0).trace, after: trace, left: "North", right: "South" })
   }
   const shown = new Set(trace.inputs.filter(row => row.omission !== "filtered").map(row => row.sourceId))
   const boxes = distributions && prepareBoxPlot({ data, categoryField: "region", valueField: "amount",
     includeIds: included, revision, unit: trace.unit, inset: 8 })
   return {
-    trace, region, corrected, fromDay, throughDay, change,
+    trace, barRows: request.rows, region, corrected, fromDay, throughDay, change,
     boxes: boxes && { ...boxes, labels: boxReadings(boxes.trace) },
     totals: alternatives.groups, dayCounts,
     points: data.filter(row => shown.has(row.id)).map(row => ({
@@ -69,14 +69,13 @@ function boxReadings({ groups, inputs }) {
   return labels
 }
 
-export function regionalReadings(trace, points) {
+export function regionalReadings(barRows, points) {
   const orders = new Map(points.map(row => [row.id, row]))
   const days = new Map()
   const members = new Map()
   const tips = new Map()
-  const bars = trace.groups.map(({ category, value, sourceIds }) => {
-    members.set(category, sourceIds)
-    for (const id of sourceIds) {
+  for (const { category, value, barTrace: { inputs } } of barRows) {
+    for (const { sourceId: id } of inputs) {
       const row = orders.get(id)
       const key = category + "-" + row.day
       if (!members.has(key)) members.set(key, [])
@@ -86,9 +85,8 @@ export function regionalReadings(trace, points) {
       day.y += row.amount
       day.amounts.push(id + " " + money(row.amount))
     }
-    tips.set(category, category + " · " + money(value) + " · " + sourceIds.length + (sourceIds.length === 1 ? " order" : " orders"))
-    return { id: category, category, value }
-  })
+    tips.set(category, category + " · " + money(value) + " · " + inputs.length + (inputs.length === 1 ? " order" : " orders"))
+  }
   const rows = Array.from(days.values(), ({ amounts, ...row }) => {
     tips.set(row.id, row.series + " · day " + row.x + " · " + money(row.y) + "\n" + amounts.join(", "))
     return row
@@ -97,8 +95,8 @@ export function regionalReadings(trace, points) {
   return {
     tips, days, members,
     bar: {
-      ...common, chart: "bar", orientation: "horizontal", sort: "value-desc", rows: bars,
-      annotations: regionalLead(bars).map(note => ({ ...note, placement: "fixed", noWrap: true })),
+      ...common, chart: "bar", orientation: "horizontal", sort: "value-desc", rows: barRows,
+      annotations: regionalLead(barRows).map(note => ({ ...note, placement: "fixed", noWrap: true })),
       labels: { title: "Regional totals", xLabel: "Total (USD)", yLabel: "Region" },
       styleRules: Object.entries(colors).map(([eq, fill]) => ({ when: { field: "id", eq }, style: { fill } })),
     },

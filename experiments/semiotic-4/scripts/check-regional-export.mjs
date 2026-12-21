@@ -16,7 +16,7 @@ function snapshot(prepareV3Bars, binary, index) {
   const expected = totals[index]
   const props = { data: regionalOrders(Boolean(index), true), orientation: "horizontal", sort: "desc",
     categoryAccessor: "region", valueAccessor: "amount", categoryLabel: "Region", valueLabel: "Total (USD)", title: "Regional totals" }
-  const options = { plot: { width: 360, height: 180 }, aggregate: "sum", trace: { unit: "USD", revision: 1 } }
+  const options = { plot: { width: 360, height: 180 }, aggregate: "sum", trace: { unit: "USD", revision: 1, publishContributors: true } }
   const prepared = prepareV3Bars("BarChart", props, options)
   assert.equal(prepared.trace.inputs.find(row => row.sourceId === "Pending").omission, "missingValue")
   assert.equal(prepared.trace.inputs.find(row => row.sourceId === "Refund").markId, index ? "South" : "North")
@@ -29,6 +29,13 @@ function snapshot(prepareV3Bars, binary, index) {
   const fallback = native("frame")
   const { evidence, semanticScene, svg } = native("evidence")
   assert.deepEqual(semanticScene.table.rows.map(row => row.cells), expected)
+  for (const [i, row] of semanticScene.table.rows.entries()) {
+    const inputs = props.data.filter(order => order.amount !== null && order.region === row.id)
+      .map(order => ({ sourceId: order.id, value: order.amount }))
+    assert.deepEqual(row.details.barTrace, { revision: 1, unit: "USD", aggregate: "sum", inputs })
+    assert.deepEqual(fallback.scene.rows[i].barTrace, row.details.barTrace)
+  }
+  assert.doesNotMatch(svg, /Pending/)
   assert.equal(evidence.annotationCount, 2)
   assert.equal(svg, fallback.svg)
   assert.doesNotMatch(svg, /Absent/)
@@ -64,6 +71,21 @@ async function checkLive(page, renderer, index, scene) {
   await root.scrollIntoViewIfNeeded()
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   assert.deepEqual(await root.locator("tbody tr td:first-child button").allTextContents(), [id, other])
+  const live = await page.evaluate(async name => {
+    const chart = window[name + "Chart"]
+    const page = await chart.semanticScene()
+    return { rows: page.table.rows.map(row => [row.id, row.details.barTrace]),
+      contributors: chart.contributorFrame(), revision: page.sourceRevision }
+  }, renderer)
+  assert.deepEqual(live.rows, scene.rows.map(row => [row.id, row.barTrace]))
+  assert.deepEqual(live.contributors, { sourceRevision: live.revision,
+    marks: scene.rows.map(row => ({ id: row.id, members: row.barTrace.inputs.map(input => input.sourceId) })) })
+  if (renderer === "svg") {
+    const marks = await root.locator("rect[data-source-id]").evaluateAll(nodes => nodes.map(node => [
+      node.getAttribute("data-source-id"), JSON.parse(node.getAttribute("data-bar-trace")),
+    ]))
+    assert.deepEqual(marks, live.rows)
+  }
   const surface = root.locator(renderer === "svg" ? 'rect[data-source-id]' : "canvas").first()
   // Playwright's SVG boundingBox includes the transparent hit stroke.
   const bounds = locator => locator.evaluate(node => node.getBoundingClientRect().toJSON())

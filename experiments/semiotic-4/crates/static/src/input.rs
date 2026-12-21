@@ -266,6 +266,105 @@ pub struct BarRow {
     pub id: String,
     pub category: String,
     pub value: Option<f64>,
+    #[serde(
+        default,
+        rename = "barTrace",
+        deserialize_with = "bar_trace",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub bar_trace: Option<Box<BarTrace>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BarReduction {
+    Sum,
+    Mean,
+    Count,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Contribution {
+    pub source_id: String,
+    pub value: f64,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct BarTrace {
+    pub revision: u64,
+    pub unit: String,
+    pub aggregate: BarReduction,
+    #[serde(deserialize_with = "semiotic_chart_core::object::objects")]
+    pub inputs: Vec<Contribution>,
+}
+
+fn bar_trace<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Box<BarTrace>>, D::Error> {
+    object(d).map(|trace| Some(Box::new(trace)))
+}
+
+impl BarTrace {
+    // Match prepareV3Bars' compensated sum in ingestion order, including refunds.
+    fn reconcile(&self, value: Option<f64>) -> Result<(), Error> {
+        if self.revision > 9_007_199_254_740_991
+            || !valid_category(&self.unit)
+            || self.inputs.is_empty()
+            || self.inputs.len() > 50_000
+        {
+            return Err("invalidBarTrace");
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        let (mut sum, mut correction) = (0.0_f64, 0.0);
+        for input in &self.inputs {
+            if !valid_id(&input.source_id)
+                || !ids.insert(&input.source_id)
+                || (self.aggregate == BarReduction::Count && input.value != 1.0)
+            {
+                return Err("invalidBarTrace");
+            }
+            let v = input.value;
+            let total = sum + v;
+            correction += if sum.abs() >= v.abs() {
+                (sum - total) + v
+            } else {
+                (v - total) + sum
+            };
+            sum = total;
+        }
+        let divisor = if self.aggregate == BarReduction::Mean {
+            self.inputs.len()
+        } else {
+            1
+        };
+        if value != Some((sum + correction) / divisor as f64) {
+            return Err("invalidBarTrace");
+        }
+        Ok(())
+    }
+}
+
+// Capacity may evict an old snapshot. Check joins only among the surviving bars.
+pub(super) fn check_bar_traces(rows: &[BarRow]) -> Result<(), Error> {
+    let Some(first) = rows.iter().find_map(|row| row.bar_trace.as_deref()) else {
+        return Ok(());
+    };
+    let mut ids = std::collections::BTreeSet::new();
+    for row in rows {
+        let trace = row.bar_trace.as_ref().ok_or("invalidBarTrace")?;
+        if trace.revision != first.revision
+            || trace.unit != first.unit
+            || trace.aggregate != first.aggregate
+            || ids.len() + trace.inputs.len() > 50_000
+            || trace
+                .inputs
+                .iter()
+                .any(|input| !ids.insert(&input.source_id))
+        {
+            return Err("invalidBarTrace");
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Serialize)]
@@ -538,6 +637,9 @@ impl AdmittedRow for BarRow {
         }
         if !valid_category(&self.category) {
             return Err("invalidCategory");
+        }
+        if let Some(trace) = &self.bar_trace {
+            trace.reconcile(self.value)?;
         }
         Ok(())
     }

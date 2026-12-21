@@ -811,6 +811,9 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let metrics = Metrics::new(theme);
     let scale = metrics.tick_scale;
     let horizontal = req.orientation == Some(Orientation::Horizontal);
+    if let Rows::Bar(rows) = &req.rows {
+        crate::input::check_bar_traces(rows)?;
+    }
     let rows = req.display_rows();
     let mut g = match rows.as_ref() {
         Rows::Line(rows) => line(

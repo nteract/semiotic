@@ -121,10 +121,15 @@ function Session({ ledgers, close }) {
     dialog.current.scrollTop = 0
   }, [attempts])
   return <dialog className="ledger-session" aria-labelledby="ledger-title" ref={dialog}
-    onClose={event => { if (!event.target.open) close() }}>
+    onCancel={event => {
+      // Unmount before restoring focus. A queued native close can otherwise
+      // clear a new session started as soon as focus returns to its button.
+      event.preventDefault()
+      close()
+    }}>
     <header>
       <span>{ledger ? "Reading " + (attempts.length + 1) + " of 4" : "Results"}</span>
-      <button type="button" onClick={() => dialog.current.close()}>Close</button>
+      <button type="button" onClick={close}>Close</button>
     </header>
     <h2 id="ledger-title" tabIndex={-1} ref={heading}>
       {ledger ? names[ledger.id] + (revealed ? " · with records" : " · totals only") : "What did the records change?"}

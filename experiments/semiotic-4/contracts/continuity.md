@@ -204,6 +204,7 @@ To find a view that can still show a pinned group, pass the pin and each candida
 
 ## Limits and guarantees
 
+- A [traced bar chart](static-chart.md#publishing-bar-contributors) supplies the records for `reader.read(chart)` and `linkCharts`. During a pause, cross-highlighting follows the displayed bars. An explicit `members` mapping takes precedence.
 - Histogram and heatmap owners retain IDs only with `idField`. Use nonempty strings or safe integers. Numeric 7 and text "7" differ. Missing IDs, duplicates in a batch and collisions with live IDs reject the update. Never recycle an evicted ID for another record in the same generation. Whole replacement starts a new generation on a mount. Coordinate replacements across views and use a fresh scope for unrelated data.
 - `contributorFrame()` exposes retained groups and omitted IDs on demand. `read` checks the displayed revision and skips missing or zero-area geometry. It labels native membership `retained`. A callback or `publish` gives `declared` membership. Supply the complete relation and a generation for custom frames. Labels, row positions and synthetic IDs cannot establish shared identity.
 - Use one reader per live target. A successful publication retires that reader's previous frame. A pin survives later publications. Reuse it for every projection. Indexing visits the frame's membership links. After indexing, the Rust query follows only links incident to pinned records and orders touched marks by frame order. `incidences` counts these links. A new revision requires a fresh index.

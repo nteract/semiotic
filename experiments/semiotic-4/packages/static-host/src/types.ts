@@ -9,7 +9,7 @@ import type { Intent, IntentReceipt } from "./core/intent.js"
 import type { ChartState } from "./core/observations.js"
 
 export type { ChartState, ObservedMark } from "./core/observations.js"
-import type { AnswerCallout, PlacedAnnotationScene, SemanticScene } from "./core/semantic.js"
+import type { AnswerCallout, BarContributionTrace, PlacedAnnotationScene, SemanticScene } from "./core/semantic.js"
 
 export interface StaticLabels {
   title: string
@@ -21,7 +21,7 @@ export interface StaticLabels {
 interface Size { width: number; height: number }
 interface LineRow { id: string; series?: string; x: number | null; y: number | null; lowerBounds?: number | null; upperBounds?: number | null
   window?: { start: number; end: number; count: number; partial: boolean; sampleRange?: { minimum: number; maximum: number } } }
-interface BarRow { id: string; category: string; value: number | null }
+interface BarRow { id: string; category: string; value: number | null; barTrace?: BarContributionTrace }
 
 interface StaticOptions {
   version: 3
@@ -94,7 +94,8 @@ type BaseRequest = StaticOptions & (
       direction?: never
       /** Stable display order. Absent values always come last. */
       sort?: BarSort
-      rows: Array<{ id: string; category: string; value?: number | null }>
+      /** Supplying barTrace publishes source IDs and values in scene, semantic and SVG output. */
+      rows: Array<{ id: string; category: string; value?: number | null; barTrace?: BarContributionTrace }>
     } & (
       | { orientation?: "vertical"; xExtent?: never }
       | { orientation: "horizontal"; xExtent?: [number, number]; yExtent?: never }
@@ -155,6 +156,8 @@ export interface MountedChart {
    * Returns whether that mark is drawn; false until the chart is ready. */
   select(id: string | null): boolean
   highlightSurface(): import("./core/keyed-table.js").HighlightSurface
+  /** Available when the displayed bars publish their contributing observations. */
+  contributorFrame?(): Omit<import("./core/continuity.js").ContributorFrame, "generation">
   push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
   /** Replace the theme and style rules, keeping the chart's rows. Either
    * argument left out returns to the built-in default. Rejects with a

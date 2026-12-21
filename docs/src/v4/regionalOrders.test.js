@@ -54,14 +54,14 @@ it("replays the v3 intersection and reconciles the same signed orders in every d
             dates: { day: { min, max } },
             regions: region && { region: { values: [region] } },
           } })
-          const { trace, boxes, points, change, totals, dayCounts } = report(corrected, links.state(), ++revision, true)
+          const { trace, barRows, boxes, points, change, totals, dayCounts } = report(corrected, links.state(), ++revision, true)
           const dates = orders.filter(v3Filter(min, max, region, "crossfilter", "legend"))
           const regions = orders.filter(v3Filter(min, max, region, "crossfilter", "brush"))
           expect(totals.flatMap(group => group.sourceIds).sort()).toEqual(
             dates.filter(r => r.amount !== null).map(r => r.id).sort())
           expect(dayCounts).toEqual([1, 2, 3, 4, 5].map(day =>
             regions.filter(r => r.day === day && r.amount !== null).length))
-          const { bar, line, members } = regionalReadings(trace, points)
+          const { bar, line, members } = regionalReadings(barRows, points)
           expect(links.snapshot().id).toBe("North")
           expect(points.map(row => row.id)).toEqual(expected.map(row => row.id))
           expect(trace.revision).toBe(revision)
@@ -97,7 +97,10 @@ it("replays the v3 intersection and reconciles the same signed orders in every d
               type: "label", placement: "fixed", noWrap: true })] : [])
           for (const row of bar.rows) {
             const regional = amounts.filter(order => order.region === row.id)
-            expect([...members.get(row.id)].sort()).toEqual(regional.map(order => order.id).sort())
+            expect(row.barTrace).toEqual({
+              aggregate: "sum", revision, unit: "USD",
+              inputs: regional.map(order => ({ sourceId: order.id, value: order.amount })),
+            })
             expect(row.value).toBe(regional.reduce((sum, order) => sum + order.amount, 0))
             const daily = line.rows.filter(day => day.series === row.id)
             expect(daily).toHaveLength(new Set(regional.map(order => order.day)).size)

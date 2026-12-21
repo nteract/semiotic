@@ -43,6 +43,27 @@ The first row in the picture and table is South. Its bar extends left from zero.
 * A line defaults to input order. Set `"sort": "x"` for a stable ascending sort inside each continuous run. Missing coordinates keep their place and split the path. The direction cue follows the final displayed step. With `mountLine`, choose either this option or a distinct `orderField`. Connected scatterplots keep their own sequence contract.
 * Sorting happens after ingestion and retention. The scene reports the requested sort and orientation when supplied. The SVG description and the accessible table caption share the scene’s `sortDescription`, so readers can tell whether a ranking uses magnitude or signed value. Rows, keyboard order, style-rule indices, semantic pages and annotations share the displayed order. On nonempty sorted charts, `lastRetainedId` identifies the latest retained row before sorting. Retain source IDs across updates. A rank can change.
 
+## Publishing bar contributors
+
+A bar can publish the observations that produced its value. For example, this row records a sale and a refund in ledger revision 7.
+
+```json
+{
+  "id": "North", "category": "North", "value": 20,
+  "barTrace": {
+    "revision": 7, "unit": "USD", "aggregate": "sum",
+    "inputs": [{"sourceId": "sale", "value": 25}, {"sourceId": "refund", "value": -5}]
+  }
+}
+```
+
+Supply a trace on every retained bar or leave it off every bar. All traces share one nonnegative safe integer revision, unit and reduction. Use printable units of up to 120 characters and distinct source IDs of up to 256 UTF-8 bytes. Each bar needs at least one contributor and a numeric value. The chart admits up to 50,000 retained contributions within the usual byte limits.
+
+* For `sum`, add the inputs in their original order with compensated summation. For `mean`, divide that sum by the input count. For `count`, supply a value of one per record. The [v3 adapter](v3-react-profile.md#publishing-a-filtered-total) prepares these rows.
+* A mismatched total, repeated source ID or inconsistent snapshot fails with `invalidBarTrace`. A refused push leaves the previous chart and revision intact. Capacity evicts whole bars in arrival order. Use `setRequest` to replace a snapshot after a correction.
+* The scene carries `row.barTrace`. Semantic and chart-answer table rows carry `row.details.barTrace`. The ledger revision belongs to the source. The owner's `sourceRevision` counts its own commits.
+* Each SVG bar has a `data-source-id`, an exact `data-value` and a JSON `data-bar-trace` attribute. Read the latter with `JSON.parse(rect.getAttribute("data-bar-trace"))` after parsing the SVG. Anyone with the file can recover the records. Omit `barTrace` from every row to share totals alone. Raster images do not carry these attributes.
+
 ## Native rendering
 
 From the experiment directory run the following commands. Each reads one JSON request from stdin. A successful command writes its output and a newline to stdout. A rejected request exits with a nonzero status and writes a JSON diagnostic with an `error` string to stderr.
@@ -58,7 +79,7 @@ Supply integer `version` 3, `chart` (`"line"` or `"bar"`), an inner `plot` with 
 | Family | Row fields | Default title | Default x and y labels | Default series label |
 | --- | --- | --- | --- | --- |
 | Line | `id`, optional numeric `x`, `y`, `lowerBounds` and `upperBounds` | Line chart | X and Y | Records |
-| Bar | `id`, `category`, optional numeric `value` | Bar chart | Category and Value vertically, Value and Category horizontally | Records |
+| Bar | `id`, `category`, optional numeric `value`, optional `barTrace` | Bar chart | Category and Value vertically, Value and Category horizontally | Records |
 
 Each row has a unique string ID up to 256 UTF-8 bytes. Each bar category also has a unique string. Repeated categories produce `duplicateCategory`; the caller chooses how to aggregate observations before rendering. Labels and categories accept up to 120 Unicode scalar values. Every string must contain a non-whitespace character and must be free of control characters, unpaired surrogates, U+FFFE and U+FFFF. The SVG painter escapes authored text and attributes.
 

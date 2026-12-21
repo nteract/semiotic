@@ -44,10 +44,19 @@ export type SemanticRelationships =
   | { kind: "node"; id: string; links: SemanticLink[] }
   | { kind: "link"; link: SemanticLink }
 
+/** Contributing observations for one published bar, in reduction order. */
+export interface BarContributionTrace {
+  revision: number
+  unit: string
+  aggregate: "sum" | "mean" | "count"
+  inputs: Array<{ sourceId: string; value: number }>
+}
+
 export interface SemanticRow<Id extends string | number = string | number> {
   id: Id
   details?: { relationships: SemanticRelationships } | { category: string }
     | { category?: string; size: number | null; sizeLabel: string; coincident: number | null }
+    | { barTrace: BarContributionTrace }
     | { window: { start: number; end: number; count: number; partial: boolean
     sampleRange?: { minimum: number; maximum: number } } } |
     { bin: SemanticBin } | { change: { before: number; after: number } }
