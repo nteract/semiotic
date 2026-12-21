@@ -46,14 +46,19 @@ function review(skills) {
     const best = recommend(skills, i)
     assert.deepEqual(best.views, now.views)
     assert.equal(best.cost, now.cost)
+    const reusable = candidates.find(plan => plan.cost === now.cost && plan.views.length === now.views.length &&
+      plan.sufficient.every(Boolean)) ?? now
+    const stable = suggestChartViews({ evidence: { ...evidence, skills, caseIndex: i, preferReusable: true } }).best
+    assert.deepEqual(stable.views, reusable.views)
+    assert.equal(stable.cost, best.cost)
     const nextEdit = candidates.find(plan => plan.sufficient[i] && neighbors(i).every(j => plan.sufficient[j]))
-    return { now, nextEdit, all }
+    return { now, reusable, nextEdit, all }
   })
 
   // Charge each initial timetable once. Losses keep the panels fixed.
   // Switches measure what would change if we replanned instead.
   const summary = {}
-  for (const key of ["now", "nextEdit", "all"]) {
+  for (const key of ["now", "reusable", "nextEdit", "all"]) {
     let totalCost = 0, lost = 0, unchanged = 0, edits = 0, switches = 0
     for (const i of cases) {
       const plan = plans[i][key]
@@ -78,11 +83,13 @@ function result(totalCost, lost, unchanged, switches) {
 }
 assert.deepEqual(review(["skips"]), {
   now: result(100, 90, 81, 164),
+  reusable: result(100, 90, 81, 164),
   nextEdit: result(159, 0, 0, 164),
   all: result(192, 0, 0, 0)
 })
 assert.deepEqual(review(["skips", "arcs"]), {
   now: result(64, 56, 55, 112),
+  reusable: result(64, 0, 0, 0),
   nextEdit: result(64, 0, 0, 32),
   all: result(64, 0, 0, 0)
 })

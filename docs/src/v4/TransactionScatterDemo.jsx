@@ -3,6 +3,7 @@ import { mountScatterplot } from "../../../experiments/semiotic-4/packages/brows
 import { mountBox, mountHeatmap } from "../../../experiments/semiotic-4/packages/layout-feed/charts.mjs"
 import { createLinkedSelection } from "../../../experiments/semiotic-4/packages/stream-primitives/linked.mjs"
 import { colors, money, plot, report } from "./regionalOrders.js"
+import { DeliveryExercise } from "./ChangeReading.jsx"
 import RegionalComparison, { DateBrush } from "./RegionalComparison.jsx"
 import { RendererReference, useDiagramRenderer } from "./RendererReference.jsx"
 import "./quickstart.css"
@@ -182,7 +183,7 @@ function Transactions({ renderer, distributions, linked }) {
   )
   return (
     <section aria-label="Regional transactions">
-      {linked ? <p>Choose <strong>Refund −$5</strong>, then correct it. The refund moves from North on day 2 to South on day 3 and becomes −$7. Pin a region with Enter or a tap, or drag across days to narrow the dates.</p>
+      {linked ? <p>Which region leads after the correction, and which order explains the change? Pin a region with Enter or a tap, then choose <strong>Correct refund</strong>. Drag across days to see how the answer depends on the dates.</p>
         : distributions ? <p>The ledger charged North $5 on day 2. The receipt shows South paid $7 on day 3. Correct the refund to see which region takes the lead. Choose a median or outlier to locate it on the chart.</p>
         : <p>Which region paid the refund? Choose a total to see its orders. The ledger charged North $5 on day 2. The receipt shows South paid $7 on day 3. Correct the entry and follow the refund into its new cell.</p>}
       <div className="v4-quickstart-example v4-transactions">
@@ -242,6 +243,7 @@ function Transactions({ renderer, distributions, linked }) {
         {linked && ledger}
       </div>
       {!empty && <p>Circle area shows the absolute amount. The gift and sale share a position. Use the arrow keys to read each one. The gift is worth zero, so it gets the smallest circle. {boxes ? "The box plot uses Canvas." : <RendererReference />}</p>}
+      {linked && <DeliveryExercise />}
     </section>
   )
 }

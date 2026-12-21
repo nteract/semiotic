@@ -63,6 +63,32 @@ The citation identifies the window and source revision. A partial window answers
 
 A dedicated candidate check compares the shipped endpoint selector with the Lean emitter and replays public answers against the samples fed to the native renderer. The lab also gives a sufficient summary for identifying the first crossing in a fixed source order. [Proofs, counterexamples, benchmark and open questions](https://github.com/nteract/semiotic-math-lab/tree/e3780745dfd6dc588457a58d64cd330478de1069/experiments/semiotic-4/verification/window-readings)
 
+## Explain a change in totals
+
+In [linked charts](../../../docs/src/v4/RegionalComparison.jsx), South leads by $4 before a correction and North leads by $8 afterward. Removing a $5 refund from North adds $5 to its total. Charging the corrected $7 refund to South subtracts $7 from its total. Together those moves swing the lead by $12. The bars establish who leads. To identify the responsible order, compare records with stable IDs.
+
+```js
+import { explainTotalChange } from "@semiotic-experiment/communication"
+
+// Both traces come from prepareV3Bars with aggregate "sum".
+const result = explainTotalChange({
+  before: original.trace, after: corrected.trace, left: "North", right: "South"
+})
+if (result.status === "answered") {
+  console.log(result.before.margin, result.after.margin, result.shift) // -4, 8, 12
+  console.table(result.changes) // Refund, +5 on the left, -7 on the right
+}
+```
+
+Pass the same object on stdin to `semiotic4-communicate change`. This comparison works in the communication package and CLI. It does not require a mounted chart or a model.
+
+* Use [single-series sum traces](v3-react-profile.md#tracing-a-correction) with the same unit and record identity convention. Both revisions are returned. The caller chooses the snapshots and applies the same filter to each if the question concerns a correction. Reusing the original list of included IDs would miss a record crossing the date boundary.
+* `margin` is left minus right. A positive `shift` favors the left category, even if it still trails. A tie has a zero margin and no leader. If either category lacks a total in either snapshot, the comparison returns `unavailable` with reason `missing-category` and retains the readings that exist.
+* `changes` lists each source ID that changed either sum, including offsetting contributions. Each entry gives both inputs and the two deltas. An absent record is null. Filtered and missing inputs retain their omission reasons and contribute nothing to that side. A zero value remains a reading.
+* The comparison checks contributors against each published sum and rejects malformed or incompatible traces. `residual` reports the observed shift minus the sum of the individual shifts. Use whole minor units for money and inspect any residual before attributing the entire change to the rows. This is an accounting comparison. It cannot infer the cause of an edit.
+
+Try day 2 alone to see the $5 removal, then day 3 alone to see the $7 charge. On days 2–3 North already led by $22 and now leads by $34. The same correction changes the margin without changing the winner. In the [library exercise](../../../docs/src/v4/deliveryComparison.js), two different deliveries can produce the same totals and identical delivery logs can leave different branches ahead. Keep both views to answer both questions.
+
 ## Interpret the unit before comparing
 
 | Owners | What a row means | A meaningful reading |
@@ -298,7 +324,7 @@ Use the recommender to rank the wider chart vocabulary. The caller declares the 
 
 ## Command line and MCP
 
-The installed package exposes `semiotic4-communicate capabilities`. The output lists the intent vocabulary under `intent`: tasks with their acts and readings, the `separation` condition, and the accepted strengths, sources, stakes and modalities. Its `answer`, `suggest`, `recommend`, `convert`, `frames` and `finding` subcommands accept JSON on stdin. `recommend` passes its request unchanged to the `semiotic4-intent` executable named by an absolute `SEMIOTIC_INTENT_BINARY` path and returns that program's answer or refusal. For `answer`, pass `{scene, request}` or `{nativeSource, request}`. The latter uses the absolute `SEMIOTIC_NETWORK_BINARY` path for network kinds, `SEMIOTIC_SCATTER_BINARY` for scatter commands and `SEMIOTIC_STATIC_BINARY` for the other native charts. It pages the same captured request. Install the native command for the machine running it.
+The installed package exposes `semiotic4-communicate capabilities`. The output lists the intent vocabulary under `intent`: tasks with their acts and readings, the `separation` condition, and the accepted strengths, sources, stakes and modalities. Its `answer`, `change`, `suggest`, `recommend`, `convert`, `frames` and `finding` subcommands accept JSON on stdin. `recommend` passes its request unchanged to the `semiotic4-intent` executable named by an absolute `SEMIOTIC_INTENT_BINARY` path and returns that program's answer or refusal. For `answer`, pass `{scene, request}` or `{nativeSource, request}`. The latter uses the absolute `SEMIOTIC_NETWORK_BINARY` path for network kinds, `SEMIOTIC_SCATTER_BINARY` for scatter commands and `SEMIOTIC_STATIC_BINARY` for the other native charts. It pages the same captured request. Install the native command for the machine running it.
 
 On a current v4 developer MCP server, call `renderChart` with one of the fifteen [native chart sources](native-delivery.md) or use `component: "auto"` with `{intent, fields, rows, plot?, audience?}` as `nativeIntent`. Inspect `structuredContent.choice` for the recommendation. A table fallback preserves the bound values. For charts, add a question as `nativeAnswer: {sourceId, question}`. Choose `nativeView: "source"` to inspect the original picture or `"answer-chart"` to render the derived quantitative chart. Read `structuredContent.chartAnswer` for the cited source. The returned SVG and its semantic scene describe the view actually returned. A question without a quantitative view can return text and structured status. MCP evaluates the semantic page included in the bounded native render. A late or global query can return `incomplete` there. Use the paged owner or local CLI when that answer requires additional observations.
 

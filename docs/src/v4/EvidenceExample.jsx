@@ -56,6 +56,7 @@ function Experiment({ model, reader }) {
   const [selection, choose] = useState(0)
   const [skips, count] = useState(false)
   const [arcs, learn] = useState(false)
+  const [reuse, preferReuse] = useState(false)
   const { stops, evidence, express } = model
   const { signals } = evidence
   const four = stops.length === 4
@@ -64,7 +65,7 @@ function Experiment({ model, reader }) {
   const pair = baseline.witness ?? baseline.best.necessary.find(p => p.view === "Link count")
   const current = [...pair.cases, 1 << express][selection]
   const skills = [...(skips ? ["skips"] : []), ...(arcs ? ["arcs"] : [])]
-  const plan = suggestChartViews({ evidence: { ...evidence, skills, ...(local && { caseIndex: current }) } }, reader)
+  const plan = suggestChartViews({ evidence: { ...evidence, skills, ...(local && { caseIndex: current, preferReusable: reuse }) } }, reader)
   const { best } = plan
   const visible = best?.signals ?? ["reachable", "links"]
   // Only the extra annotation can disappear. Its certificate assumes
@@ -81,6 +82,7 @@ function Experiment({ model, reader }) {
     <div className="ev-options">
       {four && <label><input type="checkbox" checked={skips} onChange={e => count(e.target.checked)} /> Count links that skip one stop when needed</label>}
       <label><input type="checkbox" checked={arcs} onChange={e => learn(e.target.checked)} /> I can read route diagrams</label>
+      {local === 1 && <label><input type="checkbox" checked={reuse} onChange={e => preferReuse(e.target.checked)} /> On a tie, prefer a view that works for every timetable</label>}
     </div>
     <div className="ev-readings">
       {visible.includes("reachable") && <Grid model={model} values={signals.reachable[current]} />}

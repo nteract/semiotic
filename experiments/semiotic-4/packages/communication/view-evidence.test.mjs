@@ -32,6 +32,22 @@ test("the same question can require a pair, one reading, or a lesson", () => {
   assert.deepEqual(run({ caseIndex: 3 }).best.catalogMinimum.essential, [])
 })
 
+test("reuse keeps current answers, budget, panel count and reader skills fixed", () => {
+  const plain = { caseIndex: 2, views: [views[0], views[2]], skills: ["links"] }
+  assert.deepEqual(run(plain).best.views, ["first"])
+  assert.deepEqual(run(plain).best.reuseFailure, { question: "either", cases: [0, 1] })
+  const current = { ...plain, preferReusable: true }
+  assert.deepEqual(run(current).best.views, ["map"])
+  assert.equal(run(current).best.reuseFailure, null)
+  assert.deepEqual(run(current).suggestions[0].views, ["map"])
+  assert.deepEqual(run({ ...current, skills: [] }).best.views, ["first"])
+  const expensive = { ...views[2], cost: 2 }
+  assert.deepEqual(run({ ...current, views: [views[0], expensive] }).best.views, ["first"])
+  assert.deepEqual(run({ ...current, views: [views[0], { ...views[2], shows: ["b"] }],
+    budget: 1, questions: [{ id: "either" }, { id: "b" }] }).best.covered, ["either"])
+  assert.equal(run({ preferReusable: 1 }).diagnostics[0].path, "/evidence/preferReusable")
+})
+
 test("separates budget, missing literacy and information loss", () => {
   const low = run({ budget: 1 })
   assert.equal(low.best, null)

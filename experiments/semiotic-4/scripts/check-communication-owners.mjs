@@ -80,7 +80,7 @@ const supportExports = new Set([
   "admission", "consume", "maxPending", "presentation", "presentationProgress", "canRequestFrame",
   "confirmsRevision", "decideFrame", "followsFrame", "matchesFrame", "nextFrameRequest", "validFullFrame", "validRevision",
   "annotateChartAnswer", "answerChart", "bindExternalFinding", "chartCapabilities", "chartFromArrow",
-  "createChartConversation", "describeFrameReadings", "frameCapabilities", "intentCapabilities", "observeChartAnswer",
+  "createChartConversation", "describeFrameReadings", "explainTotalChange", "frameCapabilities", "intentCapabilities", "observeChartAnswer",
   "resolveAnswerAnnotation", "suggestChartViews", "translateChart", "verifyChartAnswer",
   "ThemeError", "applyThemeVariables", "categoryColors", "defineTheme", "resolveTheme", "themeValue", "tooltipStyle"
 ])
