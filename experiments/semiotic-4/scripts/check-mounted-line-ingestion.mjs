@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
-import { once } from "node:events"
-import { createServer } from "node:http"
+import { withInterruptedFeed } from "./interrupted-feed.mjs"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball] = process.argv.slice(2)
@@ -290,23 +289,11 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
 }, "@semiotic-experiment/static-host")
 
 async function checkReconnect(page) {
-  const requested = []
   const stream = "sales"
   const rows = [{ id: "a", x: 1, y: 3 }, { id: "b", x: 2, y: 5 }]
   const first = { stream, offset: 1, op: "push", rows }
   const corrected = { stream, offset: 2, op: "replace", rows: [rows[0], { ...rows[1], y: 8 }] }
-  const server = createServer((req, res) => {
-    requested.push(req.url)
-    const body = JSON.stringify(requested.length === 1 ? [first] : [first, corrected])
-    res.writeHead(200, { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json",
-      "Content-Length": Buffer.byteLength(body), "Cache-Control": "no-store", Connection: "close" })
-    // Break the connection midway through the correction. The next response
-    // overlaps the last complete batch, as an at-least-once source can do.
-    res.end(requested.length === 2 ? body.slice(0, -15) : body)
-  })
-  server.listen(0, "127.0.0.1")
-  await once(server, "listening")
-  try {
+  await withInterruptedFeed(first, corrected, async (url, requested) => {
     const result = await page.evaluate(async url => {
       const { createLineReplay, mountLine } = await import("@semiotic-experiment/static-host")
       const chart = mountLine(document.querySelector("main"), { animation: false })
@@ -328,7 +315,7 @@ async function checkReconnect(page) {
         const { selected, sourceRevision } = chart.state()
         return { before, after, interrupted, statuses, selected, sourceRevision }
       } finally { chart.dispose() }
-    }, "http://127.0.0.1:" + server.address().port + "/from/")
+    }, url)
     assert.deepEqual(requested, ["/from/1", "/from/2", "/from/2"])
     assert.equal(result.interrupted, true)
     assert.deepEqual(result.before, { stream, offset: 1, selected: "b" })
@@ -337,8 +324,5 @@ async function checkReconnect(page) {
     assert.equal(result.sourceRevision, 2)
     assert.equal(result.selected.id, "b")
     assert.ok(result.selected.cells.includes("8"))
-  } finally {
-    server.closeAllConnections()
-    await new Promise(resolve => server.close(resolve))
-  }
+  })
 }

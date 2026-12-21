@@ -19,6 +19,13 @@ export async function followStructure(element: HTMLElement, rows: Record<string,
   if (!view || view.component === "Table") return
   const chart = await (view.component === "ChordDiagram" ? mountChord : mountSankey)(element, view.request)
   const id = view.component === "SankeyDiagram" ? "node:North" : "North"
+  const views = { transfers: { chart } }
+  const linked = await linkCharts("deliveries", views)
+  if (chart.contributorFrame().marks.some(mark => mark.id === id)) linked.pin({ view: "transfers", id })
+  const resume: import("@semiotic-experiment/static-host").LinkCheckpoint = linked.checkpoint()
+  linked.dispose()
+  const recovered = await linkCharts("deliveries", views, { resume })
+  recovered.dispose()
   const answer = await observeChartAnswer(chart, { sourceId: "graph", question: { kind: "lookup", id } })
   chart.dispose()
   const relationships = answer.citations[0]?.relationships

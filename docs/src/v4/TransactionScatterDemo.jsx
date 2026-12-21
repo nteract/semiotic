@@ -68,14 +68,22 @@ function cellLabel({ dimensions: [day, items] }) {
 
 export default function TransactionScatterDemo({ distributions = false, linked = false }) {
   const renderer = useDiagramRenderer()
-  return <Transactions key={[renderer, distributions, linked].join("-")} renderer={renderer}
-    distributions={distributions} linked={linked} />
+  const [bookmark, save] = useState(null)
+  const [restart, reopen] = useState(null)
+  const restored = linked ? restart?.bookmark : null
+  return <Transactions key={[renderer, distributions, linked, restart?.revision].join("-")} renderer={renderer}
+    distributions={distributions} linked={linked} restored={restored} revision={restart?.revision}
+    bookmark={bookmark} save={save} reopen={revision => reopen({ bookmark, revision })} />
 }
 
-function Transactions({ renderer, distributions, linked }) {
-  const [links] = useState(() => createLinkedSelection("regions"))
+function Transactions({ renderer, distributions, linked, restored, revision, bookmark, save, reopen }) {
+  const [links] = useState(() => {
+    const selection = createLinkedSelection("regions")
+    if (restored) selection.update(restored.selection)
+    return selection
+  })
   const state = useSyncExternalStore(links.subscribeState, links.state, links.state)
-  const [startView] = useState(() => report(false, links.state(), 1, distributions))
+  const [startView] = useState(() => report(restored?.corrected ?? false, links.state(), revision ?? 1, distributions))
   const element = useRef(null)
   const grid = useRef(null)
   const distribution = useRef(null)
@@ -208,7 +216,8 @@ function Transactions({ renderer, distributions, linked }) {
         {error && <p role="alert">{error}</p>}
         {boxes && <>
           <DateBrush view={view} show={show} disabled={!owner} />
-          {linked && <RegionalComparison view={view} links={links} state={state} details={owner}>{scatter}</RegionalComparison>}
+          {linked && <RegionalComparison view={view} links={links} state={state} details={owner}
+            restored={restored} bookmark={bookmark} save={save} reopen={reopen}>{scatter}</RegionalComparison>}
           {empty && <p className="v4-quickstart-observation" role="status">No orders in this interval. Move the first day earlier to see orders.</p>}
         </>}
         <div className={linked ? "v4-linked-details" : undefined}>

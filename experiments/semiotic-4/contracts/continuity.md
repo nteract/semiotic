@@ -84,6 +84,8 @@ const routes = detail.publish({
 const reading = routes.trace(pin)
 ```
 
+Mounted Sankey and chord charts retain the directed transfer IDs from the admitted layout. A Sankey stroke has one transfer. A node in either view represents every incident transfer, counted once, including distinct records bundled into one chord ribbon. This describes the connections highlighted when inspecting the node. The chord arc angle measures outgoing value only. Use an explicit mapping when the question concerns only shipments sent, or when an edge already aggregates several trips.
+
 On a mounted Sankey, pass `row => tripsByMark.get(row.id)` to `read` with the explicit trip IDs for each node and link. For example, `"node:north"` and `"link:north"` may represent the same set of trips. The [packed example](../scripts/check-continuity.mjs) combines that relation with the histogram to isolate a ticket that neither view can select alone.
 
 The two whole route segments cover three distinct tickets. B appears twice. The mixed handoff adds no new safe highlight. Use `matches` for mark IDs, `shared`, `total` and `whole`. Use `covered`, `blocked`, `missing` and `exact` to ground a spoken summary or an AI answer. `reading.from` and the top-level fields identify the two source revisions. Treat the raw pin and exception lists as data. Share only authorized fields with a model. Counts describe membership even when a chart displays sums or means.

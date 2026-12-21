@@ -7,7 +7,7 @@ const identity = id => id ? { scope: "regions", id } : null
 
 // The charts own their roving focus, tables and tooltips. Only publish user
 // selections. A mark disappearing during setRequest must not clear the pin.
-function mountComparison(bars, trend, legend, links, first, details, onChange, onError) {
+function mountComparison(bars, trend, legend, links, first, details, onChange, onError, resume) {
   let linked
   let connecting
   let style = {}
@@ -59,6 +59,7 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
   const stop = links.subscribe(sync)
   return {
     clearLocks() { linked?.clearLegends() },
+    checkpoint() { return linked.checkpoint() },
     previewOrder(id) { linked?.preview(id ? { view: "Orders", id } : null) },
     traceOrder(value) {
       order = value
@@ -85,7 +86,7 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
           Orders: { chart: details.chart, members: "id" },
           Cells: { chart: details.heatmap },
           Boxes: { chart: details.box },
-        }, { selection: false, onChange, onError })
+        }, { selection: false, onChange, onError, resume })
       }
       if (linked) await linked.refresh()
       else {
@@ -179,7 +180,7 @@ const alternate = {
   overlap: { stroke: "#343535", strokeWidth: 4, dash: [2, 4] },
 }
 
-export default function RegionalComparison({ view, links, state, details, children }) {
+export default function RegionalComparison({ view, links, state, details, restored, bookmark, save, reopen, children }) {
   const bars = useRef(null)
   const trend = useRef(null)
   const legend = useRef(null)
@@ -187,9 +188,10 @@ export default function RegionalComparison({ view, links, state, details, childr
   const owner = useRef(null)
   const [presented, setPresented] = useState(null)
   const [highlight, setHighlight] = useState(null)
-  const [custom, setCustom] = useState(false)
-  const [tables, setTables] = useState(false)
-  const [order, setOrder] = useState(null)
+  const reopened = useRef(!!restored)
+  const [custom, setCustom] = useState(restored?.custom ?? false)
+  const [tables, setTables] = useState(restored?.tables ?? false)
+  const [order, setOrder] = useState(restored?.order ?? null)
   const [removed, setRemoved] = useState(null)
   const [error, setError] = useState("")
   const { trace, barRows, points, fromDay, throughDay, region } = view
@@ -205,6 +207,16 @@ export default function RegionalComparison({ view, links, state, details, childr
     links.select(null)
     setOrder(order === id ? null : id)
     owner.current?.previewOrder(null)
+  }
+  function bookmarkView() {
+    try {
+      // Save the ledger edition and filters separately from the record pin.
+      // Keep this in the page only. No orders are sent to browser storage.
+      const { pin, clauses, resolution } = state
+      save({ selection: { pin, clauses, resolution }, highlights: owner.current.checkpoint(),
+        order, custom, tables, corrected: view.corrected, revision: trace.revision })
+      setSaveError("")
+    } catch (reason) { setSaveError(reason.message) }
   }
   async function saveTotals() {
     if (pending || saving) return
@@ -235,19 +247,20 @@ export default function RegionalComparison({ view, links, state, details, childr
     async function present() {
       const next = regionalReadings(barRows, points)
       owner.current ??= mountComparison(bars.current, trend.current, legend.current, links, next, details,
-        setHighlight, reason => setError(reason.message))
+        setHighlight, reason => setError(reason.message), restored?.highlights)
       const lost = await owner.current.present(next)
       if (active) {
         setError("")
         setSaveError("")
         setPresented({ trace, request: next.bar })
         setRemoved(lost)
-        if (lost && document.activeElement === document.body) status.current.focus({ preventScroll: true })
+        if ((lost || reopened.current) && document.activeElement === document.body) status.current.focus({ preventScroll: true })
+        reopened.current = false
       }
     }
     present().catch(reason => { if (active) setError(reason.message) })
     return () => { active = false }
-  }, [trace, barRows, points, links, details])
+  }, [trace, barRows, points, links, details, restored])
   useLayoutEffect(() => {
     owner.current?.traceOrder(pinned ? null : order)
     if (pinned) setOrder(null)
@@ -275,7 +288,14 @@ export default function RegionalComparison({ view, links, state, details, childr
         </button>
         <span className="v4-preview">{preview && "Previewing " + preview}</span>
       </div>
-      {saveError && <p role="alert">Could not save totals. {saveError}</p>}
+      <div className="v4-quickstart-controls">
+        <button type="button" disabled={pending || !groups.length || !!error} onClick={bookmarkView}>Bookmark comparison</button>
+        <button type="button" disabled={!bookmark || saving} onClick={() => reopen(trace.revision + 1)}>Reopen bookmark</button>
+        <span role="status">{bookmark
+          ? "Saved revision " + bookmark.revision + " · " + (bookmark.corrected ? "corrected" : "original") + " ledger. Kept until you leave this page."
+          : "Keep this ledger, its filters, pin and legend locks for this visit."}</span>
+      </div>
+      {saveError && <p role="alert">Could not save. {saveError}</p>}
       <div className="v4-link-guide" data-custom={custom}>
         <div className="v4-link-key">
           <span>Shared</span><span>Part of</span><span>Overlap</span>

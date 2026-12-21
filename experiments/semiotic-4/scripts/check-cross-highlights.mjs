@@ -361,9 +361,7 @@ export async function checkLinkedFlow(page, { nodes, edges, plot }) {
       rows: [{ id: "all", category: "All transfers", value: request.edges.reduce((sum, edge) => sum + edge.value, 0) }],
     }, { renderer: "svg", animation: false })
     const links = await linkCharts("transfers", {
-      flow: { chart: flow, members: row => request.edges.filter(edge =>
-        row.id === "link:" + edge.id || row.id === "node:" + edge.source || row.id === "node:" + edge.target
-      ).map(edge => edge.id) },
+      flow: { chart: flow },
       totals: { chart: totals, members: () => request.edges.map(edge => edge.id) },
     })
     window.removeFlow = () => {

@@ -142,11 +142,13 @@ describe("chart report", () => {
   })
   it("counts retained samples, leaves and journeys independently of explicit application mappings", () => {
     const retained = charts.filter(c => c.outcomes.contributors.state === "met")
-    expect(retained).toHaveLength(20)
+    expect(retained).toHaveLength(22)
     for (const id of ["box", "dot", "swarm", "violin"]) expect(ratings(id).contributors.note).toContain("unique across groups")
     for (const id of ["tree", "circlepack", "orbit", "treemap"]) expect(ratings(id).contributors.note).toContain("leaves")
     expect(ratings("motif-braid").contributors.note).toContain("trajectories")
-    expect(ratings("chord").contributors.state).toBe("limited")
+    for (const id of ["sankey", "chord"]) {
+      expect(ratings(id).contributors).toMatchObject({ state: "met", note: expect.stringContaining("incident transfer IDs") })
+    }
   })
   it("credits opt-in bar contributors only for views that retain the source IDs", () => {
     for (const id of ["bar", "grouped-bar", "stacked-bar"]) {

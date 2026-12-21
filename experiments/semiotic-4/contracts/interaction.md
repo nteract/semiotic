@@ -148,13 +148,37 @@ links.pin({ view: "orders", id: "Refund" })
 
 Disjoint marks keep their usual appearance. Each match compares directly with the source. A cell that also contains Retail cannot cause Retail to light up when tracing Refund. The accessible table describes the direction and counts. For example, `shared === total` on a `part-of` match means the target is contained in the source.
 
-* Omit `members` for a chart that retains contributor IDs. For a bar without a published trace, you can keep the IDs in a private map and pass `members: row => byRegion.get(row.id)!`. Use `"id"` when each mark ID identifies one original record. For other views, return an array of IDs for each drawn `LinkRow`. The callback receives the mark ID, row index, cells, shape and any reading details. Return `[]` to exclude a mark. Hovering an excluded mark leaves a pin visible. Missing mappings fail explicitly. Numeric and string IDs stay distinct. For a statistic, use the actual contributors to that reading, including ties. For a network, map each node and edge to the records it represents.
+* Omit `members` for a chart that retains contributor IDs. For a bar without a published trace, you can keep the IDs in a private map and pass `members: row => byRegion.get(row.id)!`. Use `"id"` when each mark ID identifies one original record. For other views, return an array of IDs for each drawn `LinkRow`. The callback receives the mark ID, row index, cells, shape and any reading details. Return `[]` to exclude a mark. Hovering an excluded mark leaves a pin visible. Missing mappings fail explicitly. Numeric and string IDs stay distinct. For a statistic, use the actual contributors to that reading, including ties. Sankey and chord use incident transfer IDs by default. Supply a mapping to follow a different unit such as trips inside an aggregated transfer.
 * Hover and keyboard focus preview a mark. Selection pins its current records. A preview temporarily takes precedence. Pass `selection: false` for application-controlled pins. Use `pin(origin)` and `preview(origin)` with a view name and mark ID, or pass `null` to clear either one. Highlighting leaves local selection, hit testing, chart styles and totals intact.
 * Read `links.state()` or supply `onChange` for the source, kind, original members and matches. Each match includes the target view, mark ID, relation and distinct counts (`shared`, `total`, `sourceTotal`). For design systems, override any combination of stroke, strokeWidth, dash, opacity and halo by relation or supply a function of the match. For example, `links.setStyles(mark => ({ strokeWidth: mark.view === "orders" ? 4 : 2 }))` changes emphasis by view. Use concrete Canvas colors for stroke and halo. Resolve CSS variables to color values before passing them in. Call `links.setStyles({})` to restore defaults. Independent attachments keep their own outlines and table descriptions until cleared or disposed.
 * Hovering and selection reuse the index. Automatic updates reuse unchanged views. A pin keeps its original records if a bin gains members, while a preview reads the new bin. Replacing the source generation retires its pin. A paused chart keeps its displayed readings until it presents the replacement.
 * For coordinated changes call `links.suspend()`, update the charts and mappings, then `await links.refresh()`. An explicit refresh rereads the mappings. If another chart changes during the read, the promise follows the latest attempt through publication or failure. Reapply an application pin to follow a changing category. A pin can be captured during a sibling refresh. If the source itself has changed, wait for `refresh()` before calling `pin()` so its displayed records are indexed. An awaited refresh rejects on failure. Supply `onError` for automatic refresh failures without an awaiting caller.
 
 The [packed browser checks](../scripts/check-cross-highlights.mjs) link every mounted chart type in both directions. Headless layouts have no interactive surface. The overlay follows committed geometry and does not interpolate intermediate animation frames.
+
+### Reopening linked charts
+
+A record pin follows the IDs the reader originally chose. A legend lock follows a label and uses its current records. If the sender on a delivery changes while the dashboard is closed, the old sender’s lock loses that delivery. Clearing the lock still reveals the original pin. The [four-view browser test](../scripts/check-linked-recovery.mjs) interrupts an HTTP correction and checks both behaviors with a line, grouped bars, a Sankey and a chord diagram.
+
+```ts
+import { linkCharts } from "@semiotic-experiment/static-host"
+
+const scope = "shipments:west:2026"
+const links = await linkCharts(scope, { routes: { chart: sankey }, ports: { chart: chord } })
+links.pin({ view: "routes", id: "node:North" })
+const saved = links.checkpoint()
+links.dispose()
+
+// Recreate the views from a complete delivery log or an authoritative edition.
+const next = await linkCharts(scope, {
+  routes: { chart: rebuiltSankey }, ports: { chart: rebuiltChord }
+}, { resume: saved })
+```
+
+- Save after all writes settle. A suspended or stale group rejects a checkpoint. Wait for `refresh()` to finish. Keep the same view names and give unrelated datasets different scopes.
+- The versioned checkpoint contains source IDs, so handle it like the underlying data. It survives a JSON round trip. It excludes data rows, hover, focus, geometry and styles. Save filters, local chart selections and the source edition separately. For a live line, [replay the log](line-ingestion.md#recovering-a-connection) before connecting the views.
+- Restoring uses the first complete index. A mismatched scope, unknown view, duplicate records in a pin or a lock without a restorable legend rejects the attachment. A label that left a surviving legend drops out. A later whole-generation reset of the pin’s source still retires the pin.
+- On the [regional dashboard](../../../docs/src/v4/RegionalComparison.jsx), choose an order and lock a region. Bookmark the comparison, change the dates and reopen the bookmark. The example rebuilds all five views with the saved ledger, dates, region, pin, locks, table visibility and highlight style. It keeps one bookmark in page memory. Reloading clears it.
 
 ### Linked legends
 

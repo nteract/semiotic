@@ -156,7 +156,9 @@ export async function mountSankey(container, request = {}, options = {}) {
       name: "sankey", title, description, width, height, semantics, draw, emphasize, contains, columns: ["Mark", "Value"],
       frame: network.frame
     })
-    const handle = network.handle(view, present, commits, { semanticScene: semantics })
+    const handle = network.handle(view, present, commits, {
+      semanticScene: semantics, contributorFrame: () => network.transferFrame(drawn)
+    })
     present(network.owner.snapshot())
     return handle
   } catch (error) {
