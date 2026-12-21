@@ -245,7 +245,9 @@ function releasedPlot(p: Record<string, unknown>, data: unknown[], group: unknow
       }
       const gap = (columns - 1) * 10
       const column = Math.min(natural, Math.floor((cap - gap) / columns))
-      margin.right = Math.max(margin.right, Math.max(100, columns * column + gap) + 13)
+      const reservation = Math.max(100, columns * column + gap) + 13
+      // V3 clampLegendReservation preserves 8px of plot when the original margins allow it.
+      margin.right = Math.max(margin.right, Math.min(reservation, outer - margin.left - 8))
     }
   }
   const plot = { width: outer - margin.left - margin.right, height: height - margin.top - margin.bottom }

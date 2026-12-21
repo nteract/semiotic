@@ -75,6 +75,8 @@ function checkLayout(read) {
     ({ id: "row-" + i, s: "region-" + i, x: i, y: i + 1, category: "All", value: i + 1 })) })
   for (const [props, width, height] of [[{}, 137, 100], [{ margin: "auto" }, 137, 100], [{ margin: 18 }, 189, 174],
     [{ showLegend: false }, 210, 100], [{ margin: { left: 25 } }, 182, 100],
+    [{ width: 180 }, 8, 100], [{ width: 180, margin: { right: 105 } }, 5, 100],
+    [{ width: 180, showLegend: false }, 70, 100],
     [crowded(6), 351, 100], [crowded(12), 337, 100], [{ ...crowded(18), width: 840 }, 506, 100]]) {
     for (const [component, split] of [["LineChart", { lineBy: "s", colorBy: "s" }],
       ["Scatterplot", { colorBy: "s" }], ["GroupedBarChart", { groupBy: "s" }], ["StackedBarChart", { stackBy: "s" }]]) {
