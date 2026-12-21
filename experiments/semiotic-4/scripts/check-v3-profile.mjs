@@ -72,6 +72,23 @@ if (process.argv[2] === "--reference") {
   const version = load("semiotic/package.json").version
   assert.equal(version, process.argv[4] ?? "3.15.0")
   const { renderChartWithEvidence } = load("semiotic/server")
+  if (["3.15.2", "3.15.3"].includes(version)) {
+    const data = ["Nord-Ouest", "Sud"].flatMap((s, i) => [{ x: 0, y: 15 + i, s }, { x: 1, y: 25 + i, s }])
+    for (const [props, width, height] of [[{}, 137, 100], [{ margin: "auto" }, 137, 100], [{ margin: 18 }, 189, 174]]) {
+      const { evidence, svg } = renderChartWithEvidence("LineChart",
+        { width: 320, height: 210, showLegend: true, data, lineBy: "s", colorBy: "s", ...props })
+      assert.equal(evidence.margin.right, 113)
+      assert.deepEqual([evidence.plot.width, evidence.plot.height], [width, height])
+      assert.equal(evidence.markCountByType.line, 2)
+      assert.match(svg, /Nord-Ouest/)
+    }
+    for (const field of ["nodeIdAccessor", "nodeIDAccessor"]) {
+      const { svg, evidence } = renderChartWithEvidence("Treemap", { width: 320, height: 210, [field]: "code",
+        data: { code: "world", children: [{ code: "alpha", value: 2 }, { code: "beta", value: 1 }] } })
+      assert.equal(evidence.nodeCount, 3)
+      for (const label of ["alpha", "beta"]) assert.ok(svg.includes(label), field + " retains " + label)
+    }
+  }
   const { regionalOrders } = await import("../examples/regional-orders.mjs")
   for (const corrected of [false, true]) {
     const rows = regionalOrders(corrected, true)
@@ -152,8 +169,12 @@ if (process.argv[2] === "--reference") {
   const { renderToString } = await import("react-dom/server")
   const { BarChart, LineChart, fromV3Chart, V3ProfileError } = await import("@semiotic-experiment/scatter-react/v3")
   const profile = await import("@semiotic-experiment/scatter-react/v3-profile")
-  assert.equal(profile.fromV3Chart, fromV3Chart)
   const options = { plot: { width: 360, height: 180 }, idField: "key" }
+  assert.equal(profile.fromV3Chart, fromV3Chart)
+  for (const margin of ["auto", 18]) {
+    assert.throws(() => fromV3Chart("LineChart", { ...line, margin }, options),
+      error => error.field === "margin" && error.message.includes("evidence.plot"))
+  }
   function render(component, props, Component) {
     const request = fromV3Chart(component, props, options)
     const fallback = JSON.parse(execFileSync(process.env.SEMIOTIC4_STATIC_BIN, ["frame"], { input: JSON.stringify(request) }))

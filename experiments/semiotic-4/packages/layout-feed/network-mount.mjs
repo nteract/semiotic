@@ -19,6 +19,20 @@ export async function openNetwork(chart, config, initial, shared, options, plot)
   let [frame, owner] = await openTogether(openChartFrame(chart, look, options, { plot }), create(given))
   let members, revision = 0, disposed = false
   let indexedRevision = -1, relationships
+  // A hierarchy represents its leaves in the source namespace. Build only
+  // on demand, from one admitted scene, without relying on traversal order.
+  function contributorFrame() {
+    active()
+    const nodes = selectedNetworkScene(owner.snapshot())?.nodes ?? []
+    const groups = new Map(nodes.map(({ id }) => [id, []]))
+    const parents = new Map()
+    for (const { id, parent } of nodes) if (parent != null) parents.set(id, parent)
+    const branches = new Set(parents.values())
+    for (const { id } of nodes) if (!branches.has(id)) {
+      for (let key = id; key != null; key = parents.get(key)) groups.get(key).push(id)
+    }
+    return { sourceRevision: revision, marks: Array.from(groups, ([id, members]) => ({ id, members })) }
+  }
   function active() { if (disposed) throw Error("Chart is disposed") }
   return {
     frame,
@@ -47,6 +61,7 @@ export async function openNetwork(chart, config, initial, shared, options, plot)
       })
       return members.handle({
         ...extra,
+        ...(["tree", "circle-pack", "orbit"].includes(chart) && { contributorFrame }),
         /** What the layout did with the request's intent, when it had one. */
         get intent() { return owner.snapshot().intent },
         push(input) {

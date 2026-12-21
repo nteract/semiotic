@@ -1,5 +1,5 @@
 import { matrixRowX } from "./solver-furniture.mjs"
-import { boxStatistics } from "./box-plot.mjs"
+import { boxStatistics, rankIds } from "./box-plot.mjs"
 
 // Source joins are prepared once per accepted solve. Native keys identify geometry;
 // each reading keeps its source identity even when labels contain punctuation.
@@ -51,18 +51,26 @@ function matrixReadings(chart, data, scene) {
   }
 }
 
-function distributionReadings(data) {
+function distributionReadings(chart, data) {
   const groups = new Map(data.groups.map(({ id, samples }) => {
     const { lower, upper, median, q1, q3, min, max } = boxStatistics(samples)
-    return [id, { samples: indexById(samples), values: { lower, upper, median: median.value,
+    let ranks
+    if (chart === "box") {
+      const lo = rankIds(samples, { value: lower }), hi = rankIds(samples, { value: upper })
+      ranks = { lower: lo, upper: hi, median: rankIds(samples, median), whisker: [...new Set([...lo, ...hi])],
+        quartiles: [...new Set([...rankIds(samples, q1), ...rankIds(samples, q3)])] }
+    }
+    return [id, { samples: indexById(samples), ranks, values: { lower, upper, median: median.value,
       whisker: lower + " to " + upper, quartiles: q1.value + " to " + q3.value, density: samples.length },
       range: min + " to " + max }]
   }))
   return ({ role, key: [id, sample] }) => {
     const group = groups.get(id)
     const value = sample === undefined ? group.values[role] : group.samples.get(sample).value
-    return [reading(id + " · " + role + (sample === undefined ? "" : " " + sample), value,
-      role === "density" ? "samples, range " + group.range : "", id)]
+    const row = reading(id + " · " + role + (sample === undefined ? "" : " " + sample), value,
+      role === "density" ? "samples, range " + group.range : "", id)
+    const members = sample !== undefined ? [sample] : group.ranks ? group.ranks[role] : [...group.samples.keys()]
+    return [{ ...row, members }]
   }
 }
 
@@ -96,7 +104,7 @@ function graphReadings(data, scene) {
 
 export function solverObservations(chart, data, scene) {
   if (data.series) return matrixReadings(chart, data, scene)
-  if (data.groups) return distributionReadings(data)
+  if (data.groups) return distributionReadings(chart, data)
   if (data.nodes) return graphReadings(data, scene)
   if (chart === "tile-map") return ({ key }) => [reading("Tile " + key.slice(0, 3).join("/"),
     Number(key[3]), "world copy", String((Number(key[1]) + Number(key[2])) % 2))]
@@ -108,7 +116,7 @@ export function solverObservations(chart, data, scene) {
     if (role === "cost-ring") return [reading("Cost ring " + id, maxCost * Number(id) / 4, "cost from " + data.origin, role)]
     if (role === "prefix") {
       const prefix = prefixes.get(JSON.stringify(key))
-      return [reading(key.join(" → "), prefix.count, "trajectories", key[0])]
+      return [{ ...reading(key.join(" → "), prefix.count, "trajectories", key[0]), members: prefix.trajectories }]
     }
     const row = sources.get(id)
     switch (role) {
@@ -116,7 +124,7 @@ export function solverObservations(chart, data, scene) {
       case "symbol": case "place": return [reading(id, row.value, "location " + row.position, id)]
       case "route": return [reading(id, row.from.join(", ") + " → " + row.to.join(", "), "route part " + copy, id)]
       case "word": return [reading(row.text, row.weight, "weight · " + id, id)]
-      case "trajectory": return [reading(id, row.states.join(" → "), "trajectory", id)]
+      case "trajectory": return [{ ...reading(id, row.states.join(" → "), "trajectory", id), members: [id] }]
       case "track": case "reading": return [reading(id + " · " + role, row.value, "domain " + (data.domain ?? [0, 100]).join(" to "), role)]
       default: return [reading(id, row.value, role, id)]
     }

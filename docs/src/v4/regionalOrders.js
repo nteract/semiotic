@@ -53,18 +53,16 @@ function boxReadings({ groups, inputs }) {
   const rank = reading => reading.sourceIds.map(id => id + " " + money(amounts.get(id))).join(", ")
   const labels = new Map()
   for (const { category, median, quartiles, whisker, outliers } of groups) {
-    const add = (mark, label, detail, members = mark.sourceIds) => labels.set(mark.markId, {
-      members: [...new Set(members)],
+    const add = (mark, label, detail) => labels.set(mark.markId, {
       heading: category + " " + label, detail, tip: category + " · " + label + "\n" + detail,
     })
     add(median, "median " + money(median.value), rank(median))
     const ends = [quartiles.q1, quartiles.q3]
-    add(quartiles, "middle 50%", ends.map(q => money(q.value) + " · " + rank(q)).join("\n"), ends.flatMap(q => q.sourceIds))
-    add(whisker, "whiskers", rank(whisker.lower) + " to " + rank(whisker.upper),
-      [...whisker.lower.sourceIds, ...whisker.upper.sourceIds])
+    add(quartiles, "middle 50%", ends.map(q => money(q.value) + " · " + rank(q)).join("\n"))
+    add(whisker, "whiskers", rank(whisker.lower) + " to " + rank(whisker.upper))
     add(whisker.lower, "lower whisker", rank(whisker.lower))
     add(whisker.upper, "upper whisker", rank(whisker.upper))
-    for (const outlier of outliers) add(outlier, "outlier", outlier.sourceId + " " + money(outlier.value), [outlier.sourceId])
+    for (const outlier of outliers) add(outlier, "outlier", outlier.sourceId + " " + money(outlier.value))
   }
   return labels
 }

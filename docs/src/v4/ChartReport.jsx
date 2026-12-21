@@ -55,6 +55,50 @@ function Method({ report }) {
   </details>
 }
 
+function MigrationGuide({ report, link }) {
+  const { migration: totals, charts } = report
+  const tools = charts.flatMap(c => c.migrations.map(({ name, action }) => ({ name, action, id: c.id })))
+    .sort((a, b) => a.name.localeCompare(b.name, "en"))
+  const paths = [
+    ["convert", totals.conversions, "Convert supported props"],
+    ["request", totals.requests, "Write a v4 request"],
+    ["layout", totals.layouts, "Draw the returned layout"],
+    ["retain", totals.retained, "Keep the v3 workflow"]
+  ]
+  return <details className="cr-study cr-migrations">
+    <summary>Moving from v3 · {totals.browserTools} of {totals.tools} tools map to {totals.browserViews} browser views</summary>
+    <p>Choose your v3 tool to see the entry point and what changes. A live feed can share a view with a fixed dataset.
+      Only {totals.conversions} tools have a <Link to="/v4/reference/v3-react-profile">prop converter</Link>, including {totals.wrappers} with a React wrapper.
+      Each accepts a subset of v3 props.</p>
+    <dl>{paths.map(([action, count, label]) =>
+      <div key={action}>
+        <dt><strong>{count}</strong> {label}</dt>
+        <dd>{tools.filter(t => t.action === action).map(t =>
+          <Link key={t.name} to={link({ chart: t.id })}>{t.name}</Link>
+        )}</dd>
+      </div>
+    )}</dl>
+    <p>These <a href={sourceUrl("scripts/lib/v4-docs-migrations.mjs")}>API decisions</a> cover v3 schema tools.
+      Check the ratings separately for interaction, rendering and runtime support.</p>
+  </details>
+}
+
+function MigrationNotes({ chart }) {
+  if (!chart.migrations.length) return null
+  return <section className="cr-study cr-migrations" aria-label="Moving from v3">
+    {chart.migrations.map(({ name, guidance, api, module, action, wrapper }) =>
+      <div key={name}>
+        <strong>{name}</strong>{" · "}
+        {api ? <>Use <code>{api}</code> from <code>{module}</code>.</> : "Keep this workflow in v3."}
+        {action === "convert" && <> See <Link to="/v4/reference/v3-react-profile">supported props</Link>.</>}
+        {wrapper && <> The React wrapper <code>{name}</code> from <code>{wrapper}</code> requires <code>portable</code>.</>}
+        {action === "layout" && <> Your application provides drawing and interaction. <a href={sourceUrl("experiments/semiotic-4/scripts/check-stream-families.mjs")}>Layout example</a></>}
+        <p>{guidance}</p>
+      </div>
+    )}
+  </section>
+}
+
 function Baseline({ report, comparison, setComparison }) {
   const input = useRef(null)
   const [issue, setIssue] = useState("")
@@ -274,7 +318,7 @@ function Card({ report, group, link, chart, changes, update, only }) {
     </div>
     <p className="cr-meta">{[chart.family, chart.surface, chart.component, chart.mount, chart.adapterName !== chart.component && chart.adapterName].filter(Boolean).join(" · ")}</p>
     {chart.nativeSource && <NativeExample chart={chart} />}
-    {chart.v3Names.length > 0 && <p className="cr-hint">Related v3 tools · {chart.v3Names.join(" · ")}</p>}
+    <MigrationNotes chart={chart} />
     <div className="cr-filters">
       <Field label="Chart" value={chart.id} onChange={chart => update({ chart })}>
         {report.charts.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
@@ -374,6 +418,7 @@ function Report({ report }) {
           </Link>
         })}
       </nav>
+      <MigrationGuide report={report} link={link} />
     </>}
     <p className="cr-hint">{report.scope}</p>
     <Baseline report={report} comparison={comparison} setComparison={setComparison} />

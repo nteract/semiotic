@@ -68,6 +68,10 @@ export async function mountTreemap(container, request = {}, options = {}) {
     return page
   }
   let prior = new Set(), themed
+  function contributorFrame() {
+    active()
+    return { sourceRevision: revision, marks: Array.from(prior, id => ({ id, members: [id] })) }
+  }
   function present(report, flags = {}) {
     const drawn = leaves(report)
     const fit = fitOf(report)
@@ -104,7 +108,7 @@ export async function mountTreemap(container, request = {}, options = {}) {
   try {
     view = createRectView(container, { title, description, animation, ...options,
       ...(policy && { animation: false, partition: { right: plot.width * 582 / 600, bottom: plot.height * 382 / 400 } }), inline: frame.inline, reading: frame.reading,
-      observations: frame.observations,
+      observations: frame.observations, contributors: contributorFrame,
       linkRow(mark) {
         return { cells: [...mark.cells], details: { relationships: mark.relationships(mark.id) } }
       },
@@ -120,11 +124,12 @@ export async function mountTreemap(container, request = {}, options = {}) {
       get intent() { return owner.snapshot().intent },
       get animation() { return view.animation },
       get presentationError() { return view.presentationError },
-      semanticScene: semantics,
+      semanticScene: semantics, contributorFrame,
       push(input) {
         const report = owner.push(input)
         if (Array.isArray(input) && !input.length) view.present({ revision, sourceChanged: false })
         else {
+          view.retainContributors()
           revision++
           members.changed()
           present(report)
@@ -143,6 +148,7 @@ export async function mountTreemap(container, request = {}, options = {}) {
           next.dispose()
           throw Error("Chart is disposed")
         }
+        view.retainContributors()
         const previous = owner
         owner = next
         previous.dispose()

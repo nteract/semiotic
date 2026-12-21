@@ -367,10 +367,10 @@ export function plainChartFrame(chart) {
  * The part of a mount's handle every chart shares. `view` is the Canvas view
  * and `refresh` redraws the chart after its look changed.
  */
-export function frameHandle(frame, view, refresh) {
+export function frameHandle(frame, view, refresh, resizes = () => 0) {
   let geometryRevision = 0
   return {
-    get geometryRevision() { return geometryRevision },
+    get geometryRevision() { return geometryRevision + resizes() },
     /** What the reader is doing: the hovered, focused and selected marks, frozen. */
     state() { return frame.observations.state() },
     /** Hear every later change of `state()`. Returns the function that stops it. */
@@ -404,11 +404,15 @@ export function frameHandle(frame, view, refresh) {
  * `refresh` redraws the chart in the look now in force.
  */
 export function chartMembers(frame, view, revision, refresh) {
-  let generation = 0
+  let generation = 0, resizes = 0
   const answers = chartAnswers(view, revision, () => generation)
   return {
+    resized() {
+      resizes++
+      frame.observations.geometryChanged()
+    },
     handle(extra) {
-      const shared = Object.assign(frameHandle(frame, view, refresh), answers.members)
+      const shared = Object.assign(frameHandle(frame, view, refresh, () => resizes), answers.members)
       // Preserve live getters on both the shared handle and the chart-specific members.
       return Object.defineProperties(shared, Object.getOwnPropertyDescriptors(extra))
     },

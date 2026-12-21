@@ -1,3 +1,4 @@
+import { observeSize } from "./observe-size.mjs"
 import { HostError } from "./dist/errors.js"
 import { hasRectFill, hasRectStroke, rectCanvas } from "./dist/rect-canvas.js"
 import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./dist/keyboard.js"
@@ -531,10 +532,9 @@ export function createRectView(container, options) {
     })
   }
   // Position relative to the final plot bounds, after resize delivery.
-  const observer = win.ResizeObserver && new win.ResizeObserver(schedulePosition)
+  const observer = observeSize(plot, schedulePosition)
   // A bitmap follows its box whether or not it is read.
   if (!observer) win.addEventListener("resize", schedulePosition, { signal: listeners.signal })
-  observer?.observe(plot)
   bitmap?.resize()
   // A bitmap follows neither the pixel ratio nor forced colors by itself.
   const display = watchDisplay(win, state => {

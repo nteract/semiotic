@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
+import networkFamilies from "../../../experiments/semiotic-4/fixtures/network-author/families.json"
+import networkFlows from "../../../experiments/semiotic-4/fixtures/network-author/flows.json"
+import physicsCases from "../../../experiments/semiotic-4/fixtures/physics/review.json"
 import { nativeCharts, styledNativeCharts } from "../../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
+import { fromV3Chart } from "../../../experiments/semiotic-4/packages/react/src/v3-profile.ts"
+import { reviewMigrations } from "../../../scripts/lib/v4-docs-migrations.mjs"
 import { buildReportCard } from "../../../scripts/lib/v4-docs-report-card.mjs"
 import { handbookRoute, publishedHref } from "./pagesPaths.js"
 import { countStates, compareReports, reportRows } from "./reportModel.js"
@@ -20,6 +25,7 @@ describe("chart report", () => {
     for (const [name, id] of [
       ["RealtimeSwarmChart", "scatter"], ["TemporalHistogram", "histogram"],
       ["RealtimeLineChart", "line"], ["ParallelCoordinatesRecipe", "parallel-coordinates"],
+      ["RealtimeHistogram", "histogram"], ["RealtimeHeatmap", "heatmap"], ["RealtimeWaterfallChart", "waterfall"],
       ["MinimapChart", "minimap"], ["CalendarHeatmapRecipe", "calendar-heatmap"], ["RidgelinePlot", "ridgeline"]
     ]) {
       expect(reportRows(charts, checks, new URLSearchParams({ q: name }))).toEqual([chart(id)])
@@ -28,6 +34,68 @@ describe("chart report", () => {
       expect(chart(id).surface).toBe("V3 only")
       expect(ratings(id)["consumer-read-react"].state).toBe("gap")
     }
+  })
+  it("counts browser destinations separately from migration work for each tool", () => {
+    expect(report.migration).toEqual({
+      tools: 65, browserTools: 49, browserViews: 43, conversions: 5, wrappers: 2, requests: 44, layouts: 11, retained: 5
+    })
+    for (const c of charts) {
+      expect(c.migrations.map(r => r.name)).toEqual(c.v3Names)
+      for (const route of c.migrations) {
+        if (route.action === "request") expect(route.api).toBe(c.mount)
+        if (route.action === "layout") expect(c.surface).toBe("Headless")
+        if (route.action === "retain") expect(route).not.toHaveProperty("api")
+      }
+    }
+    const routes = charts.flatMap(c => c.migrations)
+    expect(routes.filter(r => r.action === "retain").map(r => r.name).sort()).toEqual([
+      "BigNumber", "CalendarHeatmapRecipe", "FlowCircuitChart", "MinimapChart", "RidgelinePlot"
+    ])
+    expect(chart("FlowCircuitChart").surface).toBe("Headless")
+    expect(chart("process").migrations[0].api).toBe("createNetworkChart")
+    expect(chart("CollisionSwarmChart").migrations[0].api).toBe("createPhysicsChart")
+    expect(chart("swarm").migrations[0].api).toBe("mountSwarm")
+    expect(chart("scatter").migrations.find(r => r.name === "RealtimeSwarmChart")).toMatchObject({
+      action: "request", api: "mountScatterplot", module: "@semiotic-experiment/scatter-host"
+    })
+    expect(chart("histogram").migrations.map(r => r.api)).toEqual(Array(3).fill("mountHistogram"))
+  })
+  it("only recommends layout recipes exercised by the stream-family checks", () => {
+    const network = [...networkFamilies, ...networkFlows].map(c => c.input.kind)
+    const physics = physicsCases.map(c => c.source.recipe.chart)
+    for (const c of charts) {
+      for (const route of c.migrations.filter(r => r.action === "layout")) {
+        if (route.api === "createNetworkChart") expect(network).toContain(c.id)
+        else {
+          expect(route.api).toBe("createPhysicsChart")
+          expect(physics).toContain(route.name)
+        }
+      }
+    }
+  })
+  it("checks converter claims against the v3 profile, including aliases of convertible charts", () => {
+    const options = { plot: { width: 360, height: 180 } }
+    const data = [{ id: "a", x: 1, y: 2, value: 2, category: "East", series: "A" }]
+    const routes = charts.flatMap(c => c.migrations)
+    expect(routes.filter(r => r.wrapper).map(r => r.name).sort()).toEqual(["BarChart", "LineChart"])
+    for (const { name, action } of routes) {
+      const props = { data }
+      if (name === "GroupedBarChart") props.groupBy = "series"
+      if (name === "StackedBarChart") props.stackBy = "series"
+      const convert = () => fromV3Chart(name, props, options)
+      if (action === "convert") expect(convert().plot).toEqual(options.plot)
+      else expect(convert).toThrow(/at component:/)
+    }
+  })
+  it("requires explicit review of new names, even if a v4 component already has the name", () => {
+    const tools = charts.flatMap(c => c.v3Names).map(name => ({ function: { name } }))
+    const review = input => reviewMigrations(charts.map(c => ({ ...c })), input)
+    expect(() => review([...tools, { function: { name: "TileMap" } }])).toThrow(/TileMap/)
+    expect(() => review([...tools, tools[0]])).toThrow(/duplicate/)
+    expect(() => review(tools.slice(1))).toThrow(/Stale/)
+    const noPush = structuredClone(charts)
+    noPush.find(c => c.id === "histogram").outcomes["consumer-push-javascript"].state = "unknown"
+    expect(() => reviewMigrations(noPush, tools)).toThrow(/RealtimeHistogram/)
   })
   it("keeps executable consumer coverage independent of exports and full fidelity", () => {
     const group = groups.find(g => g.id === "consumers")
@@ -71,6 +139,14 @@ describe("chart report", () => {
     expect(chart("table")).toMatchObject({ surface: "Suggestion" })
     expect(chart("waterfall").adapterName).toBe("Waterfall")
     expect(chart("circlepack").mount).toBe("mountCirclePack")
+  })
+  it("counts retained samples, leaves and journeys independently of explicit application mappings", () => {
+    const retained = charts.filter(c => c.outcomes.contributors.state === "met")
+    expect(retained).toHaveLength(20)
+    for (const id of ["box", "dot", "swarm", "violin"]) expect(ratings(id).contributors.note).toContain("unique across groups")
+    for (const id of ["tree", "circlepack", "orbit", "treemap"]) expect(ratings(id).contributors.note).toContain("leaves")
+    expect(ratings("motif-braid").contributors.note).toContain("trajectories")
+    expect(ratings("chord").contributors.state).toBe("limited")
   })
   it("credits opt-in bar contributors only for views that retain the source IDs", () => {
     for (const id of ["bar", "grouped-bar", "stacked-bar"]) {

@@ -1,3 +1,4 @@
+import { observeSize } from "./observe-size.mjs"
 import { keyedTable } from "./dist/keyed-table.js"
 import { watchDisplay, systemInk } from "./dist/display.js"
 import { semanticBox } from "./dist/semantic.js"
@@ -245,12 +246,13 @@ function mount(kind, component) {
     }
     observations.subscribe(state => table.track(state.selected?.id ?? null, state.hovered?.id ?? state.focused?.id ?? null))
     const unsubscribe = owner.subscribe(() => render())
-    let observer
+    let observer, resizeFrame
     function dispose() {
       if (disposed) return
       disposed = true
       unsubscribe()
       observer?.disconnect()
+      if (resizeFrame !== undefined) doc.defaultView.cancelAnimationFrame(resizeFrame)
       display?.dispose()
       layer?.dispose()
       table.dispose()
@@ -268,9 +270,15 @@ function mount(kind, component) {
       forced = display.state().forcedColors
       container.appendChild(root)
       render()
-      const Resize = doc.defaultView?.ResizeObserver
-      observer = Resize && new Resize(moved)
-      observer?.observe(plot)
+      // Moving a tooltip can change the observed layout, especially with
+      // wrapped labels. Wait for resize delivery to finish before writing.
+      observer = observeSize(plot, () => {
+        if (!tip.visible || resizeFrame !== undefined) return
+        resizeFrame = doc.defaultView.requestAnimationFrame(() => {
+          resizeFrame = undefined
+          moved()
+        })
+      })
     } catch (error) {
       dispose()
       throw error

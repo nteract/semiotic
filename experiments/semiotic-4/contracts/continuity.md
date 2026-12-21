@@ -52,6 +52,16 @@ shifts.push({ id: "D", wait: 22, team: "South", shift: "AM" })
 
 Give the status element `role="status"`. Keep keyboard focus under the reader's control. `follow` coalesces synchronous pushes, ignores hover and focus changes and returns an unsubscribe function. A paused view follows the displayed revision. A manual read refuses a disagreement between the committed data and the displayed revision.
 
+## Following a record into a summary or hierarchy
+
+For a box plot, violin, dot plot or swarm, set each sample’s `id` to the same source ID used by the other charts. IDs must be unique across groups for automatic linking. If two groups both start numbering at zero, supply an explicit `members` mapping. A single dot, swarm point or outlier carries its own sample ID. A violin density represents the entire group. Box marks use the [rank witnesses](chart-solvers.md#tracing-a-box-plot), including ties and both observations for interpolation. A quartile box joins the two quartile witnesses and a whisker line joins its two endpoints.
+
+A tree, cluster, circle pack or orbit joins each parent to all its descendant leaf IDs. A treemap draws only leaves. The link describes membership, independent of area or a supplied parent weight. For example, a department containing orders A and B shares the group of those two orders. Moving B to a different department leaves only part of the group under the old parent. If each leaf is itself an aggregate, pass a mapping for the underlying records.
+
+A motif braid uses each complete trajectory’s source ID and the solver’s list of those IDs for every shared prefix. A trajectory can cross several prefixes. Count distinct records when reporting the size of a selection.
+
+Pass these charts directly to `linkCharts` or `reader.read`. Use one namespace for the same records and a fresh scope when replacing them with an unrelated dataset. Explicit mappings take precedence.
+
 ## Other frames and readers
 
 For single, grouped and stacked bars, [publish the contributors](v3-react-profile.md#publishing-a-filtered-total) and call `source.read(chart)` directly. A pin follows the original source records if a correction moves them between categories or series. A legend lock follows the named series when the records change.

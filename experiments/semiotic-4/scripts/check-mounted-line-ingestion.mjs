@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { once } from "node:events"
+import { createServer } from "node:http"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball] = process.argv.slice(2)
@@ -155,6 +157,116 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.deepEqual(migration.corrected.map(row => [row.x,row.y]), [[2,4],[3,8]])
   assert.match(migration.invalid, /numeric x value/)
   assert.deepEqual(migration.recovery, { id: "@semiotic:line:2", x: Date.UTC(2020,2,1), y: 1 })
+  const replay = await page.evaluate(async () => {
+    const { createLineReplay, mountLine } = await import("@semiotic-experiment/static-host")
+    const root = document.querySelector("main")
+    const spec = { eventTime: { lateness: 5 }, capacity: 3, animation: false }
+    const stream = "orders:1"
+    const batch = (offset, rows, op = "push") => ({ stream, offset, op, rows })
+    const row = (id, x, y) => ({ id, x, y })
+    const seed = batch(1, [row("a", 0, 4), row("b", 10, -3), row("held", 20, 5)])
+    const late = batch(2, [row("late", 3, 6), row("next", 30, 2)])
+    const corrected = batch(3, [row("b", 10, 7), row("held", 20, 5), row("next", 30, 2)], "replace")
+    const flush = { stream, offset: 4, op: "flush" }
+    const refusal = async fn => {
+      try { await fn() } catch (e) { return e.message }
+      throw Error("Expected refusal")
+    }
+    async function run(resume) {
+      const chart = mountLine(root, spec)
+      try {
+        const reader = await createLineReplay(chart, stream, resume)
+        const state = async () => {
+          const { rows, ingestion } = (await chart.push([])).scene
+          const { sourceRevision, selected } = chart.state()
+          return { ids: rows.map(r => r.id), ingestion, sourceRevision, selected,
+            table: root.querySelector("tbody").textContent, checkpoint: reader.checkpoint() }
+        }
+        const incomplete = resume && await refusal(() => reader.checkpoint())
+        const first = reader.apply(seed)
+        const busy = await refusal(() => reader.apply(seed))
+        await first
+        if (!resume) chart.select("b")
+        const start = await state()
+        const duplicate = await reader.apply(seed)
+        const gap = await refusal(() => reader.apply(corrected))
+        const missingId = await refusal(() => reader.apply(batch(2, [{ x: 4, y: 5 }])))
+        const malformed = await refusal(() => reader.apply({ ...late, op: "flush" }))
+        const wrong = await refusal(() => reader.apply({ ...late, stream: "orders:2" }))
+        const rejected = await refusal(() => reader.apply(batch(2, [row("new", 29, 3), row("held", 32, 7)])))
+        const afterRefusal = await state()
+        await reader.apply(late)
+        const released = await state()
+        await reader.apply(corrected)
+        const updated = await state()
+        await reader.apply(flush)
+        const afterFlush = await state()
+        await reader.apply(batch(5, [row("far", 40, 4), row("ahead", 50, 9)]))
+        return { ...(resume && { incomplete }), busy, start, duplicate, gap, missingId, malformed, wrong, rejected, afterRefusal, released, updated, afterFlush, end: await state() }
+      } finally { chart.dispose() }
+    }
+    const uninterrupted = await run()
+    const restored = await run(JSON.parse(JSON.stringify(uninterrupted.start.checkpoint)))
+    const paused = mountLine(root, { ...spec, animation: true })
+    const suspension = {}
+    try {
+      await paused.ready
+      await paused.animation.ready
+      const reader = await createLineReplay(paused, stream, uninterrupted.start.checkpoint)
+      paused.animation.setPaused(true)
+      suspension.start = await refusal(() => createLineReplay(paused, stream))
+      suspension.before = await refusal(() => reader.apply(seed))
+      paused.animation.setPaused(false)
+      const applying = reader.apply(seed)
+      paused.animation.setPaused(true)
+      suspension.during = await refusal(() => applying)
+      suspension.cursor = [reader.offset, reader.recovered]
+      paused.animation.setPaused(false)
+      suspension.retry = await reader.apply(seed)
+      suspension.checkpoint = reader.checkpoint()
+      suspension.revision = paused.state().sourceRevision
+    } finally { paused.dispose() }
+    const chart = mountLine(root, spec)
+    try {
+      const mismatch = await createLineReplay(chart, stream, { ...uninterrupted.start.checkpoint, selected: "unknown" })
+      const missing = await refusal(() => mismatch.apply(seed))
+      const blocked = await refusal(() => mismatch.apply(late))
+      return { uninterrupted, restored, suspension, missing, blocked, recovered: mismatch.recovered }
+    } finally { chart.dispose() }
+  })
+  assert.match(replay.suspension.start, /Resume presentation before starting/)
+  assert.match(replay.suspension.before, /retry offset 1/)
+  assert.match(replay.suspension.during, /retry offset 1/)
+  assert.deepEqual(replay.suspension.cursor, [0, false])
+  assert.equal(replay.suspension.retry, "accepted")
+  assert.equal(replay.suspension.revision, 1)
+  assert.deepEqual(replay.suspension.checkpoint, replay.uninterrupted.start.checkpoint)
+  assert.match(replay.missing, /Checkpoint selection is missing/)
+  assert.match(replay.blocked, /Restart replay/)
+  assert.equal(replay.recovered, false)
+  const { incomplete, ...restored } = replay.restored
+  assert.match(incomplete, /replay to complete/)
+  assert.deepEqual(restored, replay.uninterrupted)
+  assert.match(restored.busy, /Await/)
+  assert.equal(restored.duplicate, "duplicate")
+  assert.match(restored.gap, /offset 2/)
+  assert.match(restored.wrong, /another stream/)
+  assert.match(restored.missingId, /stable string IDs/)
+  assert.match(restored.malformed, /flush cannot carry/)
+  assert.match(restored.rejected, /duplicateId/)
+  assert.deepEqual(restored.afterRefusal, restored.start)
+  assert.equal(restored.start.ingestion.held, 1)
+  assert.equal(restored.released.ingestion.lateCount, 1)
+  assert.equal(restored.released.ingestion.latestEventTime - 5, 25)
+  assert.equal(restored.released.ingestion.releasedThrough, 20)
+  assert.deepEqual(restored.released.ids, ["a", "b", "held"])
+  assert.equal(restored.updated.selected.id, "b")
+  assert.ok(restored.updated.selected.cells.includes("7"))
+  assert.deepEqual(restored.afterFlush.ids, ["b", "held", "next"])
+  assert.equal(restored.end.sourceRevision, 5)
+  assert.equal(restored.end.selected, null)
+  assert.deepEqual(restored.end.ids, ["held", "next", "far"])
+  await checkReconnect(page)
   const boundary = await page.evaluate(async () => {
     const { mountLine } = await import("@semiotic-experiment/static-host")
     const owner = mountLine(document.querySelector("main"), {
@@ -174,5 +286,59 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   ])
   assert.match(boundary.table, /sample range 8 to 8/)
   assert.match(boundary.table, /sample range 11 to 11/)
-  console.log(browserEngine + " verified line field and ID migration, ordered concurrent updates, event-time rollback, failure and retry, hover, keyboard access and clear.")
+  console.log(browserEngine + " verified line field and ID migration, ordered concurrent updates, event-time rollback, reconnect, replay, hover, keyboard access and clear.")
 }, "@semiotic-experiment/static-host")
+
+async function checkReconnect(page) {
+  const requested = []
+  const stream = "sales"
+  const rows = [{ id: "a", x: 1, y: 3 }, { id: "b", x: 2, y: 5 }]
+  const first = { stream, offset: 1, op: "push", rows }
+  const corrected = { stream, offset: 2, op: "replace", rows: [rows[0], { ...rows[1], y: 8 }] }
+  const server = createServer((req, res) => {
+    requested.push(req.url)
+    const body = JSON.stringify(requested.length === 1 ? [first] : [first, corrected])
+    res.writeHead(200, { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json",
+      "Content-Length": Buffer.byteLength(body), "Cache-Control": "no-store", Connection: "close" })
+    // Break the connection midway through the correction. The next response
+    // overlaps the last complete batch, as an at-least-once source can do.
+    res.end(requested.length === 2 ? body.slice(0, -15) : body)
+  })
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  try {
+    const result = await page.evaluate(async url => {
+      const { createLineReplay, mountLine } = await import("@semiotic-experiment/static-host")
+      const chart = mountLine(document.querySelector("main"), { animation: false })
+      try {
+        const reader = await createLineReplay(chart, "sales")
+        async function receive() {
+          const response = await fetch(url + (reader.offset + 1))
+          const statuses = []
+          for (const delivery of await response.json()) statuses.push(await reader.apply(delivery))
+          return statuses
+        }
+        await receive()
+        chart.select("b")
+        const before = reader.checkpoint()
+        let interrupted = false
+        try { await receive() } catch { interrupted = true }
+        const after = reader.checkpoint()
+        const statuses = await receive()
+        const { selected, sourceRevision } = chart.state()
+        return { before, after, interrupted, statuses, selected, sourceRevision }
+      } finally { chart.dispose() }
+    }, "http://127.0.0.1:" + server.address().port + "/from/")
+    assert.deepEqual(requested, ["/from/1", "/from/2", "/from/2"])
+    assert.equal(result.interrupted, true)
+    assert.deepEqual(result.before, { stream, offset: 1, selected: "b" })
+    assert.deepEqual(result.after, result.before)
+    assert.deepEqual(result.statuses, ["duplicate", "accepted"])
+    assert.equal(result.sourceRevision, 2)
+    assert.equal(result.selected.id, "b")
+    assert.ok(result.selected.cells.includes("8"))
+  } finally {
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+  }
+}

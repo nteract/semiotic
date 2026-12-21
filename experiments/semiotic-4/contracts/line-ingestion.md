@@ -2,6 +2,29 @@
 
 The ordinary `mountLine` accepts initial rows, subsequent pushes, or both. Set `eventTime` when observations arrive out of timestamp order. Set `aggregate` when each plotted point should summarize a time interval. The Rust owner applies both settings to initial and pushed rows in arrival order.
 
+## Recovering a connection
+
+Use `createLineReplay` from `@semiotic-experiment/static-host` when the producer can replay an immutable ordered log. Give the stream a new identity if its history or initial request changes. Start from the same initial data and options each time.
+
+```js
+import { createLineReplay, mountLine } from "@semiotic-experiment/static-host"
+
+const chart = mountLine(element, { capacity: 120, eventTime: { lateness: 5000 }, animation: false })
+const reader = await createLineReplay(chart, "meters:7")
+await reader.apply({ stream: "meters:7", offset: 1, op: "push",
+  rows: [{ id: "a", x: 1000, y: 3 }, { id: "b", x: 8000, y: 6 }] })
+chart.select("a")
+const checkpoint = reader.checkpoint()
+```
+
+Keep the same reader across a socket reconnect. Request `reader.offset + 1`. Await each delivery before requesting another. A previously accepted offset returns `"duplicate"`, even if the sender changed its payload. Never reuse an accepted offset for a correction. A gap, overlapping write, invalid batch or different stream rejects without advancing the cursor. Retry a rejected batch at the same offset. Use this reader as the only data writer.
+
+For a cold restart, mount a fresh chart and pass the saved checkpoint as the third argument. Replay from offset 1 including each flush and replacement. The reader restores the selected ID when it reaches the saved offset. Wait for `reader.recovered` before showing the recovered answer or saving another checkpoint. If the saved ID cannot be selected at the checkpoint, recovery fails. Discard that chart and restart with the matching request and log. No rows are stored in the checkpoint. Visible marks alone cannot reconstruct held events, closed windows or the ordering boundary. If the log is incomplete, fetch the missing prefix or restart from a complete authoritative snapshot under a new stream identity.
+
+Use `op: "replace"` with the complete corrected input in arrival order to start a fresh ingestion generation. Supply stable IDs on every row. A surviving selection follows its ID. Eviction clears it. Replacement recalculates the watermark and late count from that input. Use `op: "flush"` without rows only at an actual ordering boundary. A network disconnect alone should leave the tail held. Start replay with presentation active. If presentation pauses while restoring the checkpoint, resume it and retry the same offset. The reader remembers an in-flight write so the retry can select the point without adding the batch twice.
+
+The [packed browser exercise](../scripts/check-mounted-line-ingestion.mjs) cuts off a local HTTP response during a correction. The client requests offset 2 again, ignores the overlapping first batch and keeps the corrected reading selected. A separate cold replay checks a held event, a late arrival, a replacement, a flush and eviction.
+
 ## Several regions on one timeline
 
 ```js

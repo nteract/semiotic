@@ -31,7 +31,24 @@ export function RegionalChange() {
 
 To carry a scale across snapshots, pass two increasing finite bounds that include every drawable observation. A bar's `valueExtent` must also include zero. The adapter maps it to `yExtent` for vertical bars and `xExtent` for horizontal bars. The table always reads category first. A partial, clipping or empty-data range raises `V3ProfileError` because an expanding v4 domain would change the comparison.
 
-### Carrying a label through server rendering
+### Moving a narrow plot
+
+When preserving the inner plot, pass the `width` and `height` from the released renderer’s `evidence.plot` as `options.plot`. The outer size includes room for the labels and legend. The v4 host measures those again. The converter refuses `margin` and `showLegend` with a field-specific remedy. It also refuses `animate`. Configure motion separately on the host.
+
+On both 3.15.2 and 3.15.3, the [two-series reference](../scripts/check-v3-profile.mjs) at 320 by 210 reserves 113 pixels on the right. Both an omitted margin and `"auto"` leave 137 by 100 for the plot. With `margin: 18`, the same key leaves 189 by 174. Those dimensions depend on the input and labels. On treemaps the reference checks both `nodeIdAccessor` and `nodeIDAccessor` against the same three node names. For v4 map the chosen key to each node’s `id` and to its children’s `parent`.
+
+## Testing a staged upgrade
+
+The [upgrade check](../scripts/check-v3-upgrade.mjs) installs React 19.3.1 and Semiotic 3.15.2 in a temporary app, upgrades to 3.15.3, then adds the three packed v4 packages. It exercises the released renderer again with both versions present. It checks the v4 geometry, server markup and rejected options before and after removing v3. Run it from the experiment with the native binaries on the path or set `SEMIOTIC4_STATIC_BIN` and `SEMIOTIC4_SCATTER_BIN` to absolute paths.
+
+```sh
+node scripts/check-v3-upgrade.mjs ./semiotic-experiment-scatter-react-*.tgz \
+  ./semiotic-experiment-static-host-*.tgz ./semiotic-experiment-scatter-host-*.tgz
+```
+
+The [conversion-only install](../scripts/check-profile-install.mjs) tests the separate case of importing the profile in a project without React. Hydration uses the browser exercise below.
+
+## Carrying a label through server rendering
 
 `LineChart` and `BarChart` accept a small subset of `annotations`. Use `type: "label"`, string `label`, optional unique `id` and optional numeric offsets. Pick a stable string `pointId` or supply both coordinates. A line takes numeric `x` and `y`. A bar takes `category` and `value`. Complete coordinates take precedence when both forms are present in a v3 input. A line's optional `pointIdAccessor` must name the same field as `options.idField` (default `id`). After `prepareV3Bars` aggregates rows, a single bar's ID is its category.
 

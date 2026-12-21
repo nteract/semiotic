@@ -32,7 +32,24 @@ async function readText(path) {
 const ratings = await fetch(new URL("/chart-report.json", origin))
 assert.equal(ratings.status, 200)
 assert.match(ratings.headers.get("content-type") ?? "", /^application\/json\b/i)
-assert.deepEqual(await ratings.json(), JSON.parse(JSON.stringify(buildReportCard(frameExamples))))
+const report = await ratings.json()
+assert.deepEqual(report, JSON.parse(JSON.stringify(buildReportCard(frameExamples))))
+
+// Docs preparation has built the browser packages by this point. Verify the
+// suggested imports through each manifest, independently of the gallery labels.
+const hosts = new Map()
+for (const folder of ["browser", "static-host", "layout-feed"]) {
+  const root = new URL("../experiments/semiotic-4/packages/" + folder + "/", import.meta.url)
+  const manifest = JSON.parse(readFileSync(new URL("package.json", root), "utf8"))
+  hosts.set(manifest.name, await import(new URL(manifest.exports["."].import, root)))
+}
+for (const { migrations } of report.charts) {
+  for (const { name, action, module, api } of migrations) {
+    if (action === "request" || action === "layout") {
+      assert.equal(typeof hosts.get(module)?.[api], "function", name + " needs " + api + " from " + module)
+    }
+  }
+}
 
 for (const name of ["llms.txt", "llms-full.txt"]) {
   const archive = await readText("/v3/" + name)
