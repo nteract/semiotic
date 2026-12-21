@@ -176,11 +176,16 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
       group.style.display = series.length ? "flex" : "none"
       roving.refresh()
       style()
-      if (hadFocus && focused !== doc.activeElement) {
-        const next = focused && group.contains(focused) ? focused : group.firstElementChild ?? plot
+      // Reordering a surviving button must not restart a dismissed preview.
+      // A replacement button, however, receives a new keyboard preview.
+      const restore = hadFocus && focused !== doc.activeElement
+      const retained = focused instanceof doc.defaultView!.HTMLElement && group.contains(focused)
+      if (restore && retained) focused.focus({ preventScroll: true })
+      updating = false
+      if (restore && !retained) {
+        const next = group.firstElementChild ?? plot
         if (next instanceof doc.defaultView!.HTMLElement) next.focus({ preventScroll: true })
       }
-      updating = false
     },
     dispose() {
       roving.dispose()

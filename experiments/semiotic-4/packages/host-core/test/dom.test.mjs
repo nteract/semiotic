@@ -64,6 +64,23 @@ test("legend locks follow names through reorder, release independently and survi
   assert.equal(doc.querySelector('[role="toolbar"]'), null)
 })
 
+test("a replacement legend key previews the series that receives focus", () => {
+  const { doc, plot } = page()
+  const legend = seriesLegend(plot, "Visits", () => {})
+  doc.body.append(legend.element)
+  const show = labels => legend.update(labels.map(label => ({ label, fill: "red" })), (_, fill) => fill)
+  show(["Day", "Night"])
+  legend.element.lastElementChild.focus()
+  assert.equal(legend.state().preview, "Night")
+  show(["Day"])
+  assert.equal(doc.activeElement, legend.element.firstElementChild)
+  assert.equal(legend.state().preview, "Day")
+  assert.deepEqual([...legend.indices()], [0])
+  doc.activeElement.blur()
+  assert.equal(legend.indices(), undefined)
+  legend.dispose()
+})
+
 const box = { left: 10, top: 10, width: 8, bottom: 18 }
 const press = (window, target, key, init = {}) => {
   const event = new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })
