@@ -81,9 +81,11 @@ function rowText(row, source) {
   }
   const values = row.cells.map((value, i) => source.columns[i] + ": " + (value === null ? "missing" : String(value)))
   if (row.details?.barTrace) {
-    const { aggregate, inputs, revision, unit } = row.details.barTrace
-    values.push(aggregate + " in " + unit + " from " + inputs.length +
+    const { aggregate, inputs, revision, unit, denominator } = row.details.barTrace
+    const label = !inputs.length ? "filled zero" : aggregate === "identity" ? "reading" : aggregate
+    values.push(label + " in " + unit + " from " + inputs.length +
       (inputs.length === 1 ? " record" : " records") + " at source revision " + revision)
+    if (denominator !== undefined) values.push("stack total magnitude " + denominator + " " + unit)
   }
   if (row.details?.sizeLabel !== undefined) {
     values.push(row.details.sizeLabel + ": " + (row.details.size ?? "missing"))
@@ -135,9 +137,10 @@ const explanations = {
 }
 
 function answer(source, request, generation, sameSource = true) {
-  if (source.component === "BarChart") checkBarContributors(source.rows)
   const q = request.question
   const complete = source.offset === 0 && source.nextOffset === null
+  if (["BarChart", "GroupedBarChart", "StackedBarChart"].includes(source.component))
+    checkBarContributors(source.rows, complete)
   const ids = targets(q)
   const matches = ids.map(id => source.rows.find(row => row.id === id)).filter(Boolean)
   const numeric = matches.filter(row => Number.isFinite(row.cells[q.column])).length

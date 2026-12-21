@@ -84,13 +84,19 @@ function prepare(chart, scene, data, win, ctx, family, sizes) {
       const id = JSON.stringify(source === undefined ? [mark.role, mark.key] : [mark.role, mark.key, source])
       const dot = sizes.point * 2 / 3
       const box = point ? { left: point[0] - dot, top: point[1] - dot, width: 2 * dot, height: 2 * dot } : item.visible ?? item.box
-      const tip = [cells[0], cells[1], detail].filter(s => s !== "").join(" · ")
+      const barTrace = mark.role === "bar" ? data.barTraces?.[rows.length] : undefined
+      let tip = [cells[0], cells[1], detail].filter(s => s !== "").join(" · ")
+      if (barTrace) {
+        const { unit, inputs, denominator } = barTrace
+        tip += " " + unit + " · " + (inputs.length ? inputs.length + (inputs.length === 1 ? " record" : " records") : "filled zero")
+        if (denominator !== undefined) tip += " · total magnitude " + denominator
+      }
       rows.push({ id, cells, box, tip, point, item, group, selectable: !item.empty,
         anchorAtPointer: ["region", "route", "tile"].includes(mark.role) })
       const shape = item.empty ? null : point || mark.shape === "point"
         ? { kind: "point", x: point?.[0] ?? mark.x, y: point?.[1] ?? mark.y, radius: point ? dot : item.radius }
         : { kind: "rect", x: box.left, y: box.top, width: box.width, height: box.height }
-      semantics.push({ id, cells, shape })
+      semantics.push({ id, cells, shape, ...(barTrace && { details: { barTrace } }) })
     }
     item.end = rows.length
   }
@@ -267,6 +273,15 @@ function mount(chart, component, frameType) {
     }
     return members.handle({
       snapshot, semanticScene,
+      get contributorFrame() {
+        if (disposed || (chart !== "grouped-bar" && chart !== "stacked-bar")) return undefined
+        const { rows, data: { barTraces } } = current
+        if (!barTraces) return undefined
+        const sourceRevision = revision
+        return () => ({ sourceRevision, marks: rows.map(({ id }, i) => ({
+          id, members: barTraces[i].inputs.map(input => input.sourceId)
+        })) })
+      },
       /** Replace the frame with a newly solved one. */
       push(input) { return replace(input, false) },
       /** Replace the data whole. The view, its table and the reader's place in it are kept. */

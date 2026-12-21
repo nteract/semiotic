@@ -62,6 +62,42 @@ test("bar lookups retain independent contributor evidence and reject false total
     /duplicate bar contributor/)
 })
 
+test("signed normalized cells explain the raw reading, including measured and filled zero", () => {
+  const bars = ["sale", "refund", "measured", "fill"].map((series, i) => ({
+    id: JSON.stringify(["bar", ["A", series]]), cells: ["A · " + series, [5, -2, 0, 0][i]], series
+  }))
+  const build = (offset, limit) => {
+    const page = scene(offset, limit, bars)
+    page.evidence.component = "StackedBarChart"
+    for (const row of page.table.rows) {
+      const { series } = bars[row.rowIndex]
+      row.shape = { kind: "rect", x: 0, y: 0, width: 10, height: Math.abs(row.cells[1]) }
+      row.details = { barTrace: { revision: 7, unit: "USD", aggregate: "identity", category: "A",
+        series, denominator: 7, inputs: series === "fill" ? [] : [{ sourceId: series, value: row.cells[1] }] } }
+    }
+    return page
+  }
+  const read = (page, i = 1) => answerChart(page, request({ kind: "lookup", id: bars[i].id }))
+  assert.match(read(build(1, 1)).text, /-2.*reading in USD from 1 record.*stack total magnitude 7 USD/)
+  assert.match(read(build(), 2).text, /reading in USD from 1 record/)
+  assert.match(read(build(), 3).text, /filled zero in USD from 0 records/)
+  const page = build()
+  const fields = page.table.rows.map(row => row.details.barTrace)
+  fields[1].series = "sale"
+  assert.throws(() => read(page), /bar cell/)
+  fields[1].series = "refund"
+  fields[1].denominator = 8
+  assert.throws(() => read(page), /bar denominator/)
+  for (const trace of fields) trace.denominator = 8
+  assert.throws(() => read(page), /bar denominator/)
+  page.evidence.component = "GroupedBarChart"
+  assert.throws(() => read(page), /bar denominator/)
+  for (const trace of fields) delete trace.denominator
+  assert.equal(read(page).table.rows[0].details.barTrace.series, "refund")
+  fields[1].inputs.push({ sourceId: "another", value: 0 })
+  assert.throws(() => read(page), /bar cell/)
+})
+
 test("chart-wide counts and table describe their respective scopes on any page", () => {
   const page = scene(2, 1)
   const overview = answerChart(page, request({ kind: "overview" }))

@@ -53,6 +53,38 @@ check({ ...bar, series: ["North"] }, false)
 check({ ...line, xExtent: [-3, 8], direction: true }, true)
 check({ ...line, direction: false }, true)
 check(bar, true)
+
+// The same opt-in inputs flow through native SVG, evidence and solver snapshots.
+// Reconciliation and uniqueness across cells remain runtime checks.
+const trace = { revision: 3, unit: "USD", aggregate: "sum", inputs: [{ sourceId: "sale", value: 2 }] }
+const single = { ...bar, rows: [{ id: "A", category: "A", value: 2, barTrace: trace }] }
+for (const validateSource of [validate, evidence]) {
+  assert(validateSource(single), ajv.errorsText(validateSource.errors))
+  for (const invalid of [null, { ...trace, aggregate: "identity" }, { ...trace, inputs: [] },
+    { ...trace, revision: -1 }, { ...trace, aggregate: "count" }, { ...trace, denominator: 2 }])
+    assert.equal(validateSource({ ...single, rows: [{ ...single.rows[0], barTrace: invalid }] }), false)
+  assert.equal(validateSource({ ...single, rows: [{ ...single.rows[0], value: null }] }), false)
+}
+check({ ...line, rows: [{ ...line.rows[0], barTrace: trace }] }, false)
+
+const cell = { ...trace, category: "A", series: "Web", aggregate: "identity" }
+const data = { series: ["Web", "Store"], rows: [{ id: "A", values: [2, 0] }],
+  barTraces: [cell, { ...cell, series: "Store", inputs: [] }] }
+const normalized = { ...data, normalize: true, barTraces: data.barTraces.map(t => ({ ...t, denominator: 2 })) }
+for (const chart of ["grouped-bar", "stacked-bar"]) {
+  const input = { version: 1, chart, plot: bar.plot, data }
+  assert(solver(input), ajv.errorsText(solver.errors))
+  assert.equal(solver({ ...input, data: normalized }), chart === "stacked-bar")
+  assert.equal(solver({ ...input, data: { ...data, normalize: true } }), false)
+  assert.equal(solver({ ...input, data: { ...normalized, normalize: false } }), false)
+  assert.equal(solver({ ...input, data: { ...data, barTraces: normalized.barTraces } }), false)
+  for (const invalid of [null, trace, { ...cell, inputs: [...trace.inputs, ...trace.inputs] },
+    { ...cell, aggregate: "count" }, { ...cell, unit: "" }, { ...cell, series: "" }, { ...cell, extra: true },
+    { ...cell, inputs: [{ ...trace.inputs[0], extra: true }] }])
+    assert.equal(solver({ ...input, data: { ...data, barTraces: [invalid, data.barTraces[1]] } }), false)
+}
+for (const chart of ["likert", "swimlane", "area", "stacked-area", "bump", "radar", "scatterplot-matrix"])
+  assert.equal(solver({ version: 1, chart, plot: bar.plot, data }), false, chart)
 check({ ...line, sort: "x" }, true)
 check({ ...line, orientation: "vertical" }, false)
 check({ ...line, sort: "value-asc" }, false)

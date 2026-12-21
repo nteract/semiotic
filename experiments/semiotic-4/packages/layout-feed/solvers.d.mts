@@ -1,3 +1,5 @@
+import type { MatrixBarTrace } from "./dist/semantic.js"
+
 export type Point = [number, number]
 export interface SeriesRow { id: string; values: number[]; x?: number }
 export interface SeriesMatrix { series: string[]; rows: SeriesRow[] }
@@ -15,8 +17,8 @@ export interface Graph {
 export type SolverRequest = { plot: { width: number; height: number } } & (
   | { chart: "bump" | "area" | "difference" | "multi-axis-line" | "radar" | "scatterplot-matrix"; data: SeriesMatrix }
   | { chart: "stacked-area" | "likert"; data: SeriesMatrix & { normalize?: boolean } }
-  | { chart: "stacked-bar"; data: SeriesMatrix & { normalize?: boolean; orientation?: "horizontal" | "vertical" } }
-  | { chart: "grouped-bar"; data: SeriesMatrix & { orientation?: "horizontal" | "vertical" } }
+  | { chart: "stacked-bar"; data: SeriesMatrix & { barTraces?: MatrixBarTrace[]; normalize?: boolean; orientation?: "horizontal" | "vertical" } }
+  | { chart: "grouped-bar"; data: SeriesMatrix & { barTraces?: MatrixBarTrace[]; orientation?: "horizontal" | "vertical" } }
   | { chart: "swimlane"; data: SeriesMatrix }
   | { chart: "bubble"; data: { rows: { id: string; x: number; y: number; size: number }[]; maxRadius?: number } }
   | { chart: "quadrant"; data: { rows: { id: string; x: number; y: number }[]; threshold?: Point } }

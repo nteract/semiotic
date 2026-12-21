@@ -126,7 +126,7 @@ By default the converter matches the released server's linear radius interpolati
 
 ### Publishing a filtered total
 
-For a single-series `BarChart`, set `trace.publishContributors` to include the participating IDs and values with each bar. The [live chart and native SVG](static-chart.md#publishing-bar-contributors) then carry enough information to recompute the reading. Grouped and stacked bars still use the separate trace and refuse this option.
+Set `trace.publishContributors` on `BarChart`, `GroupedBarChart` or `StackedBarChart` to include participating IDs and values with each bar. The [live chart and native SVG](static-chart.md#publishing-bar-contributors) then carry enough information to recompute the reading. Anyone with the request or SVG can read these records. Publication defaults to off.
 
 ```ts
 const { request } = prepareV3Bars("BarChart", {
@@ -138,6 +138,20 @@ const { request } = prepareV3Bars("BarChart", {
 ```
 
 North publishes the $25 sale and the zero gift. South publishes the −$7 refund. The missing order and the excluded order stay out of the request. Use the full local trace to explain omissions. The [linked dashboard](../../../docs/src/v4/RegionalComparison.jsx) uses the published records for cross-highlighting. Its **Save totals as SVG** button strips them unless you select **Include order IDs and amounts in SVG**.
+
+For groups and stacks, the adapter puts one [trace per cell](chart-solvers.md#publishing-grouped-and-stacked-bars) in `request.data.barTraces`. Pass `request.data` to the matching mount or the full request to the native renderer. Two payments of $12 and −$15 for one channel yield −$3. If the other channel contributes $2, both traces give a denominator of 5. The normalized stack draws −60% and +40%. A lookup still gives −$3 or $2.
+
+```ts
+const { request } = prepareV3Bars("StackedBarChart", {
+  data: payments, categoryAccessor: "region", valueAccessor: "amount",
+  stackBy: "channel", normalize: true
+}, {
+  plot, aggregate: "sum", series: ["Store", "Web"], emptyCell: "zero",
+  trace: { revision: 2, unit: "USD", publishContributors: true }
+})
+```
+
+The [clinic example](../../../docs/src/v4/ShiftExample.jsx) uses the same visit IDs in grouped counts and normalized stacks. Try it with the Night legend locked when switching weeks.
 
 ### Choosing the same order
 

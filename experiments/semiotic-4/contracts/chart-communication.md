@@ -42,7 +42,7 @@ The application assigns `sourceId` to an owner or immutable dataset. Keep that b
 
 ### Which observations make up this bar?
 
-A lookup on a [traced bar](static-chart.md#publishing-bar-contributors) gives the reduction, unit, number of contributors and ledger revision. The answer table includes `row.details.barTrace.inputs` in reduction order. Use the input count as the divisor for a mean. The chart's own revision still governs whether an answer can be applied.
+A lookup on a [traced bar](static-chart.md#publishing-bar-contributors) gives the reduction, unit, number of contributors and ledger revision. The answer table includes `row.details.barTrace.inputs` in reduction order. For a measured mean the divisor is the input count. [Grouped and stacked bars](chart-solvers.md#publishing-grouped-and-stacked-bars) identify the category and series. A filled zero has no inputs. A normalized lookup reports the raw reading and the category's total magnitude. On a partial page the reader checks that magnitude against the visible cells. It can verify the full sum only when it sees the whole matrix. The chart's own revision still governs whether an answer can be applied.
 
 The reader checks that each total reconciles and that records have distinct IDs across the observed bars. Changing an ID can invalidate an earlier lookup even when the visible total stays the same. A totals-only export has no order IDs to look up.
 

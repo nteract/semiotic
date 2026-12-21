@@ -272,6 +272,15 @@ impl Drawing<'_> {
         );
         if rows.len() == 1 {
             write!(out, r#" data-source-id="{}""#, label(&rows[0].id)).unwrap();
+            if let Some(trace) = paint.bar_trace {
+                write!(
+                    out,
+                    r#" data-bar-trace="{}" data-value="{}""#,
+                    label(&trace.to_string()),
+                    rows[0].cells[1]
+                )
+                .unwrap();
+            }
         }
         out.push('>');
         // Many authored readings can share a single painted path. Keep the
@@ -404,6 +413,7 @@ impl Drawing<'_> {
 pub struct Paint<'a> {
     pub color: &'a str,
     pub rule: Option<&'a Painted>,
+    pub bar_trace: Option<&'a Value>,
 }
 
 impl<'a> Paint<'a> {

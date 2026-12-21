@@ -58,10 +58,12 @@ const printable = value => typeof value === "string" && /\P{White_Space}/u.test(
   !/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/u.test(value)
 const utf8 = new TextEncoder()
 
-function readBarTrace(trace, value) {
+function readBarTrace(trace, row, component) {
+  const matrix = component === "GroupedBarChart" || component === "StackedBarChart"
+  const value = row.cells[1]
   check(record(trace) && integer(trace.revision) && printable(trace.unit) && [...trace.unit].length <= 120 &&
-    ["count", "sum", "mean"].includes(trace.aggregate) && Array.isArray(trace.inputs) &&
-    trace.inputs.length > 0 && trace.inputs.length <= 50000, "bar trace")
+    (["count", "sum", "mean"].includes(trace.aggregate) || matrix && trace.aggregate === "identity") &&
+    Array.isArray(trace.inputs) && (matrix || trace.inputs.length > 0) && trace.inputs.length <= 50000, "bar trace")
   const { revision, unit, aggregate } = trace
   const inputs = Array.from(trace.inputs, input => {
     check(record(input) && printable(input.sourceId) && utf8.encode(input.sourceId).length <= 256 &&
@@ -69,24 +71,47 @@ function readBarTrace(trace, value) {
     return { sourceId: input.sourceId, value: input.value }
   })
   const sum = barSum(inputs.map(input => input.value))
-  check(value === sum / (aggregate === "mean" ? inputs.length : 1), "bar total")
-  return { revision, unit, aggregate, inputs }
+  check(value === sum / (aggregate === "mean" && inputs.length ? inputs.length : 1), "bar total")
+  const result = { revision, unit, aggregate, inputs }
+  if (matrix) {
+    const { category, series, denominator } = trace
+    check([category, series].every(key => printable(key) && utf8.encode(key).length <= 256) &&
+      row.id === JSON.stringify(["bar", [category, series]]) && row.cells[0] === category + " · " + series &&
+      (aggregate !== "identity" || inputs.length <= 1), "bar cell")
+    Object.assign(result, { category, series })
+    if (denominator !== undefined) {
+      check(component === "StackedBarChart" && Number.isFinite(denominator) &&
+        denominator >= Math.abs(value), "bar denominator")
+      result.denominator = denominator
+    }
+  }
+  return result
 }
 
 // The answer may span several pages. Each record must belong to one bar.
-export function checkBarContributors(rows) {
+export function checkBarContributors(rows, complete) {
   const first = rows[0]?.details?.barTrace
+  const totals = new Map()
   const ids = new Set()
   for (const row of rows) {
     const trace = row.details?.barTrace
     if (!first && !trace) continue
     check(first && trace && first.revision === trace.revision && first.unit === trace.unit &&
       first.aggregate === trace.aggregate && ids.size + trace.inputs.length <= 50000, "bar snapshot")
+    check((trace.denominator === undefined) === (first.denominator === undefined), "bar normalization")
+    if (trace.denominator !== undefined) {
+      const entry = totals.get(trace.category) ?? { denominator: trace.denominator, magnitude: 0 }
+      entry.magnitude += Math.abs(row.cells[1])
+      check(entry.denominator === trace.denominator && entry.magnitude <= entry.denominator, "bar denominator")
+      totals.set(trace.category, entry)
+    }
     for (const { sourceId } of trace.inputs) {
       check(!ids.has(sourceId), "duplicate bar contributor")
       ids.add(sourceId)
     }
   }
+  if (complete) for (const { denominator, magnitude } of totals.values())
+    check(denominator === magnitude, "bar denominator")
 }
 
 export function readPage(input) {
@@ -145,8 +170,8 @@ export function readPage(input) {
     const result = { id: row.id, rowIndex: row.rowIndex, cells: [...row.cells], missing: [...row.missing],
       plotted: shape !== null, shape }
     if (row.details?.barTrace !== undefined) {
-      check(component === "BarChart" && shape?.kind === "rect", "bar mark")
-      result.details = { barTrace: readBarTrace(row.details.barTrace, row.cells[1]) }
+      check(["BarChart", "StackedBarChart", "GroupedBarChart"].includes(component) && shape?.kind === "rect", "bar mark")
+      result.details = { barTrace: readBarTrace(row.details.barTrace, row, component) }
     } else if (row.details?.relationships !== undefined) {
       check(basis === "layout" || measure?.origin === "network-report", "relationship basis")
       result.details = { relationships: readRelationships(row.details.relationships, row.id) }

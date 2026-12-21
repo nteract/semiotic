@@ -247,6 +247,33 @@ test("two ambiguous views together can isolate a ticket and certify when that be
   assert.equal(impossible.covered, 0)
 })
 
+test("the reader keeps observed baseline bars but cannot pin fills or collapsed geometry", async () => {
+  const reader = await loadContinuity("payments", engine)
+  const state = { generation: 0, sourceRevision: 1 }
+  const rows = [
+    ["zero", 0, 5, 0, [["free", 0]]],
+    ["net", 0, 0, 5, [["sale", 5], ["refund", -5]]],
+    ["fill", 0, 5, 0, []],
+    ["clipped", 5, 5, 0, [["clipped-sale", 5]]],
+    ["collapsed", 0, 0, 0, [["other", 0]]]
+  ].map(([id, value, width, height, inputs], rowIndex) => ({
+    id, rowIndex, cells: [id, value], shape: { kind: "rect", x: 0, y: 0, width, height },
+    details: { barTrace: { revision: 1, unit: "USD", aggregate: "sum",
+      inputs: inputs.map(([sourceId, value]) => ({ sourceId, value })) } }
+  }))
+  const owner = {
+    state: () => state,
+    contributorFrame: () => ({ sourceRevision: 1, marks: rows.map(({ id, details }) => ({
+      id, members: details.barTrace.inputs.map(input => input.sourceId)
+    })) }),
+    semanticScene: () => ({ ...state, evidence: {}, table: { offset: 0, nextOffset: null, totalRows: rows.length, rows } })
+  }
+  const frame = await reader.read(owner)
+  assert.deepEqual(frame.pin("zero").members, ["free"])
+  assert.deepEqual(frame.pin("net").members, ["sale", "refund"])
+  for (const id of ["fill", "clipped", "collapsed"]) assert.throws(() => frame.pin(id))
+})
+
 test("reader refuses stale, incomplete and held scenes and excludes zero-area marks", async () => {
   const reader = await loadContinuity("tickets", engine)
   const state = { generation: 0, sourceRevision: 3 }

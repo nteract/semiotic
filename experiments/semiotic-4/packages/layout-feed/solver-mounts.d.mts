@@ -29,6 +29,7 @@ export type MountedSolverSnapshot<K extends MountedSolverKey> = SolverScene & {
 }
 export interface MountedSolverChart<K extends MountedSolverKey> extends ChartFrameHandle<MountedSolverData<K>> {
   snapshot(): MountedSolverSnapshot<K>
+  contributorFrame?(): { sourceRevision: number; marks: { id: string; members: string[] }[] }
   /** Replace the frame with a newly solved one. */
   push(data: MountedSolverData<K>): MountedSolverSnapshot<K>
   reset(data: MountedSolverData<K>): MountedSolverSnapshot<K>

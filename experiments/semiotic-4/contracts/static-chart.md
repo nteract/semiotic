@@ -64,6 +64,8 @@ Supply a trace on every retained bar or leave it off every bar. All traces share
 * The scene carries `row.barTrace`. Semantic and chart-answer table rows carry `row.details.barTrace`. The ledger revision belongs to the source. The owner's `sourceRevision` counts its own commits.
 * Each SVG bar has a `data-source-id`, an exact `data-value` and a JSON `data-bar-trace` attribute. Read the latter with `JSON.parse(rect.getAttribute("data-bar-trace"))` after parsing the SVG. Anyone with the file can recover the records. Omit `barTrace` from every row to share totals alone. Raster images do not carry these attributes.
 
+For [grouped and stacked bars](chart-solvers.md#publishing-grouped-and-stacked-bars), supply `data.barTraces` on the solver request. Read the same three attributes from each `g[data-role="bar"]`. The value is the signed cell reading before normalization. Remove `data.barTraces` to share only the totals. These solver requests follow the solver's own input and size errors.
+
 ## Native rendering
 
 From the experiment directory run the following commands. Each reads one JSON request from stdin. A successful command writes its output and a newline to stdout. A rejected request exits with a nonzero status and writes a JSON diagnostic with an `error` string to stderr.

@@ -64,6 +64,15 @@ Each plotted series keeps its authored observations. An interpolated sign crossi
 | `motif-braid`, `dependency-forest` | Supply identified state trajectories to braid. Shared prefixes have shared points and retain all contributing trajectory IDs. Supply directed nodes and edges to forest. It selects a deterministic breadth-first backbone, trying stronger outgoing edges first, and emits each other edge as residual, including cycles. |
 | `resolution-atlas`, `boundary-loom` | Supply the graph and strictly decreasing edge-weight thresholds. Each threshold gives weakly connected components, member IDs and cycle rank. Atlas draws membership transitions. Loom fixes one column per edge, marks its endpoints, and records whether the endpoints share a component at each threshold. |
 
+### Publishing grouped and stacked bars
+
+Use the [adapter](v3-react-profile.md#publishing-a-filtered-total) or supply `data.barTraces` on `grouped-bar` and `stacked-bar`. Provide one object per cell, in row order and then series order, even when the reading is zero. The Rust solver checks the whole snapshot before accepting a frame.
+
+* Each object names its `category` (row ID), `series`, `revision` (nonnegative safe integer), `unit`, `aggregate` and ordered `inputs`. Each input has a distinct printable `sourceId` of up to 256 UTF-8 bytes and a finite numeric `value`. Snapshot metadata must agree across cells. The 50,000-input limit applies across the whole matrix. The request byte limit still applies.
+* Use `identity` for one reading, `sum` or `mean` for measurements, or `count` with one unit per input. Each list must reproduce the raw cell value. An empty list represents an explicitly filled zero. An observed zero retains its source ID.
+* For a normalized stack include `denominator` in every trace. It equals the sum of the absolute cell values for that category, including zero for an all-zero category. Omit this field on other bars. State `normalize` explicitly when using an intent that might change the default.
+* Omit `barTraces` to share only the matrix. Filtered and missing observations stay in the adapter's local trace. The solver returns its usual geometry. The [native SVG](static-chart.md#publishing-bar-contributors), semantic rows and mounted chart use the validated data to identify each cell.
+
 ## Browser mounts
 
 All 32 chart keys have named Canvas mounts in `@semiotic-experiment/chart-feeds`. The following mounts take the same `data` as their Rust solver. Pass a complete replacement to `push(data)`. A successful solve advances the revision, including a valid empty frame. A rejected frame preserves the last drawing, selection and revision. The plot is one keyboard stop. Home and End select the first and last reading, the arrow keys move between readings, and Escape dismisses the tooltip. The HTML table after the plot is paginated and sits in a `<details>` element.

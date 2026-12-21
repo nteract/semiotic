@@ -13,6 +13,32 @@
     "point": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
     "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 16384 },
     "positive": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "traceText": {
+      "type": "string", "maxLength": 256, "pattern": "\\P{White_Space}",
+      "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff\\ufffe\\uffff]" }
+    },
+    "barTrace": {
+      "description": "One cell in row-major order. The solver reconciles inputs, keys, metadata, source identity and the effective normalization.",
+      "type": "object", "additionalProperties": false,
+      "required": ["category", "series", "revision", "unit", "aggregate", "inputs"],
+      "properties": {
+        "category": { "$ref": "#/$defs/traceText" }, "series": { "$ref": "#/$defs/traceText" },
+        "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "unit": { "type": "string", "$ref": "#/$defs/traceText", "maxLength": 120 },
+        "aggregate": { "enum": ["identity", "sum", "mean", "count"] },
+        "denominator": { "type": "number", "minimum": 0 },
+        "inputs": { "type": "array", "maxItems": 50000, "items": {
+          "type": "object", "additionalProperties": false, "required": ["sourceId", "value"],
+          "properties": { "sourceId": { "$ref": "#/$defs/traceText" }, "value": { "type": "number" } }
+        } }
+      },
+      "allOf": [
+        { "if": { "properties": { "aggregate": { "const": "identity" } } },
+          "then": { "properties": { "inputs": { "type": "array", "maxItems": 1 } } } },
+        { "if": { "properties": { "aggregate": { "const": "count" } } },
+          "then": { "properties": { "inputs": { "type": "array", "items": { "type": "object", "properties": { "value": { "const": 1 } } } } } } }
+      ]
+    },
     "axis": { "oneOf": [
       { "type": "boolean" },
       { "type": "object", "additionalProperties": false, "properties": {
@@ -126,7 +152,24 @@
       } }
     } },
     { "if": { "properties": { "chart": { "enum": ["grouped-bar", "stacked-bar"] } } },
-      "else": { "properties": { "data": { "type": "object", "properties": { "orientation": false } } } },
+      "else": { "properties": { "data": { "type": "object", "properties": { "orientation": false, "barTraces": false } } } },
+      "allOf": [
+        { "if": { "properties": { "chart": { "const": "grouped-bar" } } },
+          "then": { "properties": { "data": { "type": "object", "properties": { "normalize": { "const": false } } } } } },
+        { "if": { "properties": { "data": { "type": "object", "required": ["normalize"],
+            "properties": { "normalize": { "const": true } } } } },
+          "then": { "properties": { "data": { "type": "object", "properties": {
+            "barTraces": { "type": "array", "items": { "type": "object", "required": ["denominator"], "properties": { "denominator": true } } }
+          } } } },
+          "else": {
+            "$comment": "An intent can normalize a stack when the author leaves normalize unspecified.",
+            "if": { "required": ["intent"], "properties": { "intent": true, "chart": { "const": "stacked-bar" },
+              "data": { "type": "object", "properties": { "normalize": false } } } },
+            "else": { "properties": { "data": { "type": "object", "properties": {
+              "barTraces": { "type": "array", "items": { "type": "object", "properties": { "denominator": false } } }
+            } } } }
+          } }
+      ],
       "properties": {
       "chart": { "enum": ["bump", "area", "stacked-area", "difference", "multi-axis-line", "radar", "scatterplot-matrix", "grouped-bar", "stacked-bar", "likert", "swimlane"] },
       "data": {
@@ -134,6 +177,7 @@
         "properties": {
           "series": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
           "normalize": { "type": "boolean" },
+          "barTraces": { "type": "array", "maxItems": 65536, "items": { "$ref": "#/$defs/barTrace" } },
           "orientation": { "enum": ["horizontal", "vertical"] },
           "rows": { "type": "array", "items": {
             "type": "object", "required": ["id", "values"], "additionalProperties": false,

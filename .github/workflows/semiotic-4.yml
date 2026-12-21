@@ -92,6 +92,7 @@ jobs:
       - name: Test Markdown links, headings and checkout-specific support
         run: npx --no-install vitest run docs/src/v4
       - name: Build the handbook and restored documentation
+        shell: bash .github/v4-browser-shell.sh --build {0}
         run: npm run docs:v4:build
       - name: Build the v4 Pages namespace from the same prepared charts
         run: npm run docs:v4:pages:from-prepared
@@ -182,6 +183,7 @@ jobs:
           echo "NODE_PATH=$RUNNER_TEMP/scatter-browser-tools/node_modules" >> "$GITHUB_ENV"
       - run: cargo build --locked -p semiotic4-scatter
       - run: npm --prefix packages/browser run build
+        shell: bash ../../.github/v4-browser-shell.sh --build {0}
       - run: semiotic-xtask check wasm-parity target/debug/semiotic4-scatter
       - name: Mount packed charts and replay worker interactions across browsers
         shell: bash ../../.github/v4-browser-shell.sh {0}
@@ -223,6 +225,7 @@ jobs:
           echo "$RUNNER_TEMP/chart-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/chart-tools/node_modules" >> "$GITHUB_ENV"
       - name: Build and pack the separate engines
+        shell: bash ../../.github/v4-browser-shell.sh --build {0}
         run: |
           cargo build --locked -p semiotic4-scatter -p semiotic4-static -p semiotic-motion
           npm --prefix packages/browser run build
@@ -331,6 +334,7 @@ jobs:
           echo "$RUNNER_TEMP/stream-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/stream-tools/node_modules" >> "$GITHUB_ENV"
       - name: Build retained and independent reference engines
+        shell: bash ../../.github/v4-browser-shell.sh --build {0}
         run: |
           cargo build --locked --release -p semiotic4-network -p semiotic4-scatter -p semiotic4-static -p semiotic-motion
           cargo build --locked --release -p semiotic4-physics
@@ -352,6 +356,8 @@ jobs:
           replay=target/wasm32-unknown-unknown/release/examples/time_plot_replay.wasm
           semiotic-xtask pack stream-updates target/stream-updates/index.html "$replay"
           semiotic-xtask pack chart-updates
+          # After packing, each group reads the same artifacts in its own browser
+          # and temporary consumer projects. Keep each engine's sequence intact.
           for engine in ${ENGINES:?}; do
             SCATTER_BROWSER="$engine" semiotic-xtask check frame-annotations target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check canvas-cues target/semiotic-experiment-animation-0.0.0-experiment.tgz
@@ -387,18 +393,38 @@ jobs:
             SCATTER_BROWSER="$engine" semiotic-xtask check radar target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check scatterplot-matrix target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check quadrant target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
-          done
-          node scripts/check-packed-chart-solvers.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
-          # Axes, legends, themes, state, selection, pixel ratio and forced colors on every chart-feeds mount.
-          # It reads pixels and changes the pixel ratio of an open page, so it runs in Chromium.
-          node scripts/check-chart-furniture.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz
-          # Sizes from the usual plot down to one pixel, and the sparkline mode, on all 45 mounts.
-          # It wraps the Canvas drawing methods of the page, so it runs in Chromium.
-          node scripts/check-chart-sizes.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz \
-            target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
-          semiotic-xtask check framework-chart-feeds
-          # Re-render the React adapter with equal requests and new data. The mounted charts must survive.
-          semiotic-xtask check adapter-rerender
+          done &
+          engines_pid=$!
+          (
+            node scripts/check-packed-chart-solvers.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            # Axes, legends, themes, state, selection, pixel ratio and forced colors on every chart-feeds mount.
+            # It reads pixels and changes the pixel ratio of an open page, so it runs in Chromium.
+            node scripts/check-chart-furniture.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+            # Sizes from the usual plot down to one pixel, and the sparkline mode, on every mount.
+            # It wraps the Canvas drawing methods of the page, so it runs in Chromium.
+            node scripts/check-chart-sizes.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz \
+              target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
+          ) &
+          display_pid=$!
+          (
+            semiotic-xtask check framework-chart-feeds
+            # Re-render the React adapter with equal requests and new data. The mounted charts must survive.
+            semiotic-xtask check adapter-rerender
+          ) &
+          adapters_pid=$!
+
+          # A bare wait would lose the exit codes. Join every group even on failure.
+          status=0
+          wait_for_checks() {
+            wait "$1" || {
+              status=$?
+              echo "::error::Failed $2 checks (exit $status)"
+            }
+          }
+          wait_for_checks "$engines_pid" engines
+          wait_for_checks "$display_pid" display
+          wait_for_checks "$adapters_pid" adapters
+          exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-animation-review
@@ -442,6 +468,7 @@ jobs:
           echo "$RUNNER_TEMP/delivery-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/delivery-tools/node_modules" >> "$GITHUB_ENV"
       - name: Build release compilers and pack the three browser packages
+        shell: bash ../../.github/v4-browser-shell.sh --build {0}
         run: |
           cargo build --release --locked -p semiotic4-scatter -p semiotic4-static -p semiotic-motion
           npm --prefix packages/browser run build

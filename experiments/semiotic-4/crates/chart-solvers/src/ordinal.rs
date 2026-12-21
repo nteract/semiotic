@@ -19,6 +19,111 @@ pub(super) struct Bars {
     normalize: bool,
     #[serde(default)]
     orientation: Orientation,
+    #[serde(default, rename = "barTraces", deserialize_with = "bar_traces")]
+    bar_traces: Option<Vec<Value>>,
+}
+
+// Omission is allowed, explicit null is not. Validate the exact JSON objects
+// the hosts publish, including the absence of extra fields in nested inputs.
+fn bar_traces<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Vec<Value>>, D::Error> {
+    Vec::deserialize(d).map(Some)
+}
+
+fn printable(text: &str) -> bool {
+    !text.trim().is_empty()
+        && text
+            .chars()
+            .all(|c| !c.is_control() && c != '\u{fffe}' && c != '\u{ffff}')
+}
+
+fn validate_bar_traces(m: &Matrix, traces: &[Value]) -> Result<()> {
+    let width = m.series.len();
+    check(
+        traces.len() == m.rows.len() * width,
+        "one trace required per bar cell",
+    )?;
+    let Some(first) = traces.first() else {
+        return Ok(());
+    };
+    let aggregate = first["aggregate"]
+        .as_str()
+        .ok_or("expected a bar reduction")?;
+    check(
+        matches!(aggregate, "sum" | "mean" | "count" | "identity")
+            && first["revision"]
+                .as_u64()
+                .is_some_and(|n| n <= 9_007_199_254_740_991)
+            && first["unit"]
+                .as_str()
+                .is_some_and(|u| u.chars().count() <= 120 && printable(u)),
+        "invalid bar trace metadata",
+    )?;
+    check(
+        m.series.iter().all(|s| printable(s)) && m.rows.iter().all(|r| printable(&r.id)),
+        "expected printable bar trace keys",
+    )?;
+    let mut ids = BTreeSet::new();
+    for (row, cells) in m.rows.iter().zip(traces.chunks_exact(width)) {
+        let total: f64 = row.values.iter().map(|v| v.abs()).sum();
+        for ((series, &value), trace) in m.series.iter().zip(&row.values).zip(cells) {
+            check(
+                trace
+                    .as_object()
+                    .is_some_and(|obj| obj.len() == 6 + usize::from(m.normalize))
+                    && trace["category"] == row.id
+                    && trace["series"] == *series
+                    && trace["revision"] == first["revision"]
+                    && trace["unit"] == first["unit"]
+                    && trace["aggregate"] == aggregate
+                    && (!m.normalize || trace["denominator"].as_f64() == Some(total)),
+                "bar trace does not match its cell or snapshot",
+            )?;
+            let inputs = trace["inputs"].as_array().ok_or("expected bar inputs")?;
+            within(ids.len() + inputs.len() <= 50_000, "too many bar inputs")?;
+            check(
+                aggregate != "identity" || inputs.len() <= 1,
+                "identity requires at most one input",
+            )?;
+            // Match the adapter's compensated sum in ingestion order. A fill
+            // has no observations and therefore no mean divisor.
+            let (mut sum, mut correction) = (0.0_f64, 0.0);
+            for input in inputs {
+                let id = input["sourceId"]
+                    .as_str()
+                    .ok_or("expected a bar source ID")?;
+                let v = input["value"]
+                    .as_f64()
+                    .ok_or("expected a bar input value")?;
+                check(
+                    input.as_object().is_some_and(|obj| obj.len() == 2)
+                        && id.len() <= 256
+                        && printable(id)
+                        && ids.insert(id)
+                        && (aggregate != "count" || v == 1.0),
+                    "invalid or duplicate bar input",
+                )?;
+                let next = sum + v;
+                correction += if sum.abs() >= v.abs() {
+                    (sum - next) + v
+                } else {
+                    (v - next) + sum
+                };
+                sum = next;
+            }
+            let divisor = if aggregate == "mean" {
+                inputs.len().max(1)
+            } else {
+                1
+            };
+            check(
+                (sum + correction) / divisor as f64 == value,
+                "bar inputs do not reproduce the cell",
+            )?;
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn bars(chart: &str, p: Plot, data: Bars, s: &mut Scene) -> Result<()> {
@@ -40,6 +145,10 @@ pub(super) fn bars(chart: &str, p: Plot, data: Bars, s: &mut Scene) -> Result<()
     )?;
     let stacked = matches!(chart, "stacked-bar" | "likert");
     check(!m.normalize || stacked, "normalization requires a stack")?;
+    if let Some(traces) = data.bar_traces {
+        check(!fixed, "bar traces require grouped or stacked bars")?;
+        validate_bar_traces(&m, &traces)?;
+    }
     let mut bars = Vec::new();
     let k = m.series.len();
     for (i, row) in m.rows.iter().enumerate() {

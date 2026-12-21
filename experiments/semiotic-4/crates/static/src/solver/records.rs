@@ -562,6 +562,7 @@ pub fn render(source: &Source, p: &Presentation, output: Output) -> Result<Vec<u
             ],
             scope: "record groups",
             basis: "aggregate",
+            bar_traces: &[],
             rows,
         },
         &out,

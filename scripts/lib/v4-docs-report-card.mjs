@@ -213,7 +213,10 @@ const rubric = [
     }),
     check("selection", "Shared selection", "Can a view publish selection and accept another view’s selection by ID?", "contracts/interaction.md", hostsOnly),
     check("contributors", "Regrouping", "Can the mounted view retain contributor IDs and distinguish a partial match when a group splits?", "contracts/continuity.md",
-      c => c.record || c.count || c.id === "scatterplot-matrix" ? result(met, "Use contributorFrame() with stable IDs and the continuity reader.") : c.mounted ? result(limited, "The shared continuity reader needs a contributor mapping from the application.") : gap)
+      c => ["bar", "grouped-bar", "stacked-bar"].includes(c.id)
+        ? result(met, "Use prepareV3Bars with trace.publishContributors and stable source IDs. Totals alone need a mapping.")
+        : c.record || c.count || c.id === "scatterplot-matrix" ? result(met, "Use contributorFrame() with stable IDs and the continuity reader.")
+          : c.mounted ? result(limited, "The shared continuity reader needs a contributor mapping from the application.") : gap)
   ]),
   group("metaphor", "Metaphor", "chart-metaphors", [
     check("atlas", "Paired example", "Does the atlas compare a named disclosure of this chart with another view over a finite family of tables?", metaphor, c => yes(c.studies.length)),
