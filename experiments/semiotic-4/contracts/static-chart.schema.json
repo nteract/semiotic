@@ -24,6 +24,7 @@
     "drawTitle": { "type": "boolean" },
     "capacity": {"type": "integer", "minimum": 1, "maximum": 50000},
     "forecastSteps": {"type": "integer", "minimum": 1, "maximum": 256},
+    "units": {"type": "object", "minProperties": 1},
     "eventTime": {"$ref": "#/$defs/eventTime"},
     "aggregate": {"$ref": "#/$defs/aggregate"},
     "direction": {"type": "boolean"},
@@ -54,10 +55,23 @@
     "intent": {"$ref": "intent.schema.json#/$defs/intent"},
     "rows": {"type": "array", "maxItems": 50000}
   },
+  "dependentSchemas": {
+    "aggregate": {
+      "if": {"properties": {"aggregate": {"type": "object", "required": ["stat"], "properties": {"stat": {"const": "count"}}}}},
+      "then": {"properties": {"units": {"type": "object", "properties": {"y": false}}}}
+    }
+  },
   "if": {"properties": {"chart": {"const": "line"}}},
   "then": {
     "properties": {
       "annotations": {"type": "array", "items": {"type": "object", "properties": {"category": false, "value": false}}},
+      "units": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "x": {"type": "object", "required": ["time"], "additionalProperties": false, "properties": {"time": {"const": "utc"}}},
+          "y": {"$ref": "#/$defs/currency"}
+        }
+      },
       "orientation": false, "sort": {"const": "x"}, "rows": {"type": "array", "items": {"$ref": "#/$defs/lineRow"}}},
     "if": {"properties": {"series": true}, "required": ["series"]},
     "then": {"properties": {
@@ -69,6 +83,7 @@
   "else": {
     "properties": {
       "annotations": {"type": "array", "items": {"type": "object", "properties": {"x": false, "y": false}}},
+      "units": {"type": "object", "additionalProperties": false, "properties": {"value": {"$ref": "#/$defs/currency"}}},
       "series": false, "direction": false, "forecastSteps": false, "eventTime": false, "aggregate": false,
       "sort": {"enum": ["value-asc", "value-desc", "magnitude-asc", "magnitude-desc"]},
       "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}
@@ -78,6 +93,13 @@
     "else": {"properties": {"xExtent": false}}
   },
   "$defs": {
+    "currency": {
+      "type": "object", "additionalProperties": false, "required": ["currency"],
+      "properties": {
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+        "minimumFractionDigits": {"type": "integer", "minimum": 0, "maximum": 6}
+      }
+    },
     "fixedLabel": {
       "type": "object", "additionalProperties": false,
       "required": ["type", "id", "label", "placement", "noWrap"],

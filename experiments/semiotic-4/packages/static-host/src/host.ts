@@ -220,7 +220,14 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     controls: "after",
     onActivate(id) { if (markBox(id)) choose(id) },
     summary(offset, shown, total) {
-      const ranges = observed?.statistics.flatMap((stats, index) => stats.count ? [observed!.columns[index] + " " + stats.min + " to " + stats.max] : [])
+      const { rows, displayCells } = frame.scene
+      const describe = (column: number, n: number | null) => {
+        if (!displayCells || n == null) return String(n)
+        const i = rows.findIndex(row => "category" in row ? column === 1 && row.value === n : (column ? row.y : row.x) === n)
+        return displayCells[i]?.[column] ?? String(n)
+      }
+      const ranges = observed?.statistics.flatMap((stats, i) => stats.count ?
+        [observed!.columns[i] + " " + describe(i, stats.min) + " to " + describe(i, stats.max)] : [])
       return ["Rows " + (shown ? offset + 1 : 0) + "–" + (offset + shown) + " of " + total, ...(ranges ?? [])].join(". ")
     },
     onPage(offset) { showRows(offset, true) }

@@ -67,6 +67,8 @@ struct Envelope<'a, Name = Chart> {
     plot: Size,
     #[serde(default, deserialize_with = "object")]
     labels: LabelInput,
+    #[serde(default, deserialize_with = "present")]
+    units: Option<Object<Units>>,
     #[serde(default, borrow, deserialize_with = "present")]
     theme: Option<&'a RawValue>,
     #[serde(default, borrow, rename = "styleRules", deserialize_with = "present")]
@@ -345,10 +347,15 @@ impl BarTrace {
 }
 
 // Capacity may evict an old snapshot. Check joins only among the surviving bars.
-pub(super) fn check_bar_traces(rows: &[BarRow]) -> Result<(), Error> {
+pub(super) fn check_bar_traces(rows: &[BarRow], units: Option<&Units>) -> Result<(), Error> {
     let Some(first) = rows.iter().find_map(|row| row.bar_trace.as_deref()) else {
         return Ok(());
     };
+    if let Some(Object(amount)) = units.and_then(|u| u.value.as_ref()) {
+        if amount.currency != first.unit || first.aggregate == BarReduction::Count {
+            return Err("invalidBarTrace");
+        }
+    }
     let mut ids = std::collections::BTreeSet::new();
     for row in rows {
         let trace = row.bar_trace.as_ref().ok_or("invalidBarTrace")?;
@@ -439,7 +446,56 @@ impl FixedLabel {
     }
 }
 
+/// Portable units describe the data column, independent of axis orientation.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Units {
+    #[serde(default, deserialize_with = "present")]
+    pub x: Option<Object<Time>>,
+    #[serde(default, deserialize_with = "present")]
+    pub y: Option<Object<Currency>>,
+    #[serde(default, deserialize_with = "present")]
+    pub value: Option<Object<Currency>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Time {
+    time: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct Currency {
+    pub currency: String,
+    #[serde(default, deserialize_with = "present")]
+    pub minimum_fraction_digits: Option<u8>,
+}
+
+impl Units {
+    fn valid(&self, chart: Chart) -> bool {
+        let money = match chart {
+            Chart::Line if self.value.is_none() && (self.x.is_some() || self.y.is_some()) => {
+                if self.x.as_ref().is_some_and(|Object(x)| x.time != "utc") {
+                    return false;
+                }
+                &self.y
+            }
+            Chart::Bar if self.x.is_none() && self.y.is_none() && self.value.is_some() => {
+                &self.value
+            }
+            _ => return false,
+        };
+        money.as_ref().is_none_or(|Object(m)| {
+            m.currency.len() == 3
+                && m.currency.bytes().all(|b| b.is_ascii_uppercase())
+                && m.minimum_fraction_digits.unwrap_or(2) <= 6
+        })
+    }
+}
+
 pub struct Request {
+    pub(crate) units: Option<Units>,
     pub annotations: Vec<FixedLabel>,
     pub(crate) stream: Option<crate::line_stream::LineStream>,
     pub capacity: Option<usize>,
@@ -722,6 +778,14 @@ fn finish<const CONNECTED: bool>(
     {
         return Err("invalidAnnotation");
     }
+    let units = req.units.map(|v| v.0);
+    if units.as_ref().is_some_and(|units| {
+        CONNECTED
+            || !units.valid(chart)
+            || (units.y.is_some() && req.aggregate.as_ref().is_some_and(|a| a.0.counts_rows()))
+    }) {
+        return Err("invalidInput");
+    }
     let horizontal = req.orientation == Some(Orientation::Horizontal);
     let invalid = match chart {
         Chart::Line => {
@@ -820,6 +884,7 @@ fn finish<const CONNECTED: bool>(
         .transpose()
         .map_err(|_| "invalidIntent")?;
     Ok(Request {
+        units,
         annotations: annotations.into_iter().map(|a| a.0).collect(),
         theme,
         rules,

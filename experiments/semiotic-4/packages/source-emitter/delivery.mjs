@@ -8,13 +8,15 @@ export function lineBarFallback({ svg, scene }) {
     title,
     alt: [title, ...(scene.annotations ?? []).map(note => note.label)].join(". "),
     image: imageURI(svg),
-    columns: ["ID", ...(scene.orientation === "horizontal" ? [yLabel, xLabel] : [xLabel, yLabel]), "Status"],
-    rows: scene.rows.map((row) => {
+    columns: ["ID", ...(scene.series ? ["Series"] : []), ...(scene.orientation === "horizontal" ? [yLabel, xLabel] : [xLabel, yLabel]), "Status"],
+    rows: scene.rows.map((row, i) => {
+      const formatted = scene.displayCells?.[i]
       const fields = missing.get(row.id)
       return [
         row.id,
-        "category" in row ? row.category : cell(row.x),
-        cell("category" in row ? row.value : row.y),
+        ...(scene.series ? [row.series] : []),
+        formatted?.[0] ?? ("category" in row ? row.category : cell(row.x)),
+        formatted?.[1] ?? cell("category" in row ? row.value : row.y),
         fields ? "Omitted (missing " + fields.join(", ") + ")" : "Plotted"
       ]
     })

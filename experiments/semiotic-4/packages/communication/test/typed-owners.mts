@@ -1,6 +1,6 @@
 import { explainTotalChange, type TotalTrace, suggestChartViews, answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
   type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
-import { createLineReplay, type LineSnapshot, linkCharts, loadContinuity, loadInteraction, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
+import { createLinkedDashboard, createLineReplay, type LineSnapshot, linkCharts, loadContinuity, loadInteraction, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
 import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
 import { mountScatterplot, mountWorkerScatter } from "@semiotic-experiment/scatter-host"
@@ -49,6 +49,20 @@ export function planRates(rows: Record<string, unknown>[]) {
   })
   if (result.history) return [result.groups[0].cells[0].ids, result.history[0].best?.bridge?.skills]
   return result.diagnostics
+}
+
+export async function replaceSales(element: HTMLElement, snapshot: LineSnapshot) {
+  const dashboard = createLinkedDashboard(element)
+  const { views, links } = await dashboard.replace(snapshot.stream, async (root, keep) => {
+    const chart = keep(mountLine(root, { data: snapshot.rows, units: { x: { time: "utc" }, y: { currency: "USD" } } }))
+    const log = await createLineReplay(chart, snapshot.stream)
+    const bar = keep(mountChart(root, { version: 3, chart: "bar", plot: { width: 300, height: 120 },
+      rows: [], units: { value: { currency: "USD", minimumFractionDigits: 2 } } }))
+    return { sales: { chart, log, members: "id" }, totals: { chart: bar, members: "id" } }
+  })
+  const saved = { cursor: views.sales.log.checkpoint(), reading: links.checkpoint() }
+  dashboard.dispose()
+  return saved
 }
 
 export async function inspectMountedCharts(element: HTMLElement, snapshot: SnapshotSession, layout: LayoutChart, network: NetworkChart) {

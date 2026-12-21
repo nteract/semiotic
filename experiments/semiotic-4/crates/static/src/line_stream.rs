@@ -65,6 +65,12 @@ pub(crate) struct Aggregate {
     retain: Option<usize>,
 }
 
+impl Aggregate {
+    pub(crate) fn counts_rows(self) -> bool {
+        matches!(self.stat, Stat::Count)
+    }
+}
+
 const MAX_OVERLAP: i64 = 1_000;
 
 // Integer keys give every window one identity across observations and pushes.

@@ -93,13 +93,13 @@ export function regionalReadings(barRows, points) {
   return {
     tips, days, members,
     bar: {
-      ...common, chart: "bar", orientation: "horizontal", sort: "value-desc", rows: barRows,
+      ...common, chart: "bar", units: { value: { currency: "USD" } }, orientation: "horizontal", sort: "value-desc", rows: barRows,
       annotations: regionalLead(barRows).map(note => ({ ...note, placement: "fixed", noWrap: true })),
       labels: { title: "Regional totals", xLabel: "Total (USD)", yLabel: "Region" },
       styleRules: Object.entries(colors).map(([eq, fill]) => ({ when: { field: "id", eq }, style: { fill } })),
     },
     line: {
-      ...common, chart: "line", sort: "x", series: Object.keys(colors), rows,
+      ...common, chart: "line", units: { y: { currency: "USD" } }, sort: "x", series: Object.keys(colors), rows,
       labels: { title: "Daily totals", xLabel: "Day", yLabel: "Total (USD)" },
       theme: { version: 1, colors: { categorical: Object.values(colors) } },
       xExtent: [1, 4],

@@ -149,6 +149,10 @@ pub struct Scene<'a> {
     pub viewport: Size,
     pub plot_rect: Rect,
     pub rows: std::borrow::Cow<'a, Rows>,
+    /// Opt-in presentation text in the same display order as rows. A null
+    /// cell keeps the normal number, category or missing-value wording.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_cells: Option<Vec<[Option<String>; 2]>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort: Option<Sort>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -396,13 +400,93 @@ impl Scene<'_> {
     }
 }
 
-fn numeric_ticks(domain: Option<[f64; 2]>, pixels: f64, vertical: bool, scale: f64) -> Vec<Tick> {
+// Epoch milliseconds on the proleptic Gregorian calendar. March starts the
+// arithmetic year so the leap day always ends its four-year block. Euclidean
+// division keeps dates before 1970 and times before midnight on the right day.
+fn utc_label(value: f64) -> String {
+    if value.fract() != 0.0 || !(-62_135_596_800_000.0..253_402_300_800_000.0).contains(&value) {
+        return format!("{} ms", tick_label(value));
+    }
+    let ms = value as i64;
+    let days = ms.div_euclid(86_400_000) + 719_468;
+    let era = days / 146_097;
+    let d = days % 146_097;
+    let y = (d - d / 1460 + d / 36_524 - d / 146_096) / 365;
+    let ordinal = d - (365 * y + y / 4 - y / 100);
+    let m = (5 * ordinal + 2) / 153;
+    let day = ordinal - (153 * m + 2) / 5 + 1;
+    let month = if m < 10 { m + 3 } else { m - 9 };
+    let year = era * 400 + y + i64::from(month <= 2);
+    let date = format!("{year:04}-{month:02}-{day:02}");
+    let time = ms.rem_euclid(86_400_000);
+    if time == 0 {
+        return date;
+    }
+    let hour = time / 3_600_000;
+    let minute = time / 60_000 % 60;
+    let second = time / 1_000 % 60;
+    let millis = time % 1_000;
+    if millis != 0 {
+        format!("{date}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
+    } else if second != 0 {
+        format!("{date}T{hour:02}:{minute:02}:{second:02}Z")
+    } else {
+        format!("{date}T{hour:02}:{minute:02}Z")
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Unit<'a> {
+    Utc,
+    Currency(&'a crate::input::Currency),
+}
+
+impl Unit<'_> {
+    fn label(self, value: f64) -> String {
+        match self {
+            Self::Utc => utc_label(value),
+            Self::Currency(unit) => {
+                // Pad ordinary amounts without rounding away fractional
+                // charges. Bound the size of extreme labels with exponents.
+                let code = &unit.currency;
+                if value != 0.0 && !(1e-6..1e16).contains(&value.abs()) {
+                    return format!("{code} {}", tick_label(value));
+                }
+                let mut amount = (value + 0.0).to_string();
+                let places = usize::from(unit.minimum_fraction_digits.unwrap_or(2));
+                let existing = amount.split_once('.').map_or(0, |(_, tail)| tail.len());
+                if places > existing {
+                    if existing == 0 {
+                        amount.push('.');
+                    }
+                    amount.push_str(&"0".repeat(places - existing));
+                }
+                format!("{code} {amount}")
+            }
+        }
+    }
+}
+
+fn numeric_ticks(
+    domain: Option<[f64; 2]>,
+    pixels: f64,
+    vertical: bool,
+    scale: f64,
+    unit: Option<Unit>,
+) -> Vec<Tick> {
+    let label = |value| unit.map_or_else(|| tick_label(value), |unit| unit.label(value));
     ticks(domain, pixels, vertical, &|v| {
-        (tick_label(v).len() as f64 * scale).ceil() as usize
+        let text = label(v);
+        let chars = if unit.is_some() {
+            category_width(&text) / 7.5
+        } else {
+            text.len() as f64
+        };
+        (chars * scale).ceil() as usize
     })
     .into_iter()
     .map(|t| Tick {
-        label: tick_label(t.value),
+        label: label(t.value),
         pixel: t.pixel,
     })
     .collect()
@@ -422,7 +506,6 @@ fn line(
     forecast_steps: Option<usize>,
     x_extent: Option<[f64; 2]>,
     y_extent: Option<[f64; 2]>,
-    tick_scale: f64,
 ) -> Result<Geometry, Error> {
     let mut g = Geometry::default();
     let mut ids = BTreeSet::new();
@@ -494,7 +577,6 @@ fn line(
             g.segments.push(segment);
         }
     }
-    g.ticks.x = numeric_ticks(g.x_domain, plot.width, false, tick_scale);
     Ok(g)
 }
 
@@ -674,7 +756,6 @@ fn bar(
     if horizontal {
         g.ticks.y = ticks;
         g.x_domain = domain;
-        g.ticks.x = numeric_ticks(domain, along, false, tick_scale);
     } else {
         g.ticks.x = ticks;
         g.y_domain = domain;
@@ -812,7 +893,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let scale = metrics.tick_scale;
     let horizontal = req.orientation == Some(Orientation::Horizontal);
     if let Rows::Bar(rows) = &req.rows {
-        crate::input::check_bar_traces(rows)?;
+        crate::input::check_bar_traces(rows, req.units.as_ref())?;
     }
     let rows = req.display_rows();
     let mut g = match rows.as_ref() {
@@ -823,7 +904,6 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
             req.forecast_steps,
             req.x_extent,
             req.y_extent,
-            scale,
         )?,
         Rows::Bar(rows) => bar(
             rows,
@@ -834,9 +914,40 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
             scale,
         )?,
     };
-    if !horizontal {
-        g.ticks.y = numeric_ticks(g.y_domain, req.plot.height, true, scale);
+    // Use the same wording for the fitted axes and the displayed table.
+    // The raw rows and semantic cells remain numeric for linking and analysis.
+    let time = req
+        .units
+        .as_ref()
+        .and_then(|u| u.x.as_ref())
+        .map(|_| Unit::Utc);
+    let money = req
+        .units
+        .as_ref()
+        .and_then(|u| u.y.as_ref().or(u.value.as_ref()))
+        .map(|m| Unit::Currency(&m.0));
+    if horizontal || matches!(req.chart, Chart::Line) {
+        g.ticks.x = numeric_ticks(
+            g.x_domain,
+            req.plot.width,
+            false,
+            scale,
+            if horizontal { money } else { time },
+        );
     }
+    if !horizontal {
+        g.ticks.y = numeric_ticks(g.y_domain, req.plot.height, true, scale, money);
+    }
+    let display_cells = req.units.as_ref().map(|_| {
+        let amount = |value: Option<f64>| value.zip(money).map(|(v, u)| u.label(v));
+        match rows.as_ref() {
+            Rows::Line(lines) => lines
+                .iter()
+                .map(|row| [row.x.zip(time).map(|(v, u)| u.label(v)), amount(row.y)])
+                .collect(),
+            Rows::Bar(bars) => bars.iter().map(|row| [None, amount(row.value)]).collect(),
+        }
+    });
     let chrome = req.chrome;
     // An axis that is not drawn has no ticks to label.
     if !chrome.x {
@@ -858,7 +969,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         .y
         .iter()
         .map(|t| {
-            if horizontal {
+            if horizontal || money.is_some() {
                 category_width(&t.label)
             } else {
                 t.label.len() as f64 * 8.0
@@ -876,6 +987,9 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     for t in &g.ticks.x {
         let width = match req.chart {
             Chart::Bar if !horizontal => category_width(&t.label) * scale,
+            _ if time.is_some() || money.is_some() && horizontal => {
+                category_width(&t.label) * scale
+            }
             _ => t.label.chars().count() as f64 * 8.0 * scale,
         };
         let (before, after) = if t.pixel == 0.0 {
@@ -974,6 +1088,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         plot_rect,
         viewport,
         labels: &req.labels,
+        display_cells,
         rows,
         sort: req.sort,
         last_retained_id: (req.sort.is_some() || !req.series.is_empty())

@@ -131,6 +131,19 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     maxDisplacement: 5, totalAreaChange: 12 })
   assert.match(interaction.duplicate, /duplicateInteractionId/)
 
+  const daily = { ...line, units: { x: { time: "utc" }, y: { currency: "USD" } },
+    labels: { title: "Receipts", xLabel: "Date", yLabel: "Revenue" },
+    rows: line.rows.map(r => ({ ...r, x: Date.UTC(2026, 2, 6 + r.x) })) }
+  await checkFrame(page, daily)
+  const readings = await page.evaluate(frame => window.api.staticFallback(frame).rows.map(row => row.cells), native(daily))
+  assert.deepEqual(readings[1], ["mid", "2026-03-08", "USD 4.00", "Plotted"])
+  assert.deepEqual(await page.locator("#first tbody tr").evaluateAll(rows =>
+    rows.map(row => [...row.cells].map(cell => cell.textContent))), readings)
+  await checkTooltip(page, "mid", /Date: 2026-03-08.*Revenue: USD 4\.00/)
+  await page.setViewportSize({ width: 390, height: 840 })
+  await checkTooltip(page, "mid", /Date: 2026-03-08.*Revenue: USD 4\.00/)
+  await page.setViewportSize({ width: 1280, height: 720 })
+
   await checkFrame(page, line)
   if (process.argv.includes("--audit")) await auditMountedChart(page, "#first")
   assert.equal(await page.locator("#first [data-layer=line]").count(), 1)
@@ -253,6 +266,10 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   }
   const ranked = { ...bar, orientation: "horizontal", sort: "value-asc", capacity: 4, xExtent: [-10, 10],
     labels: { ...bar.labels, xLabel: "Change", yLabel: "Account" } }
+  await checkFrame(page, { ...ranked, units: { value: { currency: "KWD", minimumFractionDigits: 3 } } })
+  await checkTooltip(page, "two", /Account: East.*Change: KWD -2\.000/)
+  assert.deepEqual((await page.locator("#first tbody td:nth-child(3)").allTextContents()).slice(0, 3),
+    ["KWD -2.000", "KWD 0.000", "KWD 7.000"])
   await checkFrame(page, ranked)
   assert.match(await page.locator("#first caption").innerText(), /lowest to highest signed value/)
   assert.match(native(ranked).svg, /lowest to highest signed value/)
