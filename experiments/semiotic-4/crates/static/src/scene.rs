@@ -162,6 +162,8 @@ pub struct Scene<'a> {
     pub geometry: Geometry,
     #[serde(skip)]
     pub requested_direction: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub annotations: Vec<PlacedLabel<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direction: Option<PathDirection>,
     /// Present only when style rules are in force, so a host can map each
@@ -509,6 +511,82 @@ fn category_width(text: &str) -> f64 {
             _ => 16,
         })
         .sum::<u32>() as f64
+}
+
+/// Coordinates are plot-local. The anchor follows the final display order,
+/// while the authored offset is in pixels at the intrinsic export size.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlacedLabel<'a> {
+    pub id: &'a str,
+    pub label: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub point_id: Option<&'a str>,
+    pub x: f64,
+    pub y: f64,
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+}
+
+impl<'a> Scene<'a> {
+    fn place_label(&self, note: &'a crate::input::FixedLabel) -> Option<PlacedLabel<'a>> {
+        let g = &self.geometry;
+        let Size { width, height } = self.plot;
+        let scale = |v: f64, [lo, hi]: [f64; 2], size, reverse| {
+            if lo != hi && !(lo..=hi).contains(&v) {
+                return None;
+            }
+            Some(if reverse {
+                project(v, hi, lo, size)
+            } else {
+                project(v, lo, hi, size)
+            })
+        };
+        let (x, y) = if let Some(id) = &note.point_id {
+            if matches!(self.chart, Chart::Bar) {
+                let bar = g.bars.iter().find(|b| b.id == *id)?;
+                let r = bar.rect;
+                if self.horizontal() {
+                    (
+                        if bar.value < 0. { r.x } else { r.x + r.width },
+                        r.y + r.height / 2.,
+                    )
+                } else {
+                    (
+                        r.x + r.width / 2.,
+                        if bar.value < 0. { r.y + r.height } else { r.y },
+                    )
+                }
+            } else {
+                let p = g.segments.iter().flatten().find(|p| p.id == *id)?;
+                (p.x, p.y)
+            }
+        } else if let Some(category) = &note.category {
+            let i = g.categories.iter().position(|name| name == category)?;
+            let band = |size| size / g.categories.len() as f64 * (i as f64 + 0.5);
+            if self.horizontal() {
+                (scale(note.value?, g.x_domain?, width, false)?, band(height))
+            } else {
+                (band(width), scale(note.value?, g.y_domain?, height, true)?)
+            }
+        } else {
+            (
+                scale(note.x?, g.x_domain?, width, false)?,
+                scale(note.y?, g.y_domain?, height, true)?,
+            )
+        };
+        Some(PlacedLabel {
+            id: &note.id,
+            label: &note.label,
+            point_id: note.point_id.as_deref(),
+            x,
+            y,
+            left: x + note.dx,
+            top: y + note.dy,
+            width: category_width(&note.label) + 8.,
+        })
+    }
 }
 
 fn extend_axis(domain: &mut Option<[f64; 2]>, extent: Option<[f64; 2]>) {
@@ -911,10 +989,16 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         orientation: req.orientation,
         geometry: g,
         requested_direction: req.direction,
+        annotations: Vec::new(),
         direction: None,
         sizes: reported.then_some(fitted),
         chrome,
     };
+    scene.annotations = req
+        .annotations
+        .iter()
+        .filter_map(|a| scene.place_label(a))
+        .collect();
     if req.direction {
         scene.direction = scene.path_direction();
     }

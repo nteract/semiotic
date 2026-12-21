@@ -6,8 +6,9 @@ export function lineBarFallback({ svg, scene }) {
   const missing = new Map(scene.omissions.map((row) => [row.id, row.fields]))
   return {
     title,
+    alt: [title, ...(scene.annotations ?? []).map(note => note.label)].join(". "),
     image: imageURI(svg),
-    columns: ["ID", xLabel, yLabel, "Status"],
+    columns: ["ID", ...(scene.orientation === "horizontal" ? [yLabel, xLabel] : [xLabel, yLabel]), "Status"],
     rows: scene.rows.map((row) => {
       const fields = missing.get(row.id)
       return [
@@ -49,7 +50,7 @@ export function initialHTML(frame, profile, chart, snapshotId) {
     ? '<script type="importmap">' + JSON.stringify({ imports }) + "</script>"
     : ""
   const identity = snapshotId ? ' data-snapshot-source="' + escapeHTML(snapshotId) + '"' : ""
-  const figure = `<figure><img src="${escapeHTML(frame.image)}" alt="${escapeHTML(frame.title)}" style="max-width:100%;height:auto">
+  const figure = `<figure><img src="${escapeHTML(frame.image)}" alt="${escapeHTML(frame.alt ?? frame.title)}" style="max-width:100%;height:auto">
 <table><caption>${escapeHTML(frame.title)}</caption><thead><tr>${frame.columns.map((c) => '<th scope="col">' + escapeHTML(c) + "</th>").join("")}</tr></thead>
 <tbody>${frame.rows.map((row) => "<tr>" + row.map((c) => "<td>" + escapeHTML(c) + "</td>").join("") + "</tr>").join("")}</tbody></table></figure>`
   return `<!doctype html>

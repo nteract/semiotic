@@ -68,6 +68,9 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
     if let Some(step) = &scene.direction {
         write!(out, " {}.", xml(&step.description))?;
     }
+    for note in &scene.annotations {
+        write!(out, " {}.", xml(note.label))?;
+    }
     out.write_str("</desc>")?;
     if let Some(background) = &theme.colors.background {
         write!(
@@ -334,6 +337,56 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             };
             texture.write(out, &area, &style.color, mode)?;
         }
+    }
+    if !scene.annotations.is_empty() {
+        out.write_str(r#"<g data-layer="annotations" role="group" aria-label="Annotations" pointer-events="none">"#)?;
+        for note in &scene.annotations {
+            let (x, y) = (note.left, note.top);
+            let label = xml(note.label);
+            write!(
+                out,
+                r#"<g data-annotation-id="{}" data-annotation-side="fixed" role="img" aria-label="{label}">"#,
+                xml(note.id)
+            )?;
+            let end = (note.x.clamp(x, x + note.width), note.y.clamp(y, y + 24.));
+            if end != (note.x, note.y) {
+                write!(
+                    out,
+                    r##"<line data-annotation-leader="" stroke="#31445a" x1="{}" y1="{}" x2="{}" y2="{}"/>"##,
+                    num(end.0),
+                    num(end.1),
+                    num(note.x),
+                    num(note.y)
+                )?;
+                // Match the straight leader in the browser's annotation layer.
+                let (dx, dy) = (note.x - end.0, note.y - end.1);
+                let distance = dx.hypot(dy);
+                let length = 6_f64.min(distance * 0.8);
+                let (u, v) = (dx / distance, dy / distance);
+                let (bx, by) = (note.x - u * length, note.y - v * length);
+                let wing = length * 0.55;
+                write!(
+                    out,
+                    r##"<path data-annotation-arrow="" fill="#31445a" d="M{} {}L{} {}L{} {}Z"/>"##,
+                    num(note.x),
+                    num(note.y),
+                    num(bx - v * wing),
+                    num(by + u * wing),
+                    num(bx + v * wing),
+                    num(by - u * wing)
+                )?;
+            }
+            write!(
+                out,
+                r##"<rect data-annotation-label="" fill="white" stroke="#31445a" rx="3" x="{}" y="{}" width="{}" height="23"/><text data-annotation-text="" font-family="sans-serif" font-size="12" fill="#17212b" x="{}" y="{}">{label}</text></g>"##,
+                num(x + 0.5),
+                num(y + 0.5),
+                num(note.width - 1.),
+                num(x + 4.),
+                num(y + 16.)
+            )?;
+        }
+        out.write_str("</g>")?;
     }
     let family = |own: &str| {
         if own == t.font_family.attr(mode) {

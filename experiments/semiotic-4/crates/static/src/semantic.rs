@@ -209,6 +209,7 @@ fn describe<'a, I>(
             )
         }
     };
+    semantic.evidence.annotation_count = scene.annotations.len();
     if let Rows::Line(rows) = scene.rows.as_ref() {
         for row in &mut semantic.table.rows {
             let observation = &rows[row.row_index];

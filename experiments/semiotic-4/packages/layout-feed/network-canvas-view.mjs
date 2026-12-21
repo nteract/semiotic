@@ -179,7 +179,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     if (canvas.height !== h) canvas.height = h
     context.setTransform(w / plotWidth, 0, 0, h / plotHeight, 0, 0)
     context.clearRect(0, 0, plotWidth, plotHeight)
-    draw(context, cursor, { selected, look, highlighted: legend?.index() ?? -1 })
+    draw(context, cursor, { selected, look, highlighted: legend?.indices() })
     if (!marks[selected]) return
     if (!emphasize) return ring(marks[selected])
     // Every other mark steps back by the same share, whatever is behind the chart.
@@ -346,7 +346,17 @@ export function networkCanvasView(container, { name, title, description, width, 
       // Preserve sector, chord, route and polygon geometry. A vertex on a
       // multi-reading path gets just its own point, never the whole series.
       let byId
-      return { element: plot, highlightRows: table?.highlightRows, paths(id) {
+      const key = legend && {
+        controls: legend,
+        series(row) {
+          const mark = marks[row.rowIndex]
+          if (mark?.id !== row.id) throw Error("Legend reading changed during projection")
+          // Every solver reading retains its painted item's series. Radar
+          // uses one polygon per row. Both follow the current palette order.
+          return furniture.series[mark.item?.series ?? row.rowIndex]?.label
+        }
+      }
+      return { element: plot, legend: key, highlightRows: table?.highlightRows, paths(id) {
         byId ??= new Map(marks.map(mark => [mark.id, mark]))
         const mark = byId.get(id)
         if (!mark || mark.point) return

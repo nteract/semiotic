@@ -80,13 +80,38 @@ Notes accept separate `title` and `label`, wrapped or unwrapped text, color, des
 
 `anchor: "latest"` follows the most recent retained row, even when sorting moves it to a different rank. On a sorted line, a late arrival can own this note while the direction cue still describes the final displayed segment. `"semantic"` resolves a stable source ID, including `provenance.stableId`. `"sticky"` can keep the last resolved plot position after eviction. A retracted note and a note superseded by an active revision are filtered using the shared v3 status rule. Author, source, basis and editorial status may be included in the accessible description. [Common input and projection types](../packages/static-host/src/annotation-spec.ts)
 
+## Fixed labels in SVG exports
+
+Use this subset when the first server response, a saved SVG and the mounted chart must point to the same observation. This example attaches the lead to the region that earned it, even if a sort moves the bar.
+
+```json
+{
+  "version": 3, "chart": "bar", "orientation": "horizontal", "sort": "value-desc",
+  "plot": { "width": 360, "height": 180 },
+  "rows": [
+    { "id": "South", "category": "South", "value": 147 },
+    { "id": "North", "category": "North", "value": 155 }
+  ],
+  "annotations": [{
+    "type": "label", "id": "lead", "label": "Lead $8", "pointId": "North",
+    "placement": "fixed", "noWrap": true, "dx": -86, "dy": -12
+  }]
+}
+```
+
+Pass this request to `semiotic4-static frame`, `semiotic4-static svg` or the function returned by `await loadStaticRenderer()`. An ID refers to a displayed line point or the signed endpoint of a bar. A coordinate label uses either numeric `x` and `y` on a line or `category` and numeric `value` on a bar. Choose one anchor per label. A gap, evicted record, absent category or missing ID produces no note. Zero is a reading. The mounted chart and SVG export both check the projected anchor before applying offsets. An anchor on the plot edge is valid. If it projects outside the plot, the label is omitted even when its offset would move the text inside.
+
+The upper left of the box is offset from the anchor by `dx` and `dy` in pixels, each zero by default. Choose offsets that leave room inside the plot, especially near an edge. The export uses the intrinsic size and a conservative text width. A mounted chart measures the font and keeps the offsets in CSS pixels as the chart resizes. Fixed labels can overlap or clip. Use browser placement for automatic layout, wrapping, custom styles, widgets or callouts.
+
+The [linked dashboard](../../../docs/src/v4/RegionalComparison.jsx) saves the currently displayed totals. A correction or filter recalculates the winner and wording before publishing the new chart. Pins, temporary highlights and tooltips stay in the interactive view.
+
 ## Frame and renderer coverage
 
 - **Line and bar** accept annotations on the mounted chart request. Their source SVG, keyboard targets and accessible data table stay usable after placement and resizing.
 - **Scatter** accepts an optional annotation factory for SVG or Canvas and main-thread or worker delivery. Import `scatterAnnotations` from `@semiotic-experiment/static-host/scatter-annotations` and pass `{ annotations: await scatterAnnotations(specs) }` in the mount options. [Scatter adapter](../packages/static-host/src/scatter-annotations.ts)
 - **Every chart-feeds mount** accepts an optional answer layer. Import `readingAnnotations` from `@semiotic-experiment/static-host/reading-annotations` and pass `{ annotations: await readingAnnotations() }` in the mount options. The handle's `setAnswerAnnotations(notes, expectedRevision)` then places up to two callouts beside the readings they name, and `annotationScene()` reports where each went. Notes authored on the request itself remain a line, bar and scatter feature. [Reading adapter](../packages/static-host/src/reading-annotations.ts) · [Painted answers](chart-furniture.md#handle-members)
 - **Network and physics** supply retained node, edge and body scenes through `networkAnnotationFrame` and `physicsAnnotationFrame`. Pass successive projections to the mounted layer’s `update` method. [Network and physics annotations](annotation-frames.md)
-- **Other SVG renderers** can call `mountAnnotationLayer(plot, {width, height, annotations, obstacles})` with projected anchors and plot-local obstacle rectangles. Native line/bar SVG exports and sealed scatter snapshot playback still omit the mounted overlay. Geographic projection, arbitrary React SVG rules, the editorial workflow, audience-specific density policies, arbitrary accessor fields and the full v3 styling vocabulary remain v3 features.
+- **Other SVG renderers** can call `mountAnnotationLayer(plot, {width, height, annotations, obstacles})` with projected anchors and plot-local obstacle rectangles. Native line and bar SVGs support the fixed labels above. Sealed scatter snapshot playback omits the mounted overlay. Geographic projection, arbitrary React SVG rules, the editorial workflow, audience-specific density policies, arbitrary accessor fields and the full v3 styling vocabulary remain v3 features.
 
 ## Research behind these choices
 

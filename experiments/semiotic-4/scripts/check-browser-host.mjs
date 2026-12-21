@@ -395,7 +395,13 @@ async function checkKeepSelectedDemo(page, url) {
   const mark = page.locator('circle[data-source-id="trip-02"]')
   for (const mode of ["main", "worker"]) {
     if (mode === "worker") await page.getByLabel("Engine runs on").selectOption(mode)
-    await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 7)
+    // The table appears on the first frame, before auto-resize. The worker
+    // accepts interaction only when the committed frame is on screen.
+    await page.waitForFunction(() => {
+      const svg = document.querySelector("[data-scatter-plot] svg")
+      return document.querySelectorAll("tbody tr").length === 7 &&
+        svg?.width.baseVal.value === document.querySelector("#trips").clientWidth
+    })
     await plot.press("Escape")
     await page.waitForFunction(() => !document.querySelector('circle[data-selected=true]'))
     await button.click()

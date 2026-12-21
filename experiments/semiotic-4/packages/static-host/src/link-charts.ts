@@ -3,6 +3,7 @@ import type { ChartState, ObservedMark } from "./core/observations.js"
 import type { HighlightSurface, LinkRow, LinkSnapshot } from "./core/keyed-table.js"
 import { observeSemanticPages, type SemanticShape } from "./core/semantic.js"
 import { highlightLayer, type LinkStyles, type LinkMatch } from "./highlight-layer.js"
+import { seriesLegend, type NamedSeries } from "./core/series.js"
 import { loadContinuity } from "./runtime.js"
 import type { StaticWasmSource } from "./types.js"
 
@@ -14,17 +15,28 @@ export interface LinkedChart extends ContinuityOwner {
   subscribe(listener: (state: ChartState) => void): () => void
   highlightSurface(): HighlightSurface
 }
+export interface LinkedLegend {
+  container: HTMLElement
+  title: string
+  entries: readonly NamedSeries[]
+  /** Every drawn reading contributes its records to the named key, if any. */
+  series(row: LinkRow): string | undefined
+}
 export interface LinkedView {
+  /** Supply a separate categorical legend for charts without an interactive key. */
+  legend?: LinkedLegend
   chart: LinkedChart
   /** Omit to use retained contributors. Use "id" only for one mark per source record. */
   members?: "id" | ((row: LinkRow) => readonly Id[])
 }
-export interface LinkOrigin { view: string; id: Id }
+export interface LinkOrigin { view: string; id: Id; legend?: true }
 export interface CrossHighlight {
   source: LinkOrigin
   kind: "preview" | "pin"
   members: readonly Id[]
   matches: readonly LinkMatch[]
+  legendMatches: readonly LinkMatch[]
+  locks: readonly LinkOrigin[]
 }
 export interface LinkOptions {
   styles?: LinkStyles
@@ -44,10 +56,34 @@ function versionReader(chart: LinkedChart) {
   }
 }
 
-/** Join the geometry and its evidence at the same committed revision. */
-async function readView(view: string, { chart, members }: LinkedView, stamp: () => string) {
-  const before = stamp()
+type Legend = NonNullable<HighlightSurface["legend"]>
+
+function connectLegend({ chart, legend }: LinkedView, stops: (() => void)[]) {
   const surface = chart.highlightSurface()
+  if (!legend) return surface.legend
+  if (surface.legend) throw TypeError("Use either the chart's interactive legend or a linked legend")
+  const names = new Set(legend.entries.map(entry => entry.label))
+  if (!names.size || names.size !== legend.entries.length || [...names].some(name => typeof name !== "string" || !name.trim()))
+    throw TypeError("Expected nonempty, distinct legend labels")
+  const controls = seriesLegend(surface.element, legend.title, () => {})
+  stops.push(controls.dispose)
+  controls.update(legend.entries, (_, fill) => fill)
+  legend.container.append(controls.element)
+  return {
+    controls,
+    series(row: LinkRow) {
+      const name = legend.series(row)
+      if (name !== undefined && !names.has(name)) throw TypeError("Undeclared legend entry " + name)
+      return name
+    }
+  }
+}
+
+/** Join the geometry and its evidence at the same committed revision. */
+async function readView(view: string, { chart, members }: LinkedView, stamp: () => string, legend?: Legend) {
+  const before = stamp()
+  const surface = { ...chart.highlightSurface(), legend }
+  const series = new Map<string, Set<Id>>()
   const retained = members ? undefined : surface.contributorFrame?.() ?? chart.contributorFrame?.()
   if (!members && !retained) throw Error("Provide mark contributors for " + view + " or enable idField")
   if (retained && retained.sourceRevision !== chart.state().sourceRevision) throw Error("Stale contributors for " + view)
@@ -66,6 +102,12 @@ async function readView(view: string, { chart, members }: LinkedView, stamp: () 
       if (shapes.has(id)) throw Error("Duplicate reading in " + view)
       shapes.set(id, shape)
       records.set(id, [...new Set<Id>(ids)])
+      const name = legend?.series(row)
+      if (name !== undefined) {
+        if (!series.has(name)) series.set(name, new Set())
+        const group = series.get(name)!
+        for (const member of ids) group.add(member)
+      }
     }
   }
   if (surface.readMarks) {
@@ -83,7 +125,7 @@ async function readView(view: string, { chart, members }: LinkedView, stamp: () 
     }
   }
   if (!evidence || stamp() !== before) throw Error("Chart changed while linking " + view)
-  return { records, stamp: before, layer: highlightLayer({ evidence, shapes, surface }) }
+  return { records, series, stamp: before, layer: highlightLayer({ evidence, shapes, surface }) }
 }
 
 type Target = Awaited<ReturnType<typeof readView>>
@@ -112,6 +154,7 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
   let current: CrossHighlight | null = null
   let project: (() => void) | undefined
   const stops: (() => void)[] = []
+  const legends = new Map<string, Legend>()
 
   function clear() {
     for (const { layer } of targets.values()) layer.clear()
@@ -147,7 +190,7 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
             const next = await Promise.all(entries.map(async ([view, entry]) => {
               const stamp = versions.get(view)!
               const cached = targets.get(view)
-              const target = !remap && cached?.stamp === stamp() ? cached : await readView(view, entry, stamp)
+              const target = !remap && cached?.stamp === stamp() ? cached : await readView(view, entry, stamp, legends.get(view))
               return [view, target] as const
             }))
             if (!active || paused || run !== ticket) continue
@@ -177,6 +220,7 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
 
   function publish(run: number) {
     const index = new Map<string, Map<Id, number>>()
+    const keys = new Map<string, Map<Id, number>>()
     const marks: ContributorMark[] = []
     const origins: LinkOrigin[] = []
     for (const [view, target] of targets) {
@@ -188,12 +232,20 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
         origins.push({ view, id })
         marks.push({ id: marks.length, members })
       }
+      const legend = new Map<Id, number>()
+      keys.set(view, legend)
+      for (const [id, members] of target.series) {
+        legend.set(id, marks.length)
+        origins.push({ view, id, legend: true })
+        marks.push({ id: marks.length, members: [...members] })
+      }
     }
     // Local chart generations are independent. The joining dataset lasts
     // for this attachment, and every rebuild gets a fresh index revision.
     const frame = reader.publish({ generation: 0, sourceRevision: run, marks })
+    const lookup = (source: LinkOrigin) => (source.legend ? keys : index).get(source.view)?.get(source.id)
     capture = source => {
-      const id = index.get(source.view)?.get(source.id)
+      const id = lookup(source)
       return id === undefined ? undefined : frame.pin(id)
     }
     if (pin && !original) {
@@ -201,24 +253,55 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
       if (!original) pin = null
     }
     project = () => {
-      const code = preview ? index.get(preview.view)?.get(preview.id) : undefined
-      const source = code === undefined ? pin : preview
-      const from = code === undefined ? original : frame.pin(code)
+      // A lock follows a named series as its membership changes. Unlike a
+      // mark pin it is a live query. Combine original IDs before tracing once.
+      const locks: LinkOrigin[] = []
+      let inspecting = preview
+      for (const [view, { controls }] of legends) {
+        const state = controls.state()
+        for (const id of state.locked) locks.push(Object.freeze({ view, id, legend: true }))
+        // A pointer may be over a different chart from the keyboard focus.
+        // Never let the order of view registration choose the preview.
+        if (state.preview !== undefined && (state.hovered || !inspecting))
+          inspecting = { view, id: state.preview, legend: true }
+      }
+      const code = inspecting ? lookup(inspecting) : undefined
+      const selected = new Set<number>()
+      if (code !== undefined) selected.add(code)
+      for (const lock of locks) {
+        const id = lookup(lock)
+        if (id !== undefined) selected.add(id)
+      }
+      const first = selected.values().next().value
+      // An empty legend preview or lock must not revive an unrelated pin.
+      // Keep the pin for when the reader leaves the key or releases the lock.
+      if (first === undefined && (locks.length || inspecting?.legend)) return clear()
+      const source = first === undefined ? pin : origins[first]
+      let from = first === undefined ? original : frame.pin(first)
       if (!source || !from) return clear()
+      if (selected.size > 1) {
+        const members = new Set<Id>()
+        for (const id of selected) for (const member of marks[id].members) members.add(member)
+        from = { ...from, members: Object.freeze([...members]) }
+      }
       const sourceTotal = from.members.length
-      const groups = new Map<string, LinkMatch[]>()
-      const matches = frame.trace(from).matches.map(({ id, shared, total, whole }) => {
+      const matches: LinkMatch[] = [], legendMatches: LinkMatch[] = []
+      const groups = new Map<string, LinkMatch[]>(), keyGroups = new Map<string, LinkMatch[]>()
+      for (const { id, shared, total, whole } of frame.trace(from).matches) {
         const mark = origins[Number(id)]
         const relation = whole && shared === sourceTotal ? "shared"
           : whole || shared === sourceTotal ? "part-of" : "overlap"
         const match: LinkMatch = Object.freeze({ ...mark, relation, sourceTotal, shared, total })
-        if (!groups.has(mark.view)) groups.set(mark.view, [])
-        groups.get(mark.view)!.push(match)
-        return match
-      })
-      for (const [view, target] of targets) target.layer.paint(groups.get(view) ?? [], styles)
+        const byView = mark.legend ? keyGroups : groups
+        if (!byView.has(mark.view)) byView.set(mark.view, [])
+        byView.get(mark.view)!.push(match)
+        if (mark.legend) legendMatches.push(match)
+        else matches.push(match)
+      }
+      for (const [view, target] of targets) target.layer.paint(groups.get(view) ?? [], styles, keyGroups.get(view))
       current = Object.freeze({ source: Object.freeze({ ...source }), kind: code === undefined ? "pin" : "preview",
-        members: from.members, matches: Object.freeze(matches) })
+        members: from.members, matches: Object.freeze(matches),
+        locks: Object.freeze(locks), legendMatches: Object.freeze(legendMatches) })
       options.onChange?.(current)
     }
     draw()
@@ -252,14 +335,23 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
   function dispose() {
     if (!active) return
     active = false
-    for (const stop of stops) stop()
-    clear()
-    targets.clear()
-    capture = project = undefined
-    remember(null)
+    try { clear() } finally {
+      for (const stop of stops) stop()
+      legends.clear()
+      targets.clear()
+      capture = project = undefined
+      remember(null)
+    }
   }
   try {
     for (const [view, { chart }] of entries) {
+      const legend = connectLegend(views[view], stops)
+      if (legend) {
+        legends.set(view, legend)
+        stops.push(legend.controls.subscribe(() => {
+          try { draw() } catch (error) { fail(error) }
+        }))
+      }
       let last = chart.state()
       const stamp = versions.get(view)!
       let version = stamp()
@@ -312,6 +404,9 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
   }
   return {
     refresh, dispose,
+    clearLegends() {
+      if (active) for (const { controls } of legends.values()) controls.clear()
+    },
     /** Retire the previous readings during a multi-chart write. Call refresh after it settles. */
     suspend() { paused = true; invalidate() },
     state: () => current,

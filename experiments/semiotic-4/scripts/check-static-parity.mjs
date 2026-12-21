@@ -36,6 +36,15 @@ const themes = read("../fixtures/theme-v1.json")
 const cases = [
   ...directionCases.filter(c => c.input.chart === "line"),
   ...orderingCases,
+  ...["line", "bar"].map(chart => {
+    const label = { type: "label", placement: "fixed", noWrap: true, label: "Five & rising", dx: -90, dy: 4 }
+    const target = chart === "line" ? { x: 1, y: 5 } : { category: "East", value: 5 }
+    return { name: chart + " fixed labels", input: { version: 3, chart, plot: { width: 280, height: 160 },
+      rows: [{ id: "a", ...target }], annotations: [
+        { ...label, id: "by-id", pointId: "a" }, { ...label, id: "by-coordinate", ...target },
+        { ...label, id: "missing", pointId: "b" }
+      ] } }
+  }),
   ...fixtures,
   ...themes.static,
   ...["line", "bar"].flatMap(chart => [

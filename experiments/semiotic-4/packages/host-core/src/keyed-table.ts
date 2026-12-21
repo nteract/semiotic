@@ -22,6 +22,10 @@ export type RowHighlights = ReadonlyMap<string | number, RowHighlight>
 /** Plot and table share the same typed mark IDs, including when the table pages. */
 export interface HighlightSurface {
   element: HTMLElement
+  legend?: {
+    controls: import("./series.js").LegendControls
+    series(row: LinkRow): string | undefined
+  }
   readMarks?(): LinkSnapshot
   markRevision?(): number
   highlightRows?(marks: RowHighlights, attachment: symbol): void
@@ -80,32 +84,8 @@ function setCells(row: HTMLTableRowElement, values: string[], header = false) {
   }
 }
 
-/**
- * The data table behind every chart. A record keeps its row and cell
- * elements for as long as it stays on the page, so a screen reader's place
- * and keyboard focus survive an update. More than a page of records gains
- * previous and next controls; every record stays reachable.
- *
- * An update has two steps. `prepare` builds everything new and may throw;
- * the function it returns changes the document and cannot fail.
- */
-export function keyedTable<Id extends string | number>(doc: Document, options: KeyedTableOptions<Id> = {}) {
-  const pageSize = options.pageSize ?? TABLE_PAGE_SIZE
-  const table = doc.createElement("table")
-  if (options.onActivate) table.setAttribute("aria-description",
-    "Move between readings with Up and Down. Enter or Space toggles a selection.")
-  const caption = table.createCaption()
-  const header = table.createTHead().insertRow()
-  const body = table.createTBody()
-  const live = new Map<Id, HTMLTableRowElement>()
-
-  // One Tab stop for the page, regardless of the number of readings.
-  // Keep native keys (including numeric scatter IDs) out of DOM string conversions.
-  let anchor: Id | undefined
-  let selected: Id | null = null
-  let current: Id | null = null
-  const buttons = new Map<Id, HTMLButtonElement>()
-  const matches = new Map<Id, boolean | "mixed">()
+/** A legend entry and a table reading share the same relation and accessible description. */
+export function buttonHighlights<Id extends string | number>(buttons: ReadonlyMap<Id, HTMLButtonElement>) {
   type SourceKey = (id: Id) => string | number | undefined
   const layers = new Map<symbol, { marks: RowHighlights; key?: SourceKey }>()
   function highlight(id: Id, button: HTMLButtonElement) {
@@ -138,6 +118,37 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
     else layers.delete(attachment)
     for (const [id, button] of buttons) highlight(id, button)
   }
+
+  return { layers, highlight, highlightRows }
+}
+
+/**
+ * The data table behind every chart. A record keeps its row and cell
+ * elements for as long as it stays on the page, so a screen reader's place
+ * and keyboard focus survive an update. More than a page of records gains
+ * previous and next controls; every record stays reachable.
+ *
+ * An update has two steps. `prepare` builds everything new and may throw;
+ * the function it returns changes the document and cannot fail.
+ */
+export function keyedTable<Id extends string | number>(doc: Document, options: KeyedTableOptions<Id> = {}) {
+  const pageSize = options.pageSize ?? TABLE_PAGE_SIZE
+  const table = doc.createElement("table")
+  if (options.onActivate) table.setAttribute("aria-description",
+    "Move between readings with Up and Down. Enter or Space toggles a selection.")
+  const caption = table.createCaption()
+  const header = table.createTHead().insertRow()
+  const body = table.createTBody()
+  const live = new Map<Id, HTMLTableRowElement>()
+
+  // One Tab stop for the page, regardless of the number of readings.
+  // Keep native keys (including numeric scatter IDs) out of DOM string conversions.
+  let anchor: Id | undefined
+  let selected: Id | null = null
+  let current: Id | null = null
+  const buttons = new Map<Id, HTMLButtonElement>()
+  const matches = new Map<Id, boolean | "mixed">()
+  const { layers, highlight, highlightRows } = buttonHighlights(buttons)
 
   function tabStop(id: Id) {
     if (anchor === id && buttons.get(id)?.tabIndex === 0) return

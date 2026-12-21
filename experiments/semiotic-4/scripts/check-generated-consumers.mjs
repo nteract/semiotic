@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url"
 import { buildFrameworkConsumer, packPackage } from "./build-framework-consumer.mjs"
 import { hoverCanvasMark, hoverCanvasReading, paintedDisks } from "./canvas-mark-check.mjs"
 import { serve } from "./serve-consumer.mjs"
+import { checkRegionalExport } from "./check-regional-export.mjs"
 
 const { chromium } = createRequire(import.meta.url)("playwright")
 const experiment = fileURLToPath(new URL("../", import.meta.url))
@@ -53,6 +54,18 @@ async function checkCLI() {
   await writeFile(join(out, "keep"), "user edits")
   await refused(["react", input, "--out", out], /EEXIST/)
   assert.equal(await readFile(join(out, "keep"), "utf8"), "user edits")
+  const labeled = join(work, "labeled")
+  const bars = { ...JSON.parse(await readFile(fixture("bar"), "utf8")), orientation: "horizontal",
+    labels: { title: "Change", xLabel: "Units", yLabel: "Day" },
+    annotations: [{ type: "label", id: "gain", pointId: "thu", label: "Up & ahead", placement: "fixed", noWrap: true, dx: -100, dy: -12 }] }
+  await writeFile(input, JSON.stringify(bars))
+  execFileSync(emitter, ["vanilla", input, "--profile", "static", "--out", labeled, ...nativeFlags])
+  const frame = JSON.parse(await readFile(join(labeled, "fallback.json"), "utf8"))
+  assert.deepEqual(frame.columns, ["ID", "Day", "Units", "Status"])
+  assert.deepEqual(frame.rows.at(-1).slice(0, 3), ["thu", "Thu", "9"])
+  assert.equal(frame.title, "Change")
+  assert.equal(frame.alt, "Change. Up & ahead")
+  assert.match(await readFile(join(labeled, "index.html"), "utf8"), /alt="Change\. Up &amp; ahead"/)
   const absent = join(work, "refused")
   for (const bad of [JSON.stringify({ ...sample, animation: { mystery: true } }), JSON.stringify(sample).replace("{", '{"animation":false,"animation":true,'), "{", "null", '{"version":1}', JSON.stringify({ ...sample, extra: true }),
     JSON.stringify({ ...sample, rows: [sample.rows[0], sample.rows[0]] })]) {
@@ -246,7 +259,7 @@ try {
   browser = await chromium.launch()
   await checkVanilla(browser)
   for (const kind of frameworks) {
-    const { app, adapterTarball } = await buildFrameworkConsumer(kind, experiment, work, scatterTarball,
+    const { app, adapterTarball, rebuild } = await buildFrameworkConsumer(kind, experiment, work, scatterTarball,
       { staticTarball, prepare, checkInstalled, title: "Generated Semiotic charts" })
     const source = join(work, kind + "-application")
     const expected = {}
@@ -262,6 +275,7 @@ try {
       for (const chart of charts) await cp(join(source, chart), join(demo, "sources", kind, chart), { recursive: true })
       await cp(adapterTarball, join(demo, "packages", basename(adapterTarball)))
     }
+    if (kind === "react") await checkRegionalExport(browser, rebuild, nativeFlags[1])
     console.log(kind + " generated line, bar and scatter passed SSR, WASM failure, hydration, update, resize, tooltip and cleanup checks")
   }
   if (destination) {

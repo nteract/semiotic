@@ -179,7 +179,7 @@ export async function mountRadar(container, request = {}, options = {}) {
         context.stroke()
       }
       for (const index of polygons.keys()) polygon(context, index, look,
-        highlighted < 0 || index === highlighted ? 1 : look.selection.opacity)
+        !highlighted || highlighted.has(index) ? 1 : look.selection.opacity)
       if (polygons[cursor]) {
         trace(context, polygons[cursor].points, true)
         strokeEmphasis(context, look, "cursor", cursorStroke)

@@ -27,6 +27,7 @@
     "eventTime": {"$ref": "#/$defs/eventTime"},
     "aggregate": {"$ref": "#/$defs/aggregate"},
     "direction": {"type": "boolean"},
+    "annotations": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/fixedLabel"}},
     "xExtent": {"$ref": "#/$defs/extent"},
     "yExtent": {"$ref": "#/$defs/extent"},
     "plot": {
@@ -55,7 +56,9 @@
   },
   "if": {"properties": {"chart": {"const": "line"}}},
   "then": {
-    "properties": {"orientation": false, "sort": {"const": "x"}, "rows": {"type": "array", "items": {"$ref": "#/$defs/lineRow"}}},
+    "properties": {
+      "annotations": {"type": "array", "items": {"type": "object", "properties": {"category": false, "value": false}}},
+      "orientation": false, "sort": {"const": "x"}, "rows": {"type": "array", "items": {"$ref": "#/$defs/lineRow"}}},
     "if": {"properties": {"series": true}, "required": ["series"]},
     "then": {"properties": {
       "eventTime": false, "aggregate": false, "direction": {"const": false}, "forecastSteps": false,
@@ -65,6 +68,7 @@
   },
   "else": {
     "properties": {
+      "annotations": {"type": "array", "items": {"type": "object", "properties": {"x": false, "y": false}}},
       "series": false, "direction": false, "forecastSteps": false, "eventTime": false, "aggregate": false,
       "sort": {"enum": ["value-asc", "value-desc", "magnitude-asc", "magnitude-desc"]},
       "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}
@@ -74,6 +78,24 @@
     "else": {"properties": {"xExtent": false}}
   },
   "$defs": {
+    "fixedLabel": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "id", "label", "placement", "noWrap"],
+      "properties": {
+        "type": {"const": "label"}, "id": {"$ref": "#/$defs/id"}, "label": {"$ref": "#/$defs/label"},
+        "placement": {"const": "fixed"}, "noWrap": {"const": true},
+        "dx": {"type": "number", "minimum": -16384, "maximum": 16384},
+        "dy": {"type": "number", "minimum": -16384, "maximum": 16384},
+        "pointId": {"$ref": "#/$defs/id"},
+        "x": {"type": "number"}, "y": {"type": "number"},
+        "category": {"$ref": "#/$defs/label"}, "value": {"type": "number"}
+      },
+      "oneOf": [
+        {"required": ["pointId"], "properties": {"pointId": true, "x": false, "y": false, "category": false, "value": false}},
+        {"required": ["x", "y"], "properties": {"x": true, "y": true, "pointId": false, "category": false, "value": false}},
+        {"required": ["category", "value"], "properties": {"category": true, "value": true, "pointId": false, "x": false, "y": false}}
+      ]
+    },
     "extent": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
     "eventTime": {
       "type": "object", "additionalProperties": false, "required": ["lateness"],

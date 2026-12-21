@@ -508,6 +508,33 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     ready: "wasmLoadFailed", later: "wasmLoadFailed", aborted: "AbortError" })
   assert.equal(await page.locator("#first svg, #first table, [role=tooltip], [role=status], [role=alert]").count(), 0)
 
+  // The anchor is checked before its offset. Both labels would land inside
+  // the plot, but only the one on the domain boundary has a visible subject.
+  for (const [chart, orientation, inside, outside] of [
+    ["line", null, { x: 1, y: 0.5, dx: -80 }, { x: 2, y: 0.5, dx: -180 }],
+    ["bar", "vertical", { category: "One", value: 1, dy: 20 }, { category: "One", value: 2, dy: 120 }],
+    ["bar", "horizontal", { category: "One", value: 0, dx: 20 }, { category: "One", value: -1, dx: 120 }]
+  ]) {
+    const request = { version: 3, chart, ...(orientation && { orientation }), plot: { width: 100, height: 100 },
+      rows: chart === "line" ? [{ id: "a", x: 0, y: 0 }, { id: "b", x: 1, y: 1 }] : [{ id: "a", category: "One", value: 1 }],
+      annotations: [inside, outside].map((anchor, i) => ({
+        id: i ? "outside" : "edge", label: "Note", type: "label", placement: "fixed", noWrap: true, ...anchor
+      })) }
+    const exported = native(request)
+    const mounted = await page.evaluate(async request => {
+      const owner = window.api.mountChart(document.querySelector("#first"), request)
+      try {
+        await owner.ready
+        return { ids: (await owner.annotationScene()).annotations.map(note => note.id), frame: window.render(request) }
+      } finally { owner.dispose() }
+    }, request)
+    assert.deepEqual(mounted.ids, ["edge"])
+    assert.deepEqual(mounted.frame, exported)
+    assert.deepEqual(exported.scene.annotations.map(note => note.id), mounted.ids)
+    assert.match(exported.svg, /data-annotation-id="edge"/)
+    assert.doesNotMatch(exported.svg, /data-annotation-id="outside"/)
+  }
+
   const passage = await page.evaluate(async () => {
     const rows = [{ id: "low", x: 0, y: 0 }, { id: "gap1" }, { id: "high", x: 10, y: 10 },
       { id: "gap2" }, { id: "anchor", x: 5, y: 5 }, { id: "gap3" }]

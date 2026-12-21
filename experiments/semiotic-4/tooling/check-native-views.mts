@@ -4,6 +4,7 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { regionalLead } from "../examples/regional-orders.mjs"
 import { styledNativeCharts, nativeCharts as fixtures, networkChoices, networkCharts, pagedScatter, directionCases } from "../scripts/native-chart-requests.mjs"
 
 const { rows } = fixtures.LineChart
@@ -81,6 +82,42 @@ export async function checkNativeViews(bin: string) {
       }
       assert.deepEqual(image.structuredContent.evidence, evidence)
       assert.deepEqual(image.structuredContent.semanticScene, frame.semanticScene)
+    }
+
+    // Compare the real label with a same-width control so a box without
+    // its text, or text on the old winner, fails even with correct evidence.
+    for (const corrected of [false, true]) {
+      const rows = [
+        { id: "North", category: "North", value: corrected ? 155 : 150 },
+        { id: "South", category: "South", value: corrected ? 147 : 154 }
+      ]
+      const [lead] = regionalLead(rows)
+      const capture = async (label: string) => {
+        const nativeSource = { version: 3, chart: "bar", plot: { width: 360, height: 180 },
+          orientation: "horizontal", sort: "value-desc", rows,
+          annotations: [{ ...lead, label, placement: "fixed", noWrap: true }] }
+        const image = await render({ component: "BarChart", nativeSource, format: "png" })
+        assert(!image.isError, JSON.stringify(image.content).slice(0, 180))
+        assert.equal(image.content[0].mimeType, "image/png")
+        const { evidence, semanticScene } = image.structuredContent
+        assert.equal(evidence.annotationCount, 1)
+        assert.equal(semanticScene.table.rows[0].id, corrected ? "North" : "South")
+        const png = Buffer.from(image.content[0].data, "base64")
+        const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+        return { plot: evidence.plot, width: info.width, data }
+      }
+      const actual = await capture(lead.label)
+      const control = await capture("Lead $0")
+      assert.equal(actual.data.length, control.data.length)
+      let changed = 0
+      for (let i = 0; i < actual.data.length; i += 4) {
+        if (actual.data.readUInt32LE(i) === control.data.readUInt32LE(i)) continue
+        const x = (i / 4) % actual.width - actual.plot.x
+        const y = Math.floor(i / 4 / actual.width) - actual.plot.y
+        assert(x >= 274 && x < 340 && y >= 33 && y < 57, "Changed lead must stay inside the top bar's label")
+        changed++
+      }
+      assert.ok(changed > 5, "Missing regional lead text in PNG")
     }
 
     // A PNG header and matching metadata cannot tell us that the cue

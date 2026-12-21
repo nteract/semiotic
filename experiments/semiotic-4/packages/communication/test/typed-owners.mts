@@ -67,9 +67,14 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
     histogram: { chart: histogram }, heat: { chart: heatmap }, sets: { chart: intersections },
     points: { chart: scatter, members: "id" }, worker: { chart: worker, members: "id" },
     trend: { chart: line, members: "id" }, groups: { chart: grouped, members: row => [row.id] },
-    bars: { chart: bars, members: "id" }, waterfall: { chart: waterfall, members: "id" },
+    bars: { chart: bars, members: "id", legend: {
+      container: element, title: "Tickets", entries: [{ label: "North", fill: "#196783" }],
+      series: row => row.id === "North" ? "North" : undefined,
+    } }, waterfall: { chart: waterfall, members: "id" },
   }, { styles: { "part-of": { dash: [3, 4] } } })
   linked.setStyles(({ shared, total }) => ({ opacity: shared / total }))
+  linked.state()?.legendMatches.map(({ relation, sourceTotal }) => [relation, sourceTotal])
+  linked.clearLegends()
   linked.dispose()
   const { captureLayout, layoutStability } = await loadInteraction()
   const checkpoint = await captureLayout(intersections)
