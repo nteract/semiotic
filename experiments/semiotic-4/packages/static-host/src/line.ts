@@ -1,5 +1,5 @@
 import { createStaticMount, type attachStaticChart } from "./host.js"
-import type { ChartRequest, LineIngestionOptions, MountedChart, StaticFrame } from "./types.js"
+import type { ChartRequest, LineIngestionOptions, MountedChart, StaticFrame, StaticRequest } from "./types.js"
 import { valueKey } from "./core/request-key.js"
 import { parseWindowDuration } from "./line-duration.js"
 
@@ -8,14 +8,22 @@ export interface LineObservation { id?: string; [field: string]: unknown }
 export type MountedLine = Omit<MountedChart, "push" | "setRequest"> & {
   (): void
   push(input: LineObservation | readonly LineObservation[]): Promise<StaticFrame>
-  /** Replace the series in place. The plot, table and focus are kept. */
-  setData(rows: readonly LineObservation[]): Promise<void>
+  /** Replace the series in place. A new stream retires selections and annotations, even if IDs repeat. */
+  setData(rows: readonly LineObservation[], options?: { newStream?: boolean }): Promise<void>
   /** Show another line request in place. An equal request does nothing. */
   setRequest(request: LineRequest): Promise<void>
   flush(): Promise<StaticFrame>
   clear(): Promise<StaticFrame>
 }
-export type LineRequest = Omit<DataLine, "chart" | "version" | "plot" | "data" | keyof LineIngestionOptions> &
+type PortableLine = Extract<StaticRequest, { chart: "line" }> & {
+  data?: never
+  animation?: DataLine["animation"]
+  xField?: never
+  yField?: never
+  seriesField?: never
+  orderField?: never
+}
+export type LineRequest = PortableLine | Omit<DataLine, "chart" | "version" | "plot" | "data" | keyof LineIngestionOptions> &
   LineIngestionOptions<number | string> & Partial<Pick<DataLine, "plot">> & {
   data?: readonly LineObservation[]
   seriesField?: string
@@ -105,6 +113,14 @@ export function mountPath(element: HTMLElement, request: LineRequest,
   }
   /** The engine's request for an author's line. Throws before anything changes. */
   function native(next: LineRequest) {
+    if ("chart" in next) {
+      if ("data" in next) throw TypeError("Supply one dataset per chart")
+      if (next.chart !== "line" || next.version !== 3 || !Array.isArray(next.rows))
+        throw TypeError("Expected a version 3 line request with rows")
+      // Leave canonical rows intact for the same validation as mountChart.
+      return { count: next.rows.length, last: -Infinity, request: next }
+    }
+    if ("rows" in next || "version" in next) throw TypeError("Expected a version 3 line request with rows")
     const { eventTime, aggregate, xField, yField, seriesField, orderField, data = [], ...chart } = next
     if (seriesField !== undefined && !chart.series) throw TypeError("seriesField requires an ordered series list")
     for (const field of [xField, yField, seriesField, orderField]) {
@@ -135,7 +151,7 @@ export function mountPath(element: HTMLElement, request: LineRequest,
     return result
   }
   // `next` is read when its turn comes, so it sees the request before it.
-  function replace(next: () => LineRequest, replaceData = false) {
+  function replace(next: () => LineRequest, replaceData: boolean | "new-stream" = false) {
     return enqueue(async () => {
       const request = next()
       const built = native(request)
@@ -166,9 +182,17 @@ export function mountPath(element: HTMLElement, request: LineRequest,
       const captured = structuredClone(next)
       await replace(() => captured)
     },
-    async setData(rows: readonly LineObservation[]) {
+    async setData(rows: readonly LineObservation[], options?: { newStream?: boolean }) {
       const data = structuredClone(rows)
-      await replace(() => ({ ...current, data }), true)
+      const newStream = options?.newStream === true
+      await replace(() => {
+        // Authored notes can name a mark from the retired stream. Only
+        // corrections within one stream should keep those references.
+        const annotations = newStream ? undefined : current.annotations
+        if (!("chart" in current)) return { ...current, data, annotations }
+        const { rows: _rows, chart: _chart, version: _version, ...settings } = current
+        return { ...settings, data, annotations }
+      }, newStream ? "new-stream" : true)
     },
     flush() { return enqueue(nativeFlush) },
     clear() { return enqueue(async () => { const frame = await nativeClear(); sequence = 0; last = -Infinity; return frame }) }

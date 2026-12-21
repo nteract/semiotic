@@ -7,10 +7,11 @@ export async function checkLinkedRecovery(page, { nodes, edges, plot }) {
     rows: data.map(({ id, source, target, value }, x) => ({ id, source, target, x, y: value })) })
   const first = batch(1, "push", edges)
   const corrected = batch(2, "replace", edges.map(e => e.id === "ne" ? { ...e, source: "South", value: 8 } : e))
+  const snapshot = { stream: "warehouse:2", rows: corrected.rows.map(r => ({ ...r, y: r.y + 100 })) }
   await withInterruptedFeed(first, corrected, async (url, requested) => {
     await page.evaluate(restart, { scope, nodes, edges, plot, url })
-    assert.deepEqual(requested, ["/from/1", "/from/2", "/from/1"])
-  })
+    assert.deepEqual(requested, ["/from/1", "/from/2", "/from/1", "/from/3", "/snapshot"])
+  }, snapshot)
 }
 
 // Run in a clean browser consumer. Restart the log, charts and posting index
@@ -52,12 +53,14 @@ async function restart({ scope, nodes, edges, plot, url }) {
       const flow = keep(await mountSankey(root, { nodes, edges: current, plot }))
       const circle = keep(await mountChord(root, { nodes, edges: current, plot }))
       const series = saved ? ["South", "East", "North"] : ["North", "South", "East"]
-      const groups = series.map(name => current.filter(e => e.source === name))
-      const bars = keep(await mountGroupedBar(root, { plot, legendInteraction: "highlight", data: {
-        series, rows: [{ id: "Sent", values: groups.map(g => g.length) }],
-        barTraces: groups.map((group, i) => ({ category: "Sent", series: series[i], aggregate: "count",
-          unit: "deliveries", revision: Number(Boolean(saved)), inputs: group.map(e => ({ sourceId: e.id, value: 1 })) }))
-      } }))
+      function totals(transfers, revision) {
+        const groups = series.map(name => transfers.filter(e => e.source === name))
+        return { series, rows: [{ id: "Sent", values: groups.map(g => g.length) }],
+          barTraces: groups.map((group, i) => ({ category: "Sent", series: series[i], aggregate: "count",
+            unit: "deliveries", revision, inputs: group.map(e => ({ sourceId: e.id, value: 1 })) })) }
+      }
+      const bars = keep(await mountGroupedBar(root, { plot, legendInteraction: "highlight",
+        data: totals(current, Number(Boolean(saved))) }))
       const views = { flow: { chart: flow }, circle: { chart: circle }, bars: { chart: bars },
         trend: { chart: trend, members: "id" } }
       const attach = resume => linkCharts(scope, views, { selection: false, resume })
@@ -115,6 +118,29 @@ async function restart({ scope, nodes, edges, plot, url }) {
         "Lost directed transfer in a bundled chord")
       check(relation("flow", "node:North") === "shared" && relation("circle", "North") === "part-of",
         "Rebuild revived stale edge membership")
+
+      // Expiry requires a different source namespace, even with identical IDs.
+      button("North").click()
+      const retired = linked.checkpoint()
+      const response = await fetch(url + (log.offset + 1))
+      check(response.status === 410, "Expected an expired prefix")
+      const snapshot = await (await fetch(new URL((await response.json()).snapshot, url))).json()
+      linked.suspend()
+      const accepted = await log.resync(snapshot)
+      linked.clearLegends()
+      linked.dispose()
+      same(accepted, { stream: "warehouse:2", offset: 0, selected: null }, "Snapshot revived a selection")
+      check(!trend.state().selected && root.querySelector("[data-reading]").textContent.includes("New stream"),
+        "Snapshot did not announce the fallback")
+      const fresh = snapshot.rows.map(({ id, source, target, y }) => ({ id, source, target, value: y }))
+      await flow.reset({ nodes, edges: fresh })
+      await circle.reset({ nodes, edges: fresh })
+      await bars.reset(totals(fresh, 2))
+      await refuses(() => linkCharts(log.stream, views, { resume: retired }), /scope/)
+      linked = await linkCharts(log.stream, views)
+      check(!linked.state() && !linked.checkpoint().locks.length, "New stream inherited a lock")
+      trend.select("ne")
+      check(trend.state().selected.cells.includes("108") && linked.state()?.members[0] === "ne", "Cannot select in new stream")
     } finally { dispose() }
   }
   const saved = await open()

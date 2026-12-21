@@ -27,6 +27,27 @@ The [packed browser exercise](../scripts/check-mounted-line-ingestion.mjs) cuts 
 
 For a dashboard, save the [linked checkpoint](interaction.md#reopening-linked-charts) alongside the line checkpoint at the same accepted boundary. Rebuild each chart from the consistent source before reattaching the group. A truncated response must leave the previous checkpoint intact. The [four-view exercise](../scripts/check-linked-recovery.mjs) retries from offset 1 after a cold restart, restores a selected transfer and follows its corrected sender across three other views.
 
+### When the log has expired
+
+A gap does not tell you whether history is gone. Retry a broken response at the first missing offset. If the producer confirms expiry (for example, HTTP 410), obtain a **complete new initial dataset** under a fresh stream identity. The producer and client must agree that the next delivery for this identity starts at offset 1.
+
+```js
+const snapshot = { stream: "meters:8", rows: [
+  { id: "a", x: 10000, y: 18 }, { id: "b", x: 18000, y: 20 }
+] }
+const first = await reader.resync(snapshot)
+// first is { stream: "meters:8", offset: 0, selected: null }
+await reader.apply({ stream: reader.stream, offset: 1, op: "push",
+  rows: [{ id: "c", x: 24000, y: 14 }] })
+```
+
+- Keep the same fields, series, scale and ingestion settings. Use complete observations in arrival order, including the tail awaiting release. An empty array starts an empty stream. Never infer the snapshot from pixels, a table page, aggregated windows or a partial response.
+- The new stream replaces the line in place. The chart clears selections, previews and authored notes even when a new observation reuses an old ID. Its live region announces the change. Use a same-stream `replace` for a correction that should preserve the reading.
+- A rejected snapshot leaves the old stream and cursor in place. Wait for any preceding write, resume a paused presentation and retry with valid rows. Deliveries and snapshots require distinct string IDs within each batch, including rows that would be discarded as late. The reader refuses any stream name it has already used.
+- Save the new initial rows alongside the new log at the producer. After resync, `recovered` describes the **current stream**. For a cold restart, mount those initial rows, use the new checkpoint and replay that stream from offset 1. The old history and its selections have been abandoned.
+
+For a linked dashboard, [retire the old group](interaction.md#reopening-linked-charts) and rebuild all views from this same snapshot. The [packed line check](../scripts/check-mounted-line-ingestion.mjs) compares the held tail, late count and selection after cold replay in SVG and Canvas. The [four-view check](../scripts/check-linked-recovery.mjs) exercises HTTP expiry and a reused transfer ID.
+
 ## Several regions on one timeline
 
 ```js

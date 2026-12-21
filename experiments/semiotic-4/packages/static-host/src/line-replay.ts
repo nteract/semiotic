@@ -5,10 +5,26 @@ export type LineDelivery = { stream: string; offset: number } & (
   | { op: "push" | "replace"; rows: readonly Identified[] }
   | { op: "flush" }
 )
+/** Complete initial input in arrival order for a new log starting at offset 1. */
+export interface LineSnapshot {
+  stream: string
+  rows: readonly Identified[]
+}
 export interface LineCheckpoint {
   stream: string
   offset: number
   selected: string | null
+}
+
+function checkRows(rows: readonly Identified[], requireData: boolean) {
+  if (!Array.isArray(rows) || (requireData && !rows.length)) throw TypeError("Expected a batch of observations")
+  const ids = new Set<string>()
+  for (const row of rows) {
+    if (typeof row?.id !== "string" || !row.id.trim()) throw TypeError("Replay requires stable string IDs")
+    // Check before event-time admission can discard a late duplicate.
+    if (ids.has(row.id)) throw TypeError("duplicateId in replay batch: " + row.id)
+    ids.add(row.id)
+  }
 }
 
 /**
@@ -18,7 +34,7 @@ export interface LineCheckpoint {
  */
 export async function createLineReplay(chart: MountedLine, stream: string, resume?: LineCheckpoint) {
   if (typeof stream !== "string" || !stream.trim()) throw TypeError("Expected a stream identity")
-  const saved = resume === undefined ? undefined : structuredClone(resume)
+  let saved = resume === undefined ? undefined : structuredClone(resume)
   if (saved !== undefined && (!saved || saved.stream !== stream || !Number.isSafeInteger(saved.offset) ||
     saved.offset < 0 || (saved.selected !== null && typeof saved.selected !== "string"))) {
     throw TypeError("Invalid checkpoint for this stream")
@@ -26,6 +42,7 @@ export async function createLineReplay(chart: MountedLine, stream: string, resum
   await chart.ready
   if (chart.animation?.paused) throw Error("Resume presentation before starting replay")
   if (chart.state().sourceRevision !== 0) throw Error("Replay needs a fresh chart")
+  const streams = new Set([stream])
   let offset = 0
   // A pause can land between an asynchronous write and restoring the
   // selection. Remember that write separately from the acknowledged cursor.
@@ -47,7 +64,28 @@ export async function createLineReplay(chart: MountedLine, stream: string, resum
   }
   restoreSelection()
   return {
+    get stream() { return stream },
     get offset() { return offset },
+    /** Explicitly abandon expired history. A snapshot is the next stream's
+     * initial input, never a claim to have recovered the previous selection. */
+    async resync(snapshot: LineSnapshot): Promise<LineCheckpoint> {
+      if (pending) throw Error("Await the previous delivery before sending another")
+      const { stream: next, rows } = snapshot
+      if (typeof next !== "string" || !next.trim() || streams.has(next)) throw TypeError("Expected a new stream identity")
+      checkRows(rows, false)
+      pending = true
+      try {
+        await chart.setData(rows, { newStream: true })
+        streams.add(next)
+        stream = next
+        saved = undefined
+        mismatch = false
+        offset = written = 0
+        return { stream, offset, selected: null }
+      } finally {
+        pending = false
+      }
+    },
     get recovered() { return complete() },
     checkpoint(): LineCheckpoint {
       if (pending || !complete()) throw Error("Wait for replay to complete before saving a checkpoint")
@@ -71,10 +109,7 @@ export async function createLineReplay(chart: MountedLine, stream: string, resum
         } else if (written < next) {
           if (op !== "push" && op !== "replace") throw TypeError("Unknown delivery operation")
           const { rows } = delivery
-          if (!Array.isArray(rows) || (op === "push" && !rows.length)) throw TypeError("Expected a batch of observations")
-          for (const row of rows) {
-            if (typeof row?.id !== "string" || !row.id.trim()) throw TypeError("Replay requires stable string IDs")
-          }
+          checkRows(rows, op === "push")
           if (op === "replace") await chart.setData(rows)
           else await chart.push(rows)
         }

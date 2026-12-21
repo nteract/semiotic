@@ -646,12 +646,23 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       reposition()
       motionStatus.textContent = error instanceof Error ? error.message : String(error)
     },
-    update(next: StaticFrame, offered: number, reset = false) {
+    update(next: StaticFrame, offered: number, reset = false, newStream = false) {
       const replacement = svgFor(doc, next, !!surface, readable)
       next = withSourceStates(next, replacement)
       annotations?.measure(replacement, next.scene)
       surface?.load(replacement, next.scene)
       if (semantics && readable) replacement.setAttribute("aria-description", keys)
+      // Only after the engine accepted the replacement. No observer may
+      // see a selection, cursor or tooltip inherited by an unrelated record.
+      if (newStream) {
+        if (svg.contains(doc.activeElement) || table?.element.contains(doc.activeElement)) {
+          if (!surface) plot.tabIndex = -1
+          plot.focus({ preventScroll: true })
+        }
+        clear()
+        selected = null
+        say("")
+      }
       const focusedWidget = plot.contains(doc.activeElement) && doc.activeElement?.closest("[data-annotation-id]") ? doc.activeElement : null
       const activeId = svg.contains(doc.activeElement) ? doc.activeElement?.getAttribute("data-source-id") : null
       const shownId = mark?.getAttribute("data-source-id")
@@ -698,6 +709,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         if (savedPointer) showTarget(hit(doc.elementFromPoint(savedPointer.x, savedPointer.y), savedPointer.x, savedPointer.y), savedPointer)
       }
       placeSelection()
+      if (newStream) say("New stream loaded from a snapshot. Previous selections cleared.")
       // Retire an obsolete announcement silently during continuous ingestion.
       // On resume, tell the keyboard reader the changed value once.
       if (announced !== undefined) {
@@ -783,12 +795,12 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   function onInspect() {
     if (presentation && !restoring) observations.update(presentation.inspection())
   }
-  function present(frame: StaticFrame, offered: number, reset = false) {
+  function present(frame: StaticFrame, offered: number, reset = false, newStream = false) {
     const mounted = presentation!
     // Restoring focus can dispatch synchronous events. Publish the restored
     // marks, their current cells and the displayed revision together.
     restoring = true
-    try { mounted.update(frame, offered, reset) }
+    try { mounted.update(frame, offered, reset, newStream) }
     finally { restoring = false }
     presentedRevision = owner!.revision
     const restyled = pendingStyle
@@ -969,7 +981,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   let acceptedKey = valueKey(request)
   let pendingRequests = 0
   let requestSettled: Promise<void> = ready
-  async function applyRequest(next: ChartRequest) {
+  async function applyRequest(next: ChartRequest, newStream: boolean) {
     await ready
     if (!active || !owner || !presentation) throw disposed()
     if (next?.chart !== request.chart) throw new TypeError("A mounted chart keeps its type. Mount a new chart to change it")
@@ -978,6 +990,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const annotationsChanged = direction !== request.direction || valueKey(annotations) !== valueKey(request.annotations)
     const module = annotationsChanged && (annotations?.length || direction) ? await import("./static-annotations.js") : undefined
     if (!active || !owner || !presentation) throw disposed()
+    if (newStream && animation?.paused) throw Error("Resume presentation before changing streams")
     // The engine keeps the open chart when it refuses the new one.
     const frame = openMounted(owner, initial)
     request = next
@@ -993,7 +1006,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     // A paused animation presents the new request when it resumes.
     if (animation?.paused) unpresentedCommits++
     else {
-      present(frame, 0, true)
+      present(frame, 0, true, newStream)
     }
   }
   /**
@@ -1002,7 +1015,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
    * last one asked for does nothing, so a framework can pass a new object on
    * every render. A refused request rejects and leaves the chart as it was.
    */
-  async function updateRequest(next: ChartRequest, replaceData = false, key = valueKey(next)): Promise<boolean> {
+  async function updateRequest(next: ChartRequest, replaceData: boolean | "new-stream" = false, key = valueKey(next)): Promise<boolean> {
     if (!active) throw disposed()
     if (!replaceData && !pendingRequests && key === acceptedKey) {
       await ready
@@ -1015,7 +1028,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
         await ready
         if (!active) throw disposed()
         if (!replaceData && key === acceptedKey) return false
-        await applyRequest(captured)
+        await applyRequest(captured, replaceData === "new-stream")
         acceptedKey = key
         return true
       } finally { pendingRequests-- }
