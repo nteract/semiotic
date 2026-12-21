@@ -7,10 +7,11 @@
 // The source readings, the pixels of each mark and its hover are checked
 // chart by chart elsewhere (check-solver-mounts and the checks beside it).
 // This check asks the same questions of all of them.
+import { checkDashboardPaths } from "./check-dashboard-paths.mjs"
 import { checkMountedLayout } from "./check-mounted-layout.mjs"
 import assert from "node:assert/strict"
 import { chartFeedRequest, furnishedCharts, recordCharts } from "./chart-feed-requests.mjs"
-import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
+import { auditMountedChart, checkResizeWrites, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [feeds, staticHost] = process.argv.slice(2)
 assert.ok(feeds && staticHost, "Pass the chart-feeds and static-host tarballs")
@@ -97,6 +98,7 @@ const helpers = () => {
 }
 
 await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => {
+  const assertDeferredPaint = await checkResizeWrites(page)
   await page.evaluate(helpers)
   const main = page.locator("main"), tip = page.locator('main [role="tooltip"]')
   const modules = () => [...new Set(wasmRequests.map(request => request.file.split("/").pop()))].sort()
@@ -713,6 +715,8 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   })
   await page.emulateMedia({ forcedColors: "none" })
   assert.ok(modules().includes("rect-view.wasm"))
+  await checkDashboardPaths(page, name)
+  await assertDeferredPaint()
   assert.deepEqual(failures, [])
 }, name, ["@semiotic-experiment/static-host", answers].map(specifier => ({ name: "@semiotic-experiment/static-host", specifier, tarball: staticHost })))
 assert.ok(denser.size >= 8, "a count of ticks draws more than three on the numeric axes of most charts that have one: " + [...denser])

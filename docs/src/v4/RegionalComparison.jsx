@@ -84,7 +84,7 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
           Days: { chart: line, members: row => data.members.get(row.id) },
           Orders: { chart: details.chart, members: "id" },
           Cells: { chart: details.heatmap },
-          Boxes: { chart: details.box, members: row => data.boxes.get(row.id)?.members },
+          Boxes: { chart: details.box },
         }, { selection: false, onChange, onError })
       }
       if (linked) await linked.refresh()
@@ -192,7 +192,7 @@ export default function RegionalComparison({ view, links, state, details, childr
   const [order, setOrder] = useState(null)
   const [removed, setRemoved] = useState(null)
   const [error, setError] = useState("")
-  const { trace, barRows, points, boxes, fromDay, throughDay, region } = view
+  const { trace, barRows, points, fromDay, throughDay, region } = view
   const { groups } = trace
   const pinned = state.pin?.id
   const preview = state.hover?.id
@@ -234,7 +234,6 @@ export default function RegionalComparison({ view, links, state, details, childr
     let active = true
     async function present() {
       const next = regionalReadings(barRows, points)
-      next.boxes = boxes.labels
       owner.current ??= mountComparison(bars.current, trend.current, legend.current, links, next, details,
         setHighlight, reason => setError(reason.message))
       const lost = await owner.current.present(next)
@@ -248,7 +247,7 @@ export default function RegionalComparison({ view, links, state, details, childr
     }
     present().catch(reason => { if (active) setError(reason.message) })
     return () => { active = false }
-  }, [trace, barRows, points, boxes, links, details])
+  }, [trace, barRows, points, links, details])
   useLayoutEffect(() => {
     owner.current?.traceOrder(pinned ? null : order)
     if (pinned) setOrder(null)

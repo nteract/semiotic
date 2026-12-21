@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url"
 import { buildFrameworkConsumer, packPackage } from "./build-framework-consumer.mjs"
 import { hoverCanvasMark, hoverCanvasReading, paintedDisks } from "./canvas-mark-check.mjs"
 import { serve } from "./serve-consumer.mjs"
+import { checkProfileInstall } from "./check-profile-install.mjs"
 import { checkRegionalExport } from "./check-regional-export.mjs"
 
 const { chromium } = createRequire(import.meta.url)("playwright")
@@ -275,7 +276,10 @@ try {
       for (const chart of charts) await cp(join(source, chart), join(demo, "sources", kind, chart), { recursive: true })
       await cp(adapterTarball, join(demo, "packages", basename(adapterTarball)))
     }
-    if (kind === "react") await checkRegionalExport(browser, rebuild, nativeFlags[1])
+    if (kind === "react") {
+      await checkProfileInstall(work, adapterTarball)
+      await checkRegionalExport(browser, rebuild, nativeFlags[1])
+    }
     console.log(kind + " generated line, bar and scatter passed SSR, WASM failure, hydration, update, resize, tooltip and cleanup checks")
   }
   if (destination) {

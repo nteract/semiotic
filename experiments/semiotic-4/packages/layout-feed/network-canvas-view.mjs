@@ -1,3 +1,4 @@
+import { observeSize } from "./observe-size.mjs"
 import { createTooltip } from "./dist/tooltip.js"
 import { cursorIndex, navigationIntent } from "./dist/keyboard.js"
 import { keyboardTarget } from "./dist/semantic.js"
@@ -308,9 +309,8 @@ export function networkCanvasView(container, { name, title, description, width, 
       if (tooltip.visible && marks[cursor]) tooltip.reposition(clientBox(marks[cursor]))
     })
   }
-  const observer = readable && win.ResizeObserver ? new win.ResizeObserver(schedulePosition) : undefined
-  if (observer) observer.observe(canvas)
-  else if (readable) on(win, "resize", schedulePosition)
+  const observer = readable ? observeSize(canvas, schedulePosition) : undefined
+  if (readable && !observer) on(win, "resize", schedulePosition)
   arrange("")
   container.append(root)
 

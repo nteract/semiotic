@@ -1,3 +1,4 @@
+import { observeSize } from "./observe-size.mjs"
 import { mountGeoLayer } from "./geo-view.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
@@ -40,7 +41,7 @@ function nearest(rows, item, x) {
   return left > item.first && x - rows[left - 1].point[0] <= rows[left].point[0] - x ? left - 1 : left
 }
 
-function prepare(chart, scene, data, win, ctx, family, sizes) {
+function prepare(chart, scene, data, win, ctx, family, sizes, format) {
   const items = [], rows = [], semantics = [], groups = new Map()
   const observations = solverObservations(chart, data, scene)
   let low = Infinity, high = -Infinity
@@ -80,18 +81,21 @@ function prepare(chart, scene, data, win, ctx, family, sizes) {
         height: Math.min(scene.height, top + height) - y }
     }
     items.push(item)
-    for (const { cells, detail, source, point } of readings) {
+    for (const { cells, detail, source, point, members } of readings) {
       const id = JSON.stringify(source === undefined ? [mark.role, mark.key] : [mark.role, mark.key, source])
       const dot = sizes.point * 2 / 3
       const box = point ? { left: point[0] - dot, top: point[1] - dot, width: 2 * dot, height: 2 * dot } : item.visible ?? item.box
       const barTrace = mark.role === "bar" ? data.barTraces?.[rows.length] : undefined
-      let tip = [cells[0], cells[1], detail].filter(s => s !== "").join(" · ")
+      // Keep the semantic scene numeric. Only display cells and the default tooltip use the host's words.
+      const displayed = mark.role === "bar" && format && typeof cells[1] === "number"
+        ? [cells[0], String(format(cells[1]))] : cells
+      let tip = [displayed[0], displayed[1], detail].filter(s => s !== "").join(" · ")
       if (barTrace) {
         const { unit, inputs, denominator } = barTrace
         tip += " " + unit + " · " + (inputs.length ? inputs.length + (inputs.length === 1 ? " record" : " records") : "filled zero")
         if (denominator !== undefined) tip += " · total magnitude " + denominator
       }
-      rows.push({ id, cells, box, tip, point, item, group, selectable: !item.empty,
+      rows.push({ id, cells, displayed, members, box, tip, point, item, group, selectable: !item.empty,
         anchorAtPointer: ["region", "route", "tile"].includes(mark.role) })
       const shape = item.empty ? null : point || mark.shape === "point"
         ? { kind: "point", x: point?.[0] ?? mark.x, y: point?.[1] ?? mark.y, radius: point ? dot : item.radius }
@@ -159,14 +163,17 @@ function mount(chart, component, frameType) {
     if (frameType === "geo" && request.geo !== undefined)
       return mountGeoLayer(container, chart, component, request, options)
     const [shared, own] = splitFrameRequest(request)
-    const { data, plot: stated, title = component, description, animation = false, legendInteraction, ...rest } = own
+    const { data, plot: stated, title = component, description, animation = false, legendInteraction, fitWidth, ...rest } = own
+    if (fitWidth !== undefined && (typeof fitWidth !== "boolean" || !["grouped-bar", "stacked-bar"].includes(chart)))
+      throw TypeError("fitWidth expects a boolean on grouped or stacked bars")
     const palette = hasSeriesKey(chart) ? seriesColor : undefined
     if (legendInteraction !== undefined && (!palette || legendInteraction !== "highlight"))
       throw TypeError("Expected a categorical legend with highlight interaction")
     if (Object.keys(rest).length) throw TypeError("Unknown " + chart + " option " + Object.keys(rest)[0])
     if (animation !== false) throw TypeError("This mount supports immediate updates only")
     const plot = framePlot(shared, stated, { width: 240, height: 160 })
-    const { width, height } = plot
+    let width = plot.width
+    const { height } = plot
     const initial = structuredClone(data)
     const doc = container.ownerDocument, win = doc.defaultView
     const ctx = chart === "word-cloud" ? doc.createElement("canvas").getContext("2d") : undefined
@@ -178,13 +185,18 @@ function mount(chart, component, frameType) {
     let current, view, members, revision = 0, disposed = false
     let family = plainFamily
     function active() { if (disposed) throw Error("Chart is disposed") }
-    function solve(input) {
+    let observer, available, pendingFit
+    function solve(input, innerWidth = width) {
       const measured = chart === "word-cloud" ? wordBoxes(ctx, input, family) : input
       // A stated aim draws a stack as shares unless the data says how itself.
       const asked = stack && frame.settings.normalize && measured.normalize === undefined
         ? { ...measured, normalize: true } : measured
-      const scene = engine.solve({ chart, plot: { width, height }, data: fittedData(chart, asked, fitted) })
-      return prepare(chart, scene, input, win, ctx, family, sizes)
+      const scene = engine.solve({ chart, plot: { width: innerWidth, height }, data: fittedData(chart, asked, fitted) })
+      // A normalized axis speaks in shares, but the table reports the raw
+      // measurement. A percent formatter must never turn 19 visits into 1900%.
+      const format = chart === "grouped-bar" || (chart === "stacked-bar" && !asked.normalize)
+        ? frame.format.value : undefined
+      return prepare(chart, scene, input, win, ctx, family, sizes, format)
     }
     function snapshot() {
       active()
@@ -235,6 +247,19 @@ function mount(chart, component, frameType) {
       } finally { context.restore() }
     }
     function present() {
+      if (fitWidth && available > 0) {
+        // Measure the actual tick text, including the host formatter. A toolbar
+        // wraps outside the plot and needs no reservation in the SVG.
+        const chrome = solverFurniture(chart, current.scene, current.data, current.series)
+        if (legendInteraction) chrome.legend = false
+        const outer = frame.place({ ...chrome, plot: { width, height } }).viewport.width
+        const next = Math.max(1, Math.min(plot.width, Math.floor(available - (outer - width))))
+        if (next !== width) {
+          current = solve(current.data, next)
+          width = next
+          view.resize(width, height)
+        }
+      }
       const furniture = solverFurniture(chart, current.scene, current.data, current.series)
       furniture.records = ruledRecords(frame, () => records(current, sizes))
       view.present(current.rows, current.items.length + " marks · " + current.rows.length + " readings", furniture, members.source)
@@ -262,10 +287,29 @@ function mount(chart, component, frameType) {
       current = solve(initial)
       view = networkCanvasView(container, { name: chart.replace(/-([a-z])/g, (_, c) => c.toUpperCase()),
         title, description, width, height, draw, emphasize, pick, palette, legendInteraction, semantics: semanticScene, columns, frame,
-        cells: mark => mark.cells.map(String), tip: mark => mark.style?.state ? mark.tip + " · " + mark.style.state : mark.tip })
+        cells: mark => mark.displayed.map(String), tip: mark => mark.style?.state ? mark.tip + " · " + mark.style.state : mark.tip })
       members = chartMembers(frame, view, () => revision, refresh)
+      if (fitWidth) {
+        const style = win.getComputedStyle(container)
+        available = container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        if (win.ResizeObserver) {
+          observer = observeSize(container, ([entry]) => {
+            if (disposed || available === entry.contentRect.width) return
+            available = entry.contentRect.width
+            if (pendingFit === undefined) pendingFit = win.requestAnimationFrame(() => {
+              pendingFit = undefined
+              if (!disposed && available > 0) {
+                const before = width
+                present()
+                if (width !== before) members.resized()
+              }
+            })
+          })
+        }
+      }
       present()
     } catch (error) {
+      observer?.disconnect()
       view?.dispose()
       engine.dispose()
       frame.dispose()
@@ -274,10 +318,22 @@ function mount(chart, component, frameType) {
     return members.handle({
       snapshot, semanticScene,
       get contributorFrame() {
-        if (disposed || (chart !== "grouped-bar" && chart !== "stacked-bar")) return undefined
-        const { rows, data: { barTraces } } = current
-        if (!barTraces) return undefined
+        if (disposed) return undefined
+        const { rows, data: { barTraces, groups } } = current
         const sourceRevision = revision
+        if (groups || chart === "motif-braid") {
+          return () => {
+            // The solver permits group-local IDs. Only globally identified
+            // samples are safe to join across charts.
+            const seen = new Set()
+            for (const group of groups ?? []) for (const { id } of group.samples) {
+              if (seen.has(id)) throw Error("Linking requires globally unique sample IDs or an explicit members mapping")
+              seen.add(id)
+            }
+            return { sourceRevision, marks: rows.map(({ id, members }) => ({ id, members: [...members] })) }
+          }
+        }
+        if (!barTraces || (chart !== "grouped-bar" && chart !== "stacked-bar")) return undefined
         return () => ({ sourceRevision, marks: rows.map(({ id }, i) => ({
           id, members: barTraces[i].inputs.map(input => input.sourceId)
         })) })
@@ -289,6 +345,8 @@ function mount(chart, component, frameType) {
       dispose() {
         if (disposed) return
         disposed = true
+        observer?.disconnect()
+        if (pendingFit !== undefined) win.cancelAnimationFrame(pendingFit)
         view.dispose()
         engine.dispose()
         frame.dispose()

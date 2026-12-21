@@ -10,6 +10,7 @@ import { frameworkCharts } from "../../experiments/semiotic-4/packages/layout-fe
 import { recordCharts, chartFeedRequest } from "../../experiments/semiotic-4/scripts/chart-feed-requests.mjs"
 import { nativeCharts, networkChoices, styledNativeCharts } from "../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
 import { studies, evaluate } from "../../experiments/semiotic-4/examples/metaphor-atlas.mjs"
+import { reviewMigrations } from "./v4-docs-migrations.mjs"
 import { checkConsumerInventory, consumerGroup } from "./v4-docs-consumers.mjs"
 
 const base = "experiments/semiotic-4/"
@@ -215,6 +216,11 @@ const rubric = [
     check("contributors", "Regrouping", "Can the mounted view retain contributor IDs and distinguish a partial match when a group splits?", "contracts/continuity.md",
       c => ["bar", "grouped-bar", "stacked-bar"].includes(c.id)
         ? result(met, "Use prepareV3Bars with trace.publishContributors and stable source IDs. Totals alone need a mapping.")
+        : ["box", "dot", "swarm", "violin"].includes(c.id)
+          ? result(met, "Supply sample IDs unique across groups. Box marks retain tied rank witnesses, densities the group and individual marks their sample.")
+        : ["treemap", "circlepack", "tree", "orbit"].includes(c.id)
+          ? result(met, "Each node retains the IDs of its descendant leaves. Use a mapping for records aggregated inside a leaf.")
+        : c.id === "motif-braid" ? result(met, "Each prefix retains the IDs of all trajectories that share it.")
         : c.record || c.count || c.id === "scatterplot-matrix" ? result(met, "Use contributorFrame() with stable IDs and the continuity reader.")
           : c.mounted ? result(limited, "The shared continuity reader needs a contributor mapping from the application.") : gap)
   ]),
@@ -404,20 +410,7 @@ export function buildReportCard(chartFrames) {
     .sort((a, b) => a.title.localeCompare(b.title, "en"))
   const ids = new Set(charts.map(c => c.id))
   checkConsumerInventory(charts)
-  // Locate each schema tool by its original name. A migration destination
-  // identifies the related view without inheriting any of the v3 API's claims.
-  const destinations = {
-    RealtimeLineChart: "line", RealtimeSwarmChart: "scatter", RealtimeWaterfallChart: "waterfall",
-    RealtimeHistogram: "histogram", RealtimeHeatmap: "heatmap", TemporalHistogram: "histogram",
-    ParallelCoordinatesRecipe: "parallel-coordinates"
-  }
-  const tools = readRepo("ai/schema.json").tools
-  for (const chart of charts) chart.v3Names = []
-  for (const { function: { name } } of tools) {
-    const matches = charts.filter(c => c.component === name || destinations[name] === c.id)
-    assert.equal(matches.length, 1, "Map v3 tool to one report entry: " + name)
-    matches[0].v3Names.push(name)
-  }
+  const migration = reviewMigrations(charts, readRepo("ai/schema.json").tools)
   const checks = rubric.flatMap(g => g.checks)
   assert.equal(new Set(rubric.map(g => g.id)).size, rubric.length, "Duplicate report group")
   assert.equal(new Set(checks.map(c => c.id)).size, checks.length, "Duplicate report check")
@@ -439,6 +432,7 @@ export function buildReportCard(chartFrames) {
   }
   return {
     version: 1,
+    migration,
     scope: "V4 experiment · Ratings describe this checkout’s contracts and checks. They do not certify a release or a CI run.",
     methods: { registry: "Registry", example: "Computed example", review: "Source review", consumer: "Consumer test" },
     states: { met: "Met", limited: "Limited", gap: "Gap", unknown: "Unverified", na: "Not applicable" },

@@ -19,6 +19,8 @@ export function mountCirclePack(container: HTMLElement, request?: CirclePackRequ
   /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
   reset(data?: NonNullable<CirclePackRequest["data"]>): Promise<Record<string, unknown> | null>
   push(nodes: TreemapNode | TreemapNode[]): Record<string, unknown> | null
+  /** Leaf IDs under each drawn hierarchy mark, in the current source revision. */
+  contributorFrame(): { sourceRevision: number; marks: { id: string; members: string[] }[] }
   snapshot(): Record<string, unknown> | null
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
   dispose(): void

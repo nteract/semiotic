@@ -81,6 +81,11 @@
   margin-bottom: 18px;
 }
 .cr-study summary { font-weight: 600; }
+.cr-migrations :is(summary, strong, code) { color: var(--hb-text); }
+.cr-migrations p { margin: 0.35rem 0 0; }
+.cr-migrations > div + div { border-top: 1px solid var(--hb-line); margin-top: 10px; padding-top: 10px; }
+.cr-migrations dd { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.cr-migrations code { white-space: normal; }
 .cr-study pre { max-height: 22rem; overflow: auto; }
 .cr-filters {
   display: flex;
@@ -209,6 +214,7 @@
   .cr-report .cr-highlights a { flex-basis: 33%; font-size: 0.8rem; }
   .cr-report .cr-filters label { flex: 1 1 42%; }
   .cr-report .cr-filters label:first-child { flex-basis: 100%; }
+  .cr-report .cr-migrations dl > div { grid-template-columns: 1fr; gap: 6px; }
   .cr-group li { grid-template-columns: 1fr auto; gap: 6px; }
   .cr-group li div { grid-area: 2 / 1 / 3 / 3; }
 }

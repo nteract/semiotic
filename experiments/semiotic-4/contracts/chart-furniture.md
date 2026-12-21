@@ -101,6 +101,12 @@ The Canvas is exactly the plot rectangle. Axes, titles and the static legend are
 
 ## Follow a series
 
+### Fitting grouped and stacked bars
+
+Set `fitWidth: true` on a grouped or stacked bar request to shrink the inner plot as the host narrows. The requested plot width is the upper bound. The host measures the actual tick and legend margins, then asks for new bar geometry. The plot recovers its width when space returns. At very narrow widths the entire drawing can still scale down. An interactive legend wraps outside the drawing. Long unbroken series names wrap inside buttons and keep their full accessible names.
+
+Pass `{ format: { value: n => currency.format(n) } }` as a mount option with an `Intl.NumberFormat` instance for the currency. This words numeric value ticks, table cells and default tooltips. Use the raw values in `semanticScene()` for calculations. Host callbacks do not travel in a native export. Include the unit in the export label. For normalized stacks the formatter applies to the share axis only. The table and tooltip keep the underlying quantity, so a share of 38% can still read 19 visits out of 50.
+
 **Choose the comparison first.** Grouped bars make the counts easy to compare. A normalized stack shows how much of each clinic’s work happens at night. Both can use the same clinic and shift IDs. Choose a shift in the legend to dim its peers. The baseline, totals, shares, selected mark and readings available to a screen reader or an AI question stay the same. Activate the button again or press Escape with focus in the legend to clear the emphasis.
 
 | Chart | What one button follows |

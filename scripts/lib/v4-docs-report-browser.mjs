@@ -15,6 +15,21 @@ export async function verifyReportCard(page) {
   const snapshot = await json(await download.createReadStream())
   await expect(rows).toHaveCount(snapshot.charts.length)
   await expect(report.getByRole("heading", { level: 1 })).toHaveText("Chart report card")
+  const guide = report.locator("details.cr-migrations")
+  const notes = report.getByRole("region", { name: "Moving from v3" })
+  await expect(guide.locator("summary")).toContainText("49 of 65 tools map to 43 browser views")
+  await guide.locator("summary").press("Enter")
+  await expect(guide.locator("dd a")).toHaveCount(snapshot.migration.tools)
+  for (const [name, expected] of [
+    ["TemporalHistogram", "mountHistogram"], ["ProcessSankey", "createNetworkChart"],
+    ["FlowCircuitChart", "Keep this workflow in v3."]
+  ]) {
+    await guide.getByRole("link", { name, exact: true }).press("Enter")
+    await expect(notes).toContainText(expected)
+    await expect(notes).toContainText(name)
+    await report.getByRole("link", { name: /Back to comparison/ }).click()
+    await guide.locator("summary").press("Enter")
+  }
   await report.getByRole("link", { name: "Compare runtimes" }).click()
   await report.getByLabel("Consumer check").selectOption("match")
   await report.getByRole("combobox", { name: "Runtime", exact: true }).selectOption("consumer-match-python")
@@ -23,6 +38,9 @@ export async function verifyReportCard(page) {
   await report.getByLabel("Find a chart").fill("RealtimeLineChart")
   await expect(rows).toHaveCount(1)
   await rows.getByRole("link", { name: "Line Chart", exact: true }).click()
+  await expect(notes).toContainText("fromV3Chart")
+  await expect(notes).toContainText("RealtimeLineChart")
+  await expect(notes).toContainText("@semiotic-experiment/static-host")
   await report.getByText("Try the native snapshot", { exact: true }).click()
   const example = snapshot.charts.find(c => c.id === "line")
   for (const source of [example.nativeSource, example.styledSource]) {
@@ -87,7 +105,10 @@ export async function verifyReportCard(page) {
         await expect(report).toContainText("mountLine")
         await report.getByText("Try the native snapshot", { exact: true }).click()
         await expect(report.getByRole("link", { name: "Download native JSON" })).toBeVisible()
-      } else await expect(rows).toHaveCount(snapshot.charts.length)
+      } else {
+        await expect(rows).toHaveCount(snapshot.charts.length)
+        if (!query) await guide.locator("summary").click()
+      }
       assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth), "Page overflow at " + width + query)
     }
   }

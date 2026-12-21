@@ -13,13 +13,15 @@ export function boxStatistics(samples) {
   return { q1, median: quantile(.5), q3, lower, upper, min: values[0], max: values.at(-1) }
 }
 
+// Report every observation tied at a contributing rank, in source order.
+export function rankIds(samples, { value, a = value, b = value }) {
+  return samples.filter(row => row.value === a || row.value === b).map(row => row.id)
+}
+
 function traceGroup({ id, samples }) {
   const { q1, median, q3, lower, upper } = boxStatistics(samples)
   const key = role => JSON.stringify([role, [id]])
-  // Report every order tied at a contributing rank, in source order.
-  const rank = ({ value, a = value, b = value }) => ({
-    value, sourceIds: samples.filter(row => row.value === a || row.value === b).map(row => row.id),
-  })
+  const rank = point => ({ value: point.value, sourceIds: rankIds(samples, point) })
   const outliers = samples.filter(row => row.value < lower || row.value > upper)
     .map(row => ({ markId: JSON.stringify(["outlier", [id, row.id]]), sourceId: row.id, value: row.value }))
   return {

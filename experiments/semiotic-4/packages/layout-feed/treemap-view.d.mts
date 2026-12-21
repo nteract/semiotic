@@ -52,6 +52,8 @@ export function mountTreemap(container: HTMLElement, request?: TreemapRequest, o
   push(nodes: TreemapNode | TreemapNode[]): Record<string, unknown> | null
   /** Replace the hierarchy whole. Resolves with the new layout report; a refused one rejects and changes nothing. */
   reset(data?: TreemapNode | TreemapNode[]): Promise<Record<string, unknown> | null>
+  /** Leaf IDs under each drawn hierarchy mark, in the current source revision. */
+  contributorFrame(): { sourceRevision: number; marks: { id: string; members: string[] }[] }
   snapshot(): Record<string, unknown> | null
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
   dispose(): void

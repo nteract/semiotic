@@ -95,6 +95,9 @@ function admittedKeys(obj: object, fields: string[], path: string) {
   for (const key of Object.keys(obj)) {
     if (!fields.includes(key)) {
       const hint = key === "width" || key === "height" ? "use options.plot for the inner dimensions"
+        : key === "margin" || key === "showLegend" || key === "legendPosition"
+          ? "copy the released evidence.plot width and height to options.plot after reserving the legend. The v4 host measures its own margins"
+        : key === "animate" ? "set animation on the host. Travel duration is not converted"
         : typeof Object.getOwnPropertyDescriptor(obj, key)?.value === "function" ? "keep callbacks on the host and materialize accessor fields before conversion"
         : "outside the supported profile"
       fail(path + key, hint)

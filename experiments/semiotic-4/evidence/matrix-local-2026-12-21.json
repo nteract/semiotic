@@ -1,0 +1,796 @@
+{
+  "family": "matrix",
+  "digest": "3b7395414e3783bab2e28b30b836b94b1eada2cf88546439c7d10d6563e73596",
+  "node": "v22.23.2",
+  "platform": "darwin",
+  "release": "25.6.0",
+  "arch": "arm64",
+  "cpu": "Apple M3 Pro",
+  "units": "nanoseconds",
+  "warmupPerFrame": 40,
+  "samplesPerFrame": 320,
+  "percentile": 0.99,
+  "allowance": 1.25,
+  "same": {
+    "initial": 0,
+    "expanded": 0,
+    "either": 0,
+    "trials": 12
+  },
+  "doubleSolve": {
+    "initial": 12,
+    "expanded": 12,
+    "either": 12,
+    "trials": 12
+  },
+  "trials": [
+    {
+      "trial": 1,
+      "slow": false,
+      "expandedFirst": false,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 195125,
+            "p99": 220417
+          },
+          "candidate": {
+            "p50": 195750,
+            "p99": 218417
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 221167,
+            "p99": 247667
+          },
+          "candidate": {
+            "p50": 220875,
+            "p99": 249250
+          },
+          "exceeded": false
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "slow": true,
+      "expandedFirst": false,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 196375,
+            "p99": 218334
+          },
+          "candidate": {
+            "p50": 394917,
+            "p99": 470416
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 222750,
+            "p99": 251208
+          },
+          "candidate": {
+            "p50": 445417,
+            "p99": 485041
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 2,
+      "slow": true,
+      "expandedFirst": true,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 221959,
+            "p99": 247542
+          },
+          "candidate": {
+            "p50": 445459,
+            "p99": 479667
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 197083,
+            "p99": 215041
+          },
+          "candidate": {
+            "p50": 394583,
+            "p99": 427583
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 2,
+      "slow": false,
+      "expandedFirst": true,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 220416,
+            "p99": 237041
+          },
+          "candidate": {
+            "p50": 221125,
+            "p99": 242084
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 196458,
+            "p99": 212875
+          },
+          "candidate": {
+            "p50": 196166,
+            "p99": 214833
+          },
+          "exceeded": false
+        }
+      ]
+    },
+    {
+      "trial": 3,
+      "slow": false,
+      "expandedFirst": false,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 195250,
+            "p99": 215750
+          },
+          "candidate": {
+            "p50": 195209,
+            "p99": 220417
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 219375,
+            "p99": 238834
+          },
+          "candidate": {
+            "p50": 220333,
+            "p99": 237166
+          },
+          "exceeded": false
+        }
+      ]
+    },
+    {
+      "trial": 3,
+      "slow": true,
+      "expandedFirst": false,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 196833,
+            "p99": 215500
+          },
+          "candidate": {
+            "p50": 392624,
+            "p99": 425917
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 221375,
+            "p99": 238500
+          },
+          "candidate": {
+            "p50": 443750,
+            "p99": 468209
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 4,
+      "slow": true,
+      "expandedFirst": true,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 221250,
+            "p99": 239375
+          },
+          "candidate": {
+            "p50": 444374,
+            "p99": 475375
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 196375,
+            "p99": 218125
+          },
+          "candidate": {
+            "p50": 394375,
+            "p99": 431249
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 4,
+      "slow": false,
+      "expandedFirst": true,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 221542,
+            "p99": 250792
+          },
+          "candidate": {
+            "p50": 221542,
+            "p99": 250375
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 196000,
+            "p99": 224042
+          },
+          "candidate": {
+            "p50": 196666,
+            "p99": 223041
+          },
+          "exceeded": false
+        }
+      ]
+    },
+    {
+      "trial": 5,
+      "slow": false,
+      "expandedFirst": false,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 196208,
+            "p99": 219792
+          },
+          "candidate": {
+            "p50": 197375,
+            "p99": 221708
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 222166,
+            "p99": 256458
+          },
+          "candidate": {
+            "p50": 221875,
+            "p99": 245250
+          },
+          "exceeded": false
+        }
+      ]
+    },
+    {
+      "trial": 5,
+      "slow": true,
+      "expandedFirst": false,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 196125,
+            "p99": 215792
+          },
+          "candidate": {
+            "p50": 393917,
+            "p99": 428791
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 222042,
+            "p99": 245542
+          },
+          "candidate": {
+            "p50": 443876,
+            "p99": 484417
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 6,
+      "slow": true,
+      "expandedFirst": true,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 222458,
+            "p99": 248208
+          },
+          "candidate": {
+            "p50": 446916,
+            "p99": 487584
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 197791,
+            "p99": 225166
+          },
+          "candidate": {
+            "p50": 394750,
+            "p99": 432167
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 6,
+      "slow": false,
+      "expandedFirst": true,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 222875,
+            "p99": 242583
+          },
+          "candidate": {
+            "p50": 223917,
+            "p99": 243417
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 198041,
+            "p99": 215750
+          },
+          "candidate": {
+            "p50": 197875,
+            "p99": 216792
+          },
+          "exceeded": false
+        }
+      ]
+    },
+    {
+      "trial": 7,
+      "slow": false,
+      "expandedFirst": false,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 201042,
+            "p99": 237125
+          },
+          "candidate": {
+            "p50": 200917,
+            "p99": 239417
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 226000,
+            "p99": 263750
+          },
+          "candidate": {
+            "p50": 226958,
+            "p99": 269959
+          },
+          "exceeded": false
+        }
+      ]
+    },
+    {
+      "trial": 7,
+      "slow": true,
+      "expandedFirst": false,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 196459,
+            "p99": 223208
+          },
+          "candidate": {
+            "p50": 391917,
+            "p99": 432792
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 220625,
+            "p99": 244042
+          },
+          "candidate": {
+            "p50": 443249,
+            "p99": 486292
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 8,
+      "slow": true,
+      "expandedFirst": true,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 221375,
+            "p99": 249625
+          },
+          "candidate": {
+            "p50": 441959,
+            "p99": 483375
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 195917,
+            "p99": 216709
+          },
+          "candidate": {
+            "p50": 393999,
+            "p99": 432792
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 8,
+      "slow": false,
+      "expandedFirst": true,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 223250,
+            "p99": 246917
+          },
+          "candidate": {
+            "p50": 223375,
+            "p99": 244458
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 197041,
+            "p99": 219458
+          },
+          "candidate": {
+            "p50": 198542,
+            "p99": 222208
+          },
+          "exceeded": false
+        }
+      ]
+    },
+    {
+      "trial": 9,
+      "slow": false,
+      "expandedFirst": false,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 196333,
+            "p99": 223209
+          },
+          "candidate": {
+            "p50": 198959,
+            "p99": 226375
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 221667,
+            "p99": 248333
+          },
+          "candidate": {
+            "p50": 222583,
+            "p99": 247208
+          },
+          "exceeded": false
+        }
+      ]
+    },
+    {
+      "trial": 9,
+      "slow": true,
+      "expandedFirst": false,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 196500,
+            "p99": 220666
+          },
+          "candidate": {
+            "p50": 395417,
+            "p99": 429125
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 222375,
+            "p99": 243958
+          },
+          "candidate": {
+            "p50": 444917,
+            "p99": 489459
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 10,
+      "slow": true,
+      "expandedFirst": true,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 222292,
+            "p99": 247500
+          },
+          "candidate": {
+            "p50": 446792,
+            "p99": 480000
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 198083,
+            "p99": 220500
+          },
+          "candidate": {
+            "p50": 394875,
+            "p99": 428541
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 10,
+      "slow": false,
+      "expandedFirst": true,
+      "candidateFirst": false,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 227375,
+            "p99": 252416
+          },
+          "candidate": {
+            "p50": 224625,
+            "p99": 255958
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 202042,
+            "p99": 227917
+          },
+          "candidate": {
+            "p50": 198625,
+            "p99": 223125
+          },
+          "exceeded": false
+        }
+      ]
+    },
+    {
+      "trial": 11,
+      "slow": false,
+      "expandedFirst": false,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 197375,
+            "p99": 225334
+          },
+          "candidate": {
+            "p50": 196750,
+            "p99": 220375
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 221750,
+            "p99": 247042
+          },
+          "candidate": {
+            "p50": 222666,
+            "p99": 251791
+          },
+          "exceeded": false
+        }
+      ]
+    },
+    {
+      "trial": 11,
+      "slow": true,
+      "expandedFirst": false,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": false,
+          "base": {
+            "p50": 197917,
+            "p99": 220625
+          },
+          "candidate": {
+            "p50": 393750,
+            "p99": 436959
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": true,
+          "base": {
+            "p50": 222500,
+            "p99": 244834
+          },
+          "candidate": {
+            "p50": 446000,
+            "p99": 493250
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 12,
+      "slow": true,
+      "expandedFirst": true,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 225958,
+            "p99": 260542
+          },
+          "candidate": {
+            "p50": 452000,
+            "p99": 504750
+          },
+          "exceeded": true
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 199750,
+            "p99": 224500
+          },
+          "candidate": {
+            "p50": 399875,
+            "p99": 445209
+          },
+          "exceeded": true
+        }
+      ]
+    },
+    {
+      "trial": 12,
+      "slow": false,
+      "expandedFirst": true,
+      "candidateFirst": true,
+      "frames": [
+        {
+          "expanded": true,
+          "base": {
+            "p50": 223042,
+            "p99": 247500
+          },
+          "candidate": {
+            "p50": 223125,
+            "p99": 247625
+          },
+          "exceeded": false
+        },
+        {
+          "expanded": false,
+          "base": {
+            "p50": 196875,
+            "p99": 214250
+          },
+          "candidate": {
+            "p50": 198375,
+            "p99": 219375
+          },
+          "exceeded": false
+        }
+      ]
+    }
+  ]
+}

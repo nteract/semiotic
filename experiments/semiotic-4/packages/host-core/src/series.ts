@@ -144,10 +144,10 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
           button = doc.createElement("button")
           button.type = "button"
           button.value = label
-          button.style.cssText = "display:inline-flex;align-items:center;gap:.45em;padding:4px 8px;font:inherit;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent);border:2px solid transparent;border-radius:4px;cursor:pointer"
+          button.style.cssText = "display:inline-flex;max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;align-items:center;gap:.45em;padding:4px 8px;font:inherit;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent);border:2px solid transparent;border-radius:4px;cursor:pointer"
           const swatch = doc.createElement("span")
           swatch.setAttribute("aria-hidden", "true")
-          swatch.style.cssText = "width:.8em;height:.8em;box-sizing:border-box;border:1px solid currentColor"
+          swatch.style.cssText = "flex:none;width:.8em;height:.8em;box-sizing:border-box;border:1px solid currentColor"
           button.append(swatch, label)
           // A redraw under a stationary pointer also fires pointerenter.
           // Wait for real motion, and let a click dismiss the preview until exit.

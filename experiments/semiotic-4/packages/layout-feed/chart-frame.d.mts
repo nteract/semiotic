@@ -131,7 +131,8 @@ export interface ChartFrameOptions {
   /** `false` shows no tooltip. A function words it; what it returns is shown as text. */
   tooltip?: false | ((reading: ChartReading) => string)
   /**
-   * Word the numbers on an axis or a value ramp. Rust still decides which
+   * Word the numbers on an axis or a value ramp. Grouped and unnormalized
+   * stacked bars also use value for the table and tooltip. Rust still decides which
    * ticks fit, from the words it is given.
    */
   format?: { x?(value: number): string; y?(value: number): string; value?(value: number): string }
