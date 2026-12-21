@@ -220,6 +220,8 @@ const rubric = [
           ? result(met, "Supply sample IDs unique across groups. Box marks retain tied rank witnesses, densities the group and individual marks their sample.")
         : ["treemap", "circlepack", "tree", "orbit"].includes(c.id)
           ? result(met, "Each node retains the IDs of its descendant leaves. Use a mapping for records aggregated inside a leaf.")
+        : ["sankey", "chord"].includes(c.id)
+          ? result(met, "Nodes retain incident transfer IDs in both directions. A Sankey link represents one transfer. Use a mapping to follow only outgoing records.")
         : c.id === "motif-braid" ? result(met, "Each prefix retains the IDs of all trajectories that share it.")
         : c.record || c.count || c.id === "scatterplot-matrix" ? result(met, "Use contributorFrame() with stable IDs and the continuity reader.")
           : c.mounted ? result(limited, "The shared continuity reader needs a contributor mapping from the application.") : gap)

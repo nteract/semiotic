@@ -25,6 +25,8 @@ Use `op: "replace"` with the complete corrected input in arrival order to start 
 
 The [packed browser exercise](../scripts/check-mounted-line-ingestion.mjs) cuts off a local HTTP response during a correction. The client requests offset 2 again, ignores the overlapping first batch and keeps the corrected reading selected. A separate cold replay checks a held event, a late arrival, a replacement, a flush and eviction.
 
+For a dashboard, save the [linked checkpoint](interaction.md#reopening-linked-charts) alongside the line checkpoint at the same accepted boundary. Rebuild each chart from the consistent source before reattaching the group. A truncated response must leave the previous checkpoint intact. The [four-view exercise](../scripts/check-linked-recovery.mjs) retries from offset 1 after a cold restart, restores a selected transfer and follows its corrected sender across three other views.
+
 ## Several regions on one timeline
 
 ```js

@@ -38,13 +38,51 @@ export interface CrossHighlight {
   legendMatches: readonly LinkMatch[]
   locks: readonly LinkOrigin[]
 }
+/** Only reader choices survive a restart. The views supply the current data. */
+export interface LinkCheckpoint {
+  version: 1
+  scope: string
+  pin: { source: LinkOrigin; members: readonly Id[] } | null
+  locks: readonly { view: string; id: string }[]
+}
 export interface LinkOptions {
+  /** Restore a record pin and live legend queries from the same source namespace. */
+  resume?: LinkCheckpoint
   styles?: LinkStyles
   /** Set false when the application owns the pin. Hover and focus still preview. */
   selection?: boolean
   onChange?(highlight: CrossHighlight | null): void
   onError?(error: unknown): void
   source?: StaticWasmSource
+}
+
+function readCheckpoint(scope: string, views: Set<string>, saved: LinkCheckpoint) {
+  const valid = (id: Id) => typeof id === "string" ? id.length > 0 : Number.isSafeInteger(id)
+  if (!saved || saved.version !== 1 || saved.scope !== scope || !Array.isArray(saved.locks))
+    throw TypeError("Expected a linked checkpoint for this scope")
+  const { pin } = saved
+  if (pin !== null) {
+    const source = pin?.source
+    if (!source || !views.has(source.view) || !valid(source.id) ||
+      (source.legend !== undefined && (source.legend !== true || typeof source.id !== "string")) ||
+      !Array.isArray(pin.members) || !pin.members.length || ![...pin.members].every(valid) ||
+      new Set(pin.members).size !== pin.members.length) throw TypeError("Invalid linked pin")
+  }
+  const locks = new Map<string, Set<string>>()
+  for (const lock of saved.locks) {
+    if (!lock || !views.has(lock.view) || typeof lock.id !== "string" || !lock.id ||
+        locks.get(lock.view)?.has(lock.id)) throw TypeError("Invalid linked legend lock")
+    if (!locks.has(lock.view)) locks.set(lock.view, new Set())
+    locks.get(lock.view)!.add(lock.id)
+  }
+  const source = pin?.source
+  return {
+    pin: pin && source ? {
+      source: { view: source.view, id: source.id, ...(source.legend && { legend: true as const }) },
+      members: Object.freeze([...pin.members]),
+    } : null,
+    locks,
+  }
 }
 
 const key = (mark: ObservedMark | null) => mark?.sourceId ?? mark?.id
@@ -135,6 +173,8 @@ type Target = Awaited<ReturnType<typeof readView>>
 export async function linkCharts(scope: string, views: Record<string, LinkedView>, options: LinkOptions = {}) {
   const entries = Object.entries(views)
   if (!entries.length || entries.some(([name]) => !name)) throw TypeError("Expected named views")
+  let resume = options.resume === undefined ? undefined :
+    readCheckpoint(scope, new Set(entries.map(([view]) => view)), options.resume)
   const reader = await loadContinuity(scope, options.source)
   await Promise.all(entries.map(([, { chart }]) => chart.ready))
   const versions = new Map(entries.map(([view, { chart }]) => [view, versionReader(chart)]))
@@ -247,6 +287,23 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
     capture = source => {
       const id = lookup(source)
       return id === undefined ? undefined : frame.pin(id)
+    }
+    // Wait for the first complete index. Never publish a choice from just
+    // one remounted view or replace original IDs with a new group's members.
+    if (resume) {
+      if (resume.pin?.source.legend && !legends.has(resume.pin.source.view))
+        throw Error("Cannot restore legend for " + resume.pin.source.view)
+      for (const view of resume.locks.keys()) {
+        if (!legends.get(view)?.controls.restoreLocks) throw Error("Cannot restore legend for " + view)
+      }
+      pin = resume.pin?.source ?? null
+      original = resume.pin && pin ? { scope, generation: 0, sourceRevision: run, origin: "declared",
+        id: pin.id, members: resume.pin.members } : undefined
+      for (const [view, { controls }] of legends) {
+        const labels = resume.locks.get(view)
+        if (labels || controls.state().locked.length) controls.restoreLocks?.([...(labels ?? [])])
+      }
+      resume = undefined
     }
     if (pin && !original) {
       if (targets.get(pin.view)?.stamp === pinVersion) original = capture(pin)
@@ -404,6 +461,16 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
   }
   return {
     refresh, dispose,
+    /** Save only committed choices, even when a preview or lock masks the pin. */
+    checkpoint(): LinkCheckpoint {
+      if (!active || !project || paused || entries.some(([view]) => targets.get(view)?.stamp !== versions.get(view)!()))
+        throw Error("Wait for the linked views to refresh before saving a checkpoint")
+      const locks = []
+      for (const [view, { controls }] of legends)
+        for (const id of controls.state().locked) locks.push({ view, id })
+      return { version: 1, scope, locks,
+        pin: pin && original ? { source: { ...pin }, members: [...original.members] } : null }
+    },
     clearLegends() {
       if (active) for (const { controls } of legends.values()) controls.clear()
     },

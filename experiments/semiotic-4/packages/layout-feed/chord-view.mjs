@@ -111,7 +111,7 @@ export async function mountChord(container, request = {}, options = {}) {
     view = networkCanvasView(container, { name: "chord", title, description, width, height, semantics, draw, emphasize,
       contains, frame: network.frame })
     const handle = network.handle(view, present, commits, {
-      semanticScene: semantics,
+      semanticScene: semantics, contributorFrame: () => network.transferFrame(groups),
       relations(id) { return network.owner.relations(id) }
     })
     present(network.owner.snapshot())

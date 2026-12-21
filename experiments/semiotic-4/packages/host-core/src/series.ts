@@ -29,6 +29,8 @@ export interface LegendControls {
   subscribe(listener: () => void): () => void
   highlightRows(marks: RowHighlights, attachment: symbol): void
   clear(): void
+  /** Restore surviving labels without moving focus or synthesizing clicks. */
+  restoreLocks?(labels: readonly string[]): void
 }
 
 /** A category legend changes emphasis only. The plotted rows, domain and selection stay intact. */
@@ -110,6 +112,12 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
   return {
     element: group,
     clear,
+    restoreLocks(labels: readonly string[]) {
+      locked.clear()
+      for (const label of labels) if (buttons.has(label)) locked.add(label)
+      dismissPreview()
+      changed()
+    },
     state: () => ({ locked: [...locked], preview, ...(pointer !== undefined && pointer === preview && { hovered: true }) }),
     subscribe(listener: () => void) {
       listeners.add(listener)

@@ -41,6 +41,17 @@ export async function openNetwork(chart, config, initial, shared, options, plot)
     get revision() { return revision },
     /** Where the data stands, for `view.present` to announce. */
     get source() { return members?.source },
+    /** Use the same admitted, directed records as the semantic readings.
+     * A node follows every incident transfer, even when a ribbon bundles
+     * opposing directions. Sankey strokes follow their own transfer. */
+    transferFrame(drawn) {
+      active()
+      const { relationships } = this.place
+      return { sourceRevision: revision, marks: drawn.map(({ id }) => {
+        const row = relationships(id)
+        return { id, members: row.kind === "link" ? [row.link.id] : row.links.map(link => link.id) }
+      }) }
+    },
     /** Where the plot sits in the chart's outer box, as a reading page states it. */
     get place() {
       if (indexedRevision !== revision) {

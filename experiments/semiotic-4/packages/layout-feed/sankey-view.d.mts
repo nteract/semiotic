@@ -33,5 +33,7 @@ export function mountSankey(container: HTMLElement, request?: SankeyRequest, opt
   push(input: SankeyNode | SankeyNode[] | { nodes?: SankeyNode[], edges?: SankeyEdge[] }): Record<string, unknown> | null
   snapshot(): Record<string, unknown> | null
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
+  /** Directed transfer IDs incident to each displayed node or belonging to a link. */
+  contributorFrame(): { sourceRevision: number; marks: { id: string; members: string[] }[] }
   dispose(): void
 }>
