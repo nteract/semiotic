@@ -30,7 +30,7 @@ function matrixReadings(chart, data, scene, format) {
       const i = rows.get(first), a = data.rows[i], b = data.rows[i + 1]
       const describe = word => data.series.map((s, j) => s + " " + word(a.values[j]) + " → " + word(b.values[j])).join(", ")
       const span = reading(a.id + " → " + b.id + " · " + second + " higher", describe(String), "", second, [a.id, b.id])
-      if (format) span.formatted = describe(format)
+      if (format) span.formatted = () => describe(format)
       return [span]
     }
     const column = series.get(first), result = []
@@ -67,14 +67,14 @@ function distributionReadings(chart, data, format) {
     }
     return [id, { samples: indexById(samples), ranks, values: { lower, upper, median: median.value,
       whisker: range(lower, upper), quartiles: range(q1.value, q3.value), density: samples.length },
-      formatted: format && chart === "box" ? { whisker: range(lower, upper, format), quartiles: range(q1.value, q3.value, format) } : {},
-      range: chart === "violin" ? range(min, max, format) : undefined }]
+      formatted: format && chart === "box" ? { whisker: () => range(lower, upper, format), quartiles: () => range(q1.value, q3.value, format) } : {},
+      density: chart === "violin" ? () => "samples, range " + range(min, max, format) : undefined }]
   }))
   return ({ role, key: [id, sample] }) => {
     const group = groups.get(id)
     const value = sample === undefined ? group.values[role] : group.samples.get(sample).value
     const row = reading(id + " · " + role + (sample === undefined ? "" : " " + sample), value,
-      role === "density" ? "samples, range " + group.range : "", id)
+      role === "density" ? group.density : "", id)
     const members = sample !== undefined ? [sample] : group.ranks ? group.ranks[role] : [...group.samples.keys()]
     return [{ ...row, members, formatted: group.formatted[role] }]
   }

@@ -54,13 +54,13 @@ writeFileSync(join(out, "app.js"), `import { createElement as h, useState, Stric
 import { StaticChart } from "./adapter/static.js"
 import { LineChart } from "./adapter/v3.js"
 import { Line } from "./adapter/line.js"
-import { Histogram, Waterfall, BumpChart, SankeyDiagram, Treemap, IntersectionChart } from "./adapter/charts.js"
+import { Histogram, Waterfall, BumpChart, AreaChart, SankeyDiagram, Treemap, IntersectionChart } from "./adapter/charts.js"
 import { createRecordFrame } from "/packages/layout-feed/record-frame.mjs"
 const frames = [0, 1].map(() => createRecordFrame({ sets: ["Studio"], data: [{ id: "a", sets: ["Studio"] }] }))
 import { Scatterplot as Points } from "./adapter/scatterplot.js"
 import { Scatterplot } from "./adapter/index.js"
 const components = { static: StaticChart, v3line: LineChart, line: Line, histogram: Histogram, waterfall: Waterfall, points: Points, scatter: Scatterplot,
-  records: IntersectionChart, bump: BumpChart, sankey: SankeyDiagram, treemap: Treemap }
+  records: IntersectionChart, bump: BumpChart, area: AreaChart, sankey: SankeyDiagram, treemap: Treemap }
 const harness = window.harness = { log: [], chart: null, states: [], renders: 0 }
 function App() {
   const [view, set] = useState(null)
@@ -84,6 +84,7 @@ function App() {
   const render = ++harness.renders
   if (view.worded) {
     // Functions written inline are new ones on every render.
+    if (view.kind === "area") fresh.format = { y: value => "Currency " + render + " = " + value }
     fresh.tooltip = reading => "Render " + render + " · " + reading.text
     events.onChartState = state => harness.states.push([render, state.hovered?.id ?? null, state.selected?.id ?? null, state.generation, state.focused?.id ?? null])
   }
@@ -230,12 +231,14 @@ try {
 
   // ---- The charts the registry adds. A tooltip or a state listener written inline is a new function on
   // every render: the chart is kept, and it calls the function the latest render gave.
+  const [, areaData] = corpus.find(([id]) => id === "area")
   const [, bumpData] = corpus.find(([id]) => id === "bump")
   const flows = JSON.parse(readFileSync(join(experiment, "fixtures/frames/port-layout.json"), "utf8"))
   const depot = { nodes: [...flows.nodes, { id: "depot", label: "Depot", layer: 2 }],
     edges: [...flows.edges, { id: "to-depot", source: "north", target: "depot", value: 4 }] }
   const leaves = [{ id: "root", label: "All" }, { id: "A", parent: "root", label: "A", value: 1 }, { id: "B", parent: "root", label: "B", value: 3 }]
   for (const [kind, request, first, second, keyboard] of [
+    ["area", { plot, title: "Registry chart" }, areaData(false), areaData(true), true],
     ["bump", { plot, title: "Registry chart" }, bumpData(false), bumpData(true), true],
     ["sankey", { title: "Registry chart" }, { nodes: flows.nodes, edges: flows.edges }, depot, true],
     ["treemap", { title: "Registry chart" }, leaves, [...leaves, { id: "C", parent: "root", label: "C", value: 2 }], false]
@@ -258,6 +261,11 @@ try {
       const words = await chart.locator('[role="tooltip"]').innerText()
       const worded = /^Render (\d+) · \S/.exec(words)
       assert.ok(worded && Number(worded[1]) > mountedAt, kind + " words its tooltip with the latest function: " + words)
+      if (kind === "area") {
+        assert.ok(words.includes("Currency " + worded[1] + " = "), "the retained area tooltip uses the latest formatter: " + words)
+        const cell = await page.evaluate(() => window.harness.chart.state().focused.cells[1])
+        assert.ok(cell.startsWith("Currency " + worded[1] + " = "))
+      }
       await page.keyboard.press("Escape")
       assert.equal(await chart.locator('[role="tooltip"]').isVisible(), false, kind + " tooltip dismissal")
     }

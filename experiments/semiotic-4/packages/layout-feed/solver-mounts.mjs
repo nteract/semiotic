@@ -41,6 +41,19 @@ function nearest(rows, item, x) {
   return left > item.first && x - rows[left - 1].point[0] <= rows[left].point[0] - x ? left - 1 : left
 }
 
+// Framework adapters can change the formatter without replacing the data.
+// Format only the readings in use, leaving the semantic cells untouched.
+function displayCells({ cells, formatted, format }) {
+  if (formatted) return [cells[0], formatted()]
+  return format ? [cells[0], String(format(cells[1]))] : cells
+}
+
+function tooltip(row) {
+  const detail = typeof row.detail === "function" ? row.detail() : row.detail
+  const text = [...displayCells(row), detail].filter(s => s !== "").join(" · ")
+  return text + row.suffix + (row.style?.state ? " · " + row.style.state : "")
+}
+
 function prepare(chart, scene, data, win, ctx, family, sizes, format) {
   const items = [], rows = [], semantics = [], groups = new Map()
   const observations = solverObservations(chart, data, scene, format)
@@ -86,17 +99,15 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
       const dot = sizes.point * 2 / 3
       const box = point ? { left: point[0] - dot, top: point[1] - dot, width: 2 * dot, height: 2 * dot } : item.visible ?? item.box
       const barTrace = mark.role === "bar" ? data.barTraces?.[rows.length] : undefined
-      // Keep the semantic scene numeric. Only display cells and the default tooltip use the host's words.
-      const word = formatted ?? (format && typeof cells[1] === "number" && mark.role !== "density"
-        ? String(format(cells[1])) : undefined)
-      const displayed = word === undefined ? cells : [cells[0], word]
-      let tip = [displayed[0], displayed[1], detail].filter(s => s !== "").join(" · ")
+      const scalar = typeof cells[1] === "number" && mark.role !== "density"
+      let suffix = ""
       if (barTrace) {
         const { unit, inputs, denominator } = barTrace
-        tip += " " + unit + " · " + (inputs.length ? inputs.length + (inputs.length === 1 ? " record" : " records") : "filled zero")
-        if (denominator !== undefined) tip += " · total magnitude " + denominator
+        suffix += " " + unit + " · " + (inputs.length ? inputs.length + (inputs.length === 1 ? " record" : " records") : "filled zero")
+        if (denominator !== undefined) suffix += " · total magnitude " + denominator
       }
-      rows.push({ id, cells, displayed, members, box, tip, point, item, group, selectable: !item.empty,
+      rows.push({ id, cells, formatted, format: scalar ? format : undefined, detail, suffix,
+        members, box, point, item, group, selectable: !item.empty,
         anchorAtPointer: ["region", "route", "tile"].includes(mark.role) })
       const shape = item.empty ? null : point || mark.shape === "point"
         ? { kind: "point", x: point?.[0] ?? mark.x, y: point?.[1] ?? mark.y, radius: point ? dot : item.radius }
@@ -288,7 +299,7 @@ function mount(chart, component, frameType) {
       current = solve(initial)
       view = networkCanvasView(container, { name: chart.replace(/-([a-z])/g, (_, c) => c.toUpperCase()),
         title, description, width, height, draw, emphasize, pick, palette, legendInteraction, semantics: semanticScene, columns, frame,
-        cells: mark => mark.displayed.map(String), tip: mark => mark.style?.state ? mark.tip + " · " + mark.style.state : mark.tip })
+        cells: displayCells, tip: tooltip })
       members = chartMembers(frame, view, () => revision, refresh)
       if (fitWidth) {
         const style = win.getComputedStyle(container)

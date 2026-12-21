@@ -58,9 +58,10 @@ export async function checkDashboardPaths(page, name) {
       const data = mount === "mountArea"
         ? { series: ["Paid"], rows: [2, 5, 3].map((value, i) => ({ id: "Day " + i, values: [value] })) }
         : { groups: [{ id: "Paid", samples: [2, 5, 8].map((value, i) => ({ id: "sale" + i, value })) }] }
+      window.currency = "€"
       window.owner = await api[mount](document.querySelector("main"),
         { data, legend: false, fitWidth: true, plot: { width: 630, height: 190 } },
-        { format: { [mount === "mountArea" ? "y" : "value"]: value => "€" + value } })
+        { format: { [mount === "mountArea" ? "y" : "value"]: value => window.currency + value } })
     }, { name, mount })
     const expected = mount === "mountViolin" ? /3 · samples, range €2 to €8/ : /€5/
     for (const width of [270, 510]) {
@@ -80,6 +81,17 @@ export async function checkDashboardPaths(page, name) {
     if (mount === "mountViolin") assert.doesNotMatch(table, /€3/)
     else assert.match(table, /€5/)
     if (mount === "mountBox") assert.match(table, /€2 to €8/)
+    // The adapter forwards a new formatter without replacing the data or solving again.
+    await page.evaluate(() => { window.currency = "USD " })
+    await hoverCanvasReading(host, mount === "mountViolin" ? /3 · samples, range USD 2 to USD 8/ : /USD 5/)
+    await page.mouse.move(0, 0)
+    await host.getByRole("tooltip").waitFor({ state: "hidden" })
+    await page.evaluate(() => window.owner.setTheme())
+    const refreshed = await host.locator("table").textContent()
+    assert.doesNotMatch(refreshed, /€/)
+    if (mount === "mountBox") assert.match(refreshed, /USD 2 to USD 8/)
+    if (mount !== "mountViolin") assert.match(refreshed, /USD 5/)
+    assert.equal(await page.evaluate(() => window.owner.semanticScene().sourceRevision), 0)
     await page.evaluate(() => window.owner.dispose())
   }
   await host.evaluate(el => { el.style.width = "" })

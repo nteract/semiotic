@@ -435,7 +435,8 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       if (request.data.normalize || kind === "violin") assert.doesNotMatch(measured.text, /USD/, kind)
       else assert.match(measured.text, /USD /, kind + " formats table values")
     }
-    const told = await page.evaluate(async ({ name, mount, request, refused, formatted }) => {
+    const live = ["difference", "geo-frame", "geo-custom-chart"].includes(kind)
+    const told = await page.evaluate(async ({ name, mount, request, refused, formatted, live }) => {
       const entry = await import(name), host = document.querySelector("aside")
       const open = (more, options) => () => entry[mount](host, { ...request, ...more }, options)
       const theme = await window.refusal(open({ theme: refused }))
@@ -471,9 +472,15 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       const sparse = await window.refusal(open({ axes: { x: { ticks: Array(2) } } }))
       if (sparse?.name !== "TypeError") throw Error("A sparse list cannot name numeric ticks")
       const binned = await window.refusal(open({ axes: { x: { ticks: 4 } } }))
-      window.owner = await open({}, { tooltip: reading => "Reading " + reading.id + " of " + reading.columns.length + ": " + reading.text })()
+      let currency = "USD"
+      const price = value => currency + " " + value
+      window.owner = await open({}, {
+        ...(live && { format: { y: price, value: price } }),
+        tooltip: reading => "Reading " + reading.id + " of " + reading.columns.length + ": " + reading.text
+      })()
+      currency = "EUR"
       return { theme, intent, option, empty, receipt: Boolean(receipt) && typeof receipt === "object", ticks, asked, unread, binned }
-    }, { name, mount, request, refused: refusedTheme, formatted: numeric.includes(kind) })
+    }, { name, mount, request, refused: refusedTheme, formatted: numeric.includes(kind), live })
     assert.equal(told.unread?.name, "TypeError", kind + " refuses ticks that are neither a count nor a list of numbers")
     // A histogram, heatmap or waterfall words its ticks where its bins are.
     if (binnedCharts.includes(kind)) assert.equal(told.binned?.name, "TypeError", kind + " takes no ticks of its own")
@@ -499,6 +506,11 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
     const custom = page.locator('aside [role="tooltip"]')
     await assert.doesNotReject(custom.waitFor({ state: "visible", timeout: 3000 }), kind + " shows a worded tooltip")
     assert.match(await custom.innerText(), /^Reading .+ of \d+: \S/, kind + " words its tooltip with the function it was given")
+    if (live) {
+      const text = await custom.innerText()
+      assert.match(text, /EUR /, kind + " reads with the current formatter")
+      assert.doesNotMatch(text, /USD /)
+    }
     await page.keyboard.press("Escape")
     await page.evaluate(() => window.owner.dispose())
     if (told.ticks) assert.ok(told.ticks.some(text => /^[xyv]-?\d/.test(text)), kind + " words its numbers with the format it was given: " + JSON.stringify(told.ticks))

@@ -95,8 +95,7 @@ function prepare(scene, Path, frame) {
     radius: r.shape?.radius
   })))
   const table = rows.map((r, index) => ({
-    ...r, index, items: [], anchorAtPointer: r.layer !== "points", box: r.shape && boxOf(r.shape),
-    tip: [r.label, r.value == null ? null : frame.word("value", r.value), r.detail].filter(v => v != null).join(" · ")
+    ...r, index, items: [], anchorAtPointer: r.layer !== "points", box: r.shape && boxOf(r.shape)
   }))
   const visible = table.filter(r => r.shape)
   const byId = new Map(visible.map((r, i) => [r.id, i]))
@@ -250,7 +249,8 @@ export async function mountGeography(container, request, options, component, cus
     scene = owner.snapshot()
     view = networkCanvasView(container, { name: "geoFrame", title, description, ...plot, frame,
       draw, emphasize, pick, columns: geoColumns, cells: row => row.cells.map(c => frame.word("value", c ?? "—")),
-      tip: row => row.tip, semantics: (offset, limit) => readingPage({ component, frameType: "geo", title,
+      tip: row => [row.label, row.value == null ? null : frame.word("value", row.value), row.detail].filter(v => v != null).join(" · "),
+      semantics: (offset, limit) => readingPage({ component, frameType: "geo", title,
         width: scene.width, height: scene.height, columns: geoColumns }, drawing.visible, offset, limit) })
     members = chartMembers(frame, view, () => scene.sourceRevision, present)
     images = tileImages(view.canvas, tileURL, tileAttribution, () => view.refresh())
