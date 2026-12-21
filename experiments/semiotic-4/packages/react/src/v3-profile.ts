@@ -273,8 +273,8 @@ function sizeEncoding(p: Record<string, unknown>, options: ScatterOptions, field
 }
 
 /** Convert portable v3 data into the request accepted by each chart owner. */
-export function fromV3Chart(component: "LineChart", props: V3LineProps, options: SeriesOptions): StaticRequest
-export function fromV3Chart(component: "BarChart", props: V3BarProps, options: ProfileOptions): StaticRequest
+export function fromV3Chart(component: "LineChart", props: V3LineProps, options: SeriesOptions): Extract<StaticRequest, { chart: "line" }>
+export function fromV3Chart(component: "BarChart", props: V3BarProps, options: ProfileOptions): Extract<StaticRequest, { chart: "bar" }>
 export function fromV3Chart(component: "Scatterplot", props: V3ScatterProps, options: ScatterOptions): V3ScatterRequest
 export function fromV3Chart(component: "GroupedBarChart", props: V3GroupedBarProps, options: MatrixOptions): MatrixRequest
 export function fromV3Chart(component: "StackedBarChart", props: V3StackedBarProps, options: MatrixOptions): MatrixRequest
@@ -464,7 +464,7 @@ type TraceOptions = { trace?: BarTraceOptions }
 type PreparedBars<T> = { request: T; sources: BarSource[]; trace?: BarTrace }
 
 /** Resolve repeated observations explicitly and keep an auditable join to the source. */
-export function prepareV3Bars(component: "BarChart", props: V3BarProps, options: ProfileOptions & TraceOptions & { aggregate: BarReduction }): PreparedBars<StaticRequest>
+export function prepareV3Bars(component: "BarChart", props: V3BarProps, options: ProfileOptions & TraceOptions & { aggregate: BarReduction }): PreparedBars<Extract<StaticRequest, { chart: "bar" }>>
 export function prepareV3Bars(component: "GroupedBarChart", props: V3GroupedBarProps, options: MatrixOptions & TraceOptions): PreparedBars<MatrixRequest>
 export function prepareV3Bars(component: "StackedBarChart", props: V3StackedBarProps, options: MatrixOptions & TraceOptions): PreparedBars<MatrixRequest>
 export function prepareV3Bars(component: MatrixChart | "BarChart", props: MatrixProps, options: MatrixOptions & TraceOptions) {

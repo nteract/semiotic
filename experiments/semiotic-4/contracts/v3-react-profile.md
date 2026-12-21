@@ -64,6 +64,34 @@ The converter produces [fixed single-line labels](annotations.md#fixed-labels-in
 
 The [released comparison](../scripts/check-v3-profile.mjs) checks the same regional ranking in 3.15.2 and 3.15.3. Both draw the line's coordinate control on the server and omit its ID-only note. The v4 converter resolves both. The [packed React check](../scripts/check-regional-export.mjs) follows the [order ledger](../examples/regional-orders.mjs) from a server image and table to resized SVG and Canvas charts. It checks the label against the actual bar endpoint, including a replacement source whose ledger revision repeats.
 
+### From a converted line to a live feed
+
+Use one converted request for `mountChart` or `mountLine`. The latter adds observation fields, `setData` and [replay](line-ingestion.md#recovering-a-connection). Neither entry needs React at runtime. The converter lives under the adapter's `v3-profile` export. Install the static host for drawing and for its TypeScript declarations.
+
+```ts
+import { fromV3Chart } from "@semiotic-experiment/scatter-react/v3-profile"
+import { mountLine, createLineReplay } from "@semiotic-experiment/static-host"
+
+const request = fromV3Chart("LineChart", {
+  data: [{ key: "a", day: new Date("2026-03-08T07:30:00Z"), usd: 42 }],
+  xAccessor: "day", yAccessor: "usd", xLabel: "Time", yLabel: "USD"
+}, { idField: "key", plot: { width: 380, height: 170 } })
+const time = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Chicago", hour: "numeric", minute: "numeric"
+})
+const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
+const line = mountLine(element, request, {
+  tooltip: ({ cells }) => time.format(Number(cells[1])) + " · " + dollars.format(Number(cells[2]))
+})
+const reader = await createLineReplay(line, "sales:1")
+await reader.apply({ stream: reader.stream, offset: 1, op: "push",
+  rows: [{ id: "b", x: new Date("2026-03-08T08:30:00Z"), y: 15 }] })
+```
+
+The converter has already mapped the input fields. Supply normalized `id`, `x`, `y` and, for multiple lines, `series` on subsequent deliveries. A second data array alongside a portable request is ambiguous and refused. A single-series tooltip receives the ID followed by x and y. A multi-series reading includes the series after the ID. The callback only changes the tooltip and its spoken reading. Axes, tables and exports keep the engine's numbers.
+
+The [clean install exercise](../scripts/check-profile-install.mjs) compiles the public imports, compares both initial tables, keeps an omitted sale visible as missing, follows a price correction and reads both sides of a daylight saving change after resize.
+
 ### Comparing regions from one table
 
 ```ts

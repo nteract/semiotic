@@ -15,6 +15,14 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     try { mountLine(host, { orderField: "rank", sort: "x" }) }
     catch (error) { rejected = /either orderField or sort/.test(error.message) }
     if (!rejected) throw Error("Conflicting path order should fail before mounting")
+    for (const request of [
+      { version: 2, chart: "line", rows: [] }, { version: 3, chart: "bar", rows: [] },
+      { rows: [] }, { version: 3, chart: "line", rows: [], data: [] }
+    ]) {
+      let refused = false
+      try { mountLine(host, request) } catch (error) { refused = /version 3 line|one dataset/.test(error.message) }
+      if (!refused || host.childElementCount) throw Error("Invalid portable input should fail before mounting")
+    }
     const ranked = mountLine(host, { sort: "x", data: [row("c", 3, 1), row("a", 1, 2)] })
     await ranked.ready
     const frame = await ranked.push(row("b", 2, 4))
@@ -230,7 +238,10 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
       const mismatch = await createLineReplay(chart, stream, { ...uninterrupted.start.checkpoint, selected: "unknown" })
       const missing = await refusal(() => mismatch.apply(seed))
       const blocked = await refusal(() => mismatch.apply(late))
-      return { uninterrupted, restored, suspension, missing, blocked, recovered: mismatch.recovered }
+      const recovered = mismatch.recovered
+      const fallback = await mismatch.resync({ stream: "orders:2", rows: seed.rows })
+      await mismatch.apply({ ...late, stream: "orders:2", offset: 1 })
+      return { uninterrupted, restored, suspension, missing, blocked, recovered, fallback, current: mismatch.checkpoint() }
     } finally { chart.dispose() }
   })
   assert.match(replay.suspension.start, /Resume presentation before starting/)
@@ -243,6 +254,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.match(replay.missing, /Checkpoint selection is missing/)
   assert.match(replay.blocked, /Restart replay/)
   assert.equal(replay.recovered, false)
+  assert.deepEqual(replay.fallback, { stream: "orders:2", offset: 0, selected: null })
+  assert.deepEqual(replay.current, { stream: "orders:2", offset: 1, selected: null })
   const { incomplete, ...restored } = replay.restored
   assert.match(incomplete, /replay to complete/)
   assert.deepEqual(restored, replay.uninterrupted)
@@ -266,6 +279,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.equal(restored.end.selected, null)
   assert.deepEqual(restored.end.ids, ["held", "next", "far"])
   await checkReconnect(page)
+  for (const renderer of ["svg", "canvas"]) await checkResync(page, renderer)
   const boundary = await page.evaluate(async () => {
     const { mountLine } = await import("@semiotic-experiment/static-host")
     const owner = mountLine(document.querySelector("main"), {
@@ -285,8 +299,101 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   ])
   assert.match(boundary.table, /sample range 8 to 8/)
   assert.match(boundary.table, /sample range 11 to 11/)
-  console.log(browserEngine + " verified line field and ID migration, ordered concurrent updates, event-time rollback, reconnect, replay, hover, keyboard access and clear.")
+  console.log(browserEngine + " verified line field and ID migration, ordered concurrent updates, event-time rollback, reconnect, replay, snapshot resync, hover, keyboard access and clear.")
 }, "@semiotic-experiment/static-host")
+
+// Reusing an ID in another source must never transfer the old selection,
+// even for a synchronous subscriber seeing the first new frame.
+async function checkResync(page, renderer) {
+  const report = await page.evaluate(async renderer => {
+    const { createLineReplay, mountLine } = await import("@semiotic-experiment/static-host")
+    const root = document.querySelector("main")
+    const plot = { width: 340, height: 200 }
+    const row = (id, x, y) => ({ id, x, y })
+    const spec = { version: 3, chart: "line", plot, eventTime: { lateness: 5 },
+      annotations: [{ type: "label", id: "old", pointId: "first", label: "Old sale", placement: "fixed", noWrap: true }],
+      rows: [row("first", 1, 1), row("held", 10, 2)] }
+    const snapshot = { stream: "next", rows: [row("first", 20, 10), row("held", 30, 12)] }
+    const next = { stream: "next", offset: 1, op: "push", rows: [row("late", 12, -5), row("tail", 50, 2)] }
+    const chart = mountLine(root, spec, { renderer, animation: true })
+    const refusal = async action => {
+      try { await action() } catch (error) { return error.message }
+      throw Error("Expected refusal")
+    }
+    const read = async chart => {
+      const { rows, ingestion } = (await chart.push([])).scene
+      return { rows, ingestion, selected: chart.state().selected }
+    }
+    try {
+      const log = await createLineReplay(chart, "old")
+      await chart.animation.ready
+      await log.apply({ ...next, stream: "old", rows: [row("extra", 15, 5)] })
+      chart.select("first")
+      chart.focusMark("first")
+      const before = log.checkpoint()
+      const table = root.querySelector("table")
+      const invalid = await refusal(() => log.resync({ ...snapshot, rows: [row("a".repeat(257), 1, 2)] }))
+      const duplicate = await refusal(() => log.resync({ ...snapshot, rows: [...snapshot.rows, snapshot.rows[0]] }))
+      const missing = await refusal(() => log.resync({ ...snapshot, rows: [{ x: 42, y: 5 }] }))
+      const reused = await refusal(() => log.resync({ ...snapshot, stream: "old" }))
+      const changing = log.resync(snapshot)
+      chart.animation.setPaused(true)
+      const paused = await refusal(() => changing)
+      chart.animation.setPaused(false)
+      const preserved = log.checkpoint()
+      const note = () => root.querySelector('[data-annotation-id="old"]') !== null
+      const keptNote = note()
+      const observed = []
+      const stop = chart.subscribe(state => observed.push([state.generation, state.selected?.id ?? null, state.focused?.id ?? null]))
+      const start = log.resync(snapshot)
+      const busy = await refusal(() => log.apply(next))
+      const accepted = await start
+      stop()
+      const status = root.querySelector('[data-reading][role="status"]').textContent
+      const visible = await read(chart)
+      const staleNote = note()
+      const stale = await refusal(() => log.apply({ ...next, stream: "old" }))
+      const retired = await refusal(() => log.resync({ ...snapshot, stream: "old" }))
+      await log.apply(next)
+      chart.select("held")
+      const resumed = await read(chart)
+      const saved = log.checkpoint()
+      const fresh = mountLine(document.querySelector("aside"), { ...spec, rows: snapshot.rows }, { renderer, animation: false })
+      try {
+        const replay = await createLineReplay(fresh, saved.stream, saved)
+        await replay.apply(next)
+        const cold = await read(fresh)
+        const empty = await log.resync({ stream: "empty", rows: [] })
+        return { duplicate, invalid, missing, reused, paused, before, preserved, keptNote, staleNote, accepted, busy, stale, retired, status,
+          observed, visible, saved, resumed, cold, empty, cleared: await read(chart), stable: table === root.querySelector("table") }
+      } finally { fresh.dispose() }
+    } finally { chart.dispose() }
+  }, renderer)
+  assert.match(report.duplicate, /duplicateId/)
+  assert.match(report.invalid, /invalidId/)
+  assert.equal(report.keptNote, true)
+  assert.equal(report.staleNote, false)
+  assert.match(report.missing, /stable string IDs/)
+  assert.match(report.reused, /new stream identity/)
+  assert.match(report.paused, /Resume presentation/)
+  assert.deepEqual(report.before, { stream: "old", offset: 1, selected: "first" })
+  assert.deepEqual(report.preserved, report.before)
+  assert.match(report.busy, /Await/)
+  assert.match(report.stale, /another stream/)
+  assert.match(report.retired, /new stream identity/)
+  assert.deepEqual(report.accepted, { stream: "next", offset: 0, selected: null })
+  assert.deepEqual(report.observed, [[1, null, null]])
+  assert.match(report.status, /New stream.*selections cleared/)
+  assert.equal(report.visible.ingestion.held, 1)
+  assert.equal(report.visible.selected, null)
+  assert.equal(report.visible.rows[0].y, 10)
+  assert.deepEqual(report.saved, { stream: "next", offset: 1, selected: "held" })
+  assert.equal(report.resumed.ingestion.lateCount, 1)
+  assert.deepEqual(report.cold, report.resumed)
+  assert.deepEqual(report.empty, { stream: "empty", offset: 0, selected: null })
+  assert.deepEqual(report.cleared.rows, [])
+  assert.equal(report.stable, true)
+}
 
 async function checkReconnect(page) {
   const stream = "sales"

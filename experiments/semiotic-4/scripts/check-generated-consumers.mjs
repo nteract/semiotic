@@ -277,7 +277,7 @@ try {
       await cp(adapterTarball, join(demo, "packages", basename(adapterTarball)))
     }
     if (kind === "react") {
-      await checkProfileInstall(work, adapterTarball)
+      await checkProfileInstall(work, adapterTarball, staticTarball, browser)
       await checkRegionalExport(browser, rebuild, nativeFlags[1])
     }
     console.log(kind + " generated line, bar and scatter passed SSR, WASM failure, hydration, update, resize, tooltip and cleanup checks")

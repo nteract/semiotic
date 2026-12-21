@@ -1,6 +1,6 @@
 import { explainTotalChange, type TotalTrace, suggestChartViews, answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
   type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
-import { linkCharts, loadContinuity, loadInteraction, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
+import { createLineReplay, type LineSnapshot, linkCharts, loadContinuity, loadInteraction, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
 import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
 import { mountScatterplot, mountWorkerScatter } from "@semiotic-experiment/scatter-host"
@@ -56,7 +56,11 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
   const annotations = await scatterAnnotations([])
   const scatter = await mountScatterplot(element, {}, { annotations })
   const worker = mountWorkerScatter(element, { version: 2, plot: { width: 200, height: 100 }, capacity: 12 }, { annotations })
-  const line = mountLine(element)
+  const line = mountLine(element, { version: 3, chart: "line", plot: { width: 240, height: 80 }, rows: [] })
+  const log = await createLineReplay(line, "first")
+  const initial: LineSnapshot = { stream: "second", rows: [{ id: "a", x: 1, y: 2 }] }
+  await log.resync(initial)
+  await log.apply({ stream: log.stream, offset: 1, op: "flush" })
   const connected = mountConnectedScatterplot(element)
   const bars = mountChart(element, { version: 3, chart: "bar", plot: { width: 240, height: 80 }, rows: [] })
   const histogram = await mountHistogram(element, { idField: "ticket" })
