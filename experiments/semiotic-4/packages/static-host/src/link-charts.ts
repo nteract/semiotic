@@ -260,7 +260,10 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
       for (const [view, { controls }] of legends) {
         const state = controls.state()
         for (const id of state.locked) locks.push(Object.freeze({ view, id, legend: true }))
-        if (state.preview !== undefined) inspecting = { view, id: state.preview, legend: true }
+        // A pointer may be over a different chart from the keyboard focus.
+        // Never let the order of view registration choose the preview.
+        if (state.preview !== undefined && (state.hovered || !inspecting))
+          inspecting = { view, id: state.preview, legend: true }
       }
       const code = inspecting ? lookup(inspecting) : undefined
       const selected = new Set<number>()

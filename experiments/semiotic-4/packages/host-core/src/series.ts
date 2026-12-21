@@ -25,7 +25,7 @@ export function retainSeries(previous: readonly NamedSeries[], incoming: readonl
 }
 
 export interface LegendControls {
-  state(): { locked: readonly string[]; preview: string | undefined }
+  state(): { locked: readonly string[]; preview: string | undefined; hovered?: boolean }
   subscribe(listener: () => void): () => void
   highlightRows(marks: RowHighlights, attachment: symbol): void
   clear(): void
@@ -45,6 +45,7 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
   const listeners = new Set<() => void>()
   const locked = new Set<string>()
   let preview: string | undefined
+  let keyboard: string | undefined
   let pointer: string | undefined
   let entries: readonly NamedSeries[] = []
   const indices = new Set<number>()
@@ -81,7 +82,7 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
   function clear() {
     if (!locked.size && preview === undefined) return
     locked.clear()
-    preview = undefined
+    keyboard = preview = undefined
     changed()
   }
 
@@ -101,7 +102,7 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
   return {
     element: group,
     clear,
-    state: () => ({ locked: [...locked], preview }),
+    state: () => ({ locked: [...locked], preview, ...(pointer !== undefined && pointer === preview && { hovered: true }) }),
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
@@ -119,6 +120,7 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
       for (const name of locked) if (!names.has(name)) locked.delete(name)
       if (preview !== undefined && !names.has(preview)) preview = undefined
       if (pointer !== undefined && !names.has(pointer)) pointer = undefined
+      if (keyboard !== undefined && !names.has(keyboard)) keyboard = undefined
       const focused = doc.activeElement
       const hadFocus = group.contains(focused)
       for (const [name, button] of buttons) {
@@ -145,15 +147,23 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
             pointer = label
             inspect(label)
           }
-          button.onfocus = () => inspect(label)
-          button.onblur = () => { if (preview === label) inspect() }
+          button.onfocus = () => {
+            if (updating) return
+            keyboard = label
+            inspect(label)
+          }
+          button.onblur = () => {
+            if (updating || keyboard !== label) return
+            keyboard = undefined
+            if (preview === label && pointer !== label) inspect()
+          }
           button.onpointerleave = button.onpointercancel = () => {
             if (pointer !== label) return
             pointer = undefined
-            if (preview === label) inspect()
+            if (preview === label) inspect(keyboard)
           }
           button.onclick = () => {
-            preview = undefined
+            keyboard = preview = undefined
             if (!locked.delete(label)) locked.add(label)
             changed()
           }
@@ -181,7 +191,7 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
       entries = []
       locked.clear()
       indices.clear()
-      pointer = preview = undefined
+      pointer = keyboard = preview = undefined
       buttons.clear()
       group.remove()
     }
