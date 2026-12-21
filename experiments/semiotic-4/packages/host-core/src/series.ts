@@ -47,6 +47,7 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
   let preview: string | undefined
   let keyboard: string | undefined
   let pointer: string | undefined
+  let dismissed: string | undefined
   let entries: readonly NamedSeries[] = []
   const indices = new Set<number>()
   let updating = false
@@ -79,10 +80,17 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
     changed()
   }
 
+  // Dismissing a preview must also clear both possible fallback sources.
+  // Ignore further motion within the same button until the pointer leaves.
+  function dismissPreview() {
+    dismissed = pointer ?? dismissed
+    pointer = keyboard = preview = undefined
+  }
+
   function clear() {
     if (!locked.size && preview === undefined) return
     locked.clear()
-    keyboard = preview = undefined
+    dismissPreview()
     changed()
   }
 
@@ -118,9 +126,10 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
       const names = new Set(series.map(s => s.label))
       updating = true
       for (const name of locked) if (!names.has(name)) locked.delete(name)
-      if (preview !== undefined && !names.has(preview)) preview = undefined
       if (pointer !== undefined && !names.has(pointer)) pointer = undefined
       if (keyboard !== undefined && !names.has(keyboard)) keyboard = undefined
+      if (dismissed !== undefined && !names.has(dismissed)) dismissed = undefined
+      if (preview !== undefined && !names.has(preview)) preview = pointer ?? keyboard
       const focused = doc.activeElement
       const hadFocus = group.contains(focused)
       for (const [name, button] of buttons) {
@@ -143,7 +152,8 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
           // A redraw under a stationary pointer also fires pointerenter.
           // Wait for real motion, and let a click dismiss the preview until exit.
           button.onpointermove = event => {
-            if (event.pointerType === "touch" || pointer === label) return
+            if (event.pointerType === "touch" || dismissed === label) return
+            dismissed = undefined
             pointer = label
             inspect(label)
           }
@@ -155,15 +165,16 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
           button.onblur = () => {
             if (updating || keyboard !== label) return
             keyboard = undefined
-            if (preview === label && pointer !== label) inspect()
+            if (preview === label) inspect(pointer)
           }
           button.onpointerleave = button.onpointercancel = () => {
+            if (dismissed === label) dismissed = undefined
             if (pointer !== label) return
             pointer = undefined
             if (preview === label) inspect(keyboard)
           }
           button.onclick = () => {
-            keyboard = preview = undefined
+            dismissPreview()
             if (!locked.delete(label)) locked.add(label)
             changed()
           }
@@ -196,7 +207,7 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
       entries = []
       locked.clear()
       indices.clear()
-      pointer = keyboard = preview = undefined
+      dismissed = pointer = keyboard = preview = undefined
       buttons.clear()
       group.remove()
     }
