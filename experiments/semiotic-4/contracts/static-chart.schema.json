@@ -138,13 +138,33 @@
         "upperBounds": {"$ref": "#/$defs/measure"}
       }
     },
+    "barTrace": {
+      "type": "object", "additionalProperties": false, "required": ["revision", "unit", "aggregate", "inputs"],
+      "properties": {
+        "revision": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "unit": {"$ref": "#/$defs/label"},
+        "aggregate": {"enum": ["sum", "mean", "count"]},
+        "inputs": {
+          "type": "array", "minItems": 1, "maxItems": 50000,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["sourceId", "value"],
+            "properties": {"sourceId": {"$ref": "#/$defs/id"}, "value": {"type": "number"}}
+          }
+        }
+      },
+      "if": {"properties": {"aggregate": {"const": "count"}}},
+      "then": {"properties": {"inputs": {"type": "array", "items": {"type": "object", "properties": {"value": {"const": 1}}}}}}
+    },
     "barRow": {
       "type": "object", "additionalProperties": false, "required": ["id", "category"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "category": {"$ref": "#/$defs/label"},
-        "value": {"$ref": "#/$defs/measure"}
-      }
+        "value": {"$ref": "#/$defs/measure"},
+        "barTrace": {"$ref": "#/$defs/barTrace"}
+      },
+      "if": {"properties": {"barTrace": true}, "required": ["barTrace"]},
+      "then": {"required": ["value"], "properties": {"value": {"type": "number"}}}
     }
   }
 }
