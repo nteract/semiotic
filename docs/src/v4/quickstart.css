@@ -197,6 +197,22 @@
 .v4-lead strong {
   font-size: 1.25rem;
 }
+.v4-region-legend [role="toolbar"] button {
+  text-underline-offset: 0.2em;
+}
+.v4-region-legend button > span {
+  display: grid;
+  place-content: center;
+}
+.v4-region-legend button[aria-pressed="true"] > span::after {
+  content: "✓";
+  line-height: 1;
+  color: white;
+}
+.v4-region-legend button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
 .v4-regional .v4-preview {
   min-width: 8.5rem;
   min-height: 1.4em;

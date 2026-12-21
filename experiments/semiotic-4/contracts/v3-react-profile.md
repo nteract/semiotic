@@ -31,6 +31,22 @@ export function RegionalChange() {
 
 To carry a scale across snapshots, pass two increasing finite bounds that include every drawable observation. A bar's `valueExtent` must also include zero. The adapter maps it to `yExtent` for vertical bars and `xExtent` for horizontal bars. The table always reads category first. A partial, clipping or empty-data range raises `V3ProfileError` because an expanding v4 domain would change the comparison.
 
+### Carrying a label through server rendering
+
+`LineChart` and `BarChart` accept a small subset of `annotations`. Use `type: "label"`, string `label`, optional unique `id` and optional numeric offsets. Pick a stable string `pointId` or supply both coordinates. A line takes numeric `x` and `y`. A bar takes `category` and `value`. Complete coordinates take precedence when both forms are present in a v3 input. A line's optional `pointIdAccessor` must name the same field as `options.idField` (default `id`). After `prepareV3Bars` aggregates rows, a single bar's ID is its category.
+
+```ts
+const request = fromV3Chart("BarChart", {
+  title: "Regional totals", orientation: "horizontal", sort: "desc",
+  data: [{ id: "North", category: "North", value: 155 }, { id: "South", category: "South", value: 147 }],
+  annotations: [{ type: "label", id: "lead", pointId: "North", label: "Lead $8", dx: -86, dy: -12 }]
+}, { plot: { width: 360, height: 180 } })
+```
+
+The converter produces [fixed single-line labels](annotations.md#fixed-labels-in-svg-exports). An unsupported option raises `V3ProfileError` with the field path and a remedy. For example, `annotations[0].color` can be removed for export or kept on the mounted host. Missing point IDs leave the note out of the image and its alternative text.
+
+The [released comparison](../scripts/check-v3-profile.mjs) checks the same regional ranking in 3.15.2 and 3.15.3. Both draw the line's coordinate control on the server and omit its ID-only note. The v4 converter resolves both. The [packed React check](../scripts/check-regional-export.mjs) follows the [order ledger](../examples/regional-orders.mjs) from a server image and table to resized SVG and Canvas charts. It checks the label against the actual bar endpoint, including a replacement source whose ledger revision repeats.
+
 ### Comparing regions from one table
 
 ```ts

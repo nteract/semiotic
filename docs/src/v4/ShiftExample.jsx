@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import { mountGroupedBar, mountStackedBar } from "../../../experiments/semiotic-4/packages/layout-feed/charts.mjs"
+import { linkCharts } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
 
 const weeks = [
   { series: ["Day", "Night"], rows: [
@@ -25,6 +26,7 @@ export default function ShiftExample() {
   useEffect(() => {
     let live = true
     const pair = []
+    let linked
     const common = { plot: { width: 288, height: 184 }, legendInteraction: "highlight" }
     async function open() {
       for (const [mount, node, title, normalize] of [
@@ -43,6 +45,11 @@ export default function ShiftExample() {
         const id = state.selected?.id ?? null
         if (id !== (peer.state().selected?.id ?? null)) peer.select(id)
       }))
+      linked = await linkCharts("visits", {
+        counts: { chart: pair[0], members: "id" },
+        shares: { chart: pair[1], members: "id" },
+      }, { onError: reason => { if (live) setError(reason.message) } })
+      if (!live) return linked.dispose()
       charts.current = pair
       setReady(true)
     }
@@ -52,6 +59,7 @@ export default function ShiftExample() {
     })
     return () => {
       live = false
+      linked?.dispose()
       pair.forEach(chart => chart.dispose())
       charts.current = []
     }
@@ -68,7 +76,8 @@ export default function ShiftExample() {
     <section className="v4-shifts" aria-labelledby="night-visits">
       <h2 id="night-visits">Which clinic relies more on the night shift?</h2>
       <p>North sees more people at night. South sees a larger share of its visits at night.
-        Choose <strong>Night</strong> in either legend to compare shifts within that chart.</p>
+        Hover over <strong>Night</strong> in either legend to find the same visits in both charts.
+        Click to lock it, then try adding another shift. Click a locked entry again to release it.</p>
       <div className="v4-shift-pair">
         <div><h3>How many visits?</h3><div ref={counts} /></div>
         <div><h3>What share of each clinic?</h3><div ref={shares} /></div>

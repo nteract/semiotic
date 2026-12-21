@@ -155,13 +155,13 @@ const entries = {
     "ChartGrid, ContextLayout and the other v3 composition components still need v4 equivalents.",
   ),
   "/features/linked-charts": partial(
-    "linkCharts() traces the records behind a mark across mounted charts. It distinguishes shared records, containment and partial overlap with customizable outlines. createLinkedSelection() links a pinned ID, a temporary hover and named filters. Use update() to apply them together and subscribeState() to read each revision.",
-    "The LinkedCharts component, shared legends and multi-user selection policies use v3.",
+    "linkCharts() traces marks and legend entries across mounted charts. Hover or focus to preview and click to lock several entries. Shared records, containment and partial overlap have customizable outlines. createLinkedSelection() links a pinned ID, a temporary hover and named filters. Use update() to apply them together and subscribeState() to read each revision.",
+    "The LinkedCharts component and multi-user selection policies use v3.",
     interaction,
   ),
   "/features/legends": {
     ...partial(
-      "On 13 charts, legendInteraction: \"highlight\" lets a reader emphasize a named series, part or row while preserving the scale and totals. Surviving names keep their palette slots as data changes. The default legend is static. A histogram lists its categories and a choropleth shows its value ramp.",
+      "On 13 charts, legendInteraction: \"highlight\" lets readers preview or lock multiple entries while preserving the scale and totals. linkCharts() connects these legends automatically and can mount a shared key for other charts. Surviving names keep their palette slots. The default legend is static.",
       "Legend filtering, configurable groups and placement still use v3. A v4 heatmap has no legend for its ramp.",
       furniture,
     ),

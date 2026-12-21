@@ -37,6 +37,10 @@ it("replays the v3 intersection and reconciles the same signed orders in every d
             Object.fromEntries(trace.groups.map(group => [group.category, group.sourceIds.length]))
           )
           expect(bar.rows.map(row => row.category).sort()).toEqual([...new Set(amounts.map(row => row.region))].sort())
+          const [first, second] = [...bar.rows].sort((a, b) => b.value - a.value)
+          expect(bar.annotations).toEqual(second && first.value !== second.value
+            ? [expect.objectContaining({ pointId: first.id, label: "Lead $" + (first.value - second.value),
+              type: "label", placement: "fixed", noWrap: true })] : [])
           for (const row of bar.rows) {
             const regional = amounts.filter(order => order.region === row.id)
             expect([...members.get(row.id)].sort()).toEqual(regional.map(order => order.id).sort())

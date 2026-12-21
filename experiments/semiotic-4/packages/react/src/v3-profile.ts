@@ -1,10 +1,13 @@
-import type { StaticRequest } from "@semiotic-experiment/static-host"
+import type { StaticRequest, StaticLineLabel, StaticBarLabel } from "@semiotic-experiment/static-host"
 
 interface CommonProps {
   data: readonly object[]
   title?: string
 }
+type V3Label = { type: "label"; id?: string; label: string; dx?: number; dy?: number }
 export interface V3LineProps extends CommonProps {
+  pointIdAccessor?: string
+  annotations?: readonly (V3Label & ({ pointId: string } | { x: number; y: number }))[]
   xAccessor?: string
   yAccessor?: string
   xExtent?: [number, number]
@@ -58,6 +61,7 @@ export interface SeriesOptions extends ProfileOptions {
   series?: readonly string[]
 }
 export interface V3BarProps extends CommonProps {
+  annotations?: readonly (V3Label & ({ pointId: string } | { category: string; value: number }))[]
   categoryAccessor?: string
   valueAccessor?: string
   valueExtent?: [number, number]
@@ -119,6 +123,40 @@ function text(value: unknown, field: string, id = false): string {
       /[\p{Cc}\p{Cs}\uFFFE\uFFFF]/u.test(value)) fail(field, "expected nonblank printable text")
   if (id ? utf8.encode(value).length > 256 : [...value].length > 120) fail(field, "text exceeds the native limit")
   return value
+}
+
+// Preserve direct coordinates when the old chart also named a point.
+function notes(input: unknown, line: true): { annotations?: StaticLineLabel[] }
+function notes(input: unknown, line: false): { annotations?: StaticBarLabel[] }
+function notes(input: unknown, line: boolean): { annotations?: (StaticLineLabel | StaticBarLabel)[] } {
+  if (input === undefined) return {}
+  if (!Array.isArray(input) || input.length > 32) fail("annotations", "supply up to 32 fixed labels or keep other annotations on the browser host")
+  const ids = new Set<string>()
+  return { annotations: Array.from(input, (value, i) => {
+    const path = `annotations[${i}].`
+    const a = record(value, path.slice(0, -1))
+    const axes = line ? ["x", "y"] : ["category", "value"]
+    if (a.type !== "label") fail(path + "type", "use label for a portable note or keep this annotation on the browser host")
+    for (const key of Object.keys(a))
+      if (!["type", "id", "label", "dx", "dy", "pointId", ...axes].includes(key))
+        fail(path + key, "remove this field for export or use the mounted annotation API")
+    const id = a.id === undefined ? "annotation-" + i : text(a.id, path + "id", true)
+    if (ids.has(id)) fail(path + "id", "supply a unique annotation ID")
+    ids.add(id)
+    function offset(key: "dx" | "dy") {
+      const n = a[key] === undefined ? 0 : number(a[key], path + key)
+      if (Math.abs(n) > 16384) fail(path + key, "use a pixel offset between -16384 and 16384")
+      return n
+    }
+    const note = { id, type: "label", placement: "fixed", noWrap: true, label: text(a.label, path + "label"),
+      dx: offset("dx"), dy: offset("dy") } as const
+    if (!axes.some(key => a[key] !== undefined)) {
+      if (a.pointId === undefined) fail(path + "pointId", "supply a string mark ID or both " + axes.join(" and "))
+      return { ...note, pointId: text(a.pointId, path + "pointId", true) }
+    }
+    return line ? { ...note, x: number(a.x, path + "x"), y: number(a.y, path + "y") }
+      : { ...note, category: text(a.category, path + "category"), value: number(a.value, path + "value") }
+  }) }
 }
 
 function labels(props: Record<string, unknown>, x: string, y: string) {
@@ -248,9 +286,9 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
   const scatter = component === "Scatterplot"
   const xy = ["xAccessor", "yAccessor", "xLabel", "yLabel", "colorBy"]
   admittedKeys(p, ["data", "title", ...(line
-    ? [...xy, "lineBy", "curve", "gapStrategy", "xExtent", "yExtent"]
+    ? [...xy, "lineBy", "curve", "gapStrategy", "xExtent", "yExtent", "pointIdAccessor", "annotations"]
     : scatter ? [...xy, "pointRadius", "pointOpacity", "sizeBy", "sizeRange"]
-    : ["categoryAccessor", "valueAccessor", "categoryLabel", "valueLabel", "sort", "orientation", "valueExtent"])], "")
+    : ["categoryAccessor", "valueAccessor", "categoryLabel", "valueLabel", "sort", "orientation", "valueExtent", "annotations"])], "")
   const { plot, data, idField, identity } = input(p, options, scatter ? ["series", "sizeDomain", "sizeScale", "sizeLabel"] : line ? ["series"] : [])
   if (scatter) {
     const xField = name(p.xAccessor, "x", "xAccessor")
@@ -280,6 +318,8 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
       ...(field && { theme: "semiotic" as const }), commands: [{ op: "replace", expectedRevision: 0, rows }] }
   }
   if (line) {
+    if (p.pointIdAccessor !== undefined && p.pointIdAccessor !== idField)
+      fail("pointIdAccessor", "use the same field as options.idField or materialize stable string IDs first")
     if (p.curve !== undefined && p.curve !== "linear") fail("curve", "only linear is supported")
     if (p.gapStrategy !== undefined && p.gapStrategy !== "break") fail("gapStrategy", "only break is supported")
     const xField = name(p.xAccessor, "x", "xAccessor")
@@ -300,7 +340,7 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
     })
     const xExtent = extent(p.xExtent, "xExtent", rows, r => r.y === null ? null : r.x)
     const yExtent = extent(p.yExtent, "yExtent", rows, r => r.y)
-    return { version: 3, chart: "line", sort: "x", plot, labels: labels(p, "xLabel", "yLabel"), rows,
+    return { version: 3, chart: "line", sort: "x", plot, ...notes(p.annotations, true), labels: labels(p, "xLabel", "yLabel"), rows,
       ...(series.keys.size && { series: [...series.keys] }), ...(xExtent && { xExtent }), ...(yExtent && { yExtent }) }
   }
   if (p.orientation !== undefined && p.orientation !== "vertical" && p.orientation !== "horizontal") {
@@ -328,7 +368,7 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
     return { id, category, value: number(own(row, valueField), path + "." + valueField) }
   })
   const range = extent(p.valueExtent, "valueExtent", rows, r => r.value)
-  const base = { version: 3, chart: "bar", plot, rows, ...(sort && { sort }) } as const
+  const base = { version: 3, chart: "bar", plot, rows, ...notes(p.annotations, false), ...(sort && { sort }) } as const
   return p.orientation === "horizontal"
     ? { ...base, orientation: "horizontal", labels: labels(p, "valueLabel", "categoryLabel"), ...(range && { xExtent: range }) }
     : { ...base, labels: labels(p, "categoryLabel", "valueLabel"), ...(range && { yExtent: range }) }
@@ -425,7 +465,7 @@ export function prepareV3Bars(component: MatrixChart | "BarChart", props: Matrix
   const p = record(props, "props")
   const split = stacked ? "stackBy" : "groupBy"
   admittedKeys(p, ["data", "title", "categoryAccessor", "valueAccessor", "orientation",
-    ...(single ? ["categoryLabel", "valueLabel", "sort", "valueExtent"] : stacked ? [split, "normalize"] : [split])], "")
+    ...(single ? ["categoryLabel", "valueLabel", "sort", "valueExtent", "annotations"] : stacked ? [split, "normalize"] : [split])], "")
   const { data, plot, identity, idField } = input(p, options, single ? ["aggregate", "trace"] : ["aggregate", "series", "emptyCell", "trace"])
   const { aggregate, emptyCell } = options
   if ((single || aggregate !== undefined) && aggregate !== "sum" && aggregate !== "mean" && aggregate !== "count")

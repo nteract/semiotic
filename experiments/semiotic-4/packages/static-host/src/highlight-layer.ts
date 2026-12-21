@@ -8,6 +8,7 @@ export type LinkRelation = "shared" | "part-of" | "overlap"
 export interface LinkMatch {
   readonly view: string
   readonly id: Id
+  readonly legend?: true
   readonly relation: LinkRelation
   /** Counts of distinct original records in the intersection, target and source. */
   readonly shared: number
@@ -84,10 +85,11 @@ export function highlightLayer({ evidence, shapes, surface }: LinkGeometry) {
     if (!canvas) return
     canvas.remove()
     surface.highlightRows?.(new Map(), attachment)
+    surface.legend?.controls.highlightRows(new Map(), attachment)
     canvas = undefined
   }
 
-  function paint(matches: LinkMatch[], styles: LinkStyles) {
+  function paint(matches: LinkMatch[], styles: LinkStyles, legendMatches: LinkMatch[] = []) {
     if (!matches.length) return clear()
     const layer = canvas ?? doc.createElement("canvas")
     const context = layer.getContext("2d")
@@ -107,13 +109,18 @@ export function highlightLayer({ evidence, shapes, surface }: LinkGeometry) {
     const forced = win.matchMedia("(forced-colors: active)").matches ? systemInk(element) : null
     const readings = new Map<Id, RowHighlight>()
     const resolved = new Map<LinkRelation, LinkStyle>()
-    for (const match of matches) {
+    const reading = (match: LinkMatch, into: Map<Id, RowHighlight>) => {
       const { id, relation } = match
-      const shape = shapes.get(id)!
       const style = resolved.get(relation) ?? resolveStyle(match, styles, context)
       if (typeof styles !== "function") resolved.set(relation, style)
       const stroke = forced?.highlight ?? style.stroke
-      readings.set(id, { relation, description: describe(match), stroke, dash: style.dash })
+      into.set(id, { relation, description: describe(match), stroke, dash: style.dash })
+      return { style, stroke }
+    }
+    for (const match of matches) {
+      const { id } = match
+      const shape = shapes.get(id)!
+      const { style, stroke } = reading(match, readings)
       let paths = surface.paths?.(id)
       if (!paths?.length) {
         const path = new win.Path2D()
@@ -135,7 +142,12 @@ export function highlightLayer({ evidence, shapes, surface }: LinkGeometry) {
     if (layer.parentElement !== element) element.insertBefore(layer, element.querySelector(':scope > [role="tooltip"]'))
     canvas = layer
     surface.highlightRows?.(readings, attachment)
-    repaint = () => paint(matches, styles)
+    if (surface.legend) {
+      const keys = new Map<Id, RowHighlight>()
+      for (const match of legendMatches) reading(match, keys)
+      surface.legend.controls.highlightRows(keys, attachment)
+    }
+    repaint = () => paint(matches, styles, legendMatches)
     display ??= watchDisplay(win, () => repaint?.())
   }
   return { paint, clear }

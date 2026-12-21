@@ -111,7 +111,11 @@ The Canvas is exactly the plot rectangle. Axes, titles and the static legend are
 | Pie, donut, funnel | One named part or stage in the original order |
 | Radar | One row across all spokes |
 
-Use `legendInteraction: "highlight"` on these charts. The buttons wrap above the plot and expose their pressed state. Tab enters the legend once. Use the arrows to move between entries and Enter or Space to toggle one. `legend: false` and inline mode leave out the controls. The histogram key and choropleth ramp stay static. Legend highlighting is local to a view. Use [record-based cross-highlighting](interaction.md#cross-highlighting-by-source-record) to follow a mark into other views.
+Use `legendInteraction: "highlight"` on these charts. Hover or focus an entry to preview its marks. Click, tap, Enter or Space toggles a lock on that entry. Lock several entries without holding a modifier. Moving away removes only the preview. Tab enters the toolbar once, arrows move between entries and Escape clears that legend. A pressed button has a solid border and exposes `aria-pressed="true"`.
+
+When the chart participates in [linked legends](interaction.md#linked-legends), its buttons send and receive highlights by source record. In the [clinic example](../../../docs/src/v4/ShiftExample.jsx), lock Night in the counts chart. The matching shifts light up in the share chart. Switch weeks and add Evening from the second legend. Both locks apply to both charts. Each legend owns the locks made there.
+
+`legend: false` and inline mode leave out the built-in controls. The histogram key and choropleth ramp stay static. A separate categorical key can group their readings by an explicit field.
 
 With either kind of legend, a name present in consecutive frames keeps its palette slot through inserts, reordering and a reduction to one series. A new name takes the first free slot after all survivors have been reserved. Removing a name releases the slot and clears its highlight. A name that returns later may get another slot. Colors cycle when slots outnumber the palette. A theme change recolors the slots and a style rule may override individual marks. Independently created charts can start in different orders.
 

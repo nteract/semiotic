@@ -61,7 +61,21 @@ interface StaticOptions {
 
 type BarSort = "value-asc" | "value-desc" | "magnitude-asc" | "magnitude-desc"
 
-export type StaticRequest = StaticOptions & (
+/** A single-line label with a fixed CSS pixel offset from its plotted subject. */
+export interface FixedLabel {
+  type: "label"
+  id: string
+  label: string
+  placement: "fixed"
+  noWrap: true
+  dx?: number
+  dy?: number
+}
+type ById = { pointId: string; x?: never; y?: never; category?: never; value?: never }
+export type StaticLineLabel = FixedLabel & (ById | { x: number; y: number; pointId?: never })
+export type StaticBarLabel = FixedLabel & (ById | { category: string; value: number; pointId?: never })
+
+type BaseRequest = StaticOptions & (
   | (LineIngestionOptions & {
       chart: "line"
       /** Stable x order within each uninterrupted run, after retention. */
@@ -87,6 +101,11 @@ export type StaticRequest = StaticOptions & (
     ))
 )
 
+export type StaticRequest = BaseRequest & (
+  | { chart: "line"; annotations?: readonly StaticLineLabel[] }
+  | { chart: "bar"; annotations?: readonly StaticBarLabel[] }
+)
+
 /** Stateless connected paths require complete numeric pairs already in display order. */
 export type StaticEvidenceRequest = StaticRequest | (Omit<StaticOptions, "mode" | "inline" | "plot"> & {
   chart: "connected-scatterplot"
@@ -105,7 +124,7 @@ export interface LineIngestionOptions<Duration = number> {
 
 export type StaticRow = StaticRequest["rows"][number]
 type DataInput<T> = T extends { rows: infer R } ? Omit<T, "rows"> & { data?: R; rows?: never } : never
-export type ChartRequest = (StaticRequest | DataInput<StaticRequest>) & {
+export type ChartRequest = (BaseRequest | DataInput<BaseRequest>) & {
   animation?: AnimationSpec
   annotations?: readonly ChartAnnotation[]
 }
@@ -175,6 +194,8 @@ export interface ChartFit {
 interface Tick { label: string; pixel: number }
 
 export interface StaticScene {
+  /** Intrinsic plot-local anchors and label boxes of the exported frame. */
+  annotations?: Array<{ id: string; label: string; pointId?: string; x: number; y: number; left: number; top: number; width: number }>
   ingestion?: { latestEventTime: number | null; releasedThrough: number | null; held: number; lateCount: number }
   version: 3
   chart: "line" | "bar"

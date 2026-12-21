@@ -1,12 +1,12 @@
 import frame from "./fallback.json" with { type: "json" }
 
 export function mount(element, view = frame) {
-  function update({ title, image, columns, rows }) {
+  function update({ title, alt, image, columns, rows }) {
     const doc = element.ownerDocument,
       figure = doc.createElement("figure")
     const plot = doc.createElement("img")
     plot.src = image
-    plot.alt = title
+    plot.alt = alt ?? title
     plot.style.maxWidth = "100%"
     const table = doc.createElement("table")
     table.createCaption().textContent = title

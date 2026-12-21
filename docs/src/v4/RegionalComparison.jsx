@@ -1,12 +1,12 @@
 import React, { useLayoutEffect, useRef, useState } from "react"
-import { linkCharts, mountChart } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
+import { linkCharts, loadStaticRenderer, mountChart } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
 import { colors, money, regionalReadings } from "./regionalOrders.js"
 
 const identity = id => id ? { scope: "regions", id } : null
 
 // The charts own their roving focus, tables and tooltips. Only publish user
 // selections. A mark disappearing during setRequest must not clear the pin.
-function mountComparison(bars, trend, links, first, details, onChange, onError) {
+function mountComparison(bars, trend, legend, links, first, details, onChange, onError) {
   let linked
   let connecting
   let style = {}
@@ -57,6 +57,7 @@ function mountComparison(bars, trend, links, first, details, onChange, onError) 
   }
   const stop = links.subscribe(sync)
   return {
+    clearLocks() { linked?.clearLegends() },
     previewOrder(id) { linked?.preview(id ? { view: "Orders", id } : null) },
     traceOrder(value) {
       order = value
@@ -76,7 +77,9 @@ function mountComparison(bars, trend, links, first, details, onChange, onError) 
       if (!active || data !== next) return
       if (!connecting) {
         connecting = linkCharts("orders", {
-          Regions: { chart: bar, members: row => data.members.get(row.id) },
+          Regions: { chart: bar, members: row => data.members.get(row.id),
+            legend: { container: legend, title: "Regional totals", series: row => row.id,
+              entries: Object.entries(colors).map(([label, fill]) => ({ label, fill })) } },
           Days: { chart: line, members: row => data.members.get(row.id) },
           Orders: { chart: details.chart, members: "id" },
           Cells: { chart: details.heatmap },
@@ -170,6 +173,7 @@ const alternate = {
 export default function RegionalComparison({ view, links, state, details, children }) {
   const bars = useRef(null)
   const trend = useRef(null)
+  const legend = useRef(null)
   const status = useRef(null)
   const owner = useRef(null)
   const [presented, setPresented] = useState(null)
@@ -184,7 +188,26 @@ export default function RegionalComparison({ view, links, state, details, childr
   const pinned = state.pin?.id
   const preview = state.hover?.id
   const group = groups.find(group => group.category === pinned)
-  const pending = trace !== presented
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState("")
+  const pending = trace !== presented?.trace
+  async function saveTotals() {
+    if (pending || saving) return
+    setSaving(true)
+    setSaveError("")
+    try {
+      const render = await loadStaticRenderer()
+      const { svg } = render(presented.request)
+      const download = document.createElement("a")
+      download.download = `regional-totals-days-${fromDay}-${throughDay}-r${trace.revision}.svg`
+      download.href = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)
+      download.click()
+    } catch (reason) {
+      setSaveError(reason.message)
+    } finally {
+      setSaving(false)
+    }
+  }
   useLayoutEffect(() => () => {
     owner.current?.dispose()
     owner.current = null
@@ -195,12 +218,13 @@ export default function RegionalComparison({ view, links, state, details, childr
     async function present() {
       const next = regionalReadings(trace, points)
       next.boxes = boxes.labels
-      owner.current ??= mountComparison(bars.current, trend.current, links, next, details,
+      owner.current ??= mountComparison(bars.current, trend.current, legend.current, links, next, details,
         setHighlight, reason => setError(reason.message))
       const lost = await owner.current.present(next)
       if (active) {
         setError("")
-        setPresented(trace)
+        setSaveError("")
+        setPresented({ trace, request: next.bar })
         setRemoved(lost)
         if (lost && document.activeElement === document.body) status.current.focus({ preventScroll: true })
       }
@@ -226,15 +250,15 @@ export default function RegionalComparison({ view, links, state, details, childr
         {removed && <span>The filter removed the focused reading ({removed}).</span>}
       </div>
       <div className="v4-quickstart-controls">
-        {Object.keys(colors).map(name => (
-          <button key={name} type="button" aria-pressed={name === pinned}
-            onClick={() => links.select(identity(name === pinned ? null : name))}>
-            <i className="v4-region-ink" aria-hidden="true" style={{ background: colors[name] }} />
-            Pin {name}
-          </button>
-        ))}
+        <div className="v4-region-legend" ref={legend} />
+        <button type="button" onClick={() => owner.current?.clearLocks()}>Clear locks</button>
+        {pinned && <button type="button" onClick={() => links.select(null)}>Unpin {pinned}</button>}
+        <button type="button" disabled={pending || saving || !groups.length || !!error} onClick={saveTotals}>
+          Save totals as SVG
+        </button>
         <span className="v4-preview">{preview && "Previewing " + preview}</span>
       </div>
+      {saveError && <p role="alert">Could not save totals. {saveError}</p>}
       <div className="v4-link-guide" data-custom={custom}>
         <div className="v4-link-key">
           <span>Shared</span><span>Part of</span><span>Overlap</span>
@@ -243,16 +267,23 @@ export default function RegionalComparison({ view, links, state, details, childr
         </div>
         <div className="v4-link-reading" role="status" aria-atomic="true">
           {highlight ? <>
-            <strong>{highlight.source.view === "Regions"
+            <strong>{highlight.locks.length
+              ? "Locked " + highlight.locks.map(lock => lock.id).join(" + ") +
+                (highlight.kind === "preview" && !highlight.locks.some(lock => highlight.source.legend && lock.id === highlight.source.id)
+                  ? " · previewing " + (highlight.source.legend ? highlight.source.id : highlight.source.view) : "") +
+                " · " + highlight.members.length + (highlight.members.length === 1 ? " order" : " orders")
+              : highlight.source.view === "Regions"
               ? highlight.source.id + " · " + highlight.members.length + (highlight.members.length === 1 ? " order" : " orders")
               : highlight.source.view + " · " + highlight.members.join(", ")}</strong>
             <div>{["shared", "part-of", "overlap"].map((relation, i) => {
-              const count = highlight.matches.filter(mark => mark.view !== highlight.source.view && mark.relation === relation).length
+              const count = highlight.matches.filter(mark => (highlight.source.legend || mark.view !== highlight.source.view) && mark.relation === relation).length
               return <span key={relation}>{i > 0 && " · "}{count} {["shared", "part of", "overlap"][i]}</span>
             })}</div>
           </> : order ? order + " is outside this filter." : "Hover or focus a mark to follow its orders across charts."}
         </div>
         <div className="v4-link-explanation">
+          Hover a legend entry to preview its orders. Click or press Enter to lock one or both regions.
+          Choose an entry again to unlock it. Escape clears the legend.
           Shared marks represent exactly the same orders. Part of means one group fits inside the other.
           Overlapping groups share some orders and each has others.
         </div>

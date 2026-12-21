@@ -1,33 +1,12 @@
+import { regionalOrders, regionalLead } from "../../../experiments/semiotic-4/examples/regional-orders.mjs"
 import { prepareBoxPlot } from "../../../experiments/semiotic-4/packages/layout-feed/box-plot.mjs"
 import { prepareV3Bars } from "../../../experiments/semiotic-4/packages/react/src/v3-profile.ts"
 
+export { regionalOrders }
 export const colors = { North: "#196783", South: "#b84919" }
 export const money = value => (value < 0 ? "−$" : "$") + (Number.isInteger(value) ? Math.abs(value) : Math.abs(value).toFixed(2))
 
-const orders = [
-  { id: "Sale", region: "North", day: 1, items: 3, amount: 25 },
-  { id: "Gift", region: "North", day: 1, items: 3, amount: 0 },
-  { id: "Refund", region: "North", day: 2, items: 1, amount: -5 },
-  { id: "Pending", region: "North", day: 3, items: 4, amount: null },
-  { id: "Wholesale", region: "South", day: 4, items: 6, amount: 80 },
-  { id: "Retail", region: "South", day: 3, items: 2, amount: 20 },
-]
-// The longer ledger has enough observations to distinguish an outlier from a whisker.
-const ledger = [
-  ...orders,
-  { id: "Return", region: "North", day: 1, items: 1, amount: -10 },
-  { id: "Pickup", region: "North", day: 2, items: 4, amount: 35 },
-  { id: "Delivery", region: "North", day: 3, items: 5, amount: 40 },
-  { id: "Bulk", region: "North", day: 4, items: 6, amount: 65 },
-  { id: "Web", region: "South", day: 1, items: 2, amount: 26 },
-  { id: "Store", region: "South", day: 2, items: 3, amount: 28 },
-]
 export const plot = { width: 510, height: 200 }
-
-export function regionalOrders(corrected, distributions) {
-  return (distributions ? ledger : orders).map(row => corrected && row.id === "Refund"
-    ? { ...row, region: "South", day: 3, amount: -7 } : row)
-}
 
 export function report(corrected, selection, revision, distributions) {
   const { filters, matches } = selection
@@ -103,6 +82,7 @@ export function regionalReadings(trace, points) {
     tips, days, members,
     bar: {
       ...common, chart: "bar", orientation: "horizontal", sort: "value-desc", rows: bars,
+      annotations: regionalLead(bars).map(note => ({ ...note, placement: "fixed", noWrap: true })),
       labels: { title: "Regional totals", xLabel: "Total (USD)", yLabel: "Region" },
       styleRules: Object.entries(colors).map(([eq, fill]) => ({ when: { field: "id", eq }, style: { fill } })),
     },

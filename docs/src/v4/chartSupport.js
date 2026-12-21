@@ -22,7 +22,7 @@ function partial(evidence, available, remaining, related) {
   return { status: "partial", available, remaining, evidence: experiment + evidence, related }
 }
 
-const highlight = " Use legendInteraction: \"highlight\" to emphasize one entry without changing totals. Surviving names keep their colors on updates."
+const highlight = " Use legendInteraction: \"highlight\" to preview or lock several entries without changing totals. Use linkCharts() to follow their records into other views. Surviving names keep their colors on updates."
 const categorical = new Set(["mountBump", "mountArea", "mountStackedArea", "mountDifference", "mountMultiAxisLine",
   "mountGroupedBar", "mountStackedBar", "mountLikert", "mountSwimlane", "mountPie", "mountDonut", "mountFunnel"])
 

@@ -31,6 +31,9 @@ export function staticFallback(frame?: StaticFrame) {
   if (!frame) return undefined
   return {
     ...staticTable(frame.scene),
+    ...(frame.scene.annotations?.length && {
+      title: [frame.scene.labels.title, ...frame.scene.annotations.map(note => note.label)].join(". "),
+    }),
     image: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(frame.svg),
     ...frame.scene.viewport
   }

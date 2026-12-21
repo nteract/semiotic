@@ -55,7 +55,7 @@ function scatterFallback(scene, svg) {
 // complete document has already passed JSON.parse before scanning its tokens.
 function splitAnimation(text, authored) {
   if (!authored || !Object.hasOwn(authored, "animation")) return { request: authored, wire: text }
-  const tokens = /"(?:\\[\s\S]|[^"\\])*"|[\[\]{},]/g
+  const tokens = /"(?:\\[\s\S]|[^"\\])*"|[[\]{},]/g
   let depth = 0, start = -1, end = -1, startOfMember = -1
   let first = true, atKey = false, found = false
   for (const token of text.matchAll(tokens)) {
@@ -131,7 +131,7 @@ async function emit() {
     files.set("request.json", wire)
     json("animation.json", animation ?? false)
   }
-  json("fallback.json", profile === "dynamic" && framework !== "vanilla" ? dynamicFrame : fallback)
+  json("fallback.json", profile === "dynamic" && framework !== "vanilla" ? dynamicFrame : { alt: fallback.title, ...fallback })
   async function include(folder, filename) {
     const template = new URL("./templates/" + folder + "/" + filename, import.meta.url)
     files.set(filename, (await readFile(template, "utf8")).replaceAll("GENERATED_CHART_KIND", chart))

@@ -74,12 +74,13 @@ function resolveEntry(consumer, specifier) {
 
 // Check the public placement contract from painted rectangles. Tall bars can be
 // much farther from their centers than from the edge facing the tooltip.
-export async function assertBesideTooltip(mark, tooltip, pointer) {
+export async function assertBesideTooltip(mark, tooltip, pointer, canvasMark) {
   const tipElement = await tooltip.elementHandle()
   assert.ok(tipElement, "Tooltip is mounted")
   try {
-    const result = await mark.evaluate((mark, { tip, pointer }) => {
-      const m = mark.getBoundingClientRect(), t = tip.getBoundingClientRect()
+    const result = await mark.evaluate((mark, { tip, pointer, canvasMark }) => {
+      const m = canvasMark ? DOMRect.fromRect(canvasMark) : mark.getBoundingClientRect()
+      const t = tip.getBoundingClientRect()
       const plot = tip.offsetParent, p = plot.getBoundingClientRect()
       const sx = p.width / plot.offsetWidth, sy = p.height / plot.offsetHeight
       const left = p.left + plot.clientLeft * sx, top = p.top + plot.clientTop * sy
@@ -98,7 +99,7 @@ export async function assertBesideTooltip(mark, tooltip, pointer) {
       const contained = t.width > 0 && t.height > 0 && t.left >= graphic.left - epsilon && t.right <= graphic.right + epsilon &&
         t.top >= graphic.top - epsilon && t.bottom <= graphic.bottom + epsilon
       return { beside, contained, mark: m.toJSON(), tip: t.toJSON(), plot: p.toJSON() }
-    }, { tip: tipElement, pointer })
+    }, { tip: tipElement, pointer, canvasMark })
     assert.ok(result.contained && result.beside, "Tooltip must fit its plot and face a clear, aligned mark edge: " + JSON.stringify(result))
   } finally { await tipElement.dispose() }
 }

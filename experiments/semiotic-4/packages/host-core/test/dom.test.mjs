@@ -7,7 +7,7 @@ import { test } from "node:test"
 import { HostError } from "../dist/core/errors.js"
 import { navigationIntent, rovingMarks } from "../dist/core/keyboard.js"
 import { keyedTable, TABLE_PAGE_SIZE } from "../dist/core/keyed-table.js"
-import { retainSeries } from "../dist/core/series.js"
+import { retainSeries, seriesLegend } from "../dist/core/series.js"
 import { statusRegion } from "../dist/core/status.js"
 import { admitSvg } from "../dist/core/svg-admission.js"
 import { beside } from "../dist/core/beside.js"
@@ -30,6 +30,36 @@ function page() {
   const { window } = new JSDOM("<!doctype html><body><button id=outside>Outside</button><div id=plot></div></body>")
   return { window, doc: window.document, plot: window.document.getElementById("plot") }
 }
+test("legend locks follow names through reorder, release independently and survive a preview", () => {
+  const { doc, plot, window } = page()
+  const legend = seriesLegend(plot, "Visits", () => {})
+  doc.body.append(legend.element)
+  const show = labels => legend.update(labels.map(label => ({ label, fill: "red" })), (_, fill) => fill)
+  show(["Day", "Night", "Evening"])
+  const [day, night, evening] = legend.element.querySelectorAll("button")
+  day.click()
+  night.click()
+  evening.focus()
+  assert.deepEqual(legend.state(), { locked: ["Day", "Night"], preview: "Evening" })
+  assert.deepEqual([...legend.indices()], [0, 1, 2])
+  evening.blur()
+  show(["Evening", "Night", "Day"])
+  assert.deepEqual([...legend.indices()], [1, 2])
+  assert.equal(day.getAttribute("aria-pressed"), "true")
+  night.click()
+  assert.deepEqual([...legend.indices()], [2])
+  night.click()
+  show(["Evening", "Night"])
+  show(["Day", "Night", "Evening"])
+  assert.deepEqual(legend.state().locked, ["Night"])
+  press(window, night, "Escape")
+  assert.equal(legend.indices(), undefined)
+  legend.dispose()
+  night.click()
+  assert.equal(legend.indices(), undefined)
+  assert.equal(doc.querySelector('[role="toolbar"]'), null)
+})
+
 const box = { left: 10, top: 10, width: 8, bottom: 18 }
 const press = (window, target, key, init = {}) => {
   const event = new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })

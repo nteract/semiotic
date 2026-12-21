@@ -365,6 +365,8 @@ export default function Handbook() {
         {path === "/features/linked-charts" && (
           <article className="v4-quickstart v4-linked-dashboard">
             <h2>Follow a region across charts</h2>
+            <p>Correct the refund and watch the lead change hands. Choose a date range, then save the totals
+              as SVG. The file includes the filtered bars and the lead when both regions have different totals.</p>
             <TransactionScatterDemo distributions linked />
           </article>
         )}

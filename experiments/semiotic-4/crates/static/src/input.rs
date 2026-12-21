@@ -57,6 +57,8 @@ struct Envelope<'a, Name = Chart> {
     aggregate: Option<Object<crate::line_stream::Aggregate>>,
     #[serde(default, deserialize_with = "present")]
     direction: Option<bool>,
+    #[serde(default, deserialize_with = "present")]
+    annotations: Option<Vec<Object<FixedLabel>>>,
     #[serde(default, rename = "xExtent", deserialize_with = "extent")]
     x_extent: Option<[f64; 2]>,
     #[serde(default, rename = "yExtent", deserialize_with = "extent")]
@@ -290,7 +292,56 @@ pub fn valid_category(category: &str) -> bool {
     category.chars().count() <= 120 && safe_text(category)
 }
 
+/// The portable subset of the mounted annotation vocabulary. The browser
+/// can also measure type, wrap text and choose a side automatically.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct FixedLabel {
+    pub id: String,
+    pub label: String,
+    #[serde(rename = "type")]
+    kind: String,
+    placement: String,
+    no_wrap: bool,
+    #[serde(default)]
+    pub dx: f64,
+    #[serde(default)]
+    pub dy: f64,
+    #[serde(default, deserialize_with = "present")]
+    pub point_id: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub x: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    pub y: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    pub category: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    pub value: Option<f64>,
+}
+
+impl FixedLabel {
+    fn valid(&self, chart: Chart) -> bool {
+        let anchor = match (&self.point_id, self.x, self.y, &self.category, self.value) {
+            (Some(id), None, None, None, None) => valid_id(id),
+            (None, Some(_), Some(_), None, None) => matches!(chart, Chart::Line),
+            (None, None, None, Some(name), Some(_)) => {
+                matches!(chart, Chart::Bar) && valid_category(name)
+            }
+            _ => false,
+        };
+        anchor
+            && self.kind == "label"
+            && self.placement == "fixed"
+            && self.no_wrap
+            && valid_id(&self.id)
+            && valid_category(&self.label)
+            && self.dx.abs() <= 16_384.0
+            && self.dy.abs() <= 16_384.0
+    }
+}
+
 pub struct Request {
+    pub annotations: Vec<FixedLabel>,
     pub(crate) stream: Option<crate::line_stream::LineStream>,
     pub capacity: Option<usize>,
     pub chart: Chart,
@@ -525,7 +576,11 @@ pub(crate) fn connected(bytes: &[u8]) -> Result<Request, Error> {
     }
     let Object(mut req): Object<Envelope<Connected>> =
         serde_json::from_slice(bytes).map_err(|_| "invalidInput")?;
-    if req.forecast_steps.is_some() || req.event_time.is_some() || req.aggregate.is_some() {
+    if req.forecast_steps.is_some()
+        || req.event_time.is_some()
+        || req.aggregate.is_some()
+        || req.annotations.is_some()
+    {
         return Err("invalidConnectedRequest");
     }
     req.labels
@@ -555,6 +610,15 @@ fn finish<const CONNECTED: bool>(
         .is_some_and(|n| !(1..=256).contains(&n) || !matches!(chart, Chart::Line))
     {
         return Err("invalidForecastSteps");
+    }
+    let mut ids = std::collections::BTreeSet::new();
+    let annotations = req.annotations.unwrap_or_default();
+    if annotations.len() > 32
+        || annotations
+            .iter()
+            .any(|Object(a)| !a.valid(chart) || !ids.insert(&a.id))
+    {
+        return Err("invalidAnnotation");
     }
     let horizontal = req.orientation == Some(Orientation::Horizontal);
     let invalid = match chart {
@@ -654,6 +718,7 @@ fn finish<const CONNECTED: bool>(
         .transpose()
         .map_err(|_| "invalidIntent")?;
     Ok(Request {
+        annotations: annotations.into_iter().map(|a| a.0).collect(),
         theme,
         rules,
         intent,

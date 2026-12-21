@@ -1,3 +1,4 @@
+import { buttonHighlights, type RowHighlights } from "./keyed-table.js"
 import { navigationIntent, rovingMarks } from "./keyboard.js"
 
 /** A series' position in the data can change independently of its palette position. */
@@ -23,55 +24,106 @@ export function retainSeries(previous: readonly NamedSeries[], incoming: readonl
   })
 }
 
+export interface LegendControls {
+  state(): { locked: readonly string[]; preview: string | undefined }
+  subscribe(listener: () => void): () => void
+  highlightRows(marks: RowHighlights, attachment: symbol): void
+  clear(): void
+}
+
 /** A category legend changes emphasis only. The plotted rows, domain and selection stay intact. */
 export function seriesLegend(plot: HTMLElement, title: string, repaint: () => void) {
   const doc = plot.ownerDocument
   const group = doc.createElement("div")
   group.setAttribute("role", "toolbar")
-  group.setAttribute("aria-description", "Use arrow keys to move between entries. Escape clears the highlight.")
+  group.setAttribute("aria-description", "Use arrows to preview. Enter or Space toggles each highlight. Escape clears this legend.")
   const roving = rovingMarks(group, "button", "value")
   group.setAttribute("aria-label", "Highlight a series in " + title)
   group.style.cssText = "display:flex;flex-wrap:wrap;gap:4px;margin-block:4px"
   const buttons = new Map<string, HTMLButtonElement>()
-  let active: string | undefined
+  const linked = buttonHighlights(buttons)
+  const listeners = new Set<() => void>()
+  const locked = new Set<string>()
+  let preview: string | undefined
+  let pointer: string | undefined
   let entries: readonly NamedSeries[] = []
+  const indices = new Set<number>()
+  let updating = false
 
   function style() {
-    for (const [name, button] of buttons) {
-      const pressed = active === name
-      if (button.getAttribute("aria-pressed") === String(pressed)) continue
-      button.setAttribute("aria-pressed", String(pressed))
-      button.style.borderColor = pressed ? "currentColor" : "transparent"
-      button.style.textDecoration = pressed ? "underline" : ""
-    }
+    indices.clear()
+    entries.forEach(({ label }, i) => {
+      const button = buttons.get(label)!
+      const pressed = locked.has(label)
+      const inspecting = preview === label
+      if (pressed || inspecting) indices.add(i)
+      if (button.getAttribute("aria-pressed") !== String(pressed)) {
+        button.setAttribute("aria-pressed", String(pressed))
+        button.style.borderColor = pressed ? "currentColor" : "transparent"
+      }
+      button.toggleAttribute("data-preview", inspecting)
+      button.style.textDecorationLine = pressed || inspecting || button.hasAttribute("data-link-relation") ? "underline" : "none"
+    })
   }
 
-  function highlight(name?: string) {
-    active = name === active ? undefined : name
+  function changed() {
     style()
     repaint()
+    for (const listener of listeners) listener()
+  }
+
+  function inspect(label?: string) {
+    if (updating || preview === label) return
+    preview = label
+    changed()
+  }
+
+  function clear() {
+    if (!locked.size && preview === undefined) return
+    locked.clear()
+    preview = undefined
+    changed()
+  }
+
+  function disconnect(button: HTMLButtonElement) {
+    button.onclick = button.onpointermove = button.onpointerleave = button.onpointercancel = null
+    button.onfocus = button.onblur = null
   }
 
   group.onkeydown = event => {
     const intent = navigationIntent(event)
     if (!intent) return
-    if (intent.kind === "dismiss" && active !== undefined) {
+    if (intent.kind === "dismiss" && (locked.size || preview !== undefined)) {
       event.preventDefault()
-      highlight()
+      clear()
     } else if (roving.move(intent, doc.activeElement)) event.preventDefault()
   }
   return {
     element: group,
-    index() { return active === undefined ? -1 : entries.findIndex(s => s.label === active) },
+    clear,
+    state: () => ({ locked: [...locked], preview }),
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    highlightRows(marks: RowHighlights, attachment: symbol) {
+      linked.highlightRows(marks, attachment)
+      style()
+    },
+    index() { return indices.values().next().value ?? -1 },
+    indices() { return indices.size ? indices : undefined },
     update(series: readonly NamedSeries[], color: (index: number, fallback: string) => string) {
       entries = series
       const names = new Set(series.map(s => s.label))
-      if (active !== undefined && !names.has(active)) active = undefined
+      updating = true
+      for (const name of locked) if (!names.has(name)) locked.delete(name)
+      if (preview !== undefined && !names.has(preview)) preview = undefined
+      if (pointer !== undefined && !names.has(pointer)) pointer = undefined
       const focused = doc.activeElement
       const hadFocus = group.contains(focused)
       for (const [name, button] of buttons) {
         if (names.has(name)) continue
-        button.onclick = null
+        disconnect(button)
         button.remove()
         buttons.delete(name)
       }
@@ -86,7 +138,25 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
           swatch.setAttribute("aria-hidden", "true")
           swatch.style.cssText = "width:.8em;height:.8em;box-sizing:border-box;border:1px solid currentColor"
           button.append(swatch, label)
-          button.onclick = () => highlight(label)
+          // A redraw under a stationary pointer also fires pointerenter.
+          // Wait for real motion, and let a click dismiss the preview until exit.
+          button.onpointermove = event => {
+            if (event.pointerType === "touch" || pointer === label) return
+            pointer = label
+            inspect(label)
+          }
+          button.onfocus = () => inspect(label)
+          button.onblur = () => { if (preview === label) inspect() }
+          button.onpointerleave = button.onpointercancel = () => {
+            if (pointer !== label) return
+            pointer = undefined
+            if (preview === label) inspect()
+          }
+          button.onclick = () => {
+            preview = undefined
+            if (!locked.delete(label)) locked.add(label)
+            changed()
+          }
           buttons.set(label, button)
         }
         const swatch = button.firstElementChild as HTMLElement
@@ -100,11 +170,18 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
         const next = focused && group.contains(focused) ? focused : group.firstElementChild ?? plot
         if (next instanceof doc.defaultView!.HTMLElement) next.focus({ preventScroll: true })
       }
+      updating = false
     },
     dispose() {
       roving.dispose()
       group.onkeydown = null
-      for (const button of buttons.values()) button.onclick = null
+      for (const button of buttons.values()) disconnect(button)
+      listeners.clear()
+      linked.layers.clear()
+      entries = []
+      locked.clear()
+      indices.clear()
+      pointer = preview = undefined
       buttons.clear()
       group.remove()
     }

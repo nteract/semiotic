@@ -201,7 +201,7 @@ function mount(chart, component, frameType) {
     }
     function draw(context, cursor, { look, highlighted }) {
       dress(current, look)
-      const opacity = item => highlighted < 0 || item.series === highlighted ? 1 : look.selection.opacity
+      const opacity = item => !highlighted || highlighted.has(item.series) ? 1 : look.selection.opacity
       for (const item of current.items) paintSolverMark(context, item, false, family, look, opacity(item))
       for (const row of current.rows) if (row.point && row.style && row.style.fill !== "none") {
         context.globalAlpha = opacity(row.item) * (row.style.opacity ?? 1) * (row.style.fillOpacity ?? 1)

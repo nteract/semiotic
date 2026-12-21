@@ -330,3 +330,106 @@ fn named_series_keep_their_own_breaks_and_raw_arrival_window() {
         "unknown keys must fail even on initial eviction"
     );
 }
+
+#[test]
+fn fixed_labels_follow_drawn_ids_and_real_coordinates_in_frames_and_evidence() {
+    use semiotic4_static::render;
+    let label = |id: &str, text: &str, mut anchor: Value| {
+        anchor["type"] = json!("label");
+        anchor["id"] = json!(id);
+        anchor["label"] = json!(text);
+        anchor["placement"] = json!("fixed");
+        anchor["noWrap"] = json!(true);
+        anchor["dx"] = json!(-70);
+        anchor["dy"] = json!(8);
+        anchor
+    };
+    let mut request = json!({
+        "version":3, "chart":"line", "sort":"x", "plot":{"width":240,"height":120},
+        "rows":[{"id":"b","x":2,"y":7},{"id":"a","x":0,"y":3},{"id":"gap","x":1}],
+        "annotations":[label("by-id","A & <B>",json!({"pointId":"b"})),
+                       label("by-xy","Center",json!({"x":1,"y":5})),
+                       label("gap-label","Gap note",json!({"pointId":"gap"})),
+                       label("missing","Absent",json!({"pointId":"no"})),
+                       label("outside","Outside",json!({"x":-1,"y":4}))]
+    });
+    let bytes = serde_json::to_vec(&request).unwrap();
+    let frame = json(&render(&bytes, Mode::Frame).unwrap());
+    let notes = &frame["scene"]["annotations"];
+    assert_eq!(notes.as_array().unwrap().len(), 2);
+    assert_eq!(notes[0]["pointId"], "b");
+    assert_eq!(notes[0]["left"], 170.);
+    assert_eq!(notes[0]["top"], 8.);
+    assert_eq!(notes[1]["x"], 120.);
+    assert_eq!(notes[1]["y"], 60.);
+    let svg = frame["svg"].as_str().unwrap();
+    assert!(svg.contains(">A &amp; &lt;B&gt;</text>"));
+    assert!(svg.contains("data-annotation-arrow"));
+    assert!(!svg.contains("Gap note") && !svg.contains("Absent") && !svg.contains("Outside"));
+    assert_eq!(render(&bytes, Mode::Svg).unwrap(), svg.as_bytes());
+    let evidence = json(&semantic::render(&bytes, 0, 1, true).unwrap());
+    assert_eq!(evidence["svg"], svg);
+    assert_eq!(evidence["evidence"]["annotationCount"], 2);
+    let (mut owner, _) = RowFeed::open(&bytes, Mode::Frame).unwrap();
+    assert_eq!(
+        json(&owner.semantic_page(1, 1).unwrap())["evidence"]["annotationCount"],
+        2
+    );
+    let next = json(
+        &owner
+            .push(br#"[{"id":"c","x":4,"y":11}]"#, Mode::Frame)
+            .unwrap(),
+    );
+    assert_eq!(next["scene"]["annotations"][0]["x"], 120.);
+    assert_eq!(next["scene"]["annotations"][0]["y"], 60.);
+    for bad in [
+        json!({"pointId":"b","x":1,"y":4}),
+        json!({"x":1}),
+        json!({"category":"A","value":7}),
+    ] {
+        request["annotations"] = json!([label("bad", "Ambiguous", bad)]);
+        assert_eq!(
+            render(&serde_json::to_vec(&request).unwrap(), Mode::Frame),
+            Err("invalidAnnotation")
+        );
+    }
+    for annotations in [json!([]), request["annotations"].clone()] {
+        let connected = json!({"version":3, "chart":"connected-scatterplot",
+            "plot":request["plot"], "rows":[], "annotations":annotations});
+        assert_eq!(
+            semantic::connected(
+                &serde_json::to_vec(&connected).unwrap(),
+                semantic::rect::Output::Evidence
+            ),
+            Err("invalidConnectedRequest")
+        );
+    }
+    let note = label("one", "Duplicated", json!({"pointId":"b"}));
+    request["annotations"] = json!([note, note]);
+    assert_eq!(
+        render(&serde_json::to_vec(&request).unwrap(), Mode::Svg),
+        Err("invalidAnnotation")
+    );
+}
+
+#[test]
+fn fixed_bar_labels_keep_category_and_signed_endpoint_after_ranking() {
+    let mut request = json!({
+        "version":3, "chart":"bar", "sort":"value-desc", "plot":{"width":240,"height":120},
+        "rows":[{"id":"loss","category":"West","value":-2},{"id":"gain","category":"East","value":6}],
+        "annotations":[
+          {"id":"a","label":"Loss","pointId":"loss","type":"label","placement":"fixed","noWrap":true},
+          {"id":"b","label":"Control","category":"West","value":-2,"type":"label","placement":"fixed","noWrap":true}
+        ]
+    });
+    for (orientation, x, y) in [("vertical", 180., 120.), ("horizontal", 0., 90.)] {
+        request["orientation"] = json!(orientation);
+        let frame = json(
+            &semiotic4_static::render(&serde_json::to_vec(&request).unwrap(), Mode::Frame).unwrap(),
+        );
+        for note in frame["scene"]["annotations"].as_array().unwrap() {
+            assert_eq!(note["x"], x);
+            assert_eq!(note["y"], y);
+        }
+    }
+}

@@ -82,7 +82,7 @@ detach()
 * `select`, `snapshot` and `subscribe` expose just the pin. Reentrant patches queue behind the current delivery. Passing a snapshot back to `update(state)` is silent, even after another update or across scopes. Explicit patches apply in order, including a change back to the original value. A failed listener does not prevent the others receiving the revision.
 * A selection revision counts interaction changes. The dashboard separately numbers the ledger and filter revisions shared by the charts. Hovering or pinning alone leaves the data revision unchanged. The comparison announces a pending redraw until both chart requests settle.
 
-This covers one intersection of field filters. V3 LinkedCharts also supports per-client clauses, union and crossfilter resolution, Date objects and shared legends. Those capabilities remain separate.
+This covers one intersection of field filters. V3 LinkedCharts also supports per-client clauses, union and crossfilter resolution and Date objects. For multi-entry highlighting without filtering, see [linked legends](#linked-legends).
 
 ### Cross-highlighting by source record
 
@@ -125,5 +125,34 @@ Disjoint marks keep their usual appearance. Each match compares directly with th
 * For coordinated changes call `links.suspend()`, update the charts and mappings, then `await links.refresh()`. An explicit refresh rereads the mappings. If another chart changes during the read, the promise follows the latest attempt through publication or failure. Reapply an application pin to follow a changing category. A pin can be captured during a sibling refresh. If the source itself has changed, wait for `refresh()` before calling `pin()` so its displayed records are indexed. An awaited refresh rejects on failure. Supply `onError` for automatic refresh failures without an awaiting caller.
 
 The [packed browser checks](../scripts/check-cross-highlights.mjs) link every mounted chart type in both directions. Headless layouts have no interactive surface. The overlay follows committed geometry and does not interpolate intermediate animation frames.
+
+### Linked legends
+
+On the [regional dashboard](../../../docs/src/v4/RegionalComparison.jsx), hover North to see its orders in all five charts. Click North to lock those highlights. Preview South, then click to add it. Correct the refund with only North locked. North now highlights six orders and the refund belongs to South. Clicking a locked entry releases it. Touch and keyboard work too.
+
+The [13 categorical chart legends](chart-furniture.md#follow-a-series) join automatically with `legendInteraction: "highlight"` and `linkCharts`. For any linked chart without an interactive key, give one view a separate `legend`. A shared key needs just one container. Give it the categories and map each reading to the appropriate label.
+
+```ts
+const links = await linkCharts("orders", {
+  regions: {
+    chart: bars,
+    members: row => byRegion.get(row.id)!,
+    legend: {
+      container: document.getElementById("region-key")!,
+      title: "Regional totals",
+      entries: [{ label: "North", fill: "#196783" }, { label: "South", fill: "#b84919" }],
+      series: row => String(row.id),
+    },
+  },
+  orders: { chart: scatter, members: "id" },
+  cells: { chart: heatmap },
+})
+```
+
+* A key represents the distinct contributor IDs of its drawn readings. Return `undefined` from `series` for ungrouped readings. Labels must be unique within the legend. Labels and colors never determine a join across charts.
+* Pointer movement and keyboard focus preview the union of the inspected records and any locks. Click, tap, Enter or Space toggles a lock. Overlapping records count once. This changes emphasis only. Data, scales, filters, and the current mark selection stay intact.
+* Locks follow series names through refreshes. A built-in key releases a name that disappears. A separately declared key keeps its buttons through filtering and contributes only currently displayed members. A previous mark pin returns when the last lock and preview clear. Escape clears the focused legend. `links.clearLegends()` clears all the legends in the group.
+* In `links.state()`, `locks` lists locked origins and `legendMatches` reports relationships separately from chart `matches`. A legend origin or match has `legend: true` and its `id` is the key label. A matching button exposes `data-link-relation` and an accessible description. Only a local lock presses it. The same `styles` overrides apply to its underline and linked marks.
+* `links.dispose()` removes the separate toolbar and detaches listeners and linked styles from built-in keys. Dispose the linked group before its charts.
 
 The index oracle runs in `cargo test -p semiotic-chart-core --lib interaction`. Packed Canvas and static-host browser tests cover painter order, native hits, CSS scaling, clipping, brush snapping and a hit after resizing. The [linked package tests](../packages/stream-primitives/primitives.test.mjs) cover reentrant updates and the installed JavaScript entry. The [ledger replay](../../../docs/src/v4/regionalOrders.test.js) compares the 3.x predicate with the same orders used by the [browser checks](../../../scripts/lib/check-v4-transactions.mjs).

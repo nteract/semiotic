@@ -72,6 +72,25 @@ if (process.argv[2] === "--reference") {
   const version = load("semiotic/package.json").version
   assert.equal(version, process.argv[4] ?? "3.15.0")
   const { renderChartWithEvidence } = load("semiotic/server")
+  const { regionalOrders } = await import("../examples/regional-orders.mjs")
+  for (const corrected of [false, true]) {
+    const rows = regionalOrders(corrected, true)
+    const data = ["North", "South"].map(category => ({ id: category, category,
+      value: rows.filter(r => r.region === category && r.amount !== null).reduce((total, r) => total + r.amount, 0) }))
+    const result = renderChartWithEvidence("BarChart", { data, orientation: "horizontal", sort: "desc" })
+    const sorted = [...data].sort((a, b) => b.value - a.value)
+    assert.deepEqual(sorted.map(r => [r.id, r.value]), corrected ? [["North", 155], ["South", 147]] : [["South", 154], ["North", 150]])
+    assert.deepEqual(result.evidence.categories, sorted.map(r => r.id))
+    const [first, second] = [...result.svg.matchAll(/<rect x="[^"]+" y="[^"]+" width="([^"]+)"/g)].slice(-2)
+    assert.ok(Math.abs(first[1] / second[1] - sorted[0].value / sorted[1].value) < 1e-8)
+  }
+  // Record the released server's ID-only omission alongside its coordinate control.
+  const labels = renderChartWithEvidence("LineChart", { ...line, pointIdAccessor: "key", annotations: [
+    { type: "label", pointId: "tue", label: "By identifier" },
+    { type: "label", x: 1, y: 4, label: "By coordinate", dx: 12, dy: 14 }
+  ] })
+  assert.match(labels.svg, />By coordinate<\//)
+  if (["3.15.2", "3.15.3"].includes(version)) assert.doesNotMatch(labels.svg, /By identifier/)
   checkScales(renderChartWithEvidence("LineChart", fixedLine).evidence, renderChartWithEvidence("BarChart", fixedBar).evidence)
   assert.deepEqual(renderChartWithEvidence("LineChart", colorOnly).evidence.markCountByType, { line: 1 })
   assert.deepEqual(renderChartWithEvidence("LineChart", { ...colorOnly, lineBy: "region" }).evidence.markCountByType, { line: 2 })
@@ -149,6 +168,19 @@ if (process.argv[2] === "--reference") {
     for (const row of props.data) assert.ok(markup.includes(">" + row.key + "<"))
     return fallback.scene
   }
+  const note = { type: "label", pointId: "tue", label: "By identifier", dx: 12, dy: 14 }
+  const labeled = render("LineChart", { ...line, pointIdAccessor: "key", annotations: [
+    note, { ...note, pointId: "mon", x: 1, y: 4, label: "By coordinate" }, { ...note, pointId: "unknown" }
+  ] }, LineChart)
+  assert.deepEqual(labeled.annotations.map(({ label, pointId, x, y }) => [label, pointId, x, y]),
+    [["By identifier", "tue", 90, 45], ["By coordinate", undefined, 90, 45]])
+  for (const [props, field, fix] of [
+    [{ annotations: [{ ...note, type: "callout" }] }, "annotations[0].type", /use label/],
+    [{ annotations: [{ ...note, color: "red" }] }, "annotations[0].color", /remove this field/],
+    [{ annotations: [note, { ...note, id: "annotation-0" }] }, "annotations[1].id", /unique/],
+    [{ pointIdAccessor: "other" }, "pointIdAccessor", /options.idField/],
+  ]) assert.throws(() => fromV3Chart("LineChart", { ...line, ...props }, options),
+    e => e instanceof V3ProfileError && e.field === field && fix.test(e.message))
   const fixed = render("LineChart", fixedLine, LineChart)
   checkScales(fixed, render("BarChart", fixedBar, BarChart))
   assert.deepEqual(fixed.segments[0][0], { id: "mon", x: 60, y: 144 })

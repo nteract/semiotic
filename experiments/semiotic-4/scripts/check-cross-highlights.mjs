@@ -286,6 +286,43 @@ export async function installCrossHighlightCheck() {
     rows: Object.keys(sets).map(id => ({ id, category: id, value: sets[id].length })),
   }, { renderer: "svg", animation: false })
   await reference.ready
+  // Two keys share A, and the first key owns more than one reading.
+  // The key named "equal" shares its name with an ordinary mark.
+  let omitted = false
+  const overlapping = await linkCharts("overlap", {
+    totals: { chart: reference, members: row => omitted && row.id !== "separate" ? [] : sets[row.id], legend: {
+      container: host, title: "Overlapping sets",
+      entries: [{ label: "equal", fill: "blue" }, { label: "mixed", fill: "orange" }],
+      series: ({ id }) => id === "equal" || id === "subset" ? "equal" : id === "mixed" ? id : undefined,
+    } },
+  })
+  try {
+    const [first, second] = host.querySelectorAll('[role="toolbar"] button')
+    overlapping.pin({ view: "totals", id: "separate" })
+    first.click()
+    second.click()
+    const state = overlapping.state()
+    if (state.members.length !== 3 || !state.matches.some(m => m.id === "superset" && m.relation === "shared") ||
+        state.legendMatches.some(m => m.relation !== "part-of") || state.matches.some(m => m.id === "separate"))
+      throw Error("Overlapping legend keys expanded beyond their distinct source records")
+    overlapping.setStyles({ "part-of": { stroke: "#005bad" } })
+    if (getComputedStyle(first).textDecorationColor !== "rgb(0, 91, 173)") throw Error("Legend lost the custom relation style")
+    overlapping.preview({ view: "totals", id: "separate" })
+    if (overlapping.state().members.length !== 4) throw Error("A mark preview hid the locked records")
+    overlapping.preview(null)
+    overlapping.suspend()
+    await overlapping.refresh()
+    if (overlapping.state().members.length !== 3) throw Error("Refresh lost locked records")
+    omitted = true
+    await overlapping.refresh()
+    if (overlapping.state() || first.getAttribute("aria-pressed") !== "true")
+      throw Error("An empty locked key must not display an unrelated pin")
+    omitted = false
+    await overlapping.refresh()
+    if (overlapping.state()?.members.length !== 3) throw Error("Keys did not recover when the filter cleared")
+    overlapping.clearLegends()
+    if (overlapping.state()?.members[0] !== "7") throw Error("Clearing the legend lost the previous mark pin")
+  } finally { overlapping.dispose() }
   const checked = new Set()
   window.checkCrossHighlights = async (component, chart, element, page) => {
     const require = (ok, reason) => { if (!ok) throw Error(component + " · " + reason) }
@@ -309,7 +346,9 @@ export async function installCrossHighlightCheck() {
     let calls = 0
     const group = await linkCharts("fixture", {
       reference: { chart: reference, members: row => sets[row.id] },
-      target: { chart, members: target => { calls++; return row.id === target.id ? ["A", 7, 7] : [] } },
+      target: { chart, members: target => { calls++; return row.id === target.id ? ["A", 7, 7] : [] },
+        legend: { container: host, title: component, entries: [{ label: "Sample", fill: "#196783" }],
+          series: target => target.id === row.id ? "Sample" : undefined } },
     })
     try {
       const reads = calls
@@ -318,7 +357,15 @@ export async function installCrossHighlightCheck() {
       require(matches.length === 4 && matches.map(m => m.relation).join() === "shared,part-of,part-of,overlap",
         "expected equality, both containment directions and overlap, excluding string 7")
       require(matches[2].shared === 2 && matches[2].total === 3 && matches[3].shared === 1, "wrong contributor counts")
-      require(host.querySelectorAll("[data-link-relation]").length === 4, "table lost the linked rows")
+      require(host.querySelectorAll("table [data-link-relation]").length === 4, "table lost the linked rows")
+      const key = host.querySelector('[role="toolbar"] button')
+      require(key?.dataset.linkRelation === "shared", "Legend missed the matching reading")
+      group.preview(null)
+      key.click()
+      require(group.state()?.source.legend && group.state().matches.some(m => m.view === "reference" && m.relation === "shared"),
+        "Legend failed to cross-highlight the reference view")
+      group.clearLegends()
+      require(group.state() === null && !key.hasAttribute("data-link-relation"), "Failed to clear the legend")
       group.preview({ view: "reference", id: "subset" })
       require(group.state().matches.some(mark => mark.view === "target" && mark.relation === "part-of" && mark.id === row.id),
         "reverse link lost the mark ID")
@@ -337,6 +384,7 @@ export async function installCrossHighlightCheck() {
       require(!element.querySelector("[data-link-highlights],[data-link-relation]"), "a cleared preview left ink")
       checked.add(component)
     } finally { group.dispose() }
+    require(!host.querySelector('[role="toolbar"]'), "Legend left behind on disposal")
   }
   window.finishCrossHighlights = () => {
     reference.dispose()

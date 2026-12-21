@@ -33,6 +33,16 @@ function check(input, valid) {
 }
 for (const { input } of read("../fixtures/static-breadth-v3.json")) check(input, true)
 check(line, true)
+const note = { type: "label", id: "note", placement: "fixed", noWrap: true, label: "Lead", dx: -70, dy: -32 }
+for (const [input, anchor] of [[line, { x: 2, y: 4 }], [bar, { category: "South", value: 12 }]]) {
+  check({ ...input, annotations: [{ ...note, ...anchor }] }, true)
+  check({ ...input, annotations: [{ ...note, pointId: "absent" }] }, true)
+  for (const invalid of [note, { ...note, ...anchor, pointId: "ambiguous" }, { ...note, ...anchor, noWrap: false },
+    { ...note, ...anchor, dx: 20000 }, { ...note, ...anchor, placement: "auto" }])
+    check({ ...input, annotations: [invalid] }, false)
+}
+check({ ...line, annotations: [{ ...note, category: "South", value: 12 }] }, false)
+check({ ...bar, annotations: [{ ...note, x: 1, y: 2 }] }, false)
 const named = { ...line, series: ["North"], rows: line.rows.map(row => ({ ...row, series: "North" })) }
 check(named, true)
 for (const invalid of [{ series: undefined }, { series: ["North", "North"] }, { rows: line.rows },
@@ -57,7 +67,7 @@ assert(evidence(bar))
 for (const { name, input } of [...directionCases, ...orderingCases]) assert(evidence(input), name + " " + ajv.errorsText(evidence.errors))
 const connected = directionCases.find(c => c.component === "ConnectedScatterplot").input
 check(connected, false)
-for (const invalid of [{ rows: [{ id: "a", x: 1 }] }, { rows: [{ id: "a", x: 1, y: null }] },
+for (const invalid of [{ annotations: [] }, { rows: [{ id: "a", x: 1 }] }, { rows: [{ id: "a", x: 1, y: null }] },
   { rows: [{ id: "a", x: 1, y: 2, lowerBounds: 0 }] }, { orderField: "date" }, { sort: "x" }, { orientation: "horizontal" },
   { eventTime: { lateness: 0 } }, { aggregate: { size: 1 } }, { forecastSteps: 1 }])
   assert.equal(evidence({ ...connected, ...invalid }), false)
