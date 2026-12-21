@@ -49,6 +49,7 @@ function sourceFingerprint(root, kind) {
     for (const file of [
       "answer.mjs",
       "answer-scene.mjs",
+      "bar-sum.mjs",
       "grounding.mjs",
       "window-threshold.mjs",
       "field-views.mjs",

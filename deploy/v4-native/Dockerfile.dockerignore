@@ -33,6 +33,7 @@
 !experiments/semiotic-4/packages/communication/
 !experiments/semiotic-4/packages/communication/answer.mjs
 !experiments/semiotic-4/packages/communication/answer-scene.mjs
+!experiments/semiotic-4/packages/communication/bar-sum.mjs
 !experiments/semiotic-4/packages/communication/grounding.mjs
 !experiments/semiotic-4/packages/communication/window-threshold.mjs
 !experiments/semiotic-4/packages/communication/field-views.mjs

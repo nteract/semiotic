@@ -128,6 +128,7 @@ test("native answers include their source reader and certified policy in the MCP
     for (const file of [
       "answer.mjs",
       "answer-scene.mjs",
+      "bar-sum.mjs",
       "grounding.mjs",
       "window-threshold.mjs",
       "field-views.mjs",
