@@ -94,6 +94,8 @@ function DeliveryTask() {
       setFeedback("The totals cannot identify the delivery. Compare the destinations in the log, then choose an ID.")
       return
     }
+    // Only scored answers need a branch, delivery and shift.
+    if (!event.currentTarget.reportValidity()) return
     const leader = values.get("leader") === change.after.leader
     const delivery = values.get("delivery") === change.changes[0].sourceId
     const amount = Number(values.get("amount")) === Math.abs(change.shift)
@@ -132,7 +134,7 @@ function DeliveryTask() {
         </table>}
       </div>
       <div className="v4-change-detail">
-        <form onSubmit={check} onReset={reset} onChange={() => setFeedback("")}>
+        <form noValidate onSubmit={check} onReset={reset} onChange={() => setFeedback("")}>
           <fieldset disabled={correct}>
             <legend>Your reading</legend>
             <label>Leading branch<select name="leader" required defaultValue="">
