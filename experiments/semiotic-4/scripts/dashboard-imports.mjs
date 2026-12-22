@@ -1,0 +1,31 @@
+import { execFileSync } from "node:child_process"
+import { mkdir, writeFile } from "node:fs/promises"
+import { join } from "node:path"
+import { reactToolchain } from "./build-framework-consumer.mjs"
+
+// Neither a full app nor skipLibCheck should mask an accidental dependency.
+export async function checkDashboardImports(work, packs) {
+  for (const entry of ["migrate", "static", "scatter"]) {
+    const cwd = join(work, "only-" + entry)
+    await mkdir(cwd)
+    await writeFile(join(cwd, "package.json"), '{"private":true,"type":"module"}')
+    const convert = entry === "migrate"
+    const inputs = convert ? [packs.migrate] : [packs.react, packs[entry + "-host"],
+      "react@" + reactToolchain.react, "@types/react@" + reactToolchain["@types/react"]]
+    execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--omit=peer",
+      "--package-lock=false", ...inputs], { cwd })
+    const specifier = convert ? "@semiotic/migrate/v3" : "@semiotic/react/" + entry
+    const member = convert ? "fromV3Chart" : entry === "static" ? "StaticChart" : "Scatterplot"
+    await writeFile(join(cwd, "entry.mts"), 'import { ' + member + ' } from "' + specifier + '"\nexport { ' + member + ' }\n')
+    execFileSync("tsc", ["--strict", "--target", "es2022", "--module", "nodenext", "--noEmit", "entry.mts"],
+      { cwd, stdio: "inherit" })
+    const absent = convert ? ["react", "@semiotic/static-host", "@semiotic/scatter-host"]
+      : ["@semiotic/migrate/v3", entry === "static" ? "@semiotic/scatter-host" : "@semiotic/static-host"]
+    execFileSync(process.execPath, ["--input-type=module", "-e", `
+      import assert from "node:assert/strict"
+      const entry = await import("${specifier}")
+      assert.equal(typeof entry.${member}, "function")
+      for (const name of process.argv.slice(1)) assert.throws(() => import.meta.resolve(name), { code: "ERR_MODULE_NOT_FOUND" })
+    `, ...absent], { cwd, stdio: "inherit" })
+  }
+}

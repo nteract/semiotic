@@ -12,6 +12,10 @@ export function report(corrected) {
   const regions = [...new Set(posted.map(row => row.region))]
   return {
     orders,
+    scatter: {
+      title: "Posted orders", xAccessor: "day", yAccessor: "amount", xLabel: "March day", yLabel: "Amount (USD)",
+      colorBy: "region", showLegend: false, pointRadius: 4, data: posted
+    },
     line: {
       title: "Daily net", xAccessor: "time", yAccessor: "amount", xLabel: "Date", yLabel: "Net",
       curve: "linear", xFormat: date, yFormat: dollars,

@@ -30,7 +30,7 @@ const examples = {
     title: "Connected scatterplot",
     summary: "Follow one shop through time as both stock and orders change. Orders fall for two days. Stock falls too, then recovers. That turn to the right on Wednesday is the part a stock total would miss.",
     demo: <ConnectedScatterDemo request={stock} next={thursday} />,
-    code: `import { mountConnectedScatterplot } from "@semiotic-experiment/static-host"
+    code: `import { mountConnectedScatterplot } from "@semiotic/static-host"
 
 const chart = mountConnectedScatterplot(document.querySelector("#chart"), {
   capacity: ${stock.capacity},
@@ -88,7 +88,7 @@ chart.push({ shift: "Morning", clinic: "North", visits: 3 })`,
   "/charts/line-chart": {
     title: "Line chart",
     summary: "Trace a single measurement through an ordered series. These readings track the number of riders crossing a bridge in successive ten-minute intervals.",
-    code: `import { mountLine } from "@semiotic-experiment/static-host"
+    code: `import { mountLine } from "@semiotic/static-host"
 
 const chart = mountLine(document.querySelector("#chart"), {
   labels: { title: "Bridge traffic", xLabel: "Minute", yLabel: "Riders" },
@@ -132,7 +132,7 @@ chart.select(north.median.markId) // $12.50 from Gift and Sale`,
     title: "Scatterplot",
     summary: "Compare orders by day and item count. Color identifies the region and circle area shows how much money changed hands.",
     demo: <TransactionScatterDemo />,
-    code: `import { mountScatterplot } from "@semiotic-experiment/scatter-host"
+    code: `import { mountScatterplot } from "@semiotic/scatter-host"
 
 const chart = await mountScatterplot(document.querySelector("#chart"), {
   labels: { title: "Orders by day", xLabel: "Day", yLabel: "Items" },

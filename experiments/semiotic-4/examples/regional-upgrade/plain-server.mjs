@@ -1,0 +1,37 @@
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises"
+import { staticFallback } from "@semiotic/static-host"
+
+// Serve the published module trees intact so each host locates its own WASM.
+await mkdir("plain", { recursive: true })
+const imports = {}
+for (const name of ["static-host", "scatter-host"]) {
+  const entry = new URL(import.meta.resolve("@semiotic/" + name))
+  await cp(new URL(".", entry), "plain/" + name, { recursive: true })
+  imports["@semiotic/" + name] = "./" + name + "/" + entry.pathname.split("/").at(-1)
+}
+for (const file of ["demo.css", "plain.mjs", "reports.json"]) await cp(file, "plain/" + file)
+const [initial] = JSON.parse(await readFile("reports.json", "utf8"))
+const text = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;")
+function section(id, frame) {
+  const { title, image, columns, rows, caption } = frame
+  return `<section id="${id}"><div data-static-fallback>
+    <img alt="${text(title)}" src="${text(image)}" style="max-width:100%">
+    <table><caption>${text(caption ?? title)}</caption>
+      <thead><tr>${columns.map(label => `<th scope="col">${text(label)}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(row => `<tr>${(row.cells ?? row).map(value => `<td>${text(value)}</td>`).join("")}</tr>`).join("")}</tbody>
+    </table></div><div data-static-live></div></section>`
+}
+
+await writeFile("plain/index.html", `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regional orders</title><link rel="stylesheet" href="./demo.css">
+<script type="importmap">${JSON.stringify({ imports })}</script>
+<main><h1>Regional orders</h1><p>March 1–4, 2026 · UTC · USD</p>
+<p>Excluded until posted — ${text(initial.pending.join(", "))}</p>
+<button id="correct" disabled>Correct refund</button><p id="refund">${text(initial.refund)}</p>
+${section("daily", staticFallback(initial.daily.fallback))}
+${section("regional", staticFallback(initial.regional.fallback))}
+<p id="selection" aria-live="polite">Select a region to inspect it.</p>
+<a download="regional-totals.svg" href="${text(staticFallback(initial.regional.fallback).image)}">Save regional totals with order IDs</a>
+${section("posted", initial.posted.fallback)}
+</main><script type="module" src="./plain.mjs"></script></html>`)

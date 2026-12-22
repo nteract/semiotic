@@ -218,10 +218,15 @@ console.table(table.rows.map(({ id, cells, missing }) => ({ id, cells, missing }
 
       <section aria-labelledby="chart-hosts">
         <h2 id="chart-hosts">Choose a host for another chart</h2>
+        <p>
+          Install the <Link to="/v4/reference/v3-react-profile">dashboard preview tarballs</Link>{" "}
+          for the <code>@semiotic</code> imports. The generated framework examples still use
+          the original <code>@semiotic-experiment</code> packages.
+        </p>
         <ul>
           <li>
             <Link to="/charts/line-chart">Line</Link> uses <code>mountLine</code> from{" "}
-            <code>@semiotic-experiment/static-host</code>. Pass x/y or time/value observations.
+            <code>@semiotic/static-host</code>. Pass x/y or time/value observations.
             For late arrivals or aggregate values, see the{" "}
             <Link to="/v4/reference/line-ingestion">event-time and window guide</Link>. The same
             package provides <code>mountChart</code> for a{" "}

@@ -1,0 +1,24 @@
+{
+  "name": "@semiotic/react",
+  "version": "4.0.0-preview.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    "./static": { "types": "./dist/static.d.ts", "import": "./dist/static.js" },
+    "./scatter": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./v3": { "types": "./dist/v3.d.ts", "import": "./dist/v3.js" }
+  },
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "@semiotic/static-host": ">=4.0.0-preview.1 <4.0.0",
+    "@semiotic/scatter-host": ">=4.0.0-preview.1 <4.0.0",
+    "@semiotic/migrate": ">=4.0.0-preview.1 <4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@semiotic/static-host": { "optional": true },
+    "@semiotic/scatter-host": { "optional": true },
+    "@semiotic/migrate": { "optional": true }
+  }
+}

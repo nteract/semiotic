@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 const conversions = [
   ["LineChart", "line", "The converter produces a static line request for mountChart. Use lineBy to separate series and break the path at missing values.", true],
   ["BarChart", "bar", "Pass one row per category. For repeated categories choose the reduction with prepareV3Bars first.", true],
-  ["Scatterplot", "scatter", "Use field names for position and size. Pass the result as the React Scatterplot request. Check radius versus area scaling."],
+  ["Scatterplot", "scatter", "Use field names for position and size. Pass the result to Scatterplot from @semiotic/react/scatter. Check radius versus area scaling."],
   ["GroupedBarChart", "grouped-bar", "Map groupBy to series. Pass the converted data and plot to the grouped view and preserve series order across filters."],
   ["StackedBarChart", "stacked-bar", "Map stackBy to series. Pass the converted data and plot to the stacked view. Keep the denominator when showing shares."]
 ]
@@ -85,10 +85,10 @@ const retained = [
 ]
 
 const packages = {
-  convert: "@semiotic-experiment/scatter-react/v3-profile",
+  convert: "@semiotic/migrate/v3",
   feed: "@semiotic-experiment/chart-feeds",
-  static: "@semiotic-experiment/static-host",
-  scatter: "@semiotic-experiment/scatter-host"
+  static: "@semiotic/static-host",
+  scatter: "@semiotic/scatter-host"
 }
 
 function entryPoint(action, chart) {
@@ -117,7 +117,7 @@ export function reviewMigrations(charts, tools) {
         assert.equal(chart.outcomes["consumer-push-javascript"].state, "met", "Missing live consumer test for " + name)
       }
       const route = { name, action, guidance, ...entryPoint(action, chart) }
-      if (wrapper) route.wrapper = "@semiotic-experiment/scatter-react/v3"
+      if (wrapper) route.wrapper = "@semiotic/react/v3"
       reviewed.set(name, { chart, route })
     }
   }

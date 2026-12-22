@@ -56,7 +56,7 @@ describe("chart report", () => {
     expect(chart("CollisionSwarmChart").migrations[0].api).toBe("createPhysicsChart")
     expect(chart("swarm").migrations[0].api).toBe("mountSwarm")
     expect(chart("scatter").migrations.find(r => r.name === "RealtimeSwarmChart")).toMatchObject({
-      action: "request", api: "mountScatterplot", module: "@semiotic-experiment/scatter-host"
+      action: "request", api: "mountScatterplot", module: "@semiotic/scatter-host"
     })
     expect(chart("histogram").migrations.map(r => r.api)).toEqual(Array(3).fill("mountHistogram"))
   })
@@ -78,7 +78,9 @@ describe("chart report", () => {
     const data = [{ id: "a", x: 1, y: 2, value: 2, category: "East", series: "A" }]
     const routes = charts.flatMap(c => c.migrations)
     expect(routes.filter(r => r.wrapper).map(r => r.name).sort()).toEqual(["BarChart", "LineChart"])
-    for (const { name, action } of routes) {
+    for (const { name, action, module, wrapper } of routes) {
+      if (action === "convert") expect(module).toBe("@semiotic/migrate/v3")
+      if (wrapper) expect(wrapper).toBe("@semiotic/react/v3")
       const props = { data }
       if (name === "GroupedBarChart") props.groupBy = "series"
       if (name === "StackedBarChart") props.stackBy = "series"

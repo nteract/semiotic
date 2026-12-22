@@ -1,9 +1,26 @@
-# Moving a v3 React chart to the experimental adapter
+# Moving a v3 dashboard to JavaScript or React
 
-The `@semiotic-experiment/scatter-react/v3` entry exports `LineChart` and `BarChart`. Each takes a subset of the v3 high-level chart props and an optional `portable` object. Identify each source record with a stable string. The native engine lays out its own margins, axes, ticks and labels around that plot.
+## Dashboard package names
+
+These are the fixed import paths for the dashboard pilot. Install the local `4.0.0-preview.1` tarballs. They remain private and unpublished. The original `@semiotic-experiment` packages and generated examples still work.
+
+| Import | What it provides | Install alongside it |
+| --- | --- | --- |
+| `@semiotic/migrate/v3` | `fromV3Chart`, `prepareV3Bars` and `V3ProfileError` | None. Includes TypeScript declarations and no WASM |
+| `@semiotic/static-host` | `mountChart`, `mountLine`, `staticFallback` and the static engine | None |
+| `@semiotic/scatter-host` | `mountScatterplot` and the scatter engine | None |
+| `@semiotic/react/static` | `StaticChart` for line and bar | React and `@semiotic/static-host` |
+| `@semiotic/react/scatter` | `Scatterplot` with a request and replaceable data | React and `@semiotic/scatter-host` |
+| `@semiotic/react/v3` | Compatibility wrappers for line and bar | React, `@semiotic/migrate` and `@semiotic/static-host` |
+
+The [manifest](../packages/dashboard/react/package.json) accepts React `^19.3.0` and preview peers in `>=4.0.0-preview.1 <4.0.0`. Each renderer is optional until its entry is imported. Keep its JavaScript and WASM together. The [plain JavaScript build](../examples/regional-upgrade/plain-server.mjs) resolves each package entry and copies its module tree intact. The [isolated import tests](../scripts/dashboard-imports.mjs) compile and load the converter alone and each React renderer with only its own host.
+
+## React wrappers
+
+The `@semiotic/react/v3` entry exports `LineChart` and `BarChart`. Each takes a subset of the v3 high-level chart props and an optional `portable` object. Identify each source record with a stable string. The native engine lays out its own margins, axes, ticks and labels around that plot.
 
 ```tsx
-import { BarChart } from "@semiotic-experiment/scatter-react/v3"
+import { BarChart } from "@semiotic/react/v3"
 
 const data = [
   { account: "North", change: -3 },
@@ -41,28 +58,39 @@ On both 3.15.2 and 3.15.3, the [two-series reference](../scripts/check-v3-profil
 
 ## Testing a staged upgrade
 
-Use the [regional orders dashboard](../examples/regional-upgrade/App.tsx) to rehearse replacing two charts while keeping the rest of a React app on v3. The [upgrade check](../scripts/check-v3-upgrade.mjs) keeps one app, React 19.3.1 and an npm lockfile across these steps.
+Run the same regional report in [React](../examples/regional-upgrade/App.tsx) and [plain JavaScript](../examples/regional-upgrade/plain.mjs). The [upgrade check](../scripts/check-v3-upgrade.mjs) keeps each app and its npm lockfile across these steps.
 
-1. Install Semiotic 3.15.2 and upgrade to 3.15.3. Run the [same report](../examples/regional-upgrade/report.mjs) through each released server renderer. Compare the daily series, formatted axes, ranked bars and their relative lengths before and after the refund correction.
-2. Install the three experimental tarballs alongside 3.15.3. Recheck the v3 renderer. [Convert the report](../examples/regional-upgrade/convert.mjs), type-check the app, render it on the server and hydrate it in Chromium.
-3. Remove `semiotic` and run `npm ci`. Confirm the v3 package no longer resolves. Rebuild the report and repeat the browser exercise in a fresh process.
+1. Install Semiotic 3.15.2 and upgrade to 3.15.3. Render the [report](../examples/regional-upgrade/report.mjs) on each released server. Check formatted axes, line and point counts and relative bar lengths before and after a refund correction.
+2. Install the converter and two hosts alongside 3.15.3. Only the React dashboard adds the adapter. Recheck the v3 renderer, [convert the ledger](../examples/regional-upgrade/convert.mjs) and inspect the three images and tables with JavaScript disabled. In Chromium, hydrate React or mount the JavaScript charts directly.
+3. Remove `semiotic` and run `npm ci`. Confirm the plain app no longer resolves React, React DOM or the adapter. Rebuild both dashboards and repeat the exercise.
 
 The v3 app formats numeric timestamps and amounts with callbacks. The converter rejects `xFormat`, `yFormat` and `valueFormat` by field name. Remove these callbacks and supply `units.x.time` as `"utc"` and `units.y.currency` or `units.value.currency` as `"USD"` on the converted requests. Keep the daily rollup. Give `prepareV3Bars` the original orders with `aggregate: "sum"` to retain each total’s contributors. A missing amount stays out of the sums. A zero-dollar gift still contributes an ID.
 
-Run the [generated consumer build](../README.md#generate-editable-react-vue-and-angular-source) first to produce the three tarballs. From the experiment directory with Playwright Chromium installed, run the following. Omit `--out` to run only the check. The preview needs a new output directory.
+The scatterplot uses the 11 posted orders. Its native request contains a replace command. Separate the rows from that command before passing them to the React `data` prop or to `mountScatterplot` with `idField: "id"`. Set the next rows with `setData`. Keep the chart mounted so the selection follows the order when its date and amount change.
+
+Use the `semiotic-4-regional-upgrade` CI artifact to try both apps or run the [generated consumer build](../README.md#generate-editable-react-vue-and-angular-source) first. From the experiment with the native commands, TypeScript and Playwright Chromium available, choose new output directories.
 
 ```sh
 export PATH="$PWD/target/debug:$PATH"
-packages=target/generated-demos/packages
-node scripts/check-v3-upgrade.mjs "$packages"/semiotic-experiment-scatter-react-*.tgz \
-  "$packages"/semiotic-experiment-static-host-*.tgz "$packages"/semiotic-experiment-scatter-host-*.tgz \
-  --out target/regional-upgrade
+src=target/generated-demos/packages
+p=target/dashboard-packages
+node scripts/pack-dashboard.mjs "$src"/semiotic-experiment-scatter-react-*.tgz \
+  "$src"/semiotic-experiment-static-host-*.tgz "$src"/semiotic-experiment-scatter-host-*.tgz "$p"
+node scripts/check-v3-upgrade.mjs --packages "$p"/semiotic-react-*.tgz "$p"/semiotic-migrate-*.tgz \
+  "$p"/semiotic-static-host-*.tgz "$p"/semiotic-scatter-host-*.tgz --out target/regional-upgrade
+node scripts/check-released-hosts.mjs "$p"/semiotic-migrate-*.tgz "$p"/semiotic-static-host-*.tgz
 npx --no-install vite preview --outDir target/regional-upgrade --host 127.0.0.1 --port 4176 --strictPort
 ```
 
-Open the [local dashboard](http://127.0.0.1:4176/). At 360 CSS pixels wide, inspect March 2, select South with Enter and choose **Correct refund**. March 2 rises from USD 58 to USD 63. March 3 falls from USD 60 to USD 53. South stays selected as it drops from first to second. North now leads USD 155 to USD 147. Save the SVG and undo the correction. The download should retain the eight-dollar lead and a single refund of −7 in South. The example deliberately publishes source IDs in the exported SVG. Only enable contributor publication for data you can share.
+Open [React](http://127.0.0.1:4176/) or [plain JavaScript](http://127.0.0.1:4176/plain/). At 360 CSS pixels wide, select Refund in the orders table with Enter, select South in the regional chart and choose **Correct refund**. The selected point moves from March 2 at −5 to March 3 at −7. March 2 rises from USD 58 to USD 63. March 3 falls from USD 60 to USD 53. South stays selected as it drops from first to second. North leads USD 155 to USD 147. Save the SVG and undo the correction. The download retains the eight-dollar lead and a single refund of −7 in South. Only enable contributor publication for data you can share.
 
-Run `npm ls --all` after installing the adapter and hosts. An optional peer can be missing even when installation succeeds, so also build and exercise the imported charts. The check installs a deliberately misversioned copy of the static host in a separate temporary app and verifies npm identifies the adapter’s invalid peer. This tests package metadata. Compatibility between independently released v4 binaries remains open. The [conversion-only install](../scripts/check-profile-install.mjs) covers the separate case of importing the profile without React.
+## Compatibility across releases
+
+To test independent builds, pass the four tarball paths directly after `--packages` in the order shown. The check installs those bytes without rebuilding. Omit `--out` for tests alone. Run `npm ls --all` as well as the live tests. Optional peers can be absent after a successful installation. A separate metadata test installs deliberately incompatible peers to verify npm reports each mismatch.
+
+The [release replay](../scripts/check-released-hosts.mjs) downloads the static hosts from [8cb6f1b](https://github.com/nteract/semiotic/releases/tag/semiotic4-preview-8cb6f1bb95d0f94b9eb48430e917aec165561a7f) and [2e1b5e3](https://github.com/nteract/semiotic/releases/tag/semiotic4-preview-2e1b5e30b77e2e7d9762f98214b8b7b430ca4605). Both report `0.0.0-experiment`. The check pins each SHA-256 digest, installs each archive offline and loads its own WASM. For an offline replay append the two downloaded host files in that order.
+
+Both released hosts accept a plain vertical bar from the new converter with an explicit plot. They reject sorting and currency units, including the line converter’s explicit x ordering. **Upgrade the host before converting lines or ranked totals.** Replay the saved version 3 requests on the new host, compare the readings, then replace the inputs. The test repeats the comparison after removing the old host. Neither release shipped the dashboard adapter, converter or scatter host. Their first independent public release pairs still need verification.
 
 ## Carrying a label through server rendering
 
@@ -85,8 +113,8 @@ The [released comparison](../scripts/check-v3-profile.mjs) checks the same regio
 Use one converted request for `mountChart` or `mountLine`. The latter adds observation fields, `setData` and [replay](line-ingestion.md#recovering-a-connection). Neither entry needs React at runtime. The converter lives under the adapter's `v3-profile` export. Install the static host for drawing and for its TypeScript declarations.
 
 ```ts
-import { fromV3Chart } from "@semiotic-experiment/scatter-react/v3-profile"
-import { mountLine, createLineReplay } from "@semiotic-experiment/static-host"
+import { fromV3Chart } from "@semiotic/migrate/v3"
+import { mountLine, createLineReplay } from "@semiotic/static-host"
 
 const request = fromV3Chart("LineChart", {
   data: [{ key: "a", day: new Date("2026-03-08T07:30:00Z"), usd: 42 }],
@@ -113,7 +141,7 @@ The [clean install exercise](../scripts/check-profile-install.mjs) compiles the 
 ### Comparing regions from one table
 
 ```ts
-import { fromV3Chart, prepareV3Bars } from "@semiotic-experiment/scatter-react/v3-profile"
+import { fromV3Chart, prepareV3Bars } from "@semiotic/migrate/v3"
 
 const data = [
   { id: "n1", day: 1, region: "North", value: 7 },
@@ -136,7 +164,7 @@ The first day contains a sale and a refund. The bars extend in opposite directio
 * Use `lineBy` to group lines. A matching `colorBy` is optional. In v3 a color change alone keeps the path connected. The converter refuses color-only lines until it can preserve that styling. Dates become epoch milliseconds. Use the same ordered `options.series` for all three charts so a region keeps its palette position after filtering. Otherwise first appearance sets the order.
 * `prepareV3Bars` takes `aggregate` of `"sum"`, `"mean"` or `"count"`. Count includes each source row without requiring a value. For simple BarChart aggregation, supply this option and omit `series`. The ordinary BarChart converter requires unique categories. A repeated matrix cell requires a reducer. An absent cell raises an error unless you explicitly set `emptyCell: "zero"`. A filled zero has no source IDs.
 * With `normalize: true`, the stack divides by the sum of the absolute reduced values for each category. A zero total stays zero. The source record keeps the reduced value and denominator. These are v4 choices to make the calculation inspectable.
-* Pass `dots` as the `request` prop to the existing React `Scatterplot` from `@semiotic-experiment/scatter-react`. For a browser stack pass `{ data: request.data, plot: request.plot, theme: request.theme }` to `mountStackedBar`. The native commands are `semiotic4-scatter evidence` for dots and `semiotic4-static evidence` for lines and bars. Send the full converted request as JSON on standard input. Keep the separate source record for drill-down.
+* Pass `dots` as the `request` prop to the existing React `Scatterplot` from `@semiotic/react/scatter`. For a browser stack pass `{ data: request.data, plot: request.plot, theme: request.theme }` to `mountStackedBar`. The native commands are `semiotic4-scatter evidence` for dots and `semiotic4-static evidence` for lines and bars. Send the full converted request as JSON on standard input. Keep the separate source record for drill-down.
 
 ### Tracing a correction
 
@@ -230,4 +258,4 @@ The profile follows the released server renderer. For new v4 charts, use `value-
 
 Unknown props, functional accessors, duplicate identities, unresolved repeated categories, non-numeric measures, conflicting dimensions and callbacks also raise explicit errors. V4's visual defaults, domain padding, zero marker, margins and tooltip presentation differ from v3. The compatibility test measures point radii, gaps, segment direction, ranked category order and signed baselines against the 3.15.0 server renderer. Run `node scripts/check-v3-profile.mjs --reference ../.. 3.15.2` from the experiment to compare a built v3.15.2 checkout too. [Executable comparison](../scripts/check-v3-profile.mjs)
 
-For server rendering, call `fromV3Chart("BarChart", props, { idField, plot })` from `@semiotic-experiment/scatter-react/v3-profile`. This conversion entry runs independently of React and WASM. Pass the resulting JSON to `semiotic4-static frame` and supply the parsed result as `portable.fallback` with the matching data. The React adapter renders that SVG image and data table on the server, then attaches the interactive view after hydration. Supply a matching frame when replacing the data to keep the fallback current. [Static host and source examples](../README.md)
+For server rendering, call `fromV3Chart("BarChart", props, { idField, plot })` from `@semiotic/migrate/v3`. This conversion entry runs independently of React and WASM. Pass the resulting JSON to `semiotic4-static frame` and supply the parsed result as `portable.fallback` with the matching data. The React adapter renders that SVG image and data table on the server, then attaches the interactive view after hydration. Supply a matching frame when replacing the data to keep the fallback current. [Static host and source examples](../README.md)
