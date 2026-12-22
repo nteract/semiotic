@@ -52,8 +52,8 @@ function cubicLength(ax: number, ay: number, bx: number, by: number,
 }
 
 type Pen = Pick<CanvasRenderingContext2D, "moveTo" | "lineTo" | "bezierCurveTo" | "closePath">
-/** Both painters follow the same sampled knots. Translate the two handles with
- * their owner, so a change in paint never changes the tangent. */
+/** Both painters follow the controls of the sampled pose, including on a
+ * retarget. A change in paint never changes the tangent. */
 export function traceLine(ctx: Pen, run: Segment, samples: Map<string, MarkPaint>, measure = true) {
   const { curve, baseline, points } = run
   let reveal = 0, length = 0, alpha = 0
@@ -74,7 +74,8 @@ export function traceLine(ctx: Pen, run: Segment, samples: Map<string, MarkPaint
     if (sample?.opacity === 0) { finish(); continue }
     const point = sample ?? p, { x, y } = point
     if (p.spline) {
-      const s = p.spline, dx = x - p.x, dy = y - p.y
+      const s = sample?.spline ?? p.spline
+      const dx = sample?.spline ? 0 : x - p.x, dy = sample?.spline ? 0 : y - p.y
       const kx = s[2] + dx, ky = s[3] + dy
       if (previous) {
         ctx.bezierCurveTo(outX, outY, s[0]+dx, s[1]+dy, kx, ky)
