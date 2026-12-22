@@ -53,11 +53,12 @@ export function lineCanvas(doc: Document) {
     const sx = canvas.width / clip.width, sy = canvas.height / clip.height
     ctx.setTransform(sx, 0, 0, sy, -clip.x * sx, -clip.y * sy)
     const opacity = frame?.opacity ?? 1
+    const revealing = frame?.marks.some(mark => mark.reveal < 1) ?? false
     for (const { run, paint } of runs) {
       const area = run.baseline !== undefined
       if (!area && (paint.stroke === "none" || !paint.width)) continue
       ctx.beginPath()
-      const { reveal: fraction, alpha, length } = traceLine(ctx, run, samples)
+      const { reveal: fraction, alpha, length } = traceLine(ctx, run, samples, !area && revealing)
       if (area) {
         ctx.fillStyle = paint.fill
         ctx.globalAlpha = paint.opacity * paint.fillOpacity * alpha * opacity * fraction

@@ -290,6 +290,11 @@ if (process.argv[2] === "--reference") {
   const fixed = render("LineChart", fixedLine, LineChart)
   checkScales(fixed, render("BarChart", fixedBar, BarChart))
   assert.deepEqual(fixed.segments[0][0], { id: "mon", x: 60, y: 144 })
+  const selective = { ...sales, data: sales.data.filter(row => row.region === "North" || row.y === 6)
+    .map(row => row.region === "South" ? { ...row, y: null } : row), yExtent: [1, 7] }
+  const unfilled = fromV3Chart("LineChart", { ...selective, fillArea: ["South"] }, options)
+  assert.deepEqual(unfilled.yExtent, [1, 7])
+  assert.throws(() => fromV3Chart("LineChart", { ...selective, fillArea: ["North"] }, options), /yExtent.*zero/)
   const lineScene = render("LineChart", line, LineChart)
   assert.deepEqual(lineScene.segments.map(segment => segment.map(point => point.id)), [["mon", "tue"], ["thu", "fri"]])
   assert.deepEqual(lineScene.omissions, [{ id: "wed", fields: ["y"] }])
@@ -556,6 +561,9 @@ if (process.argv[2] === "--reference") {
     ["LineChart", { ...line, directLabel: { position: "middle" } }, "directLabel.position"],
     ["LineChart", { ...sales, fillArea: ["East"] }, "fillArea"],
     ["LineChart", { ...line, areaOpacity: -1 }, "areaOpacity"],
+    ["LineChart", { ...line, fillArea: true, yExtent: [1, 5] }, "yExtent"],
+    ["LineChart", { ...line, fillArea: true, yExtent: [-5, -1],
+      data: line.data.map(d => ({ ...d, sales: d.sales === null ? null : -d.sales })) }, "yExtent"],
     ["LineChart", { ...line, gapStrategy: "zero", yExtent: [1, 5] }, "yExtent"],
     ["LineChart", { ...line, gapStrategy: "interpolate", data: [line.data[2], line.data[2]] }, "data[1].key"],
     ["LineChart", { ...line, gapStrategy: "bridge" }, "gapStrategy"], ["LineChart", { ...line, xAccessor: d => d.time }, "xAccessor"],
