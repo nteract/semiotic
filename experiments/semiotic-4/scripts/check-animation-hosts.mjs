@@ -119,6 +119,42 @@ await withPackedBrowser(scatterTarball, async ({ page }) => {
     await page.locator('[role="tooltip"]').waitFor({ state: "hidden" })
     await page.evaluate(() => chart.dispose())
     await page.emulateMedia({ reducedMotion: "no-preference" })
+
+    // A second commit must not replace a still-fading square with a circle.
+    await page.evaluate(async ({ worker, renderer, transition }) => {
+      const { mountScatter, mountWorkerScatter, loadScatterRuntime } = await import("@semiotic-experiment/scatter-host")
+      const request = { version: 2, capacity: 5, idType: "u32", plot: { width: 200, height: 90 },
+        points: { radius: 14, fill: "#2468ac" }, animation: { transition },
+        data: [{ id: 1, x: 0, y: 0 }, { id: 0, x: 5, y: 5, symbol: "square" }, { id: 2, x: 10, y: 10 }] }
+      const el = document.querySelector("main")
+      window.chart = worker ? mountWorkerScatter(el, request, { renderer })
+        : mountScatter(el, await loadScatterRuntime(), request, { renderer })
+      await chart.ready
+      await chart.animation.ready
+    }, { worker, renderer, transition: animation.transition })
+    await page.clock.runFor(480)
+    for (const op of [{ op: "remove", id: 0 }, { op: "append", row: { id: 3, x: 1, y: 2 } }]) {
+      await page.evaluate(async op => {
+        const receipt = await chart.dispatch({ ...op, expectedRevision: chart.committedRevision })
+        if ("error" in receipt) throw Error(receipt.error)
+        await chart.presented?.(receipt.revision)
+      }, op)
+      await page.clock.runFor(80)
+      if (renderer === "svg") assert.equal(await page.locator("path[data-animation-exit]").count(), 1)
+      else {
+        const [red, , blue] = await page.evaluate(() => {
+          const canvas = document.querySelector("[data-scatter-plot] > canvas")
+          const { plotRect, viewport } = chart.snapshot().presentation
+          // Eleven pixels along both axes is outside the fourteen-pixel disc.
+          return Array.from(canvas.getContext("2d").getImageData((plotRect.x + 111) * canvas.width / viewport.width,
+            (plotRect.y + 56) * canvas.height / viewport.height, 1, 1).data)
+        })
+        assert.ok(blue > red + 40, "the fading square retains its corner on Canvas")
+      }
+    }
+    await page.clock.runFor(480)
+    assert.equal(await page.locator("[data-animation-exit]").count(), 0)
+    await page.evaluate(() => chart.dispose())
   }
 })
 await withPackedBrowser(staticTarball, async ({ page }) => {

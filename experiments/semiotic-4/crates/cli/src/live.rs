@@ -75,9 +75,145 @@ struct InputPoint<'a> {
     #[serde(default, borrow, deserialize_with = "present")]
     size: Option<&'a RawValue>,
     category: Option<String>,
+    symbol: Option<Symbol>,
+}
+
+/// Unit coordinates in the point's existing radius box. Keep the contour
+/// numeric through admission, painting and picking, including for custom ink.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+enum NamedSymbol {
+    Circle,
+    Square,
+    Triangle,
+    Diamond,
+    Star,
+    Cross,
+    Wye,
+    Chevron,
+}
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Symbol {
+    Named(NamedSymbol),
+    Custom { custom: Vec<[f64; 2]> },
+}
+
+impl Symbol {
+    fn vertices(self) -> Result<Vec<[f64; 2]>, Value> {
+        Ok(match self {
+            Self::Named(NamedSymbol::Circle) => vec![],
+            Self::Named(NamedSymbol::Square) => vec![[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]],
+            Self::Named(NamedSymbol::Triangle) => {
+                vec![[0., -1.], [0.8660254, 0.5], [-0.8660254, 0.5]]
+            }
+            Self::Named(NamedSymbol::Diamond) => {
+                vec![[0., -1.], [0.5773503, 0.], [0., 1.], [-0.5773503, 0.]]
+            }
+            Self::Named(NamedSymbol::Star) => vec![
+                [0., -1.],
+                [0.224514, -0.309017],
+                [0.951057, -0.309017],
+                [0.363271, 0.118034],
+                [0.587785, 0.809017],
+                [0., 0.381966],
+                [-0.587785, 0.809017],
+                [-0.363271, 0.118034],
+                [-0.951057, -0.309017],
+                [-0.224514, -0.309017],
+            ],
+            Self::Named(NamedSymbol::Cross) => {
+                let t = 1. / 3.;
+                vec![
+                    [-t, -1.],
+                    [t, -1.],
+                    [t, -t],
+                    [1., -t],
+                    [1., t],
+                    [t, t],
+                    [t, 1.],
+                    [-t, 1.],
+                    [-t, t],
+                    [-1., t],
+                    [-1., -t],
+                    [-t, -t],
+                ]
+            }
+            Self::Named(NamedSymbol::Wye) => vec![
+                [-0.3, -1.],
+                [0.3, -1.],
+                [0.3, -0.173205],
+                [1., 0.23094],
+                [0.7, 0.750555],
+                [0., 0.34641],
+                [-0.7, 0.750555],
+                [-1., 0.23094],
+                [-0.3, -0.173205],
+            ],
+            Self::Named(NamedSymbol::Chevron) => {
+                vec![[0., -1.], [0.92, 0.78], [0., 0.28], [-0.92, 0.78]]
+            }
+            Self::Custom { custom: vertices } => {
+                if !valid_contour(&vertices) {
+                    return Err(invalid());
+                }
+                vertices
+            }
+        })
+    }
+}
+
+fn valid_contour(v: &[[f64; 2]]) -> bool {
+    fn side([x, y]: [f64; 2], [u, w]: [f64; 2], [a, b]: [f64; 2]) -> f64 {
+        (u - x) * (b - y) - (w - y) * (a - x)
+    }
+    let n = v.len();
+    if !(3..=32).contains(&n) || v.iter().flatten().any(|p| p.abs() > 1.) {
+        return false;
+    }
+    // Require a simple perimeter so nonzero fill and crossing parity agree.
+    for i in 0..n {
+        let (a, b) = (v[i], v[(i + 1) % n]);
+        if side(a, b, v[(i + 2) % n]).abs() < 1e-10 {
+            return false;
+        }
+        for j in i + 2..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let (c, d) = (v[j], v[(j + 1) % n]);
+            if side(a, b, c) * side(a, b, d) <= 0.
+                && side(c, d, a) * side(c, d, b) <= 0.
+                && (0..2)
+                    .all(|k| a[k].max(b[k]) >= c[k].min(d[k]) && c[k].max(d[k]) >= a[k].min(b[k]))
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn contains_symbol(v: &[[f64; 2]], x: f64, y: f64, radius: f64, halo: f64) -> bool {
+    let mut inside = false;
+    let [mut ax, mut ay] = v[v.len() - 1].map(|p| p * radius);
+    for &[u, w] in v {
+        let (bx, by) = (u * radius, w * radius);
+        let (dx, dy) = (bx - ax, by - ay);
+        let t = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
+        if (x - ax - t * dx).hypot(y - ay - t * dy) <= halo + 1e-9 {
+            return true;
+        }
+        if (ay > y) != (by > y) && x < ax + (y - ay) * dx / dy {
+            inside = !inside;
+        }
+        (ax, ay) = (bx, by);
+    }
+    inside
 }
 
 struct Attributes {
+    vertices: Vec<[f64; 2]>,
     category: Option<String>,
     size: Option<f64>,
 }
@@ -182,10 +318,16 @@ impl Sources {
                     )?,
             ),
         };
-        if row.category.is_some() || size.is_some() {
+        let vertices = row
+            .symbol
+            .map(Symbol::vertices)
+            .transpose()?
+            .unwrap_or_default();
+        if row.category.is_some() || size.is_some() || !vertices.is_empty() {
             self.pending_attributes.insert(
                 id,
                 Attributes {
+                    vertices,
                     category: row.category,
                     size,
                 },
@@ -302,7 +444,7 @@ fn append_json(out: &mut Vec<u8>, value: &impl Serialize) -> Result<(), Value> {
 /// One persistent, synchronously committed owner. Identity and row admission
 /// are shared with the standalone CLI; only the browser's capacity is capped.
 pub struct Session {
-    hit_index: Option<(u32, semiotic_chart_core::interaction::SpatialIndex)>,
+    hit_index: Option<(u32, semiotic_chart_core::interaction::SpatialIndex, f64)>,
     engine: Engine,
     sources: Sources,
     labels: chart::Labels,
@@ -318,6 +460,7 @@ pub struct Session {
     /// revision.
     intent: Option<Value>,
     attributes: BTreeMap<u32, Attributes>,
+    symbol_count: usize,
 }
 
 /// How each stated aim stands on a scatterplot. It has no setting an aim
@@ -427,6 +570,7 @@ impl Session {
                 theme,
                 intent,
                 attributes: BTreeMap::new(),
+                symbol_count: 0,
             },
             req.commands,
         ))
@@ -456,7 +600,11 @@ impl Session {
         if self.revision() != revision {
             return None;
         }
-        if self.hit_index.as_ref().is_none_or(|(r, _)| *r != revision) {
+        if self
+            .hit_index
+            .as_ref()
+            .is_none_or(|(r, _, _)| *r != revision)
+        {
             let selected = self.engine.selected();
             let scene = self.scene();
             // A point is hit where it is drawn: at the radius the request states, or the one fitted to the plot.
@@ -475,18 +623,51 @@ impl Session {
                 } else {
                     0.0
                 };
+                let r = radius + halo;
                 (
                     id,
-                    HitShape::Point {
-                        x,
-                        y,
-                        radius: radius + halo,
+                    if self.vertices(id).is_some() {
+                        HitShape::Rect {
+                            x: x - r,
+                            y: y - r,
+                            width: 2. * r,
+                            height: 2. * r,
+                        }
+                    } else {
+                        HitShape::Point { x, y, radius: r }
                     },
                 )
             });
-            self.hit_index = Some((revision, SpatialIndex::new(hits)));
+            self.hit_index = Some((revision, SpatialIndex::new(hits), ring.size / 2.));
         }
-        Some(self.hit_index.as_ref()?.1.hit(x, y))
+        let (_, index, selection_halo) = self.hit_index.as_ref()?;
+        if self.symbol_count == 0 {
+            return Some(index.hit(x, y));
+        }
+        Some(index.hit_where(x, y, |id, shape| {
+            let HitShape::Rect {
+                x: left,
+                y: top,
+                width,
+                ..
+            } = shape
+            else {
+                return true;
+            };
+            let r = width / 2.;
+            let halo = if self.engine.selected() == Some(id) {
+                *selection_halo
+            } else {
+                0.
+            };
+            contains_symbol(
+                self.vertices(id).unwrap(),
+                x - left - r,
+                y - top - r,
+                r - halo,
+                halo,
+            )
+        }))
     }
 
     pub fn dispatch(&mut self, input: &[u8]) -> Result<u32, Value> {
@@ -550,10 +731,13 @@ impl Session {
                     .apply(expected, command)
                     .map_err(|e| self.sources.rejection(e))?;
                 for id in &removed {
-                    self.attributes.remove(id);
+                    if let Some(old) = self.attributes.remove(id) {
+                        self.symbol_count -= usize::from(!old.vertices.is_empty());
+                    }
                 }
                 for (id, attrs) in std::mem::take(&mut self.sources.pending_attributes) {
                     if self.engine.contains(id) {
+                        self.symbol_count += usize::from(!attrs.vertices.is_empty());
                         self.attributes.insert(id, attrs);
                     }
                 }
@@ -578,6 +762,13 @@ impl Session {
         self.theme
             .as_ref()
             .map_or_else(|| theme::default_theme(), |(theme, _)| theme)
+    }
+
+    fn vertices(&self, id: u32) -> Option<&[[f64; 2]]> {
+        self.attributes
+            .get(&id)
+            .map(|a| a.vertices.as_slice())
+            .filter(|v| !v.is_empty())
     }
 
     fn size(&self, id: u32) -> Option<f64> {
@@ -649,6 +840,13 @@ impl Session {
             }
             p.size_points(scale);
         }
+        if self.symbol_count > 0 {
+            for &(id, _, _) in &scene.marks {
+                if let Some(v) = self.vertices(id) {
+                    p.symbols.insert(id, v.to_vec());
+                }
+            }
+        }
         p
     }
 
@@ -659,6 +857,9 @@ impl Session {
         if let Some(rows) = output["rows"].as_array_mut() {
             for row in rows {
                 let id = row["id"].as_u64().expect("native row id") as u32;
+                if let Some(v) = self.vertices(id) {
+                    row["vertices"] = json!(v);
+                }
                 if let Some(reading) = chart.and_then(|p| p.readings.get(&id)) {
                     row["size"] = json!(reading.size);
                     row["radius"] = json!(reading.radius);
@@ -743,7 +944,8 @@ impl Session {
     /// or a non-append edit requests full resynchronization via JSON null.
     fn patch(&self, base_revision: u32) -> Value {
         // A new or evicted point can change a retained row's coincidence count.
-        if self.points.size.is_some() {
+        // The compact DOM patcher creates circles only.
+        if self.points.size.is_some() || self.symbol_count > 0 {
             return Value::Null;
         }
         let Some(change) = self.engine.patch_since(base_revision) else {

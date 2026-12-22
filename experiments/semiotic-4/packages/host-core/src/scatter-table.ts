@@ -4,7 +4,7 @@ type Cell = string | number | null | undefined
 /** The part of a scatter scene its data table reads. A live scene and a sealed snapshot both have it. */
 export interface TableScene {
   rows: readonly { id: number, x: number | null, y: number | null, category?: string,
-    size?: number | null, radius?: number | null, coincident?: number | null }[]
+    vertices?: [number, number][], size?: number | null, radius?: number | null, coincident?: number | null }[]
   sourceMap: readonly (readonly [number, string | number])[]
   presentation: {
     title: string

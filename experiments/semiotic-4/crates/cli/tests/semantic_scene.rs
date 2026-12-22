@@ -155,3 +155,49 @@ fn size_scale_refuses_conflicts_and_handles_extreme_finite_values() {
         32.
     );
 }
+
+#[test]
+fn symbol_ink_refines_overlapping_hits_and_survives_failed_edits() {
+    use semiotic4_scatter::Session;
+    let mut req = sized_request();
+    let rows = &mut req["commands"][0]["rows"];
+    rows[0]["symbol"] = json!("square");
+    rows[1]["symbol"] = json!("diamond");
+    rows[2]["symbol"] = json!("star");
+    rows[3]["symbol"] = json!({"custom":[[-1,-1],[1,0],[-1,1]]});
+    let mut s = Session::open(&serde_json::to_vec(&req).unwrap()).unwrap();
+    let before = s.scene_json().unwrap();
+    let scene: Value = serde_json::from_slice(&before).unwrap();
+    assert_eq!(scene["marks"].as_array().unwrap().len(), 3);
+    assert_eq!(scene["rows"][0]["vertices"].as_array().unwrap().len(), 4);
+    assert_eq!(s.hit(1, 0., 150.), Some(Some(1)));
+    assert_eq!(s.hit(1, 1.7, 150.), Some(Some(0)));
+    assert_eq!(s.hit(1, 6., 144.), Some(Some(0)));
+    assert_eq!(s.hit(1, 251., -5.), Some(None));
+    assert_eq!(s.hit(1, 229., -10.), Some(Some(3)));
+    for bad in [
+        json!("nope"),
+        json!({"custom":[[0,1],[1,0],[0,2]]}),
+        json!({"custom":[[0,0],[1,1],[0,1],[1,0]]}),
+        json!({"custom":[[0,0],[1,0],[-1,0]]}),
+    ] {
+        let command = json!({"op":"replace","expectedRevision":1,"rows":[{"id":"a","x":1,"y":1,"size":1,"symbol":"cross"},{"id":"b","symbol":bad}]});
+        assert!(s.dispatch(&serde_json::to_vec(&command).unwrap()).is_err());
+        assert_eq!(s.scene_json().unwrap(), before);
+    }
+    assert_eq!(
+        s.dispatch(br#"{"op":"select","expectedRevision":1,"id":"free"}"#),
+        Ok(2)
+    );
+    assert_eq!(s.hit(2, 1.7, 150.), Some(Some(1)));
+    assert_eq!(
+        s.dispatch(
+            br#"{"op":"update","expectedRevision":2,"row":{"id":"free","x":0,"y":2,"size":0}}"#
+        ),
+        Ok(3)
+    );
+    assert_eq!(s.hit(3, 0., 150.), Some(Some(1)));
+    assert_eq!(s.hit(2, 0., 150.), None);
+    let after: Value = serde_json::from_slice(&s.scene_json().unwrap()).unwrap();
+    assert!(after["rows"][1].get("vertices").is_none());
+}

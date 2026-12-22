@@ -27,7 +27,11 @@ export interface V3LineProps extends CommonProps {
   lineBy?: string
   colorBy?: string
 }
+const symbolSequence = ["circle", "triangle", "diamond", "star", "square", "chevron", "cross", "wye"] as const
+type SymbolName = typeof symbolSequence[number]
 export interface V3ScatterProps extends CommonProps {
+  symbolBy?: string
+  symbolMap?: Record<string, SymbolName>
   xAccessor?: string
   yAccessor?: string
   xLabel?: string
@@ -63,7 +67,7 @@ export interface V3ScatterRequest {
     | { size: SizeEncoding; radius?: never }
   )
   theme?: "semiotic"
-  commands: [{ op: "replace"; expectedRevision: 0; rows: Array<{ id: string; x: number; y: number; category?: string; size?: number | null }> }]
+  commands: [{ op: "replace"; expectedRevision: 0; rows: Array<{ id: string; x: number; y: number; category?: string; symbol?: SymbolName; size?: number | null }> }]
 }
 export interface SeriesOptions extends ProfileOptions {
   /** Fix palette positions across independently filtered or refreshed snapshots. */
@@ -391,7 +395,7 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
   const xy = ["xAccessor", "yAccessor", "xLabel", "yLabel", "colorBy"]
   admittedKeys(p, [...layoutFields, "data", "title", ...(line
     ? [...xy, "lineBy", "curve", "directLabel", "fillArea", "areaOpacity", "gapStrategy", "xExtent", "yExtent", "pointIdAccessor", "annotations"]
-    : scatter ? [...xy, "pointRadius", "pointOpacity", "sizeBy", "sizeRange"]
+    : scatter ? [...xy, "pointRadius", "pointOpacity", "sizeBy", "sizeRange", "symbolBy", "symbolMap"]
     : ["categoryAccessor", "valueAccessor", "categoryLabel", "valueLabel", "sort", "orientation", "valueExtent", "annotations"])], "")
   const { plot, legend, data, idField, identity } = input(p, options, scatter ? ["series", "sizeDomain", "sizeScale", "sizeLabel"] : line ? ["series"] : [])
   if (scatter) {
@@ -400,6 +404,21 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
     const field = p.colorBy === undefined ? undefined : name(p.colorBy, "", "colorBy")
     const series = seriesKeys(options.series, !!field)
     if (typeof p.sizeBy === "function") fail("sizeBy", "materialize the callback result as a numeric field")
+    const symbolField = p.symbolBy === undefined ? undefined : name(p.symbolBy, "", "symbolBy")
+    const assigned = new Map<string, SymbolName>()
+    const explicit = new Map<string, SymbolName>()
+    if (p.symbolMap !== undefined) {
+      if (!symbolField) fail("symbolMap", "supply a symbolBy field")
+      for (const [key, value] of Object.entries(record(p.symbolMap, "symbolMap"))) {
+        if (!symbolSequence.includes(value as SymbolName)) fail("symbolMap." + key, "use a named scatter symbol")
+        explicit.set(key, value as SymbolName)
+      }
+    }
+    function symbolFor(key: string) {
+      if (explicit.has(key)) return explicit.get(key)!
+      if (!assigned.has(key)) assigned.set(key, symbolSequence[assigned.size % symbolSequence.length])
+      return assigned.get(key)!
+    }
     const sizeField = p.sizeBy === undefined ? undefined : name(p.sizeBy, "", "sizeBy")
     const radius = p.pointRadius === undefined ? 5 : number(p.pointRadius, "pointRadius")
     const opacity = p.pointOpacity === undefined ? 0.8 : number(p.pointOpacity, "pointOpacity")
@@ -414,7 +433,7 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
       const raw = sizeField && own(row, sizeField)
       const size = raw == null ? null : number(raw, path + "." + sizeField)
       if (size !== null && size < 0) fail(path + "." + sizeField, "use a nonnegative size, for example the absolute amount")
-      return { id, x, y, ...(sizeField && { size }), ...(field && { category: series.add(own(row, field), path + "." + field) }) }
+      return { id, x, y, ...(symbolField && { symbol: symbolFor(String(own(row, symbolField))) }), ...(sizeField && { size }), ...(field && { category: series.add(own(row, field), path + "." + field) }) }
     })
     const colors = Object.fromEntries([...series.keys].map((key, index) => [key, "var(--semiotic-category-" + (index % 10 + 1) + ")"]))
     return { version: 2, plot, ...legend, idType: "string", capacity: Math.max(1, rows.length),

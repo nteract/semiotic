@@ -52,6 +52,18 @@ checkChartSvg(sizedFrame.svg, sizedFrame.scene)
 assert.deepEqual(sizedOwner.dispatch({ op: "update", expectedRevision: 2, row: { id: 2, size: NaN } }), { error: "invalidInput" })
 assert.deepEqual(sizedOwner.frame(), sizedFrame)
 sizedOwner.dispose()
+const symbols = ["circle", "triangle", "diamond", "star", "square", "chevron", "cross", "wye",
+  { custom: [[-1,-1],[1,0],[-1,1]] }]
+const symbolRequest = { ...base, capacity: symbols.length, points: { radius: 7 },
+  commands: [{ op: "replace", expectedRevision: 0, rows: symbols.map((symbol, id) => ({ id, symbol, x: id, y: id })) },
+    { op: "select", expectedRevision: 1, id: 2 }] }
+const shapes = runtime.createOwner(symbolRequest)
+const shaped = shapes.frame()
+assert.deepEqual(shaped.scene, JSON.parse(native("scene", symbolRequest)))
+assert.equal(shaped.svg, native("svg", symbolRequest))
+assert.deepEqual(shaped.scene.rows.map(r => r.vertices?.length ?? 0), [0,3,4,10,4,4,12,9,3])
+checkChartSvg(shaped.svg, shaped.scene)
+shapes.dispose()
 const held = runtime.createOwner(example)
 assert.deepEqual(held.frame().scene, JSON.parse(native("scene", example)))
 assert.equal(held.frame().svg, native("svg", example))

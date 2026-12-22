@@ -374,6 +374,8 @@ if (process.argv[2] === "--reference") {
   const [north, , , south] = fills(evidence(fromV3Chart("LineChart", sales, fixedSeries)))
   assert.ok(north && south && north !== south)
   assert.deepEqual(fills(evidence(dates)), [south])
+  const mapped = fromV3Chart("Scatterplot", { ...sized, symbolBy: "key", symbolMap: { t1: "star" } }, options)
+  assert.deepEqual(mapped.commands[0].rows.map(row => row.symbol), ["circle", "star", "triangle"])
   const dots = fromV3Chart("Scatterplot", scatter, fixedSeries)
   assert.equal(dots.points.colors.South, "var(--semiotic-category-2)")
   const points = evidence(dots, process.env.SEMIOTIC4_SCATTER_BIN)
@@ -551,6 +553,8 @@ if (process.argv[2] === "--reference") {
     ["LineChart", colorOnly, "colorBy"],
     ["LineChart", { ...sales, colorBy: "other" }, "colorBy"],
     ["Scatterplot", { ...scatter, data: sales.data }, "data[2].y"],
+    ["Scatterplot", { ...scatter, symbolMap: {} }, "symbolMap"],
+    ["Scatterplot", { ...scatter, symbolBy: "key", symbolMap: { t1: "evil" } }, "symbolMap.t1"],
     ["Scatterplot", { ...scatter, pointOpacity: 2 }, "pointOpacity"],
     ["Scatterplot", { ...scatter, sizeBy: "count" }, "sizeBy"],
     ["Scatterplot", { ...sized, sizeBy: d => d.units }, "sizeBy"],

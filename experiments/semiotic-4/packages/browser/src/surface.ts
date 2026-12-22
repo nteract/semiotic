@@ -4,7 +4,7 @@ import type { AnimationMark, AnimationFrame, AnimationSpec } from "./animation.j
 import { animatedSvg } from "./svg-marks.js"
 import { animatedCanvas } from "./canvas-animation.js"
 import { clippedMark } from "./core/clip-hit.js"
-import { markClip, paintCanvas, paintMarks } from "./core/scatter-canvas.js"
+import { containsPoint, markClip, paintCanvas, paintMarks } from "./core/scatter-canvas.js"
 import { themeValue } from "./core/theme.js"
 import { admitSvg } from "./core/svg-admission.js"
 
@@ -12,7 +12,7 @@ export type ScatterRenderer = "svg" | "canvas"
 interface Bounds { left: number, width: number, top: number, bottom: number }
 export interface ScatterSurface {
   element: SVGSVGElement | HTMLCanvasElement
-  motion(marks: AnimationMark[], spec: AnimationSpec): { paint(frame: AnimationFrame): void, dispose(): void }
+  motion(marks: AnimationMark[], spec: AnimationSpec, outlines: Map<string, [number, number][]>): { paint(frame: AnimationFrame): void, dispose(): void }
   hit(target: EventTarget | null, clientX: number, clientY: number): number | null
   bounds(id: number): Bounds | null
   patch(scene: ScatterScene, delta: ScatterDelta, chrome?: string): ScatterSurface
@@ -62,12 +62,12 @@ function svgSurface(doc: Document, frame: ScatterFrame): ScatterSurface {
   const element = parseSvg(doc, frame.svg, scene.sceneRevision)
   element.style.cssText = "display:block;max-width:100%;height:auto"
   const layer = element.querySelector<SVGSVGElement>('[data-layer="marks"]')!
-  const marks = new Map(Array.from(layer.querySelectorAll<SVGCircleElement>("circle"), node => [Number(node.dataset.recordId), node]))
+  const marks = new Map(Array.from(layer.querySelectorAll<SVGGraphicsElement>("[data-record-id]"), node => [Number(node.dataset.recordId), node]))
   const result: ScatterSurface = {
     element,
-    motion(targets, spec) { return animatedSvg(layer, targets, spec) },
+    motion(targets, spec, outlines) { return animatedSvg(layer, targets, spec, [], outlines) },
     hit(target, clientX, clientY) {
-      const mark = clippedMark(layer, "circle[data-record-id]", target, clientX, clientY)
+      const mark = clippedMark(layer, "[data-record-id]", target, clientX, clientY)
       return mark ? Number(mark.getAttribute("data-record-id")) : null
     },
     bounds(id) { return marks.get(id)?.getBoundingClientRect() ?? null },
@@ -142,12 +142,13 @@ function canvasSurface(doc: Document, initial: ScatterScene, hit?: ScatterHit): 
   describe(scene)
   paintCanvas(element, scene, win.devicePixelRatio || 1)
   const byId = new Map(scene.marks.map(mark => [mark[0], mark]))
+  const outlines = new Map(scene.rows.filter(row => row.vertices).map(row => [row.id, row.vertices!]))
   const radii = scene.presentation.size && new Map(scene.rows.map(row => [row.id, row.radius]))
   let motion: ReturnType<typeof animatedCanvas> | undefined
   const result: ScatterSurface = {
     element,
-    motion(targets, spec) {
-      motion = animatedCanvas(element, scene, targets, spec)
+    motion(targets, spec, contours) {
+      motion = animatedCanvas(element, scene, targets, spec, contours)
       return { paint: motion.paint, dispose() { motion?.dispose(); motion = undefined } }
     },
     hit(target, clientX, clientY) {
@@ -169,9 +170,9 @@ function canvasSurface(doc: Document, initial: ScatterScene, hit?: ScatterHit): 
         if (sample && "opacity" in sample && sample.opacity === 0) continue
         const cx = sample?.x ?? targetX
         const cy = sample?.y ?? targetY
-        const radius = (sample?.width === undefined ? radii?.get(id) ?? legend.radius : sample.width / 2) + (id === scene.selected ? halo : 0)
+        const radius = sample?.width === undefined ? radii?.get(id) ?? legend.radius : sample.width / 2
         if (sample && "reveal" in sample && typeof sample.reveal === "number" && x > cx - radius + 2 * radius * sample.reveal) continue
-        if ((x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2) return id
+        if (radius > 0 && containsPoint(x - cx, y - cy, radius, id === scene.selected ? halo : 0, outlines.get(id))) return id
       }
       return null
     },

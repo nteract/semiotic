@@ -120,6 +120,7 @@ function Transactions({ renderer, distributions, linked, restored, revision, boo
       chart = await mountScatterplot(element.current, {
         plot: linked ? { width: 265, height: 146 } : plot, ...(linked && { legend: false }),
         data: startView.points, idField: "id", xField: "day", yField: "items", categoryField: "region", sizeField: "magnitude",
+        ...(!linked && !distributions && { customMark: row => row.id === "Refund" ? "diamond" : "circle" }),
         labels: { title: "Orders by day", xLabel: "Day", yLabel: "Items", seriesLabel: "Orders" },
         points: {
           colors, fill: "#475561",
@@ -156,7 +157,7 @@ function Transactions({ renderer, distributions, linked, restored, revision, boo
       heatmap?.dispose()
       box?.dispose()
     }
-  }, [renderer, startView, linked])
+  }, [renderer, startView, linked, distributions])
 
   function show(clauses, nextCorrection = corrected) {
     try {
@@ -259,7 +260,7 @@ function Transactions({ renderer, distributions, linked, restored, revision, boo
         </div>
         {linked && ledger}
       </div>
-      {!empty && <p>Circle area shows the absolute amount. The gift and sale share a position. Use the arrow keys to read each one. The gift is worth zero, so it gets the smallest circle. {boxes ? "The box plot uses Canvas." : <RendererReference />}</p>}
+      {!empty && <p>{boxes ? "Circle area shows the absolute amount." : "The diamond marks the refund. Point size shows the absolute amount."} The gift and sale share a position. Use the arrow keys to read each one. The gift is worth zero, so it gets the smallest circle. {boxes ? "The box plot uses Canvas." : <RendererReference />}</p>}
       {linked && <DeliveryExercise />}
     </section>
   )

@@ -29,6 +29,10 @@ assert.ok(accepted > 0)
 
 const clear = command("clear")
 const zero = command("append", { row: { id: 0, x: -1, y: null } })
+for (const symbol of ["circle", "star", { custom: [[0,-1],[1,1],[-1,1]] }])
+  check(request([command("append", { row: { id: 1, symbol } })]), true, "point contour")
+for (const symbol of ["unknown", { custom: [[0,0],[1,1]] }, { custom: [[0,0],[1,1],[2,0]] }])
+  check(request([command("append", { row: { id: 1, symbol } })]), false, "bad contour")
 const selectNone = command("select", { id: null })
 const size = { domain: [0, 100], range: [2, 14], label: "Items" }
 const sized = command("replace", { rows: [{ id: 1, size: 0 }, { id: 2, size: null }, { id: 3 }] })

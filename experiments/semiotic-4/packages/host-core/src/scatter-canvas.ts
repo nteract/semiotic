@@ -5,7 +5,7 @@ interface CanvasAxis { label: string, ticks: readonly { pixel: number, label: st
 /** The part of a scatter scene a canvas paints. A live scene and a sealed snapshot variant both have it. */
 export interface CanvasScene {
   marks: readonly Mark[]
-  rows?: readonly { id: number, fill?: string, radius?: number | null }[]
+  rows?: readonly { id: number, fill?: string, radius?: number | null, vertices?: Outline }[]
   presentation: {
     viewport: { width: number, height: number }
     plotRect: { x: number, y: number, width: number, height: number }
@@ -165,6 +165,33 @@ export function paintCanvas(canvas: HTMLCanvasElement, scene: CanvasScene, dpr: 
   if (legend.measure) ctx.fillText(legend.measure, 15, baseline + 18)
 }
 
+type Outline = readonly [number, number][]
+
+export function tracePoint(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, vertices?: Outline) {
+  ctx.beginPath()
+  if (!vertices) return ctx.arc(x, y, radius, 0, 2 * Math.PI)
+  ctx.lineJoin = "round"
+  for (const [a, b] of vertices) ctx.lineTo(x + radius * a, y + radius * b)
+  ctx.closePath()
+}
+
+/** Narrow phase for workers and in-flight animation samples. */
+export function containsPoint(x: number, y: number, radius: number, halo: number, vertices?: Outline) {
+  if (!vertices) return x * x + y * y <= (radius + halo) ** 2
+  if (Math.max(Math.abs(x), Math.abs(y)) > radius + halo) return false
+  let [ax, ay] = vertices[vertices.length - 1].map(v => v * radius)
+  let inside = false
+  for (const [a, b] of vertices) {
+    const bx = a * radius, by = b * radius, dx = bx - ax, dy = by - ay
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
+    if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= halo + 1e-9) return true
+    if ((ay > y) !== (by > y) && x < ax + (y - ay) * dx / dy) inside = !inside
+    ax = bx
+    ay = by
+  }
+  return inside
+}
+
 /** Paint a new suffix over unchanged plot pixels at the existing transform. */
 export function paintMarks(ctx: CanvasRenderingContext2D, scene: CanvasScene, marks: readonly Mark[], rows = scene.rows) {
   const { legend, selected } = scene.presentation
@@ -178,13 +205,12 @@ export function paintMarks(ctx: CanvasRenderingContext2D, scene: CanvasScene, ma
   // A small plot draws a thinner ring than the theme's.
   ctx.lineWidth = scene.presentation.sizes?.selectionWidth ?? selection.width
   ctx.strokeStyle = selection.color
-  const styles = rows && new Map(rows.filter(row => row.fill || row.radius != null).map(row => [row.id, row]))
+  const styles = rows && new Map(rows.filter(row => row.fill || row.vertices || row.radius != null).map(row => [row.id, row]))
   for (const [id, x, y] of marks) {
     const style = styles?.get(id)
     ctx.fillStyle = style?.fill ?? legend.fill
     ctx.globalAlpha = legend.opacity ?? 1
-    ctx.beginPath()
-    ctx.arc(x, y, style?.radius ?? legend.radius, 0, 2 * Math.PI)
+    tracePoint(ctx, x, y, style?.radius ?? legend.radius, style?.vertices)
     ctx.fill()
     if (selected === id) { ctx.globalAlpha = 1; ctx.stroke() }
   }
