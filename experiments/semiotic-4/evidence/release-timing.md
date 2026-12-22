@@ -30,6 +30,23 @@ Ten of the eleven flags came from the two candidate-first trials. Both used the 
 
 [All trials](release-ci-2026-12-22.json) retain runner metadata, module and frame hashes and the unrounded p50 and p99 for each side. Within each frame, `trials` follows trial number and each array follows `columns`. Recomputing the report from the four separate uploads reproduced the combined artifact byte for byte.
 
+## Replication
+
+[Run 51096238501](https://github.com/nteract/semiotic/actions/runs/51096238501) used the same four module hashes, frame inputs and output bytes on another four machines. Rebuilding the combined report from the four uploaded trials again matched it byte for byte. The [replication data](release-ci-2026-12-22-repeat.json) uses the same columns as the first round.
+
+| Trial | Runner CPU | First snapshot | First side | First control | Unchanged flags | Slowdowns detected |
+| ---: | --- | --- | --- | --- | ---: | ---: |
+| 0 | EPYC 9V74 | Initial | Base | Same | 2/124 | 124/124 |
+| 1 | Xeon Platinum 8573C | Expanded | Base | Double | 2/124 | 124/124 |
+| 2 | EPYC 7763 | Initial | Candidate | Double | 5/124 | 124/124 |
+| 3 | EPYC 7763 | Expanded | Candidate | Same | 3/124 | 124/124 |
+
+**Across both rounds**, 23 of 992 unchanged comparisons (2.3%) crossed the allowance at p99, enough to flag seven of eight full runs. None of those 23 crossed it at p50. All 992 double solves were detected. The initial tile-map frame and expanded gauge frame flagged twice each. The expanded funnel frame flagged three times. Neither matrix frame flagged.
+
+As a sensitivity check, reversing the labels on the unchanged measurements puts 18 base p99 values more than 25% above the candidate, across seven runs. This uses the same samples and adds no independent trials. A few unusually slow calls on either side can change which frames trip the limit.
+
+The four candidate-first trials accounted for 18 flags and the four base-first trials for five. Only the EPYC 7763 ran both orders, with one base-first trial and two candidate-first trials. The next comparison should run both orders on each machine so that changing CPU, kernel or machine load cannot be mistaken for an order effect. Preserve the existing limits while checking whether smaller slowdowns can be detected reliably.
+
 ## Local rehearsal · 22 December 2026
 
 On an Apple M3 Pro with Node 22.23.2 and the WASM built from `4a6823a4f`, one of 496 unchanged comparisons exceeded 1.25×. That single frame flagged one of four runs. All 496 double solves exceeded the allowance. The initial force frame in the fourth run moved from 345,666 to 442,208 ns at p99 while its p50 moved from 305,500 to 307,084 ns. The machine was also running development checks. Treat this as a reproduction of tail noise on one machine. Keep fresh CI observations separate.

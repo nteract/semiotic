@@ -2,6 +2,10 @@
 
 Open **Regional dashboard** on the build being evaluated. Use `/features/linked-charts?reading=regional` under the preview root. This opens the same chart as **Regional transactions** on the linked charts page without showing the other ledger exercise first. Record the actual URL, commit and build before starting. Confirm that the initial comparison says South leads by $4. Restart with a fresh page for each pass.
 
+## Pilot evidence
+
+On 22 December 2026 the private preview of [PR #1918](https://github.com/nteract/semiotic/pull/1918), revision `ff20c010d`, was reported running successfully on an iPhone. This establishes a device smoke check. The iOS and browser versions, individual gestures, reading accuracy, first-answer time, confidence and later recall were unrecorded. Keep the automated WebKit replay separate from the device observation.
+
 ## Before the session
 
 Run the touch pass on a physical phone. Run the speech pass with a participant who uses the chosen screen reader, on their usual settings. The same person can do both. Keep independent notes for each pass. Ask permission to record observations and use an anonymous session code. Do not record personal data, audio or video by default.
