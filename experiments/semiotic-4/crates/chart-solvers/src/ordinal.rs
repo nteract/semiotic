@@ -287,24 +287,29 @@ impl Projection {
                         }
                     }
                 }
-                Shape::Path { points, .. } => {
-                    // A constant value is an arc in polar coordinates, even
-                    // for a group containing just one observation.
-                    if self == Self::Radial
-                        && points.len() == 2
-                        && points[0][1] == points[1][1]
-                        && points[0][0] != points[1][0]
-                    {
-                        let [[left, y], [right, _]] = [points[0], points[1]];
-                        let steps =
-                            ((angle(right) - angle(left)).abs() * 16.).ceil().max(2.) as usize;
-                        *points = (0..=steps)
-                            .map(|i| at([left + (right - left) * i as f64 / steps as f64, y]))
-                            .collect();
-                    } else {
-                        for p in points {
-                            *p = at(*p);
+                Shape::Path { points, closed } if self == Self::Radial => {
+                    // Subdivide before projection, including the closing edge
+                    // of a density. A wide violin can span more than half a
+                    // turn. Joining its endpoints with a chord cuts off the
+                    // category axis and can fill the opposite side instead.
+                    let mut projected = Vec::with_capacity(points.len());
+                    for (i, &[x, y]) in points.iter().enumerate() {
+                        projected.push(at([x, y]));
+                        if i + 1 == points.len() && !*closed {
+                            break;
                         }
+                        let [end_x, end_y] = points[(i + 1) % points.len()];
+                        let steps = ((angle(end_x) - angle(x)).abs() * 16.).ceil() as usize;
+                        for k in 1..steps {
+                            let t = k as f64 / steps as f64;
+                            projected.push(at([x + t * (end_x - x), y + t * (end_y - y)]));
+                        }
+                    }
+                    *points = projected;
+                }
+                Shape::Path { points, .. } => {
+                    for p in points {
+                        *p = at(*p);
                     }
                 }
                 _ => unreachable!(),

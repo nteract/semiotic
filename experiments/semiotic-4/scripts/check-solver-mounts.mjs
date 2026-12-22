@@ -254,6 +254,18 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
         await tip.waitFor({ state: "hidden" })
         await page.mouse.move(800, 500)
       }
+      if (orientation === "radial" && mount === "mountViolin") {
+        await page.evaluate(() => {
+          const { data } = window.owner.snapshot()
+          window.owner.reset({ ...data, groups: [data.groups[0]], bandwidth: 100, bins: 2, showIQR: false })
+        })
+        const box = await page.locator("main canvas").boundingBox()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height * 30 / plot.height)
+        await tip.waitFor({ timeout: 3000 })
+        assert.match(await tip.innerText(), /A · density · 5/)
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await tip.waitFor({ state: "hidden", timeout: 3000 })
+      }
       const filtered = await page.evaluate(() => {
         const owner = window.owner
         const { data } = owner.snapshot()

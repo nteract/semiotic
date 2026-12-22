@@ -421,6 +421,34 @@ fn projected_distributions_preserve_bounds_identities_and_empty_bands() {
 }
 
 #[test]
+fn wide_radial_violin_closes_along_both_value_arcs() {
+    let samples = json!([{"id":"lo","value":0},{"id":"hi","value":10}]);
+    for bins in [2, 64, 128] {
+        let data = json!({"groups":[{"id":"A","samples":samples}],"orientation":"radial",
+            "bins":bins,"bandwidth":100});
+        let violin = scene("violin", data);
+        let points = violin["marks"][0]["points"].as_array().unwrap();
+        // Both bounds of the filled distribution should cross the upward
+        // category ray at their respective radii, leaving the center empty.
+        let mut crossings = Vec::new();
+        for (a, b) in points.iter().zip(points.iter().cycle().skip(1)) {
+            let (x, y) = (a[0].as_f64().unwrap(), a[1].as_f64().unwrap());
+            let (u, v) = (b[0].as_f64().unwrap(), b[1].as_f64().unwrap());
+            if (x < 120.) != (u < 120.) {
+                let radius = 80. - (y + (120. - x) / (u - x) * (v - y));
+                if radius > 0. {
+                    crossings.push(radius);
+                }
+            }
+        }
+        crossings.sort_by(f64::total_cmp);
+        assert_eq!(crossings.len(), 2);
+        assert!((crossings[0] - 20.).abs() < 0.05);
+        assert!((crossings[1] - 80.).abs() < 0.05);
+    }
+}
+
+#[test]
 fn radial_swarm_cannot_collide_across_the_seam() {
     let groups:Vec<Value>=(0..4).map(|i|json!({"id":i.to_string(),"samples":[
         {"id":"a","value":0},{"id":"b","value":0},{"id":"c","value":0},{"id":"d","value":0.01}
