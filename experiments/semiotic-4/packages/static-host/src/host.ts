@@ -580,10 +580,10 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     const { scene } = next
     const rows = new Map(scene.rows.map(row => [row.id, row]))
     const targets: AnimationMark[] = scene.chart === "line"
-      ? scene.segments.flatMap(segment => segment.map(({ id, x, y }) => {
+      ? scene.segments.flatMap(segment => segment.map(({ id, x, y, spline }) => {
         const row = rows.get(id)!
         const diameter = 2 * (line?.radius(id) ?? 3)
-        return { id, x, y, kind: "point" as const, width: diameter, height: diameter,
+        return { id, x, y, ...(spline && { spline }), kind: "point" as const, width: diameter, height: diameter,
           value: "y" in row ? row.y! : undefined, fingerprint: JSON.stringify(row) }
       }))
       : scene.bars.map(bar => {

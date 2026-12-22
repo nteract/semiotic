@@ -1277,3 +1277,21 @@ fn signed_horizontal_bars_grow_along_the_value_axis() {
         close(mark["x"].as_f64().unwrap(), f64::from(x + 20) / 2.0);
     }
 }
+
+#[test]
+fn spline_retargets_from_the_sampled_controls_even_for_a_stationary_knot() {
+    let marks = |y| json!([{"id":"p","x":50,"y":90,"spline":[20,y,50,90,80,y]}]);
+    let mut m = open(
+        json!({"transition":{"durationMs":100,"easing":"linear","enter":"none"}}),
+        marks(90),
+    );
+    edit(&mut m, 100., marks(40));
+    let first = sample(&mut m, 150.);
+    assert_eq!(
+        first["marks"][0]["spline"],
+        json!([20., 65., 50., 90., 80., 65.])
+    );
+    let restart = edit(&mut m, 150., marks(75));
+    assert_eq!(restart["marks"][0]["spline"], first["marks"][0]["spline"]);
+    assert_eq!(sample(&mut m, 200.)["marks"][0]["spline"][1], 70.);
+}
