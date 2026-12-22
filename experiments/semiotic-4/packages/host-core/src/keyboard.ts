@@ -26,6 +26,20 @@ export function pointerMoved(event: PointerEvent, previous?: { x: number, y: num
     (!previous || previous.x !== event.clientX || previous.y !== event.clientY)
 }
 
+// A replacement moves real DOM focus, including the roving tab stop. Escape
+// may already have dismissed the reading on the corresponding old control.
+const quiet = new WeakSet<EventTarget>()
+
+export function focusControl(target: HTMLElement | SVGElement, preview = true) {
+  if (!preview) quiet.add(target)
+  try { target.focus({ preventScroll: true }) }
+  finally { if (!preview) quiet.delete(target) }
+}
+
+export function previewOnFocus(target: EventTarget | null) {
+  return target !== null && !quiet.has(target)
+}
+
 /** How many marks PageUp and PageDown move. */
 export const PAGE_STEP = 10
 

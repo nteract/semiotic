@@ -1,5 +1,5 @@
 import { buttonFocus, buttonHighlights, type ButtonFocus, type RowHighlights } from "./keyed-table.js"
-import { navigationIntent, rovingMarks } from "./keyboard.js"
+import { navigationIntent, previewOnFocus, rovingMarks } from "./keyboard.js"
 
 /** A series' position in the data can change independently of its palette position. */
 export interface NamedSeries {
@@ -166,8 +166,8 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
             pointer = label
             inspect(label)
           }
-          button.onfocus = () => {
-            if (updating) return
+          button.onfocus = event => {
+            if (updating || !previewOnFocus(event.currentTarget)) return
             keyboard = label
             inspect(label)
           }

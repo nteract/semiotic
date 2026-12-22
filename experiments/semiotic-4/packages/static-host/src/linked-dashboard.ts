@@ -7,7 +7,7 @@ type Keep = {
   readonly remaining: number
 }
 type Views = Record<string, LinkedView>
-type Focus = { view: string; kind: "legend" | "table" | "mark"; id: string | number }
+type Focus = { view: string; kind: "legend" | "table" | "mark"; id: string | number; preview?: boolean }
 
 export interface LinkedDashboardOptions {
   /** Limit distinct registered mounts, including the group still on screen. */
@@ -59,14 +59,17 @@ function edition(root: HTMLElement, scope: string, capacity: number) {
     },
     capture(active: Element): Focus | undefined {
       for (const [view, chart] of views) {
-        const label = legends.get(view)?.controls.focus?.read(active)
-        if (label !== undefined) return { view, kind: "legend", id: label }
+        const controls = legends.get(view)?.controls
+        const label = controls?.focus?.read(active)
+        if (label !== undefined) return { view, kind: "legend", id: label, preview: controls?.state().preview === label }
         const surface = chart.highlightSurface()
         const row = surface.tableFocus?.read(active)
         if (row !== undefined) return { view, kind: "table", id: row }
         if (!surface.element.contains(active)) continue
         const mark = chart.state().focused
-        if (mark) return { view, kind: "mark", id: mark.sourceId ?? mark.id }
+        const reading = mark?.sourceId ?? mark?.id
+        const id = surface.markId?.(active) ?? reading
+        if (id !== undefined) return { view, kind: "mark", id, preview: reading === id }
       }
     },
     restore(target: Focus | undefined, fallback?: HTMLElement) {
@@ -78,9 +81,9 @@ function edition(root: HTMLElement, scope: string, capacity: number) {
       if (!vacant()) return
       if (target) {
         const { view, kind, id } = target
-        if (kind === "legend") legends.get(view)?.controls.focus?.restore(id)
+        if (kind === "legend") legends.get(view)?.controls.focus?.restore(id, target.preview)
         else if (kind === "table") views.get(view)?.highlightSurface().tableFocus?.restore(id)
-        else views.get(view)?.highlightSurface().focusMark?.(id)
+        else views.get(view)?.highlightSurface().focusMark?.(id, target.preview)
       }
       if (vacant()) fallback?.focus({ preventScroll: true })
       if (vacant()) {

@@ -1,7 +1,7 @@
 import { observeSize } from "./observe-size.mjs"
 import { HostError } from "./dist/errors.js"
 import { hasRectFill, hasRectStroke, rectCanvas } from "./dist/rect-canvas.js"
-import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./dist/keyboard.js"
+import { cursorIndex, focusControl, navigationIntent, previewOnFocus, readingInput, rovingMarks } from "./dist/keyboard.js"
 import { keyedTable } from "./dist/keyed-table.js"
 import { keyboardTarget } from "./dist/semantic.js"
 import { admitSvg } from "./dist/svg-admission.js"
@@ -498,7 +498,7 @@ export function createRectView(container, options) {
     if (options.partition) pointer = null
     if (!input.fromKeyboard && (options.partition || event.target === inspected)) dismiss()
   })
-  on(shapes, "focusin", event => focusReading(event.target))
+  on(shapes, "focusin", event => { if (previewOnFocus(event.target)) focusReading(event.target) })
   on(shapes, "focusout", event => { if (event.target === inspected) dismiss() })
   on(shapes, "click", event => {
     const id = options.partition && event.detail ? partitionHit(event.clientX, event.clientY)
@@ -768,14 +768,18 @@ export function createRectView(container, options) {
     highlightSurface() {
       return {
         element: plot, tableFocus: table?.focus, highlightRows: table?.highlightRows,
-        focusMark(id) {
+        markId(active) {
+          const id = active.getAttribute("data-source-id")
+          return nodes.get(id)?.rect === active ? id : undefined
+        },
+        focusMark(id, preview = true) {
           if (!readable) return
           const target = bitmap ? committed.has(id) && plot : nodes.get(id)?.rect
           if (!target) return
           // Calling focus again on the same element emits no focus event.
           if (target.matches(":focus")) return focusReading(bitmap ? id : target)
           focusTarget = id
-          try { target.focus({ preventScroll: true }) } finally { focusTarget = undefined }
+          try { focusControl(target, preview) } finally { focusTarget = undefined }
         },
         readMarks: () => ({ evidence: { ...viewport, plot: { ...viewport.plot } }, rows: linkRows() }),
         contributorFrame: options.contributors && (() => heldContributors ?? options.contributors()),

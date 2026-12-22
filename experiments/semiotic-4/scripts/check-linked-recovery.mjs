@@ -17,6 +17,48 @@ export async function checkLinkedRecovery(page, { nodes, edges, plot }) {
     console.log("Four-view dashboard replacement peak", peak)
   }, snapshot, subsequent)
   await page.evaluate(restoreTypedIds)
+  await page.evaluate(restoreDismissedMarks)
+}
+
+// Escape clears the preview. It leaves the actual SVG element focused, so
+// the next arrow should still move from that mark after replacement.
+async function restoreDismissedMarks() {
+  const { createLinkedDashboard, mountChart } = await import("@semiotic-experiment/static-host")
+  const { mountIntersections, mountWaterfall } = await import("@semiotic-experiment/chart-feeds")
+  const host = document.body.appendChild(document.createElement("div"))
+  const dashboard = createLinkedDashboard(host)
+  const plot = { width: 300, height: 180 }
+  const options = { renderer: "svg", animation: false }
+  const data = ["A", "B", "C"].map((id, i) => ({ id, category: id, value: i + 1 }))
+  const show = () => dashboard.replace("keys", async (root, keep) => ({
+    bars: { chart: keep(mountChart(root, { chart: "bar", version: 3, plot, rows: data }, options)), members: "id" },
+    falls: { chart: keep(await mountWaterfall(root, { plot, idField: "id", data }, options)), members: "id" },
+    sets: { chart: keep(await mountIntersections(root, { sets: ["Clay", "Print", "Glass"],
+      data: ["Clay", "Print", "Glass"].map((label, i) => ({ id: data[i].id, sets: [label] })) })) }
+  }))
+  const press = key => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }))
+  try {
+    let group = await show()
+    for (const view of Object.keys(group.views)) {
+      const chart = () => group.views[view].chart
+      const surface = () => chart().highlightSurface()
+      const id = (await chart().semanticScene()).table.rows[1].id
+      surface().focusMark(id)
+      const active = document.activeElement
+      if (chart().state().focused?.id !== id) throw Error(view + " missing focus before Escape")
+      press("Escape")
+      if (document.activeElement !== active || chart().state().focused) throw Error(view + " failed to dismiss")
+      group = await show()
+      if (active.isConnected || surface().markId(document.activeElement) !== id ||
+          chart().state().focused || group.links.state()) throw Error(view + " lost focus or reopened a dismissed reading")
+      press("ArrowRight")
+      const moved = chart().state().focused
+      if (!moved || moved.id === id) throw Error(view + " did not continue from the restored mark")
+    }
+  } finally {
+    dashboard.dispose()
+    host.remove()
+  }
 }
 
 // Switch hosts, reorder handles, then reuse the displayed text as a string.
@@ -62,6 +104,9 @@ async function restoreTypedIds() {
     group = await show(["8", "7"])
     if (document.activeElement !== key() || group.links.checkpoint().locks.length)
       throw Error("External legend lost focus or acquired an unwanted lock")
+    key().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    group = await show(["7", "8"])
+    if (document.activeElement !== key() || group.links.state()) throw Error("Restored a dismissed legend preview")
     surface().focusMark("7")
     group = await show(["8", "9"])
     if (document.activeElement !== host.firstElementChild || group.links.state())

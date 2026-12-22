@@ -1,4 +1,5 @@
 import { observeSize } from "./observe-size.mjs"
+import { focusControl, previewOnFocus } from "./dist/keyboard.js"
 import { keyedTable } from "./dist/keyed-table.js"
 import { watchDisplay, systemInk } from "./dist/display.js"
 import { semanticBox } from "./dist/semantic.js"
@@ -153,6 +154,7 @@ function mount(kind, component) {
           tabStop = g
         }
         g.style.outline = "2px solid var(--record-focus)"
+        if (!previewOnFocus(g)) return
         show(i, g)
         observations.update({ hovered: null, focused: observed(i) })
       }
@@ -289,10 +291,11 @@ function mount(kind, component) {
         // The semantic anchor alone cannot describe a mirrored cell or a whole trajectory.
         const scale = (svg.clientWidth || width) / width
         return { element: stage, tableFocus: table.focus, highlightRows: table.highlightRows,
-          focusMark(id) {
+          markId(active) { return rows.find(row => row.g === active)?.id },
+          focusMark(id, preview = true) {
             const row = byId.get(id)
             if (row?.g.matches(":focus")) row.focusReading()
-            else row?.g.focus({ preventScroll: true })
+            else if (row) focusControl(row.g, preview)
           },
           subscribeGeometry: observations.subscribeGeometry,
           // A push can make a fully selected mark mixed without changing the

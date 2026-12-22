@@ -1,4 +1,4 @@
-import { cursorIndex, navigationIntent } from "./keyboard.js"
+import { cursorIndex, focusControl, navigationIntent } from "./keyboard.js"
 import type { SemanticEvidence, SemanticRow } from "./semantic.js"
 
 /** Membership uses the displayed reading, independent of keyboard navigation. */
@@ -22,7 +22,7 @@ export type RowHighlights = ReadonlyMap<string | number, RowHighlight>
 /** Use typed keys rather than DOM attributes or the position of a button. */
 export interface ButtonFocus {
   read(active: Element): string | number | undefined
-  restore(id: string | number): void
+  restore(id: string | number, preview?: boolean): void
 }
 
 export function buttonFocus<Id extends string | number>(buttons: ReadonlyMap<Id, HTMLButtonElement>,
@@ -31,12 +31,12 @@ export function buttonFocus<Id extends string | number>(buttons: ReadonlyMap<Id,
     read(active) {
       for (const [id, button] of buttons) if (active === button) return key(id)
     },
-    restore(target) {
+    restore(target, preview) {
       for (const [id, button] of buttons) {
         if (key(id) !== target) continue
         const details = button.closest("table")?.parentElement
         if (details?.tagName === "DETAILS") (details as HTMLDetailsElement).open = true
-        button.focus({ preventScroll: true })
+        focusControl(button, preview)
         return
       }
     }
@@ -47,7 +47,9 @@ export function buttonFocus<Id extends string | number>(buttons: ReadonlyMap<Id,
 export interface HighlightSurface {
   element: HTMLElement
   tableFocus?: ButtonFocus
-  focusMark?(id: string | number): void
+  /** SVG marks can own DOM focus after Escape has cleared the preview. */
+  markId?(active: Element): string | number | undefined
+  focusMark?(id: string | number, preview?: boolean): void
   legend?: {
     controls: import("./series.js").LegendControls
     series(row: LinkRow): string | undefined

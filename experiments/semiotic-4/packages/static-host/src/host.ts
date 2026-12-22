@@ -9,7 +9,7 @@ import { animatedSvg, animationStatus } from "./svg-marks.js"
 import { staticTable } from "./presentation.js"
 import { loadRowFeed } from "./runtime.js"
 import { HostError } from "./core/errors.js"
-import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./core/keyboard.js"
+import { cursorIndex, focusControl, navigationIntent, previewOnFocus, readingInput, rovingMarks } from "./core/keyboard.js"
 import { keyedTable, type LinkRow, type LinkSnapshot } from "./core/keyed-table.js"
 import { chartObservations, type ChartState, type ObservedMark } from "./core/observations.js"
 import { watchDisplay } from "./core/display.js"
@@ -456,7 +456,10 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   on("pointerover", showPointer)
   on("pointermove", showPointer)
   on("pointerdown", showPointer)
-  on("focusin", event => { input.useKeyboard(); show(event) })
+  on("focusin", event => {
+    input.useKeyboard()
+    if (previewOnFocus(event.target)) show(event)
+  })
   on("pointerout", () => { if (!input.fromKeyboard) hide() })
   on("focusout", hide)
   on("click", event => {
@@ -600,7 +603,10 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   return {
     /** The scene on screen. */
     scene() { return frame.scene },
-    highlightSurface() { return { element: plot, tableFocus: table?.focus, highlightRows: table?.highlightRows, readMarks } },
+    highlightSurface() {
+      return { element: plot, tableFocus: table?.focus, highlightRows: table?.highlightRows, readMarks,
+        markId(active: Element) { return svg.contains(active) ? active.getAttribute("data-source-id") ?? undefined : undefined } }
+    },
     inspection,
     /** Select the mark with this id, or clear the selection with null. Returns whether that mark is drawn. */
     select(id: string | null) {
@@ -612,7 +618,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       if (id !== selected) choose(id)
       return true
     },
-    focusMark(id: string) {
+    focusMark(id: string, preview = true) {
       if (!readable) return false
       if (surface) {
         if (!surface.box(id)) return false
@@ -625,8 +631,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       const target = roving.marks().find(node => node.getAttribute("data-source-id") === id)
       if (!target) return false
       input.useKeyboard()
-      target.focus({ preventScroll: true })
-      showTarget(target, null)
+      focusControl(target, preview)
+      if (preview) showTarget(target, null)
       return true
     },
     setMotion(controller?: AnimationController, next?: AnimationSpec) {
@@ -1183,7 +1189,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   function highlightSurface() {
     if (!presentation) throw Error("Wait for the chart to be ready before linking it")
     return { ...presentation.highlightSurface(), subscribeGeometry: observations.subscribeGeometry,
-      focusMark(id: string | number) { if (typeof id === "string") presentation?.focusMark(id) } }
+      focusMark(id: string | number, preview?: boolean) { if (typeof id === "string") presentation?.focusMark(id, preview) } }
   }
   // Membership follows the displayed frame while a paused owner accepts later updates.
   function displayedContributors() {
