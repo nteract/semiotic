@@ -386,11 +386,20 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
       surface = next
       animateScene(false)
       annotations?.paint(next.element, displayed.scene)
-      hideTooltip()
+      const id = keyboardReading()
+      if (id !== null) showTooltip(id)
+      else hideTooltip()
     } catch (error) {
       fail(error)
     }
     watchResolution()
+  }
+
+  // A resize can arrive just after an arrow press. Keep a live keyboard
+  // reading on the old surface until we can anchor it to the new one.
+  // Blur, Escape and pointer input can still dismiss it during a worker turn.
+  function keyboardReading() {
+    return keyboardHover && plot.matches(":focus") ? shownId : null
   }
 
   function commit(revision: number, dataChanged = true) {
@@ -406,7 +415,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
       if (animation.paused) animation.noteActivity()
       else sourceChanged = true
     }
-    if (revision !== presentedRevision && !animation?.paused) {
+    if (revision !== presentedRevision && !animation?.paused && (dataChanged || keyboardReading() === null)) {
       keyboardCursor = null
       hideTooltip()
     }
@@ -428,6 +437,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     const next = scatterSurface(doc, { scene, svg }, renderer, hit)
     const view = indexScene(scene)
     const updateTable = table.prepare(view)
+    const reading = nextReading(scene, stamp)
     hideTooltip()
     tooltip.setTheme(scene.presentation.theme)
     painter?.dispose()
@@ -463,8 +473,20 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     }
     animateScene(initial)
     annotations?.paint(next.element, scene)
-    if (focusAfterSelection !== null && focusAfterSelection === scene.selected) showTooltip(focusAfterSelection)
+    finishPresentation(reading)
+  }
+
+  function nextReading(scene: ScatterScene, stamp: MarkStamp) {
+    if (stamp.generation !== presentedMarks.generation) return null
+    if (focusAfterSelection !== null && focusAfterSelection === scene.selected) return focusAfterSelection
+    if (!displayed || scene.selected !== displayed.scene.selected) return null
+    const old = displayed.scene.plot
+    return scene.plot.width !== old.width || scene.plot.height !== old.height ? keyboardReading() : null
+  }
+
+  function finishPresentation(reading: number | null) {
     focusAfterSelection = null
+    if (reading !== null) showTooltip(reading)
     announce()
     scheduleResize()
   }
@@ -484,6 +506,8 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     const prior = displayed
     const scene = sceneFromDelta(prior.scene, prior.rows, delta, project)
     const updateTable = table.prepare({ scene, rows: prior.rows, sources: prior.sources }, delta)
+    const reading = nextReading(scene, stamp)
+    if (reading === null && shownId !== null) hideTooltip()
     painter?.dispose()
     const next = surface.patch(scene, delta, chrome)
     if (next !== surface) surface.element.replaceWith(next.element)
@@ -504,10 +528,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     if (inline) name(scene)
     animateScene(false)
     annotations?.paint(next.element, scene)
-    if (focusAfterSelection !== null && focusAfterSelection === scene.selected) showTooltip(focusAfterSelection)
-    focusAfterSelection = null
-    announce()
-    scheduleResize()
+    finishPresentation(reading)
   }
 
   function pointerMove(event: PointerEvent) {
