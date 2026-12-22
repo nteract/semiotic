@@ -211,6 +211,14 @@ export async function mountGeography(container, request, options, component, cus
       return -1
     } finally { ctx.restore() }
   }
+  function displayCells(row) {
+    const [subject, reading] = row.cells
+    if (row.value === null) return [subject, reading ?? "—"]
+    // Mixed measurements have a layer-qualified semantic cell. Format the
+    // underlying number so a label cannot hide it from the callback.
+    const value = frame.word("value", row.value)
+    return [subject, typeof reading === "string" ? row.layer + " · " + value : value]
+  }
   function present() {
     drawing = prepare(scene, Path, frame)
     images?.set(drawing.tiles)
@@ -248,7 +256,7 @@ export async function mountGeography(container, request, options, component, cus
       { source: options.source, sizes: size => frame.sizes(size), borrow: true, custom })
     scene = owner.snapshot()
     view = networkCanvasView(container, { name: "geoFrame", title, description, ...plot, frame,
-      draw, emphasize, pick, columns: geoColumns, cells: row => row.cells.map(c => frame.word("value", c ?? "—")),
+      draw, emphasize, pick, columns: geoColumns, cells: displayCells,
       tip: row => [row.label, row.value == null ? null : frame.word("value", row.value), row.detail].filter(v => v != null).join(" · "),
       semantics: (offset, limit) => readingPage({ component, frameType: "geo", title,
         width: scene.width, height: scene.height, columns: geoColumns }, drawing.visible, offset, limit) })
