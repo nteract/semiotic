@@ -255,6 +255,23 @@ function releasedPlot(p: Record<string, unknown>, data: unknown[], group: unknow
       margin.right = Math.max(margin.right, Math.min(reservation, outer - margin.left - 8))
     }
   }
+  if (p.directLabel && typeof p.lineBy === "string" && typeof p.margin !== "number") {
+    const config = p.directLabel === true ? {} : record(p.directLabel, "directLabel")
+    const side = config.position === "start" ? "left" : "right"
+    if (p.margin === undefined || p.margin === "auto" || own(record(p.margin, "margin"), side) === undefined) {
+      const size = config.fontSize === undefined ? 11 : number(config.fontSize, "directLabel.fontSize")
+      const y = name(p.yAccessor, "y", "yAccessor")
+      // Only series with a drawable endpoint contribute to V3's automatic margin.
+      const labels = new Set<string>()
+      for (const datum of data) {
+        if (!datum || typeof datum !== "object") continue
+        const row = datum as Record<string, unknown>
+        const label = own(row, p.lineBy)
+        if (typeof label === "string" && (own(row, y) != null || p.gapStrategy === "zero")) labels.add(label)
+      }
+      for (const label of labels) margin[side] = Math.max(margin[side], Array.from(label).length * size * 0.65 + 10)
+    }
+  }
   // V3 keeps a one-pixel plot even when the original margins exhaust a dimension.
   return {
     width: Math.max(1, outer - margin.left - margin.right),
