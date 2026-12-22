@@ -229,8 +229,11 @@ export function networkCanvasView(container, { name, title, description, width, 
   }
   function say(text) { if (status && status.textContent !== text) status.textContent = text }
 
-  function move(index) {
-    if (cursor === index) return
+  function move(index, byPointer = false) {
+    // A stationary cursor can change from hover to a spoken keyboard reading.
+    if (cursor === index && (index < 0 || pointer === byPointer)) return
+    pointer = byPointer
+    if (!pointer) pointerPosition = undefined
     cursor = index
     show()
     paint()
@@ -259,10 +262,9 @@ export function networkCanvasView(container, { name, title, description, width, 
       : (x - mark.x) ** 2 + (y - mark.y) ** 2 <= mark.r ** 2)
   }
   function point(event) {
-    pointer = true
     const index = hit(event)
-    if (index === cursor && marks[index]?.anchorAtPointer && tooltip.visible) tooltip.reposition(clientBox(marks[index]))
-    else move(index)
+    if (pointer && index === cursor && marks[index]?.anchorAtPointer && tooltip.visible) tooltip.reposition(clientBox(marks[index]))
+    else move(index, true)
   }
   if (readable) {
     on(canvas, "pointermove", point)
@@ -285,7 +287,6 @@ export function networkCanvasView(container, { name, title, description, width, 
     const intent = navigationIntent(event)
     if (!intent) return
     event.preventDefault()
-    pointer = false
     if (intent.kind === "dismiss") return move(-1)
     if (intent.kind === "axis") {
       const page = semantics(Math.max(cursor, 0), 1)
@@ -359,8 +360,6 @@ export function networkCanvasView(container, { name, title, description, width, 
       function focusMark(id) {
         const index = drawnIndex(id)
         if (!readable || index < 0) return
-        pointer = false
-        pointerPosition = undefined
         plot.focus({ preventScroll: true })
         move(index)
       }

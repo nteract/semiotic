@@ -146,7 +146,7 @@ function mount(kind, component) {
         hit.onpointermove = g.onpointermove
         hit.onpointerleave = g.onpointerleave
       }
-      g.onfocus = () => {
+      function focusReading() {
         if (tabStop !== g) {
           tabStop?.setAttribute("tabindex", "-1")
           g.setAttribute("tabindex", "0")
@@ -154,8 +154,9 @@ function mount(kind, component) {
         }
         g.style.outline = "2px solid var(--record-focus)"
         show(i, g)
-        observations.update({ focused: observed(i) })
+        observations.update({ hovered: null, focused: observed(i) })
       }
+      g.onfocus = focusReading
       g.onblur = () => {
         keyboardTarget = undefined
         g.style.outline = ""
@@ -174,7 +175,7 @@ function mount(kind, component) {
         else return
         e.preventDefault()
       }
-      return { id, cells: [label, value], shape, g, activate, boxes: g.querySelectorAll("[data-cell],[data-bar]") }
+      return { id, cells: [label, value], shape, g, activate, focusReading, boxes: g.querySelectorAll("[data-cell],[data-bar]") }
     }
     function render(restyle = false) {
       if (disposed) return
@@ -288,7 +289,11 @@ function mount(kind, component) {
         // The semantic anchor alone cannot describe a mirrored cell or a whole trajectory.
         const scale = (svg.clientWidth || width) / width
         return { element: stage, tableFocus: table.focus, highlightRows: table.highlightRows,
-          focusMark(id) { byId.get(id)?.g.focus({ preventScroll: true }) },
+          focusMark(id) {
+            const row = byId.get(id)
+            if (row?.g.matches(":focus")) row.focusReading()
+            else row?.g.focus({ preventScroll: true })
+          },
           subscribeGeometry: observations.subscribeGeometry,
           // A push can make a fully selected mark mixed without changing the
           // frame's selection. Only explicit writes replace that selection.

@@ -219,7 +219,7 @@ export function createRectView(container, options) {
       else tooltip.show(text, bounds, undefined, plot, id)
     }
     // A pointer reads the tooltip it is over; a keyboard is told.
-    if (previous !== id) {
+    if (previous !== id || (!pointer && mark && spokenId !== id)) {
       if (!pointer && mark) say(reading(mark), id)
       else say("")
     }
@@ -433,6 +433,12 @@ export function createRectView(container, options) {
       return undefined
     }
   }
+  function focusReading(target) {
+    input.useKeyboard()
+    pointer = null
+    if (bitmap) showId(target)
+    else inspect(target)
+  }
   // A chart nobody reads answers no pointer and no key.
   const on = (target, event, handler) => { if (readable) target.addEventListener(event, handler, { signal: listeners.signal }) }
   const activates = event => (event.key === "Enter" || event.key === " ") && !event.altKey && !event.ctrlKey && !event.metaKey
@@ -453,7 +459,7 @@ export function createRectView(container, options) {
       if (id !== null) choose(id)
       else if (selectedId !== null) choose(selectedId)
     })
-    on(plot, "focus", () => { input.useKeyboard(); pointer = null; showId(focusTarget ?? activeId ?? order[0] ?? null) })
+    on(plot, "focus", () => focusReading(focusTarget ?? activeId ?? order[0] ?? null))
     on(plot, "blur", () => { pointer = null; showId(null) })
     on(plot, "keydown", event => {
       if (activates(event) && event.target === plot) {
@@ -492,7 +498,7 @@ export function createRectView(container, options) {
     if (options.partition) pointer = null
     if (!input.fromKeyboard && (options.partition || event.target === inspected)) dismiss()
   })
-  on(shapes, "focusin", event => { input.useKeyboard(); pointer = null; inspect(event.target) })
+  on(shapes, "focusin", event => focusReading(event.target))
   on(shapes, "focusout", event => { if (event.target === inspected) dismiss() })
   on(shapes, "click", event => {
     const id = options.partition && event.detail ? partitionHit(event.clientX, event.clientY)
@@ -764,12 +770,12 @@ export function createRectView(container, options) {
         element: plot, tableFocus: table?.focus, highlightRows: table?.highlightRows,
         focusMark(id) {
           if (!readable) return
-          if (!bitmap) nodes.get(id)?.rect.focus({ preventScroll: true })
-          else if (committed.has(id)) {
-            focusTarget = id
-            plot.focus({ preventScroll: true })
-            focusTarget = undefined
-          }
+          const target = bitmap ? committed.has(id) && plot : nodes.get(id)?.rect
+          if (!target) return
+          // Calling focus again on the same element emits no focus event.
+          if (target.matches(":focus")) return focusReading(bitmap ? id : target)
+          focusTarget = id
+          try { target.focus({ preventScroll: true }) } finally { focusTarget = undefined }
         },
         readMarks: () => ({ evidence: { ...viewport, plot: { ...viewport.plot } }, rows: linkRows() }),
         contributorFrame: options.contributors && (() => heldContributors ?? options.contributors()),

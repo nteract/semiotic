@@ -27,7 +27,7 @@ async function restoreTypedIds() {
   const dashboard = createLinkedDashboard(host)
   const show = (ids, worker = false) => dashboard.replace("scatter", async (root, keep) => {
     const data = ids.map((id, x) => ({ id, x, y: x + 1 }))
-    const spec = { plot: { width: 320, height: 160 }, idType: typeof ids[0] === "string" ? "string" : "u32", capacity: 2, data }
+    const spec = { plot: { width: 320, height: 160 }, idType: typeof ids[0] === "string" ? "string" : "u32", capacity: ids.length, data }
     const options = { animation: false }
     const chart = keep(worker ? mountWorkerScatter(root, { version: 2, ...spec }, options) :
       await mountScatterplot(root, spec, options))
@@ -39,10 +39,19 @@ async function restoreTypedIds() {
     let group = await show([7, 8])
     const chart = () => group.views.points.chart
     const surface = () => chart().highlightSurface()
-    surface().focusMark(7)
-    group = await show([8, 7], true)
-    if (document.activeElement !== surface().element || chart().state().focused?.sourceId !== 7 ||
-        chart().state().selected) throw Error("Lost the numeric point or selected it")
+    for (const worker of [true, false]) {
+      for (const shiftKey of [false, true]) {
+        surface().focusMark(7)
+        group = await show([8, 7, 9], worker)
+        if (document.activeElement !== surface().element || chart().state().focused?.sourceId !== 7 ||
+            chart().state().selected) throw Error("Lost the numeric point or selected it")
+        surface().element.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey, bubbles: true }))
+        for (let i = 0; i < 60 && !chart().state().selected; i++) await new Promise(requestAnimationFrame)
+        if (chart().state().selected?.sourceId !== 9)
+          throw Error("Scatter navigation ignored restored focus, worker=" + worker + ", shift=" + shiftKey)
+      }
+    }
+    group = await show([8, 7, 9], true)
     surface().tableFocus.restore(7)
     group = await show([7, 8])
     if (surface().tableFocus.read(document.activeElement) !== 7) throw Error("Restored an internal handle")

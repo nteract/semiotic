@@ -293,6 +293,11 @@ export async function checkLinkedRecords(page, engine) {
     sets.select(null)
     if (group.state()) throw Error("An explicit clear left a mixed pin")
     window.recordLinks = group
+    window.focusRecord = id => {
+      sets.highlightSurface().focusMark(id)
+      const { hovered, focused } = sets.state()
+      return [hovered, focused?.id]
+    }
     window.removeRecords = () => {
       group.dispose()
       sets.dispose()
@@ -300,6 +305,7 @@ export async function checkLinkedRecords(page, engine) {
       host.remove()
       delete window.removeRecords
       delete window.recordLinks
+      delete window.focusRecord
     }
   })
   const host = page.locator("#record-check")
@@ -317,6 +323,14 @@ export async function checkLinkedRecords(page, engine) {
     assert.equal(await reading(), "sets")
     await page.keyboard.press("Escape")
     assert.equal(await host.locator("[data-link-highlights],[data-link-relation]").count(), 0)
+    await page.mouse.move(0, 0)
+    await record.hover()
+    const id = await page.evaluate(() => window.recordLinks.state().source.id)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.deepEqual(await page.evaluate(id => window.focusRecord(id), id), [null, id])
+      await page.keyboard.press("Escape")
+      assert.equal(await reading(), undefined)
+    }
     if (engine === "chromium") {
       await page.evaluate(() => window.recordLinks.pin({ view: "bars", id: "B" }))
       const layer = host.locator("[data-link-highlights]").first()
@@ -364,7 +378,14 @@ export async function checkLinkedFlow(page, { nodes, edges, plot }) {
       flow: { chart: flow },
       totals: { chart: totals, members: () => request.edges.map(edge => edge.id) },
     })
+    window.focusFlow = () => {
+      const id = flow.state().hovered?.id
+      flow.highlightSurface().focusMark(id)
+      const { focused, hovered } = flow.state()
+      return [id, focused?.id, hovered]
+    }
     window.removeFlow = () => {
+      delete window.focusFlow
       links.dispose()
       totals.dispose()
       flow.dispose()
@@ -380,6 +401,8 @@ export async function checkLinkedFlow(page, { nodes, edges, plot }) {
       await hoverCanvasReading(sankey, /ns · North → South · 5/)
       assert.equal(await host.locator("[data-link-highlights]").count(), 2)
       assert.equal(await host.locator('[data-link-relation="part-of"]').count(), 3, "both adjacent nodes and the total")
+      assert.deepEqual(await page.evaluate(() => window.focusFlow()), ["link:ns", "link:ns", null])
+      assert.match(await sankey.locator("[data-reading]").textContent(), /ns · North → South · 5/)
       await page.keyboard.press("Escape")
       await sankey.getByRole("tooltip").waitFor({ state: "hidden" })
       assert.equal(await host.locator("[data-link-highlights]").count(), 0)
@@ -581,6 +604,12 @@ export async function installCrossHighlightCheck() {
     require(surface.element.contains(document.activeElement) && (focused?.sourceId ?? focused?.id) === row.id,
       "could not restore keyboard focus to " + row.id)
     require(JSON.stringify(chart.state().selected) === JSON.stringify(previous.selected), "restoring focus changed selection")
+    if (["Histogram", "Heatmap", "WaterfallChart", "Treemap"].includes(component)) {
+      const next = page.table.rows.find(r => r.id !== row.id && r.shape?.width > 0 && r.shape?.height > 0)
+      require(next, "fixture needs a second drawn rectangle")
+      surface.focusMark(next.id)
+      require(chart.state().focused?.id === next.id && !chart.state().hovered, "repeated focus kept the old rectangle")
+    }
     document.activeElement.blur()
   }
   window.finishCrossHighlights = () => {

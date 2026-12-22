@@ -288,10 +288,11 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     const intent = navigationIntent(event)
     if (!active() || !displayed || !intent) return
     const ids = displayed.scene.presentation.accessibility.navigation
-    const selected = animation?.paused && shownId !== null ? shownId : displayed.scene.selected
+    // Restoring a reading moves focus independently of the committed selection.
+    const origin = (keyboardHover || animation?.paused) && shownId !== null ? shownId : displayed.scene.selected
     if (intent.kind === "axis" && semantics && presentedRevision === committedRevision) {
       const revision = presentedRevision
-      const rowIndex = selected === null ? -1 : displayed.scene.rows.findIndex(row => row.id === selected)
+      const rowIndex = origin === null ? -1 : displayed.scene.rows.findIndex(row => row.id === origin)
       const page = semantics(Math.max(0, rowIndex), 1)
       if (page) {
         event.preventDefault()
@@ -317,7 +318,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     // Without the axis reader, Shift and an arrow move in reading order.
     const step = intent.kind === "axis"
       ? { kind: intent.key === "ArrowRight" || intent.key === "ArrowDown" ? "next" as const : "previous" as const } : intent
-    const index = cursorIndex(step, selected === null ? -1 : ids.indexOf(selected), ids.length)
+    const index = cursorIndex(step, origin === null ? -1 : ids.indexOf(origin), ids.length)
     if (index !== null) select(ids[index])
   }
 
