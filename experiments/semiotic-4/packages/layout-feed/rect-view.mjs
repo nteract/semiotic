@@ -136,7 +136,9 @@ export function createRectView(container, options) {
   }
   let axes = svg("g", { "aria-hidden": "true" })
   const layer = svg("g", { "data-layer": "marks", fill: "#267582" })
-  const shapes = svg("g", {})
+  // Chromium can make a group with focus listeners a sequential tab stop.
+  // Only the current rectangle should receive Tab.
+  const shapes = svg("g", readable ? { tabindex: -1 } : {})
   const bitmap = options.renderer === "svg" ? undefined : rectCanvas(doc, options.partition ? ownsPoint : undefined)
   if (bitmap) {
     bitmap.setBounds({ x: -frame.x, y: -frame.y, width: outerWidth, height: outerHeight })
