@@ -203,12 +203,13 @@ export function createRectView(container, options) {
   const nodes = new Map()
   let order = []
   const committed = new Map()
-  let activeId = null, pointer = null, focusTarget
+  let activeId = null, pointer = null, keyboardOrigin = null
   let selectedId = null, selectionRing, selectionInk = "currentColor", forced = false
   let motionColor = "#162936"
   function showId(id) {
     const previous = activeId
     activeId = id
+    if (!pointer && id !== null) keyboardOrigin = id
     bitmap.select(id)
     const mark = committed.get(id), bounds = mark && bitmap.box(id)
     if (!bounds || wording === false) {
@@ -308,6 +309,7 @@ export function createRectView(container, options) {
     return null
   }
   function readPointer() {
+    if (keyboardOrigin !== null && !committed.has(keyboardOrigin)) keyboardOrigin = null
     if (pointer) showId(bitmap.hit(pointer.x, pointer.y))
     else if (activeId !== null) showId(committed.has(activeId) ? activeId : null)
   }
@@ -459,8 +461,8 @@ export function createRectView(container, options) {
       if (id !== null) choose(id)
       else if (selectedId !== null) choose(selectedId)
     })
-    on(plot, "focus", () => focusReading(focusTarget ?? activeId ?? order[0] ?? null))
-    on(plot, "blur", () => { pointer = null; showId(null) })
+    on(plot, "focus", () => { if (previewOnFocus(plot)) focusReading(activeId ?? order[0] ?? null) })
+    on(plot, "blur", () => { keyboardOrigin = pointer = null; showId(null) })
     on(plot, "keydown", event => {
       if (activates(event) && event.target === plot) {
         if (activeId === null || !committed.has(activeId)) return
@@ -474,10 +476,11 @@ export function createRectView(container, options) {
       input.useKeyboard()
       pointer = null
       if (intent.kind === "dismiss") { showId(null); return }
-      const index = order.indexOf(activeId)
+      const origin = activeId ?? keyboardOrigin
+      const index = order.indexOf(origin)
       let target
       if (intent.kind === "axis") {
-        const id = neighbour(intent.key, activeId, index)
+        const id = neighbour(intent.key, origin, index)
         if (committed.has(id)) { showId(id); return }
         target = cursorIndex({ kind: ["ArrowDown", "ArrowRight"].includes(intent.key) ? "next" : "previous" }, index, order.length)
       } else target = cursorIndex(intent, index, order.length)
@@ -769,17 +772,22 @@ export function createRectView(container, options) {
       return {
         element: plot, tableFocus: table?.focus, highlightRows: table?.highlightRows,
         markId(active) {
+          if (bitmap && active === plot) return keyboardOrigin ?? undefined
           const id = active.getAttribute("data-source-id")
           return nodes.get(id)?.rect === active ? id : undefined
         },
         focusMark(id, preview = true) {
           if (!readable) return
-          const target = bitmap ? committed.has(id) && plot : nodes.get(id)?.rect
-          if (!target) return
-          // Calling focus again on the same element emits no focus event.
-          if (target.matches(":focus")) return focusReading(bitmap ? id : target)
-          focusTarget = id
-          try { focusControl(target, preview) } finally { focusTarget = undefined }
+          if (bitmap) {
+            if (!committed.has(id)) return
+            focusControl(plot, false)
+            keyboardOrigin = id
+            focusReading(preview ? id : null)
+            return
+          }
+          const target = nodes.get(id)?.rect
+          if (target?.matches(":focus") && preview) focusReading(target)
+          else if (target) focusControl(target, preview)
         },
         readMarks: () => ({ evidence: { ...viewport, plot: { ...viewport.plot } }, rows: linkRows() }),
         contributorFrame: options.contributors && (() => heldContributors ?? options.contributors()),

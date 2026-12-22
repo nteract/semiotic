@@ -20,40 +20,46 @@ export async function checkLinkedRecovery(page, { nodes, edges, plot }) {
   await page.evaluate(restoreDismissedMarks)
 }
 
-// Escape clears the preview. It leaves the actual SVG element focused, so
-// the next arrow should still move from that mark after replacement.
+// Escape dismisses the reading. The next arrow should still move from the
+// focused mark after replacement, even when the renderer changes.
 async function restoreDismissedMarks() {
   const { createLinkedDashboard, mountChart } = await import("@semiotic-experiment/static-host")
   const { mountIntersections, mountWaterfall } = await import("@semiotic-experiment/chart-feeds")
   const host = document.body.appendChild(document.createElement("div"))
   const dashboard = createLinkedDashboard(host)
   const plot = { width: 300, height: 180 }
-  const options = { renderer: "svg", animation: false }
   const data = ["A", "B", "C"].map((id, i) => ({ id, category: id, value: i + 1 }))
-  const show = () => dashboard.replace("keys", async (root, keep) => ({
-    bars: { chart: keep(mountChart(root, { chart: "bar", version: 3, plot, rows: data }, options)), members: "id" },
-    falls: { chart: keep(await mountWaterfall(root, { plot, idField: "id", data }, options)), members: "id" },
+  const show = renderer => dashboard.replace("keys", async (root, keep) => ({
+    bars: { chart: keep(mountChart(root, { chart: "bar", version: 3, plot, rows: data }, { renderer, animation: false })), members: "id" },
+    falls: { chart: keep(await mountWaterfall(root, { plot, idField: "id", data }, { renderer, animation: false })), members: "id" },
     sets: { chart: keep(await mountIntersections(root, { sets: ["Clay", "Print", "Glass"],
       data: ["Clay", "Print", "Glass"].map((label, i) => ({ id: data[i].id, sets: [label] })) })) }
   }))
   const press = key => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }))
   try {
-    let group = await show()
-    for (const view of Object.keys(group.views)) {
+    for (const [view, from, to] of [
+      ["sets", "svg", "svg"],
+      ...["bars", "falls"].flatMap(view => [["svg", "svg"], ["svg", "canvas"], ["canvas", "svg"], ["canvas", "canvas"]]
+        .map(pair => [view, ...pair]))
+    ]) {
+      let group = await show(from)
       const chart = () => group.views[view].chart
       const surface = () => chart().highlightSurface()
-      const id = (await chart().semanticScene()).table.rows[1].id
+      const [, { id }, next] = (await chart().semanticScene()).table.rows
       surface().focusMark(id)
       const active = document.activeElement
       if (chart().state().focused?.id !== id) throw Error(view + " missing focus before Escape")
       press("Escape")
       if (document.activeElement !== active || chart().state().focused) throw Error(view + " failed to dismiss")
-      group = await show()
-      if (active.isConnected || surface().markId(document.activeElement) !== id ||
-          chart().state().focused || group.links.state()) throw Error(view + " lost focus or reopened a dismissed reading")
+      for (let swap = 0; swap < 2; swap++) {
+        group = await show(to)
+        if (active.isConnected || surface().markId(document.activeElement) !== id ||
+            chart().state().focused || group.links.state() || host.querySelector('[role="tooltip"]:not([hidden])'))
+          throw Error(view + " " + from + " to " + to + " lost focus or reopened a dismissed reading")
+      }
       press("ArrowRight")
-      const moved = chart().state().focused
-      if (!moved || moved.id === id) throw Error(view + " did not continue from the restored mark")
+      if (chart().state().focused?.id !== next.id)
+        throw Error(view + " " + from + " to " + to + " did not continue from the restored mark")
     }
   } finally {
     dashboard.dispose()
