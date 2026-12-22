@@ -1,8 +1,26 @@
 import assert from "node:assert/strict"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
+import { traceLine } from "../packages/static-host/dist/svg-marks.js"
+
+// The near-vertical middle span doubles back, so its endpoints alone
+// underestimate the reveal dash. Compare with the browser's own SVG metric.
 const [tarball] = process.argv.slice(2)
 await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
+  const d = []
+  const knots = [[0, 0], [200, 0], [200, 1], [400, 1]]
+  const points = knots.map(([x, y], i) => {
+    const [dx, dy] = i === 0 || i === 3 ? [0, 0] : [200 / 6, 1 / 6]
+    return { x, y, id: String(i), spline: [x-dx, y-dy, x, y, x+dx, y+dy] }
+  })
+  const pen = { moveTo: (x, y) => d.push("M" + x + " " + y), bezierCurveTo: (...args) => d.push("C" + args.join(" ")) }
+  const { length } = traceLine(pen, { points, curve: "cardinal" }, new Map())
+  const measured = await page.evaluate(d => {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
+    path.setAttribute("d", d)
+    return path.getTotalLength()
+  }, d.join(" "))
+  assert.ok(length > 438 && Math.abs(length - measured) < 0.2, [length, measured].join(" vs "))
   if (process.argv.includes("--measure")) {
     const timings = await page.evaluate(async () => {
       const { mountLine } = await import("@semiotic-experiment/static-host")

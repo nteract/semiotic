@@ -474,6 +474,11 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
     if (areaOpacity !== undefined && (areaOpacity < 0 || areaOpacity > 1)) fail("areaOpacity", "use 0 to 1")
     const xExtent = extent(p.xExtent, "xExtent", rows, r => r.y === null ? null : r.x)
     const yExtent = extent(p.yExtent, "yExtent", rows, r => r.y)
+    if (yExtent && (yExtent[0] > 0 || yExtent[1] < 0) && fillArea) {
+      const filled = Array.isArray(fillArea) ? new Set(fillArea) : undefined
+      if (rows.some(row => row.y !== null && (!filled || (row.series !== undefined && filled.has(row.series)))))
+        fail("yExtent", "include zero for the baseline of a filled series")
+    }
     return { version: 3, chart: "line", sort: "x", plot, ...legend, ...notes(p.annotations, true), labels: labels(p, "xLabel", "yLabel"), rows,
       ...(curve && curve !== "linear" && { curve }), ...(directLabel && { directLabel }),
       ...(fillArea && { fillArea }), ...(areaOpacity !== undefined && { areaOpacity }),

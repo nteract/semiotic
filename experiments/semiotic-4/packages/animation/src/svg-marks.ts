@@ -34,10 +34,27 @@ export function stepX(curve: LineCurve | undefined, from: number, to: number) {
   return curve === "stepBefore" ? from : curve === "stepAfter" ? to : curve === "step" ? (from + to) / 2 : undefined
 }
 
+// Chord and control-polygon lengths bound a cubic's arc. Subdivide only
+// for Canvas dashes in flight, with a hard limit even at a cusp.
+function cubicLength(ax: number, ay: number, bx: number, by: number,
+    cx: number, cy: number, dx: number, dy: number, depth = 0): number {
+  const chord = Math.hypot(dx - ax, dy - ay)
+  const polygon = Math.hypot(bx - ax, by - ay) + Math.hypot(cx - bx, cy - by) + Math.hypot(dx - cx, dy - cy)
+  if (depth >= 8 || polygon - chord <= 0.001) return (polygon + chord) / 2
+  const abX = (ax + bx) / 2, abY = (ay + by) / 2
+  const bcX = (bx + cx) / 2, bcY = (by + cy) / 2
+  const cdX = (cx + dx) / 2, cdY = (cy + dy) / 2
+  const leftX = (abX + bcX) / 2, leftY = (abY + bcY) / 2
+  const rightX = (bcX + cdX) / 2, rightY = (bcY + cdY) / 2
+  const mx = (leftX + rightX) / 2, my = (leftY + rightY) / 2
+  return cubicLength(ax, ay, abX, abY, leftX, leftY, mx, my, depth + 1)
+    + cubicLength(mx, my, rightX, rightY, cdX, cdY, dx, dy, depth + 1)
+}
+
 type Pen = Pick<CanvasRenderingContext2D, "moveTo" | "lineTo" | "bezierCurveTo" | "closePath">
 /** Both painters follow the same sampled knots. Translate the two handles with
  * their owner, so a change in paint never changes the tangent. */
-export function traceLine(ctx: Pen, run: Segment, samples: Map<string, MarkPaint>) {
+export function traceLine(ctx: Pen, run: Segment, samples: Map<string, MarkPaint>, measure = true) {
   const { curve, baseline, points } = run
   let reveal = 0, length = 0, alpha = 0
   let previous: LinePoint | MarkPaint | undefined
@@ -61,7 +78,7 @@ export function traceLine(ctx: Pen, run: Segment, samples: Map<string, MarkPaint
       const kx = s[2] + dx, ky = s[3] + dy
       if (previous) {
         ctx.bezierCurveTo(outX, outY, s[0]+dx, s[1]+dy, kx, ky)
-        length += Math.hypot(kx-prevX, ky-prevY)
+        if (measure) length += cubicLength(prevX, prevY, outX, outY, s[0] + dx, s[1] + dy, kx, ky)
       } else if (curve === "basis" && run.first && i === 0) {
         ctx.moveTo(x, y)
         ctx.lineTo(kx, ky)
@@ -192,7 +209,7 @@ export function animatedSvg(layer: SVGElement, targets: AnimationMark[], spec: A
           continue
         }
         const d: string[] = []
-        const { reveal, alpha } = traceLine(svgPath(d, segment.curve), segment, current)
+        const { reveal, alpha } = traceLine(svgPath(d, segment.curve), segment, current, false)
         segment.path.setAttribute("d", d.join(""))
         const maxOpacity = segment.baseline === undefined ? alpha : alpha * reveal
         if (reveal < 1 && segment.baseline === undefined) {
