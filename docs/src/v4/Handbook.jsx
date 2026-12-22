@@ -336,6 +336,13 @@ export default function Handbook() {
   let content
   const reading = path === "/features/linked-charts" && new URLSearchParams(location.search).get("reading")
   if (path === "/") content = <Home />
+  else if (reading === "regional") content = (
+    <article className="v4-quickstart v4-linked-dashboard">
+      <h1>Regional dashboard</h1>
+      <TransactionScatterDemo distributions linked />
+      <p><Link to={path}>Explore linked charts</Link></p>
+    </article>
+  )
   else if (reading === "orders" || reading === "books") content = (
     <article className="v4-quickstart">
       <h1>Read two ledgers</h1>

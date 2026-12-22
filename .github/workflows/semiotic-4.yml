@@ -111,6 +111,16 @@ jobs:
           node scripts/check-v4-docs-browser.mjs "$DOCS_ORIGIN"
           cd experiments/semiotic-4
           semiotic-xtask check docs-archive "$DOCS_ORIGIN"
+      - name: Prepare the separate observer sheet for this handbook
+        run: |
+          mkdir -p "$RUNNER_TEMP/observer"
+          cp experiments/semiotic-4/{REGIONAL-SESSION.md,examples/regional-session.html} "$RUNNER_TEMP/observer/"
+          git rev-parse HEAD > "$RUNNER_TEMP/observer/BUILD.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-regional-observer
+          path: ${{ runner.temp }}/observer/
+          if-no-files-found: error
       - name: Archive the verified public handbook
         run: tar -czf experiments/semiotic-4/target/handbook-v4.tar.gz -C experiments/semiotic-4/target/pages v4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

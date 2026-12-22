@@ -6,11 +6,21 @@ const originalDates = new Map(regionalOrders(false, true).map(row => [row.id, ro
 
 const signed = (n, format) => (n > 0 ? "+" : "") + format(n)
 
+function ComparisonTable({ caption, children }) {
+  return (
+    <div className="v4-change-scroll" role="region" aria-label={caption + " columns"} tabIndex={0}>
+      <table className="v4-change-table">
+        <caption>{caption}</caption>
+        {children}
+      </table>
+    </div>
+  )
+}
+
 function Totals({ change, format }) {
   const { before, after } = change
   return (
-    <table className="v4-change-table">
-      <caption>{change.unit === "USD" ? "Regional totals in USD" : "Stock totals in books"}</caption>
+    <ComparisonTable caption={change.unit === "USD" ? "Regional totals in USD" : "Stock totals in books"}>
       <thead><tr><th scope="col">{change.unit === "USD" ? "Region" : "Branch"}</th>
         <th scope="col">Before</th><th scope="col">After</th><th scope="col">Change</th></tr></thead>
       <tbody>{["left", "right"].map(side => (
@@ -19,7 +29,7 @@ function Totals({ change, format }) {
           <td>{signed(after[side] - before[side], format)}</td>
         </tr>
       ))}</tbody>
-    </table>
+    </ComparisonTable>
   )
 }
 
@@ -126,12 +136,11 @@ function DeliveryTask() {
         }}>
           {log ? "Hide delivery log" : "Show delivery log"}
         </button>
-        {log && <table className="v4-change-table">
-          <caption>Delivery log · opening stock excluded</caption>
+        {log && <ComparisonTable caption="Delivery log · opening stock excluded">
           <thead><tr>{["ID", "Books", "Before", "After"].map(name => <th key={name} scope="col">{name}</th>)}</tr></thead>
           <tbody>{slips.map(item => <tr key={item.id}><th scope="row">{item.id}</th>
             <td>{item.books}</td><td>{item.branch}</td><td>{item.corrected}</td></tr>)}</tbody>
-        </table>}
+        </ComparisonTable>}
       </div>
       <div className="v4-change-detail">
         <form noValidate onSubmit={check} onReset={reset} onChange={() => setFeedback("")}>

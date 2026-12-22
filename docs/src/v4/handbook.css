@@ -93,6 +93,7 @@ html[data-handbook] body {
   white-space: nowrap;
 }
 .hb-bar {
+  container-type: inline-size;
   position: sticky;
   top: 0;
   z-index: 40;
@@ -105,6 +106,7 @@ html[data-handbook] body {
   min-height: 65px;
   padding: 0 34px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
 }
@@ -844,14 +846,6 @@ html[data-handbook] body {
   .hb-home-section {
     margin-top: 24px;
   }
-  .hb-search-launch span {
-    display: none;
-  }
-  .hb-search-launch {
-    min-width: 34px;
-    justify-content: center;
-    padding: 5px;
-  }
   .hb-edition {
     font-size: 0.68rem;
     padding: 1px 5px;
@@ -889,9 +883,19 @@ html[data-handbook] body {
   }
 }
 
+@container (max-width: 36.25rem) {
+  .hb-search-launch span, .hb-search-launch kbd {
+    display: none;
+  }
+  .hb-search-launch {
+    width: auto;
+    min-width: 34px;
+    justify-content: center;
+    padding: 5px;
+  }
+}
 @media (max-width: 440px) {
   .hb-bar-inner {
-    flex-wrap: wrap;
     gap: 5px;
     padding-inline: 8px;
   }
@@ -907,6 +911,7 @@ html[data-handbook] body {
 .hb-notice dl,
 .hb-notice dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 .hb-notice dl > div {
   display: grid;

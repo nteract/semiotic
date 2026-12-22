@@ -151,7 +151,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1.5rem;
-  padding: 0.6rem 0.9rem;
+  padding: 0.6rem min(0.9rem, 4%);
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
 }
@@ -231,11 +231,14 @@
   outline-offset: 2px;
 }
 .v4-regional .v4-preview {
-  min-width: 8.5rem;
+  min-width: min(100%, 8.5rem);
   min-height: 1.4em;
 }
 .v4-linked-dashboard {
   max-width: 66rem;
+}
+.v4-linked-dashboard h1 {
+  overflow-wrap: anywhere;
 }
 .v4-linked-plots[aria-busy="true"] {
   pointer-events: none;
@@ -323,6 +326,9 @@
 .v4-order-bins [data-rect-chart] > :first-child {
   margin-inline: auto;
 }
+.v4-bin-members, .v4-change-detail {
+  container-type: inline-size;
+}
 .v4-bin-members button {
   display: grid;
   grid-template-columns: 1.15fr 2em 1fr;
@@ -340,6 +346,23 @@
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+}
+@container (max-width: 20rem) {
+  .v4-bin-members button {
+    grid-template-columns: 1fr auto;
+    overflow-wrap: anywhere;
+  }
+  .v4-bin-members button > span:last-child {
+    grid-column: 1 / -1;
+  }
+  .v4-change .v4-change-detail label {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .v4-change-detail label :is(select, input) {
+    width: 100%;
+    box-sizing: border-box;
+  }
 }
 .v4-bin-members button:hover,
 .v4-bin-members button:focus-visible {
@@ -466,9 +489,12 @@
   margin: 0.35rem 0;
   line-height: 1.45;
 }
+.v4-change-scroll {
+  overflow-x: auto;
+  margin-block: 0.7rem 0;
+}
 .v4-change-table {
   width: 100%;
-  margin-block: 0.7rem 0;
   border-collapse: collapse;
   font-size: 0.89rem;
 }
