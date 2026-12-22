@@ -88,6 +88,37 @@ impl RowFeed {
 }
 
 impl RowFeed {
+    pub fn horizontal_margin(&self) -> f64 {
+        self.evidence.horizontal_margin
+    }
+
+    /// Reproject the retained rows without advancing the data revision or
+    /// resetting event-time windows, held observations or computed statistics.
+    pub fn resize_width(
+        &mut self,
+        width: f64,
+        measured_text: f64,
+        mode: Mode,
+    ) -> Result<Vec<u8>, Error> {
+        if !(width > 0.0 && width <= 16_384.0 && (0.0..=1_000_000.0).contains(&measured_text)) {
+            return Err("invalidPlot");
+        }
+        let previous = std::mem::replace(&mut self.request.plot.width, width);
+        let previous_text = self.request.measured_text.replace(measured_text);
+        match prepare(&self.request, mode) {
+            Ok((output, evidence)) => {
+                self.reading.take();
+                self.evidence = evidence;
+                Ok(output)
+            }
+            Err(error) => {
+                self.request.plot.width = previous;
+                self.request.measured_text = previous_text;
+                Err(error)
+            }
+        }
+    }
+
     /// Replace the chart's theme and style rules, keeping its rows. The input
     /// is `{ "theme"?, "styleRules"? }`; a key left out returns to the
     /// built-in default. A refused restyle leaves the chart as it was.
@@ -259,13 +290,20 @@ mod reading_tests {
         assert!(feed.restyle(br#"{"theme":1234}"#, Mode::Scene).is_err());
         assert!(feed.reading.get().is_some());
         assert_eq!(feed.semantic_page(0, 1).unwrap(), first);
+        assert_eq!(feed.resize_width(0.0, 0.0, Mode::Scene), Err("invalidPlot"));
+        assert_eq!(feed.semantic_page(0, 1).unwrap(), first);
+        feed.resize_width(50.0, 0.0, Mode::Scene).unwrap();
+        assert!(feed.reading.get().is_none());
+        assert_ne!(feed.semantic_page(0, 1).unwrap(), first);
+        assert_eq!(feed.revision, 0);
+        let resized = feed.semantic_page(0, 1).unwrap();
         feed.restyle(b"{}", Mode::Scene).unwrap();
         assert!(feed.reading.get().is_none());
-        assert_eq!(feed.semantic_page(0, 1).unwrap(), first);
+        assert_eq!(feed.semantic_page(0, 1).unwrap(), resized);
         feed.push(br#"[{"id":"b","x":5,"y":1}]"#, Mode::Scene)
             .unwrap();
         assert!(feed.reading.get().is_none());
-        assert_ne!(feed.semantic_page(0, 1).unwrap(), first);
+        assert_ne!(feed.semantic_page(0, 1).unwrap(), resized);
         feed.push(br#"{"op":"clear"}"#, Mode::Scene).unwrap();
         assert!(feed.reading.get().is_none());
     }

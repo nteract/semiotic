@@ -447,6 +447,31 @@ export async function installCrossHighlightCheck() {
     if (overlapping.state()?.members[0] !== "7") throw Error("Leaving an empty key lost the previous mark pin")
   } finally { overlapping.dispose() }
   const checked = new Set()
+  const automatic = new Set()
+  const feeds = await import("@semiotic-experiment/chart-feeds")
+  const plot = { width: 320, height: 170 }
+  const x = { start: 0, step: 2, bins: 2 }
+  const records = await feeds.mountHistogram(host, { x, idField: "key", xField: "x" }, { animation: false })
+  // These native fixtures contain untraced totals, group-local sample IDs or
+  // anonymous counts. Supply record IDs through their dedicated input paths.
+  const inputs = ["a", "b"].map(sourceId => ({ sourceId, value: 1 }))
+  const trace = { unit: "events", aggregate: "count", revision: 1, inputs }
+  const cell = { series: ["One"], rows: [{ id: "Day", values: [2] }],
+    barTraces: [{ ...trace, category: "Day", series: "One" }] }
+  const data = inputs.map(({ sourceId }, i) => ({ id: sourceId, x: i, y: i }))
+  const counts = { data, x, xField: "x", idField: "id" }
+  const identified = {
+    BarChart: () => mountChart(host, { version: 3, chart: "bar", plot,
+      rows: [{ id: "Day", category: "Day", value: 2, barTrace: trace }] }, { animation: false }),
+    GroupedBarChart: () => feeds.mountGroupedBar(host, { plot, data: cell }),
+    StackedBarChart: () => feeds.mountStackedBar(host, { plot, data: cell }),
+    Histogram: () => feeds.mountHistogram(host, counts, { animation: false }),
+    Heatmap: () => feeds.mountHeatmap(host, { ...counts, y: x, yField: "y", aggregation: "count" }, { animation: false }),
+  }
+  for (const type of ["Dot", "Swarm", "Box", "Violin"]) {
+    identified[type + "Plot"] = () => feeds["mount" + type](host, { plot,
+      data: { groups: [{ id: "One", samples: [{ id: "a", value: 1 }, { id: "b", value: 3 }] }] } })
+  }
   window.checkCrossHighlights = async (component, chart, element, page) => {
     const require = (ok, reason) => { if (!ok) throw Error(component + " · " + reason) }
     const row = page.table.rows.find(({ shape }) => shape && (shape.kind === "rect"
@@ -464,6 +489,48 @@ export async function installCrossHighlightCheck() {
             ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value)
         require(mark && values(mark) === values(expected), "Committed reading differs from semantic row " + expected.id)
       }
+    }
+    if (!automatic.has(component) && component !== "TileMap") {
+      const target = identified[component] ? await identified[component]() : chart
+      try {
+        await target.ready
+        await verifyAutomatic(target, target === chart ? page : await target.semanticScene())
+      } finally { if (target !== chart) target.dispose() }
+    }
+    async function verifyAutomatic(target, scene) {
+      const retained = target.contributorFrame()
+      const visible = new Set(scene.table.rows.filter(({ shape }) => shape && (shape.kind === "rect"
+        ? shape.width > 0 && shape.height > 0 : shape.radius > 0)).map(r => r.id))
+      const sample = retained.marks.find(m => visible.has(m.id) && m.members.length)
+      require(sample, "Missing source IDs for the displayed marks")
+      const record = sample.members[0]
+      if (component === "DependencyForestChart") {
+        const node = retained.marks.find(m => m.id === JSON.stringify(["node", ["A"]]))
+        require(node?.members.join() === "ab,ca", "Lost incoming or outgoing edge")
+      }
+      if (component === "FlowMap")
+        require(retained.marks.length > 1 && retained.marks.every(m => m.members.join() === "seam"), "Lost a clipped route")
+      if (component === "ResolutionAtlasChart" || component === "BoundaryLoomChart")
+        for (const { id, members } of retained.marks) {
+          const [role, key] = JSON.parse(id)
+          const expected = role === "member" || role === "membership" ? key.at(-1) : key[0]
+          require(members.length === 1 && members[0] === expected, "Threshold changed source ID")
+        }
+      if (component === "DifferenceChart") require(sample.members.join() === "morning,evening", "Lost a span endpoint")
+      if (component === "GaugeChart" || component === "DistanceCartogram")
+        require(retained.marks.filter(m => /track|cost-ring/.test(m.id)).every(m => !m.members.length), "Linked a guide")
+      records.reset([{ key: record, x: 1 }])
+      const bin = records.contributorFrame().marks.find(m => m.members.length)
+      const direct = await linkCharts("retained", { target: { chart: target }, reference: { chart: records } })
+      try {
+        direct.pin({ view: "target", id: sample.id })
+        require(direct.state().matches.some(m => m.view === "reference" && m.relation === (sample.members.length > 1 ? "part-of" : "shared")),
+          "Automatic source failed to reach its record")
+        direct.preview({ view: "reference", id: bin.id })
+        require(direct.state().matches.some(m => m.view === "target" && m.id === sample.id &&
+          m.relation === (sample.members.length > 1 ? "part-of" : "shared")), "Automatic reverse match lost its sources")
+        automatic.add(component)
+      } finally { direct.dispose() }
     }
     const previous = chart.state()
     let calls = 0
@@ -510,11 +577,12 @@ export async function installCrossHighlightCheck() {
     require(!host.querySelector('[role="toolbar"]'), "Legend left behind on disposal")
   }
   window.finishCrossHighlights = () => {
+    records.dispose()
     reference.dispose()
     host.remove()
     delete window.checkCrossHighlights
     delete window.finishCrossHighlights
-    return [...checked].sort()
+    return { linked: [...checked].sort(), automatic: [...automatic].sort() }
   }
 }
 
@@ -538,6 +606,17 @@ export async function checkLiveHighlights() {
   }
   let linked
   try {
+    const { mountWaterfall } = await import("@semiotic-experiment/chart-feeds")
+    for (const mount of [mountScatterplot, mountWaterfall]) {
+      const owner = await mount(containers[0], { data: [{ key: "sale", x: 1, y: 2, value: 2 }],
+        idField: "key" }, { animation: false })
+      try {
+        require(owner.contributorFrame().marks[0].members.join() === "sale", "Ignored record column")
+        let refused = false
+        try { await owner.push({ x: 2, y: 3, value: 3 }) } catch (error) { refused = /record ID/.test(error.message) }
+        require(refused && owner.contributorFrame().marks.length === 1, "Generated a missing record ID")
+      } finally { owner.dispose() }
+    }
     let failed = false
     try { await linkCharts("ambiguous", { points: { chart: points } }) }
     catch (error) { failed = /contributors/.test(error.message) }

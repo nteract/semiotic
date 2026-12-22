@@ -52,6 +52,22 @@ shifts.push({ id: "D", wait: 22, team: "South", shift: "AM" })
 
 Give the status element `role="status"`. Keep keyboard focus under the reader's control. `follow` coalesces synchronous pushes, ignores hover and focus changes and returns an unsubscribe function. A paused view follows the displayed revision. A manual read refuses a disagreement between the committed data and the displayed revision.
 
+## Which records follow a mark
+
+The [packed browser comparison](../scripts/check-chart-answers.mjs) links 51 of 52 mounted charts in both directions without a `members` callback. This counts charts with an identified input path. A chart can only report records supplied to it. Two charts must use the same IDs for the same unit of observation.
+
+| Input | Automatic membership |
+| --- | --- |
+| Line and connected scatter | The authored point ID. A position generated on arrival or a computed window needs an explicit mapping. |
+| Scatterplot and waterfall | Set `idField` to the stable record column, even when it is named `id`. Every new row must supply it. A waterfall step represents its own change. |
+| Area, stacked area, bump and multi-axis line | Each reading along the path follows the corresponding input row. Added crossing points have no identity. |
+| Difference | Each span follows both endpoint rows. Both pieces of a crossing retain those endpoints. |
+| Bubble, quadrant, candle, radar, Likert, swimlane, pie, donut, funnel, gauge and word cloud | The supplied row ID. A gauge track has no membership. For orders behind a slice, supply the order IDs yourself. |
+| Maps with data | A geographic record keeps its ID across copies, clipped routes and camera changes. Cost rings and background tiles carry no data. TileMap alone needs an application mapping to associate a tile with records. |
+| Dependency forest, boundary loom and resolution atlas | A dependency node represents its incident edges. Edge readings retain their edge ID and membership readings their node ID across thresholds. |
+
+For example, two daily readings with IDs `mon` and `tue` can link directly to the span from Monday to Tuesday. To link those readings to individual sales, retain the sale IDs per day and pass them in [`members`](interaction.md#cross-highlighting-by-source-record). The regional dashboard does this for daily totals. It uses automatic membership for individual orders, traced regions, bins and boxes.
+
 ## Following a record into a summary or hierarchy
 
 For a box plot, violin, dot plot or swarm, set each sample’s `id` to the same source ID used by the other charts. IDs must be unique across groups for automatic linking. If two groups both start numbering at zero, supply an explicit `members` mapping. A single dot, swarm point or outlier carries its own sample ID. A violin density represents the entire group. Box marks use the [rank witnesses](chart-solvers.md#tracing-a-box-plot), including ties and both observations for interpolation. A quartile box joins the two quartile witnesses and a whisker line joins its two endpoints.

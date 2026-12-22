@@ -1,6 +1,6 @@
 # Moving a v3 React chart to the experimental adapter
 
-The `@semiotic-experiment/scatter-react/v3` entry exports `LineChart` and `BarChart`. Each takes a subset of the v3 high-level chart props plus a required `portable` option. Choose an inner plotting width and height, and identify each source record with a stable string. The native engine lays out its own margins, axes, ticks and labels around that plot.
+The `@semiotic-experiment/scatter-react/v3` entry exports `LineChart` and `BarChart`. Each takes a subset of the v3 high-level chart props and an optional `portable` object. Identify each source record with a stable string. The native engine lays out its own margins, axes, ticks and labels around that plot.
 
 ```tsx
 import { BarChart } from "@semiotic-experiment/scatter-react/v3"
@@ -16,26 +16,28 @@ export function RegionalChange() {
     categoryAccessor="account" valueAccessor="change"
     categoryLabel="Region" valueLabel="Change" valueExtent={[-5, 10]}
     orientation="horizontal" sort="desc"
-    portable={{ idField: "account", plot: { width: 360, height: 180 } }} />
+    portable={{ idField: "account", fitWidth: true }} />
 }
 ```
 
 | Surface | Admitted v3 behavior |
 | --- | --- |
-| Common props | Flat `data` array, plain-text `title`, field-name accessors. The identity field defaults to `id`. |
+| Common props | Flat `data` array, plain-text `title`, field-name accessors, `width`, `height`, `margin` and `showLegend`. The identity field defaults to `id`. A line can use `pointIdAccessor`. It must agree with `options.idField` if both are present. |
 | LineChart | Numeric or Date `xAccessor` and `yAccessor` (defaults `x` and `y`), `xLabel`, `yLabel`, `xExtent`, `yExtent`, `curve="linear"`, `gapStrategy="break"`. A missing or null y splits the path. Each x must be finite. The adapter requests a stable sort by x within each continuous segment. |
 | BarChart | `categoryAccessor` and `valueAccessor` (defaults `category` and `value`), `categoryLabel`, `valueLabel`, `valueExtent`, `orientation` and `sort`. Supply one row per string category with a finite signed or zero value. |
 | Scatterplot | Use the converter for x/y fields and labels, categorical `colorBy`, `pointOpacity` and either `pointRadius` or a numeric field named by `sizeBy` with optional `sizeRange`. Both coordinates must be present. |
 | GroupedBarChart and StackedBarChart | Use the converter with category and value fields, `groupBy` or `stackBy`, orientation and optional stack normalization. |
-| Portable options | `plot` in inner CSS pixels, optional `idField`, optional WASM `source` and server `fallback` frame. |
+| Portable options | Optional `plot` in inner CSS pixels, optional `idField`, optional WASM `source` and server `fallback` frame. The React wrappers also take `fitWidth` and a `tooltip` callback here. Both stay on the host. |
 
 To carry a scale across snapshots, pass two increasing finite bounds that include every drawable observation. A bar's `valueExtent` must also include zero. The adapter maps it to `yExtent` for vertical bars and `xExtent` for horizontal bars. The table always reads category first. A partial, clipping or empty-data range raises `V3ProfileError` because an expanding v4 domain would change the comparison.
 
 ### Moving a narrow plot
 
-When preserving the inner plot, pass the `width` and `height` from the released renderer’s `evidence.plot` as `options.plot`. The outer size includes room for the labels and legend. The v4 host measures those again. The converter refuses `margin` and `showLegend` with a field-specific remedy. It also refuses `animate`. Configure motion separately on the host.
+Omit `options.plot` to convert the outer size on all five profiles. The released default is 600 by 400, with margins of 50 above, 40 right, 60 below and 70 left. Without a legend that gives a 490 by 290 plot. Omit `margin`, use `"auto"`, give one number for every side or override individual sides. The title reserves at least 36 pixels above and a bottom axis label reserves at least 40 pixels below. The converter accounts for the default right legend, including multiple columns and the overflow summary. Set `showLegend: false` to reclaim that space.
 
-On both 3.15.2 and 3.15.3, the [two-series reference](../scripts/check-v3-profile.mjs) at 320 by 210 reserves 113 pixels on the right. Both an omitted margin and `"auto"` leave 137 by 100 for the plot. With `margin: 18`, the same key leaves 189 by 174. Those dimensions depend on the input and labels. On treemaps the reference checks both `nodeIdAccessor` and `nodeIDAccessor` against the same three node names. For v4 map the chosen key to each node’s `id` and to its children’s `parent`.
+To preserve a measured inner plot directly, pass the width and height from `evidence.plot` as `options.plot` and leave off the outer dimensions and margins. V4 lays out its own labels around the resulting plot. Use [`fitWidth`](static-chart.md#fitting-the-container) on supported browser charts to adapt to later container changes. Configure motion separately on the host.
+
+On both 3.15.2 and 3.15.3, the [two-series reference](../scripts/check-v3-profile.mjs) at 320 by 210 reserves 113 pixels on the right. Both an omitted margin and `"auto"` leave 137 by 100 for the plot. With `margin: 18`, the same key leaves 189 by 174. At 180 by 210 with default margins the legend leaves an 8-pixel plot. The converter limits the extra legend space while preserving the original margins. If the margins themselves consume the available space, each inner dimension has a one-pixel minimum. Outer dimensions must be positive. On treemaps the reference checks both `nodeIdAccessor` and `nodeIDAccessor` against the same three node names. For v4 map the chosen key to each node’s `id` and to its children’s `parent`.
 
 ## Testing a staged upgrade
 
@@ -212,6 +214,6 @@ The [clinic example](../../../docs/src/v4/ShiftExample.jsx) uses the same visit 
 
 The profile follows the released server renderer. For new v4 charts, use `value-desc` to rank by signed value. For a custom comparator, sort a copy of the rows and set `sort={false}`. For v3 streaming `auto` behavior, keep arrival order and use the v4 mount directly. [Static requests and retention](static-chart.md)
 
-Unknown props, functional accessors, duplicate identities, unresolved repeated categories, non-numeric measures, outer dimensions and callbacks also raise explicit errors. V4's visual defaults, domain padding, zero marker, margins and tooltip presentation differ from v3. The compatibility test measures point radii, gaps, segment direction, ranked category order and signed baselines against the 3.15.0 server renderer. Run `node scripts/check-v3-profile.mjs --reference ../.. 3.15.2` from the experiment to compare a built v3.15.2 checkout too. [Executable comparison](../scripts/check-v3-profile.mjs)
+Unknown props, functional accessors, duplicate identities, unresolved repeated categories, non-numeric measures, conflicting dimensions and callbacks also raise explicit errors. V4's visual defaults, domain padding, zero marker, margins and tooltip presentation differ from v3. The compatibility test measures point radii, gaps, segment direction, ranked category order and signed baselines against the 3.15.0 server renderer. Run `node scripts/check-v3-profile.mjs --reference ../.. 3.15.2` from the experiment to compare a built v3.15.2 checkout too. [Executable comparison](../scripts/check-v3-profile.mjs)
 
 For server rendering, call `fromV3Chart("BarChart", props, { idField, plot })` from `@semiotic-experiment/scatter-react/v3-profile`. This conversion entry runs independently of React and WASM. Pass the resulting JSON to `semiotic4-static frame` and supply the parsed result as `portable.fallback` with the matching data. The React adapter renders that SVG image and data table on the server, then attaches the interactive view after hydration. Supply a matching frame when replacing the data to keep the fallback current. [Static host and source examples](../README.md)

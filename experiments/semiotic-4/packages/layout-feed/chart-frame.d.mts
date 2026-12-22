@@ -131,9 +131,9 @@ export interface ChartFrameOptions {
   /** `false` shows no tooltip. A function words it; what it returns is shown as text. */
   tooltip?: false | ((reading: ChartReading) => string)
   /**
-   * Word the numbers on an axis or a value ramp. Grouped and unnormalized
-   * stacked bars also use value for the table and tooltip. Rust still decides which
-   * ticks fit, from the words it is given.
+   * Word numeric ticks and corresponding readings. Matrix charts use y for
+   * measurements and ordinal charts use value. A normalized scale formats
+   * shares only. Semantic cells and raw totals keep their original units.
    */
   format?: { x?(value: number): string; y?(value: number): string; value?(value: number): string }
   /** Called with `state()` after the hovered, focused or selected mark, or the data, changed. */
@@ -144,6 +144,7 @@ export interface ChartFrameOptions {
 
 /** The handle members every chart shares. */
 export interface ChartFrameHandle<Data> {
+  contributorFrame?(): { sourceRevision: number; marks: readonly { id: string; members: readonly (string | number)[] }[] }
   /** Advances on restyling that can change geometry without changing the data. */
   readonly geometryRevision?: number
   /** What the reader is doing: the hovered, focused and selected marks. The record is frozen. */

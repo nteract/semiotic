@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 
 export async function checkDashboardPaths(page, name) {
   const host = page.locator("main")
@@ -49,6 +50,48 @@ export async function checkDashboardPaths(page, name) {
       assert.match(await host.locator("table").textContent(), /Sud19/)
       assert.ok(!(await host.locator("table").textContent()).includes("€"))
     }
+    await page.evaluate(() => window.owner.dispose())
+  }
+  for (const mount of ["mountArea", "mountDot", "mountBox", "mountViolin"]) {
+    await page.evaluate(async ({ name, mount }) => {
+      const api = await import(name)
+      const data = mount === "mountArea"
+        ? { series: ["Paid"], rows: [2, 5, 3].map((value, i) => ({ id: "Day " + i, values: [value] })) }
+        : { groups: [{ id: "Paid", samples: [2, 5, 8].map((value, i) => ({ id: "sale" + i, value })) }] }
+      window.currency = "€"
+      window.owner = await api[mount](document.querySelector("main"),
+        { data, legend: false, fitWidth: true, plot: { width: 630, height: 190 } },
+        { format: { [mount === "mountArea" ? "y" : "value"]: value => window.currency + value } })
+    }, { name, mount })
+    const expected = mount === "mountViolin" ? /3 · samples, range €2 to €8/ : /€5/
+    for (const width of [270, 510]) {
+      await host.evaluate((el, width) => { el.style.width = width + "px" }, width)
+      await page.waitForFunction(width =>
+        Math.abs(Number(document.querySelector("main svg[data-furniture]").getAttribute("width")) - width) <= 2,
+        width, { timeout: 4000 })
+      const scene = await page.evaluate(() => window.owner.semanticScene())
+      assert.equal(scene.sourceRevision, 0)
+      assert.ok(scene.table.rows.some(r => typeof r.cells[1] === "number"))
+      assert.match(await host.locator("svg[data-furniture]").textContent(), /€/)
+      await hoverCanvasReading(host, expected)
+      await page.mouse.move(0, 0)
+      await host.getByRole("tooltip").waitFor({ state: "hidden" })
+    }
+    const table = await host.locator("table").textContent()
+    if (mount === "mountViolin") assert.doesNotMatch(table, /€3/)
+    else assert.match(table, /€5/)
+    if (mount === "mountBox") assert.match(table, /€2 to €8/)
+    // The adapter forwards a new formatter without replacing the data or solving again.
+    await page.evaluate(() => { window.currency = "USD " })
+    await hoverCanvasReading(host, mount === "mountViolin" ? /3 · samples, range USD 2 to USD 8/ : /USD 5/)
+    await page.mouse.move(0, 0)
+    await host.getByRole("tooltip").waitFor({ state: "hidden" })
+    await page.evaluate(() => window.owner.setTheme())
+    const refreshed = await host.locator("table").textContent()
+    assert.doesNotMatch(refreshed, /€/)
+    if (mount === "mountBox") assert.match(refreshed, /USD 2 to USD 8/)
+    if (mount !== "mountViolin") assert.match(refreshed, /USD 5/)
+    assert.equal(await page.evaluate(() => window.owner.semanticScene().sourceRevision), 0)
     await page.evaluate(() => window.owner.dispose())
   }
   await host.evaluate(el => { el.style.width = "" })

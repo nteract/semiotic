@@ -15,6 +15,7 @@ export interface ConnectedScatterRequest {
   yExtent?: LineRequest["yExtent"]
   drawTitle?: LineRequest["drawTitle"]
   plot?: { width: number; height: number }
+  fitWidth?: boolean
   labels?: Partial<StaticLabels>
   animation?: LineRequest["animation"]
   /** A theme object or a preset's name, resolved as the line it is drawn as resolves it. */
@@ -42,7 +43,7 @@ type MountOptions = Omit<NonNullable<Parameters<typeof mountLine>[2]>, "onChartC
   onChartChange?: (chart: MountedConnectedScatterplot | null) => void
 }
 
-const requestKeys = ["data", "capacity", "plot", "labels", "animation", "theme", "styleRules", "intent", "mode", "inline", "axes", "legend", "orderField", "direction", "annotations", "xExtent", "yExtent", "drawTitle"]
+const requestKeys = ["data", "capacity", "plot", "fitWidth", "labels", "animation", "theme", "styleRules", "intent", "mode", "inline", "axes", "legend", "orderField", "direction", "annotations", "xExtent", "yExtent", "drawTitle"]
 
 function point(record: Record<string, unknown>, orderField?: string) {
   for (const key of Object.keys(record)) {

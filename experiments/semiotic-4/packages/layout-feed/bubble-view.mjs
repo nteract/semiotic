@@ -151,11 +151,15 @@ export async function mountBubble(container, request = {}, options = {}) {
     ({ points, scales } = solve(rows, maxRadius))
     view = networkCanvasView(container, {
       name: "bubble", title, description, width, height, semantics, draw, emphasize, columns, frame,
-      dataTable: { columns: ["Point", "X", "Y", "Size"], cells: mark => [mark.id, mark.sourceX, mark.sourceY, mark.size] }
+      cells: mark => [mark.id, frame.word("value", mark.size)],
+      tip: mark => mark.id + " · " + frame.word("value", mark.size),
+      dataTable: { columns: ["Point", "X", "Y", "Size"], cells: mark =>
+        [mark.id, frame.word("x", mark.sourceX), frame.word("y", mark.sourceY), frame.word("value", mark.size)] }
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })
     present()
     return members.handle({
+      contributorFrame: () => members.byId(rows),
       semanticScene(offset, limit) {
         guard()
         return semantics(offset, limit)

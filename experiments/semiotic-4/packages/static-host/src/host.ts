@@ -54,6 +54,22 @@ function runCleanup(...steps: (() => void)[]) {
   if (errors.length > 1) throw new AggregateError(errors, "Chart cleanup failed")
 }
 
+/** Measure the same words and fonts that the renderer drew. Only requests
+ * and theme changes can change them, so a push never reparses the SVG here. */
+function measureWords(doc: Document, frame: StaticFrame) {
+  const svg = admitSvg(doc, frame.svg)
+  const ctx = doc.createElement("canvas").getContext("2d")
+  if (!ctx) return frame.scene.viewport.width
+  let width = 0
+  for (const text of svg.querySelectorAll('[data-layer="labels"] text, [data-layer="legend"] text')) {
+    const family = text.getAttribute("font-family") ?? svg.getAttribute("font-family")
+    ctx.font = (text.getAttribute("font-weight") ?? "400") + " " + text.getAttribute("font-size") + "px " + family
+    const metrics = ctx.measureText(text.textContent ?? "")
+    width = Math.max(width, Number(text.getAttribute("x")) + Math.max(metrics.width, metrics.actualBoundingBoxRight))
+  }
+  return Math.ceil(width) + 4
+}
+
 function svgFor(doc: Document, frame: StaticFrame, canvas = false, readable = true) {
   // The engine's markup reaches the page through the same fixed vocabulary as every other chart.
   const svg = admitSvg(doc, frame.svg)
@@ -798,6 +814,45 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   let generation = 0
   let geometryRevision = 0
   let pendingStyle = false
+  let stopFit: (() => void) | undefined
+  let available = 0
+  let maxWidth = 0
+  let measuredText: number | undefined
+  function fit(feed: Awaited<ReturnType<typeof loadRowFeed>>, frame: StaticFrame) {
+    if (!available || !maxWidth) return frame
+    const space = Math.floor(available - feed.horizontalMargin!)
+    // If the labels alone exceed the host, keep a readable plot and let CSS scale it.
+    const width = space > 0 ? Math.min(maxWidth, space) : maxWidth
+    const remeasure = measuredText === undefined
+    measuredText ??= measureWords(element.ownerDocument, frame)
+    return width === frame.scene.plot.width && !remeasure ? frame : feed.resizeWidth(width, measuredText)
+  }
+  function fitRequest(feed: Awaited<ReturnType<typeof loadRowFeed>>, input: ChartRequest, initial: StaticRequest) {
+    if (input.fitWidth && !feed.canResize) throw new TypeError("fitWidth requires a responsive static host WASM build")
+    const frame = openMounted(feed, initial)
+    stopFit?.()
+    stopFit = undefined
+    measuredText = undefined
+    maxWidth = input.fitWidth ? frame.scene.plot.width : 0
+    if (!maxWidth) return frame
+    const measure = () => {
+      const style = element.ownerDocument.defaultView!.getComputedStyle(element)
+      return Math.max(0, element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight))
+    }
+    available = measure()
+    stopFit = observePlotResize(element, () => {
+      const width = measure()
+      if (!active || !owner || !presentation || !width || width === available) return
+      available = width
+      if (animation?.paused) return
+      const before = owner.push([])
+      const after = fit(owner, before)
+      if (after === before) return
+      pendingStyle = true
+      present(after, 0, true)
+    })
+    return fit(feed, frame)
+  }
   let restoring = false
   function onInspect() {
     if (presentation && !restoring) observations.update(presentation.inspection())
@@ -829,16 +884,20 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   let spec = selectAnimation(explicitAnimation, request.animation)
   let source = options.animationSource
   let configKey = JSON.stringify(spec ?? false)
+  // Resuming, replacing and disabling motion all publish the latest retained frame.
+  function resumePresentation() {
+    if (!owner || !presentation) return
+    unpresentedCommits = 0
+    const before = owner.push([])
+    const frame = fit(owner, before)
+    if (frame !== before) pendingStyle = true
+    present(frame, pendingOffered, true)
+    pendingOffered = 0
+  }
   function attach() { return spec ? attachAnimation(element, spec, {
     source,
     paint: sample => presentation?.paint(sample),
-    onResume() {
-      if (owner && presentation) {
-        unpresentedCommits = 0
-        present(owner.push([]), pendingOffered, true)
-        pendingOffered = 0
-      }
-    },
+    onResume: resumePresentation,
     onError: error => presentation?.motionError(error)
   }) : undefined }
   let animation = attach()
@@ -853,11 +912,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     source = wasm
     animation = attach()
     presentation?.setMotion(animation, spec)
-    if (owner && presentation) {
-      unpresentedCommits = 0
-      present(owner.push([]), pendingOffered, true)
-      pendingOffered = 0
-    }
+    resumePresentation()
   }
   // Read now so that a refused mode or inline throws from the mount call, as a refused tooltip does.
   let setting = readSetting(request, wording).setting
@@ -869,7 +924,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   /** Validate a request and split it into what the engine draws and what the host overlays. */
   function prepare(input: ChartRequest) {
     if ("rows" in input && "data" in input) throw new Error("Supply one dataset per chart")
-    const { animation: _presentation, annotations, direction, mode: _mode, inline: _inline, ...stated } = input
+    const { animation: _presentation, annotations, direction, mode: _mode, inline: _inline, fitWidth, ...stated } = input
+    if (fitWidth !== undefined && typeof fitWidth !== "boolean") throw TypeError("fitWidth expects a boolean")
     if (direction !== undefined && (typeof direction !== "boolean" || input.chart !== "line"))
       throw new TypeError("Only line paths take a boolean direction cue")
     const { setting, engine } = readSetting(input, wording)
@@ -910,7 +966,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const initial = first.initial
     const layer = annotationLayer = annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations ?? [], direction)
     const inspect = loaded.semanticScene
-    const mounted = display(element, openMounted(loaded, initial), animation, spec, layer,
+    const mounted = display(element, fitRequest(loaded, request, initial), animation, spec, layer,
       inspect && ((offset, limit) => unpresentedCommits ? undefined : inspect(offset, limit)), options.renderer !== "svg",
       { tooltip: wording, onInspect, observations, inline: setting.inline, reading: setting.reading })
     if (!active) { mounted.dispose(); throw disposed() }
@@ -932,6 +988,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   // Legacy callers may only use the cleanup function and its visible status.
   void ready.catch(error => {
     if (!active) return
+    stopFit?.()
     status.fail("Interactive chart unavailable.", error)
     options.onChartError?.(error)
   })
@@ -945,20 +1002,24 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     owner = undefined
     animation = undefined
     presentation = undefined
-    runCleanup(() => motion?.dispose(), () => mounted?.dispose(), () => observations.dispose(), () => status.element.remove(),
+    runCleanup(() => stopFit?.(), () => motion?.dispose(), () => mounted?.dispose(), () => observations.dispose(), () => status.element.remove(),
       () => { if (fallback) fallback.hidden = false },
       () => { if (notify) options.onChartChange?.(null) })
   }
   // Keep caller edits to a returned frame from changing the displayed contributor index.
   function publicFrame(frame: StaticFrame) {
     const first = frame.scene.rows[0]
-    return first && "barTrace" in first ? structuredClone(frame) : frame
+    if (first && "barTrace" in first) return structuredClone(frame)
+    if (frame.scene.chart !== "line") return frame
+    return { ...frame, scene: { ...frame.scene, rows: frame.scene.rows.map(row => ({ ...row })) } } as StaticFrame
   }
   async function change(batch: StaticRow[] | "flush" | "clear") {
     await ready
     if (!active || !owner || !presentation) throw disposed()
     const command = !Array.isArray(batch)
-    const frame = command ? owner.lineCommand(batch) : owner.push(batch)
+    const committed = command ? owner.lineCommand(batch) : owner.push(batch)
+    // A read or push while paused must not consume a deferred resize.
+    const frame = animation?.paused ? committed : fit(owner, committed)
     const offered = command ? 0 : batch.length
     if (batch === "clear") generation++
     if (offered || command) {
@@ -977,7 +1038,9 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   async function setTheme(theme?: Theme, styleRules?: StyleRule[]) {
     await ready
     if (!active || !owner || !presentation) throw disposed()
-    const frame = owner.restyle({ theme, styleRules })
+    const styled = owner.restyle({ theme, styleRules })
+    measuredText = undefined
+    const frame = fit(owner, styled)
     pendingStyle = true
     // A paused animation presents the restyled frame when it resumes.
     if (animation?.paused) unpresentedCommits++
@@ -999,7 +1062,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     if (!active || !owner || !presentation) throw disposed()
     if (newStream && animation?.paused) throw Error("Resume presentation before changing streams")
     // The engine keeps the open chart when it refuses the new one.
-    const frame = openMounted(owner, initial)
+    const frame = fitRequest(owner, next, initial)
     request = next
     setting = nextSetting
     pendingOffered = 0
@@ -1124,9 +1187,14 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   // Membership follows the displayed frame while a paused owner accepts later updates.
   function displayedContributors() {
     if (!presentation) return
-    const { rows } = presentation.scene()
-    if (rows.length && !("barTrace" in rows[0])) return
+    const { rows, chart } = presentation.scene()
     const sourceRevision = presentedRevision
+    if (chart === "line") {
+      // Ingested windows and generated arrival positions are not record IDs.
+      if (rows.some(row => ("window" in row && row.window) || row.id.startsWith("@semiotic:line:"))) return
+      return () => ({ sourceRevision, marks: rows.map(({ id }) => ({ id, members: [id] })) })
+    }
+    if (rows.length && !("barTrace" in rows[0])) return
     return () => ({
       sourceRevision,
       marks: rows.map(row => ({
@@ -1142,7 +1210,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   const clear = () => change("clear")
   const members = Object.assign(dispose, { dispose, push, focusMark, select, highlightSurface, state, subscribe, setTheme, setRequest, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
     request.chart === "line" ? { flush, clear } : {})
-  if (request.chart === "bar") Object.defineProperty(members, "contributorFrame", { get: displayedContributors })
+  Object.defineProperty(members, "contributorFrame", { get: displayedContributors })
   Object.defineProperty(members, "animation", { get: () => animation })
   Object.defineProperty(members, "geometryRevision", { get: () => geometryRevision })
   Object.defineProperty(members, "sizes", { get: sizes, enumerable: true })

@@ -137,6 +137,8 @@ export interface LineIngestionOptions<Duration = number> {
 export type StaticRow = StaticRequest["rows"][number]
 type DataInput<T> = T extends { rows: infer R } ? Omit<T, "rows"> & { data?: R; rows?: never } : never
 export type ChartRequest = (BaseRequest | DataInput<BaseRequest>) & {
+  /** Fit the inner plot to available width after measuring the axes. The authored width is the maximum. */
+  fitWidth?: boolean
   animation?: AnimationSpec
   annotations?: readonly ChartAnnotation[]
 }
@@ -167,7 +169,7 @@ export interface MountedChart {
    * Returns whether that mark is drawn; false until the chart is ready. */
   select(id: string | null): boolean
   highlightSurface(): import("./core/keyed-table.js").HighlightSurface
-  /** Available when the displayed bars publish their contributing observations. */
+  /** Available for individual line observations with authored IDs and for bars with published traces. */
   contributorFrame?(): Omit<import("./core/continuity.js").ContributorFrame, "generation">
   push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
   /** Replace the theme and style rules, keeping the chart's rows. Either

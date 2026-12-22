@@ -9,7 +9,8 @@ const given = fields => Object.fromEntries(Object.entries(fields).filter(([, val
 export async function mountWaterfall(container, request = {}, options = {}) {
   const { data, x = "step", plot: stated, title,
     description, animation, capacity = 50000, initialValue, positiveColor, negativeColor, gap,
-    connectors = false, xField, valueField, theme, styleRules, intent, axes, legend, labels, mode, inline, ...unknown } = request
+    connectors = false, idField, xField, valueField, theme, styleRules, intent, axes, legend, labels, mode, inline, ...unknown } = request
+  if (idField !== undefined && (typeof idField !== "string" || !idField.trim())) throw TypeError("Expected a nonempty idField")
   if (typeof connectors !== "boolean") throw TypeError("Expected a boolean connectors option")
   if (Object.keys(unknown).length) throw TypeError("Unknown waterfall option " + Object.keys(unknown)[0])
   if (x !== "step" && x !== "time") throw TypeError("Waterfall x must be step or time")
@@ -20,7 +21,9 @@ export async function mountWaterfall(container, request = {}, options = {}) {
   const observations = rectObservations(options)
   function normalize(row, position) {
     if (!row || typeof row !== "object" || Array.isArray(row)) throw TypeError("Expected a waterfall row")
-    const id = row.id === undefined ? "step-" + (position + 1) : row.id
+    const id = idField === undefined ? (row.id === undefined ? "step-" + (position + 1) : row.id) : row[idField]
+    if (idField !== undefined && (!Object.hasOwn(row, idField) || typeof id !== "string" || !id.trim()))
+      throw TypeError("Expected a string record ID at " + idField)
     const coordinate = xField !== undefined ? row[xField] : x === "time" ? (row.time ?? row.x) : (row.step ?? row.x)
     const time = x === "step" ? position : coordinate instanceof Date ? coordinate.getTime() : coordinate
     const step = x === "step" && coordinate != null ? String(coordinate) : row.category
@@ -132,6 +135,11 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     await view.animation?.ready
     return members.handle({
       get animation() { return view.animation },
+      // Read the visible changes, including while a newer presentation is paused.
+      ...(idField !== undefined && { contributorFrame() {
+        return { sourceRevision: observations.state().sourceRevision,
+          marks: Array.from(view.highlightSurface().readMarks().rows, ({ id }) => ({ id, members: [id] })) }
+      } }),
       get presentationError() { return view.presentationError },
       /** What the view did with the request's intent. Undefined without one. */
       intent: receipt,

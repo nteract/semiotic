@@ -230,6 +230,9 @@ function create(chart, shared, options, normalize) {
 
   const frame = {
     chart, axes, legend, labels, tooltip, format, annotations, observations,
+    word(key, value) {
+      return String(format[key] && typeof value === "number" ? format[key](value) : value)
+    },
     /** The chart sits in a line of text: no summary line and no data table. */
     inline,
     /** A reader can point at the chart or move through it with a keyboard. */
@@ -407,6 +410,10 @@ export function chartMembers(frame, view, revision, refresh) {
   let generation = 0, resizes = 0
   const answers = chartAnswers(view, revision, () => generation)
   return {
+    /** For views where a reading is one authored row, never a generated index. */
+    byId(rows) {
+      return { sourceRevision: revision(), marks: rows.map(({ id }) => ({ id, members: [id] })) }
+    },
     resized() {
       resizes++
       frame.observations.geometryChanged()

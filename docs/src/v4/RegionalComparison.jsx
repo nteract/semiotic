@@ -35,8 +35,9 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
       },
     }
   }
-  const bar = mountChart(bars, data.bar, options())
-  const line = mountChart(trend, data.line, options())
+  const fit = request => ({ ...request, fitWidth: true })
+  const bar = mountChart(bars, fit(data.bar), options())
+  const line = mountChart(trend, fit(data.line), options())
   function paintPin() {
     const id = links.snapshot()?.id
     linked?.pin(id ? { view: "Regions", id } : order ? { view: "Orders", id: order } : null)
@@ -75,7 +76,7 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
       updating = true
       linked?.suspend()
       data = next
-      await Promise.all([bar.setRequest(next.bar), line.setRequest(next.line)])
+      await Promise.all([bar.setRequest(fit(next.bar)), line.setRequest(fit(next.line))])
       if (!active || data !== next) return
       if (!connecting) {
         connecting = linkCharts("orders", {
@@ -83,7 +84,7 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
             legend: { container: legend, title: "Regional totals", series: row => row.id,
               entries: Object.entries(colors).map(([label, fill]) => ({ label, fill })) } },
           Days: { chart: line, members: row => data.members.get(row.id) },
-          Orders: { chart: details.chart, members: "id" },
+          Orders: { chart: details.chart },
           Cells: { chart: details.heatmap },
           Boxes: { chart: details.box },
         }, { selection: false, onChange, onError, resume })

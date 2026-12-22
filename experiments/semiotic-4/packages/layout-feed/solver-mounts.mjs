@@ -5,7 +5,7 @@ import { networkCanvasView } from "./network-canvas-view.mjs"
 import { indexedReadings, strokeBox } from "./readings.mjs"
 import { solverGeometry, paintSolverMark, inside, seriesColor } from "./solver-geometry.mjs"
 import { solverObservations } from "./solver-observations.mjs"
-import { hasSeriesKey, regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
+import { canFitWidth, readingFormat, hasSeriesKey, regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
 import { chartMembers, framePlot, openChartFrame, openTogether, ruledRecords, splitFrameRequest, usualSizes } from "./chart-frame.mjs"
 
 const plainFamily = "sans-serif"
@@ -41,9 +41,22 @@ function nearest(rows, item, x) {
   return left > item.first && x - rows[left - 1].point[0] <= rows[left].point[0] - x ? left - 1 : left
 }
 
+// Framework adapters can change the formatter without replacing the data.
+// Format only the readings in use, leaving the semantic cells untouched.
+function displayCells({ cells, formatted, format }) {
+  if (formatted) return [cells[0], formatted()]
+  return format ? [cells[0], String(format(cells[1]))] : cells
+}
+
+function tooltip(row) {
+  const detail = typeof row.detail === "function" ? row.detail() : row.detail
+  const text = [...displayCells(row), detail].filter(s => s !== "").join(" · ")
+  return text + row.suffix + (row.style?.state ? " · " + row.style.state : "")
+}
+
 function prepare(chart, scene, data, win, ctx, family, sizes, format) {
   const items = [], rows = [], semantics = [], groups = new Map()
-  const observations = solverObservations(chart, data, scene)
+  const observations = solverObservations(chart, data, scene, format)
   let low = Infinity, high = -Infinity
   const regions = new Map()
   if (chart === "choropleth") data.forEach((region, index) => {
@@ -81,21 +94,20 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
         height: Math.min(scene.height, top + height) - y }
     }
     items.push(item)
-    for (const { cells, detail, source, point, members } of readings) {
+    for (const { cells, formatted, detail, source, point, members } of readings) {
       const id = JSON.stringify(source === undefined ? [mark.role, mark.key] : [mark.role, mark.key, source])
       const dot = sizes.point * 2 / 3
       const box = point ? { left: point[0] - dot, top: point[1] - dot, width: 2 * dot, height: 2 * dot } : item.visible ?? item.box
       const barTrace = mark.role === "bar" ? data.barTraces?.[rows.length] : undefined
-      // Keep the semantic scene numeric. Only display cells and the default tooltip use the host's words.
-      const displayed = mark.role === "bar" && format && typeof cells[1] === "number"
-        ? [cells[0], String(format(cells[1]))] : cells
-      let tip = [displayed[0], displayed[1], detail].filter(s => s !== "").join(" · ")
+      const scalar = typeof cells[1] === "number" && mark.role !== "density"
+      let suffix = ""
       if (barTrace) {
         const { unit, inputs, denominator } = barTrace
-        tip += " " + unit + " · " + (inputs.length ? inputs.length + (inputs.length === 1 ? " record" : " records") : "filled zero")
-        if (denominator !== undefined) tip += " · total magnitude " + denominator
+        suffix += " " + unit + " · " + (inputs.length ? inputs.length + (inputs.length === 1 ? " record" : " records") : "filled zero")
+        if (denominator !== undefined) suffix += " · total magnitude " + denominator
       }
-      rows.push({ id, cells, displayed, members, box, tip, point, item, group, selectable: !item.empty,
+      rows.push({ id, cells, formatted, format: scalar ? format : undefined, detail, suffix,
+        members, box, point, item, group, selectable: !item.empty,
         anchorAtPointer: ["region", "route", "tile"].includes(mark.role) })
       const shape = item.empty ? null : point || mark.shape === "point"
         ? { kind: "point", x: point?.[0] ?? mark.x, y: point?.[1] ?? mark.y, radius: point ? dot : item.radius }
@@ -164,8 +176,8 @@ function mount(chart, component, frameType) {
       return mountGeoLayer(container, chart, component, request, options)
     const [shared, own] = splitFrameRequest(request)
     const { data, plot: stated, title = component, description, animation = false, legendInteraction, fitWidth, ...rest } = own
-    if (fitWidth !== undefined && (typeof fitWidth !== "boolean" || !["grouped-bar", "stacked-bar"].includes(chart)))
-      throw TypeError("fitWidth expects a boolean on grouped or stacked bars")
+    if (fitWidth !== undefined && (typeof fitWidth !== "boolean" || !canFitWidth(chart)))
+      throw TypeError("fitWidth expects a boolean on a resizable chart with axes")
     const palette = hasSeriesKey(chart) ? seriesColor : undefined
     if (legendInteraction !== undefined && (!palette || legendInteraction !== "highlight"))
       throw TypeError("Expected a categorical legend with highlight interaction")
@@ -194,8 +206,7 @@ function mount(chart, component, frameType) {
       const scene = engine.solve({ chart, plot: { width: innerWidth, height }, data: fittedData(chart, asked, fitted) })
       // A normalized axis speaks in shares, but the table reports the raw
       // measurement. A percent formatter must never turn 19 visits into 1900%.
-      const format = chart === "grouped-bar" || (chart === "stacked-bar" && !asked.normalize)
-        ? frame.format.value : undefined
+      const format = stack && asked.normalize ? undefined : readingFormat(chart, frame.format)
       return prepare(chart, scene, input, win, ctx, family, sizes, format)
     }
     function snapshot() {
@@ -253,7 +264,8 @@ function mount(chart, component, frameType) {
         const chrome = solverFurniture(chart, current.scene, current.data, current.series)
         if (legendInteraction) chrome.legend = false
         const outer = frame.place({ ...chrome, plot: { width, height } }).viewport.width
-        const next = Math.max(1, Math.min(plot.width, Math.floor(available - (outer - width))))
+        const space = Math.floor(available - (outer - width))
+        const next = space > 0 ? Math.min(plot.width, space) : plot.width
         if (next !== width) {
           current = solve(current.data, next)
           width = next
@@ -287,7 +299,7 @@ function mount(chart, component, frameType) {
       current = solve(initial)
       view = networkCanvasView(container, { name: chart.replace(/-([a-z])/g, (_, c) => c.toUpperCase()),
         title, description, width, height, draw, emphasize, pick, palette, legendInteraction, semantics: semanticScene, columns, frame,
-        cells: mark => mark.displayed.map(String), tip: mark => mark.style?.state ? mark.tip + " · " + mark.style.state : mark.tip })
+        cells: displayCells, tip: tooltip })
       members = chartMembers(frame, view, () => revision, refresh)
       if (fitWidth) {
         const style = win.getComputedStyle(container)
@@ -321,7 +333,10 @@ function mount(chart, component, frameType) {
         if (disposed) return undefined
         const { rows, data: { barTraces, groups } } = current
         const sourceRevision = revision
-        if (groups || chart === "motif-braid") {
+        // XYZ tiles describe a viewport. Untraced totals describe categories.
+        // Neither identifies the source observations behind a mark.
+        if (chart === "tile-map") return undefined
+        if (chart !== "grouped-bar" && chart !== "stacked-bar") {
           return () => {
             // The solver permits group-local IDs. Only globally identified
             // samples are safe to join across charts.
@@ -333,7 +348,7 @@ function mount(chart, component, frameType) {
             return { sourceRevision, marks: rows.map(({ id, members }) => ({ id, members: [...members] })) }
           }
         }
-        if (!barTraces || (chart !== "grouped-bar" && chart !== "stacked-bar")) return undefined
+        if (!barTraces) return undefined
         return () => ({ sourceRevision, marks: rows.map(({ id }, i) => ({
           id, members: barTraces[i].inputs.map(input => input.sourceId)
         })) })

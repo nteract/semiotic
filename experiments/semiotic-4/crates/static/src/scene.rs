@@ -147,6 +147,9 @@ pub struct Scene<'a> {
     pub labels: &'a Labels,
     pub plot: Size,
     pub viewport: Size,
+    /// Space reserved by axes and edge marks, excluding extra room for long titles.
+    #[serde(skip)]
+    pub(crate) horizontal_margin: f64,
     pub plot_rect: Rect,
     pub rows: std::borrow::Cow<'a, Rows>,
     /// Opt-in presentation text in the same display order as rows. A null
@@ -1052,7 +1055,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         height: req.plot.height,
     };
     let viewport = Size {
-        width: left + req.plot.width.max(text_width) + right,
+        width: left + req.plot.width.max(req.measured_text.unwrap_or(text_width)) + right,
         height: plot_rect.y + req.plot.height + bottom,
     };
     let usual = MarkSizes {
@@ -1087,6 +1090,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         plot: req.plot,
         plot_rect,
         viewport,
+        horizontal_margin: left + right,
         labels: &req.labels,
         display_cells,
         rows,

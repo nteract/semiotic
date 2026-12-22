@@ -7,6 +7,8 @@ import type { SemanticScene } from "./dist/semantic.js"
 export interface WaterfallRow { id?: string; step?: string | number; time?: number | Date; value?: number | null; category?: string; [field: string]: unknown }
 export interface WaterfallRequest extends RectLook, RectIntent, RectFurniture {
   x?: "time" | "step"
+  /** Declare the stable source ID for each change to link it automatically. */
+  idField?: string
   xField?: string
   valueField?: string
   capacity?: number
@@ -24,6 +26,7 @@ export interface WaterfallRequest extends RectLook, RectIntent, RectFurniture {
 export function mountWaterfall(container: HTMLElement, request?: WaterfallRequest, options?: Omit<CountViewOptions, "plot" | "title" | "description">): Promise<RectHandle & {
   readonly animation?: AnimationController
   readonly presentationError: unknown
+  contributorFrame?(): { sourceRevision: number; marks: { id: string; members: string[] }[] }
   /** Present when the request stated an intent. A waterfall has no setting an aim chooses. */
   readonly intent?: IntentReceipt
   push(rows: WaterfallRow | WaterfallRow[]): TimeScene

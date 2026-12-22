@@ -66,6 +66,36 @@ function checkScales(path, columns) {
   assert.deepEqual(columns.yDomain, fixedBar.valueExtent)
 }
 
+// The same fixture list runs in each released server and the clean packed adapter.
+function checkLayout(read) {
+  const compact = { width: 320, height: 210, showLegend: true,
+    data: ["Nord-Ouest", "Sud"].flatMap((s, i) => [0, 1].map(x =>
+      ({ id: s + x, s, x, y: 15 + x + i, category: String(x), value: x + i + 1 }))) }
+  const crowded = n => ({ width: 600, data: Array.from({ length: n }, (_, i) =>
+    ({ id: "row-" + i, s: "region-" + i, x: i, y: i + 1, category: "All", value: i + 1 })) })
+  for (const [props, width, height] of [[{}, 137, 100], [{ margin: "auto" }, 137, 100], [{ margin: 18 }, 189, 174],
+    [{ showLegend: false }, 210, 100], [{ margin: { left: 25 } }, 182, 100],
+    [{ width: 180 }, 8, 100], [{ width: 180, margin: { right: 105 } }, 5, 100],
+    [{ width: 180, showLegend: false }, 70, 100],
+    [{ width: 90, height: 90 }, 1, 1], [{ width: 110.5, height: 110.5, showLegend: false }, 1, 1],
+    [{ width: 120, margin: { left: undefined, right: 105 } }, 1, 100],
+    [crowded(6), 351, 100], [crowded(12), 337, 100], [{ ...crowded(18), width: 840 }, 506, 100]]) {
+    for (const [component, split] of [["LineChart", { lineBy: "s", colorBy: "s" }],
+      ["Scatterplot", { colorBy: "s" }], ["GroupedBarChart", { groupBy: "s" }], ["StackedBarChart", { stackBy: "s" }]]) {
+      const plot = read(component, { ...compact, ...props, ...split })
+      assert.deepEqual([plot.width, plot.height], [width, height], component)
+    }
+  }
+  const tiny = read("BarChart", { ...bar, width: 90, height: 90 })
+  assert.deepEqual([tiny.width, tiny.height], [1, 1])
+  for (const [props, height] of [[{ title: undefined, categoryLabel: undefined }, 196], [{}, 144],
+    [{ orientation: "horizontal", categoryLabel: undefined }, 144],
+    [{ orientation: "horizontal", valueLabel: undefined }, 172]]) {
+    const plot = read("BarChart", { ...bar, width: 325, height: 220, margin: 12, ...props })
+    assert.deepEqual([plot.width, plot.height], [301, height])
+  }
+}
+
 if (process.argv[2] === "--reference") {
   // Resolve the real v3 renderer in an isolated installation.
   const load = createRequire(resolve(process.argv[3], "package.json"))
@@ -73,15 +103,15 @@ if (process.argv[2] === "--reference") {
   assert.equal(version, process.argv[4] ?? "3.15.0")
   const { renderChartWithEvidence } = load("semiotic/server")
   if (["3.15.2", "3.15.3"].includes(version)) {
-    const data = ["Nord-Ouest", "Sud"].flatMap((s, i) => [{ x: 0, y: 15 + i, s }, { x: 1, y: 25 + i, s }])
-    for (const [props, width, height] of [[{}, 137, 100], [{ margin: "auto" }, 137, 100], [{ margin: 18 }, 189, 174]]) {
-      const { evidence, svg } = renderChartWithEvidence("LineChart",
-        { width: 320, height: 210, showLegend: true, data, lineBy: "s", colorBy: "s", ...props })
-      assert.equal(evidence.margin.right, 113)
-      assert.deepEqual([evidence.plot.width, evidence.plot.height], [width, height])
-      assert.equal(evidence.markCountByType.line, 2)
-      assert.match(svg, /Nord-Ouest/)
-    }
+    checkLayout((component, props) => {
+      const { evidence, svg } = renderChartWithEvidence(component, props)
+      if (component === "LineChart" && props.width === 320 && props.showLegend) {
+        assert.equal(evidence.margin.right, 113)
+        assert.equal(evidence.markCountByType.line, 2)
+        assert.match(svg, /Nord-Ouest/)
+      }
+      return evidence.plot
+    })
     for (const field of ["nodeIdAccessor", "nodeIDAccessor"]) {
       const { svg, evidence } = renderChartWithEvidence("Treemap", { width: 320, height: 210, [field]: "code",
         data: { code: "world", children: [{ code: "alpha", value: 2 }, { code: "beta", value: 1 }] } })
@@ -171,6 +201,23 @@ if (process.argv[2] === "--reference") {
   const profile = await import("@semiotic-experiment/scatter-react/v3-profile")
   const options = { plot: { width: 360, height: 180 }, idField: "key" }
   assert.equal(profile.fromV3Chart, fromV3Chart)
+  const measured = fromV3Chart("LineChart", { ...line, pointIdAccessor: "key" })
+  assert.equal(measured.rows[0].id, "mon")
+  assert.deepEqual(measured.plot, { width: 490, height: 290 })
+  assert.equal(measured.legend, false)
+  checkLayout((component, props) => {
+    const result = fromV3Chart(component, props, component === "BarChart" ? { idField: "key" } : undefined)
+    assert.equal(result.legend, props.showLegend ?? false)
+    return result.plot
+  })
+  assert.doesNotThrow(() => renderToString(createElement(LineChart, { ...line, pointIdAccessor: "key" })))
+  assert.doesNotThrow(() => renderToString(createElement(BarChart, { data: [{ id: "a", category: "A", value: 4 }] })))
+  assert.doesNotThrow(() => renderToString(createElement(LineChart, { ...line,
+    portable: { idField: "key", fitWidth: true, tooltip: reading => reading.text } })))
+  assert.throws(() => fromV3Chart("LineChart", { ...line, margin: { left: -1 } }), /margin.left/)
+  assert.deepEqual(fromV3Chart("LineChart", { ...line, height: 90, pointIdAccessor: "key" }).plot, { width: 490, height: 1 })
+  assert.throws(() => fromV3Chart("LineChart", { ...line, height: 0 }), /height/)
+  assert.throws(() => fromV3Chart("LineChart", { ...line, width: -1 }), /width/)
   for (const margin of ["auto", 18]) {
     assert.throws(() => fromV3Chart("LineChart", { ...line, margin }, options),
       error => error.field === "margin" && error.message.includes("evidence.plot"))

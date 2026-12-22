@@ -123,7 +123,7 @@ async function readView(view: string, { chart, members }: LinkedView, stamp: () 
   const surface = { ...chart.highlightSurface(), legend }
   const series = new Map<string, Set<Id>>()
   const retained = members ? undefined : surface.contributorFrame?.() ?? chart.contributorFrame?.()
-  if (!members && !retained) throw Error("Provide mark contributors for " + view + " or enable idField")
+  if (!members && !retained) throw Error("Provide mark contributors for " + view + " or supply stable source IDs or a published trace")
   if (retained && retained.sourceRevision !== chart.state().sourceRevision) throw Error("Stale contributors for " + view)
   const lookup = new Map(retained?.marks.map(mark => [mark.id, mark.members]))
   if (retained && lookup.size !== retained.marks.length) throw Error("Duplicate contributor mark in " + view)

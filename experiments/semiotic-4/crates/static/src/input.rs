@@ -495,6 +495,8 @@ impl Units {
 }
 
 pub struct Request {
+    /// Browser measurement of the visible title, axis labels and legend.
+    pub(crate) measured_text: Option<f64>,
     pub(crate) units: Option<Units>,
     pub annotations: Vec<FixedLabel>,
     pub(crate) stream: Option<crate::line_stream::LineStream>,
@@ -884,6 +886,7 @@ fn finish<const CONNECTED: bool>(
         .transpose()
         .map_err(|_| "invalidIntent")?;
     Ok(Request {
+        measured_text: None,
         units,
         annotations: annotations.into_iter().map(|a| a.0).collect(),
         theme,
