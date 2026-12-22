@@ -10,7 +10,7 @@ type SourceId = string | number
 interface ScatterGeometry {
   xDomain: [number, number] | null
   yDomain: [number, number] | null
-  rows: { id: number; x: number | null; y: number | null }[]
+  rows: { id: number; x: number | null; y: number | null; radius?: number | null }[]
   sourceMap: [number, SourceId][]
   marks: [number, number, number][]
   selected: number | null
@@ -23,7 +23,32 @@ interface ScatterGeometry {
 
 type ScatterAnnotation = Exclude<ChartAnnotation, { type: "forecast" | "envelope" | "category-highlight" }>
 
-export async function scatterAnnotations(specs: readonly ScatterAnnotation[], options: { source?: StaticWasmSource } = {}) {
+type Regression = boolean | "linear" | "polynomial" | "loess" | {
+  id?: string
+  method?: "linear" | "polynomial" | "loess"
+  order?: number
+  bandwidth?: number
+  color?: string
+  strokeWidth?: number
+  strokeDasharray?: string
+  label?: string
+}
+
+/** The shorthand uses the existing fitted annotation and its live projection. */
+export async function scatterAnnotations(input: readonly ScatterAnnotation[] | {
+  regression: Regression
+  annotations?: readonly ScatterAnnotation[]
+}, options: { source?: StaticWasmSource } = {}) {
+  let specs: readonly ScatterAnnotation[]
+  if ("regression" in input) {
+    const { regression, annotations = [] } = input
+    const config = typeof regression === "string" ? { method: regression } :
+      typeof regression === "boolean" ? {} : regression
+    if (!config || typeof config !== "object" || Array.isArray(config) ||
+        !["linear", "polynomial", "loess"].includes(config.method ?? "linear"))
+      throw TypeError("Expected a linear, polynomial or loess regression")
+    specs = regression ? [{ ...config, type: "trend", layer: "under" }, ...annotations] : annotations
+  } else specs = input
   const solve = await loadAnnotationSolver(options.source)
   return (doc: Document) => {
     const painter = annotationPainter(doc, solve)
@@ -77,12 +102,19 @@ export async function scatterAnnotations(specs: readonly ScatterAnnotation[], op
         if (surface.nextElementSibling !== overlay) surface.after(overlay)
         const ids = new Map(scene.sourceMap)
         const points = scene.marks.map(([id, x, y]) => ({ id: ids.get(id)!, x, y }))
+        const visibleIds = new Set(scene.marks.map(([id]) => id))
+        const drawn = scene.rows.filter(row => visibleIds.has(row.id))
+        const radii = new Map(drawn.map(row => [row.id, row.radius]))
+        // "latest" follows ingestion order even if the last observation
+        // has no mark. Statistical fits only see the drawn observations.
+        const last = scene.rows.at(-1)
         const annotations = resolveAnnotations({
+          lastRetainedId: last && ids.get(last.id),
           chart: "scatter", plot: plotRect, xDomain: scene.xDomain, yDomain: scene.yDomain,
-          points, rows: scene.rows.map(row => ({ ...row, id: ids.get(row.id)! })), categories: [], bars: []
+          points, rows: drawn.map(row => ({ ...row, id: ids.get(row.id)! })), categories: [], bars: []
         }, visible, sticky)
         const obstacles = annotations.some(a => a.text || a.widget) ? scene.marks.map(([id, x, y]) => {
-          const r = legend.radius + Number(id === scene.selected)
+          const r = (radii.get(id) ?? legend.radius) + Number(id === scene.selected)
           const left = Math.max(0, x - r), top = Math.max(0, y - r)
           return { x: left, y: top, width: Math.min(plotRect.width, x + r) - left,
             height: Math.min(plotRect.height, y + r) - top }

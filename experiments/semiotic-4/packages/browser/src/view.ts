@@ -140,9 +140,23 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     const tree = plot.getRootNode()
     return (tree instanceof win!.ShadowRoot ? tree : doc).elementFromPoint(x, y)
   }
+  // Exits can outlive several commits. Both painters read this map, and
+  // the motion engine reports every live exit even on sparse frames.
+  const outlines = new Map<string, [number, number][]>()
+  let departing = new Set<string>()
+  function clearOutlines() {
+    outlines.clear()
+    departing.clear()
+  }
   function attach() { return spec ? attachAnimation(root, spec, {
     source,
     paint(frame: AnimationFrame) {
+      if (departing.size) {
+        const remaining = new Set<string>()
+        for (const mark of frame.marks) if (mark.exiting && departing.delete(mark.id)) remaining.add(mark.id)
+        for (const id of departing) outlines.delete(id)
+        departing = remaining
+      }
       painter?.paint(frame)
       const message = animationStatus(frame, spec!)
       if (motionStatus.textContent !== message) motionStatus.textContent = message
@@ -159,6 +173,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     onError(error: unknown) {
       painter?.dispose()
       painter = undefined
+      clearOutlines()
       motionStatus.textContent = error instanceof Error ? error.message : String(error)
     }
   }) : undefined }
@@ -171,6 +186,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     animation?.dispose()
     painter?.dispose()
     painter = undefined
+    clearOutlines()
     spec = next
     source = wasm
     animation = attach()
@@ -185,13 +201,18 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
   function animateScene(initial: boolean) {
     if (!animation || !surface || !displayed) return
     const { scene, rows, sources } = displayed
+    departing = new Set(outlines.keys())
     const targets = scene.marks.map(([id, x, y]) => {
       const row = rows.get(id)!
+      const source = String(sources.get(id))
+      departing.delete(source)
+      if (row.vertices) outlines.set(source, row.vertices)
+      else outlines.delete(source)
       const diameter = (row.radius ?? scene.presentation.legend.radius) * 2
-      return { id: String(sources.get(id)), kind: "point" as const, x, y, width: diameter, height: diameter,
-        group: row.category, value: row.y!, fingerprint: JSON.stringify([row.x, row.y, row.category, row.size]) }
+      return { id: source, kind: "point" as const, x, y, width: diameter, height: diameter,
+        group: row.category, value: row.y!, fingerprint: JSON.stringify([row.x, row.y, row.category, row.size, row.vertices]) }
     })
-    painter = surface.motion(targets, spec!)
+    painter = surface.motion(targets, spec!, outlines)
     animation.commit(targets, { initial, sourceChanged, reset: resetMotion })
     sourceChanged = false
     resetMotion = false
@@ -660,6 +681,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
       observations.dispose()
       animation?.dispose()
       painter?.dispose()
+      clearOutlines()
       annotations?.dispose()
       listeners.abort()
       observer?.disconnect()

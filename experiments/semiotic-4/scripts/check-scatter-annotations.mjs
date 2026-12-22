@@ -8,16 +8,65 @@ const annotationPackage = "@semiotic-experiment/static-host"
 const annotationEntry = annotationPackage + "/scatter-annotations"
 
 await withPackedBrowser(scatter, async ({ page }) => {
+  const fits = await page.evaluate(async ({ hostPackage, annotationEntry }) => {
+    const { mountScatterplot } = await import(hostPackage)
+    const { scatterAnnotations } = await import(annotationEntry)
+    const root = document.querySelector("main")
+    const result = []
+    for (const regression of [true, "polynomial", "loess", false]) {
+      const annotations = await scatterAnnotations({ regression })
+      const data = [0, 1, 2, 3, 4].map(x => ({ id: String(x), x, y: x, size: 1 }))
+      data.push({ id: "undrawn", x: 0, y: 4, size: null })
+      const chart = await mountScatterplot(root, {
+        data, plot: { width: 320, height: 160 },
+        points: { size: { label: "Weight", domain: [0, 1], range: [2, 6] } }
+      }, { animation: false, annotations })
+      await chart.ready
+      const label = root.querySelector("[data-annotation-id]")?.getAttribute("aria-label")
+      const path = root.querySelector("[data-scatter-underlay] path")?.getAttribute("d")
+      result.push([label ?? null, regression === true ? path : null])
+      chart.dispose()
+    }
+    return result
+  }, { hostPackage, annotationEntry })
+  assert.deepEqual(fits, [["Linear trend", "M0,160 L80,120 L160,80 L240,40 L320,0"],
+    ["Polynomial trend", null], ["LOESS trend", null], [null, null]])
   for (const renderer of ["svg", "canvas"]) for (const worker of [false, true]) {
+    const latest = await page.evaluate(async ({ hostPackage, annotationEntry, renderer, worker }) => {
+      const { mountScatter, mountWorkerScatter, loadScatterRuntime } = await import(hostPackage)
+      const { scatterAnnotations } = await import(annotationEntry)
+      const annotations = await scatterAnnotations([{ id: "latest", type: "label", anchor: "latest", label: "Last arrival" }])
+      const [a, b, id] = renderer === "svg" ? ["a", "b", "last"] : [3, 4, 0]
+      const root = document.querySelector("main")
+      const last = { id, x: 5, y: 5, size: null }
+      const request = { version: 2, capacity: 4, plot: { width: 320, height: 160 },
+        idType: typeof id === "string" ? "string" : "u32",
+        points: { size: { label: "Weight", domain: [0, 1], range: [2, 6] } },
+        data: [{ id: a, x: 0, y: 0, size: 1 }, { id: b, x: 10, y: 10, size: 1 }, last] }
+      const chart = worker ? mountWorkerScatter(root, request, { renderer, annotations })
+        : mountScatter(root, await loadScatterRuntime(), request, { renderer, annotations })
+      await chart.ready
+      const visible = () => !!root.querySelector('[data-annotation-id="latest"]')
+      const before = visible()
+      const result = await chart.dispatch({ op: "update", row: { ...last, size: 1 }, expectedRevision: chart.committedRevision })
+      if ("error" in result) throw Error(result.error)
+      await chart.presented?.(result.revision)
+      const after = visible()
+      chart.dispose()
+      return [before, after]
+    }, { hostPackage, annotationEntry, renderer, worker })
+    assert.deepEqual(latest, [false, true], "latest waits for the last retained row to have a mark")
     const ids = renderer === "svg" ? ["lo", "hi", "anchor", "crossing", "far"] : [3, 17, 0, 24, 37]
     await page.evaluate(async ({ hostPackage, annotationEntry, renderer, worker, ids }) => {
       const { loadScatterRuntime, mountScatter, mountWorkerScatter } = await import(hostPackage)
       const { scatterAnnotations } = await import(annotationEntry)
-      const annotations = await scatterAnnotations([
-        { id: "fit", type: "trend", layer: "under", strokeWidth: 2.5, strokeDasharray: "5,4", color: "#70409a" },
-        { id: "alarm", type: "label", pointId: ids[2], label: "Check reading", priority: 1.75, allowedDataOverlap: 12 },
-        { id: "range", type: "band", y0: 4, y1: 6, layer: "under", fill: "#ffee99", fillOpacity: 1 }
-      ])
+      const annotations = await scatterAnnotations({
+        regression: { id: "fit", strokeWidth: 2.5, strokeDasharray: "5,4", color: "#70409a" },
+        annotations: [
+          { id: "alarm", type: "label", pointId: ids[2], label: "Check reading", priority: 1.75, allowedDataOverlap: 12 },
+          { id: "range", type: "band", y0: 4, y1: 6, layer: "under", fill: "#ffee99", fillOpacity: 1 }
+        ]
+      })
       const root = document.querySelector("main")
       const request = { version: 2, capacity: 6, idType: typeof ids[2] === "string" ? "string" : "u32",
         plot: { width: 360, height: 200 }, data: [{ id: ids[0], x: 0, y: 0 }, { id: ids[1], x: 10, y: 10 }, { id: ids[2], x: 5, y: 5 }] }

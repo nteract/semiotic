@@ -192,8 +192,14 @@ impl SpatialIndex {
     }
 
     pub fn hit(&self, x: f64, y: f64) -> Option<u32> {
+        self.hit_where(x, y, |_, _| true)
+    }
+
+    /// Refine broad-phase candidates without losing a lower overlapping mark.
+    pub fn hit_where(&self, x: f64, y: f64, accept: impl Fn(u32, HitShape) -> bool) -> Option<u32> {
         fn visit(
             index: &SpatialIndex,
+            accept: &impl Fn(u32, HitShape) -> bool,
             node: usize,
             x: f64,
             y: f64,
@@ -209,20 +215,21 @@ impl SpatialIndex {
                         if best.is_none_or(|(order, _)| order < item.order)
                             && item.bounds.contains(x, y)
                             && item.shape.contains(x, y)
+                            && accept(item.id, item.shape)
                         {
                             *best = Some((item.order, item.id));
                         }
                     }
                 }
                 Children::Split(a, b) => {
-                    visit(index, *a, x, y, best);
-                    visit(index, *b, x, y, best);
+                    visit(index, accept, *a, x, y, best);
+                    visit(index, accept, *b, x, y, best);
                 }
             }
         }
         let mut best = None;
         if !self.nodes.is_empty() {
-            visit(self, 0, x, y, &mut best);
+            visit(self, &accept, 0, x, y, &mut best);
         }
         best.map(|(_, id)| id)
     }

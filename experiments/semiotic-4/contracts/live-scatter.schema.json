@@ -121,6 +121,16 @@
         "id": { "description": "A source identity of the request's idType." },
         "x": { "type": ["number", "null"] },
         "y": { "type": ["number", "null"] },
+        "symbol": {
+          "oneOf": [
+            { "enum": [null, "circle", "triangle", "diamond", "star", "square", "chevron", "cross", "wye"] },
+            { "type": "object", "required": ["custom"], "additionalProperties": false,
+              "properties": { "custom": { "type": "array", "minItems": 3, "maxItems": 32,
+                "items": { "type": "array", "minItems": 2, "maxItems": 2,
+                  "items": { "type": "number", "minimum": -1, "maximum": 1 } } } } }
+          ],
+          "description": "A named symbol or a simple polygon. The runtime also checks edges and intersections."
+        },
         "size": { "type": ["number", "null"], "minimum": 0 },
         "category": { "type": ["string", "null"] }
       }

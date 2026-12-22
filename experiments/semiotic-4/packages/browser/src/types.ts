@@ -6,7 +6,8 @@ import type { Intent, IntentReceipt } from "./core/intent.js"
 export type SourceId = string | number
 export type Axis = "x" | "y"
 export interface Plot { width: number, height: number }
-export interface InputRow { id: SourceId, x?: number | null, y?: number | null, size?: number | null, category?: string | null }
+export type ScatterSymbol = "circle" | "triangle" | "diamond" | "star" | "square" | "chevron" | "cross" | "wye" | { custom: [number, number][] }
+export interface InputRow { id: SourceId, symbol?: ScatterSymbol | null, x?: number | null, y?: number | null, size?: number | null, category?: string | null }
 export type ScatterCommand = { expectedRevision: number } & (
   | { op: "append" | "update", row: InputRow }
   | { op: "appendBatch" | "replace", rows: InputRow[] }
@@ -112,7 +113,7 @@ export interface ScatterScene {
   /** `fill` is a color. `paint` is present when the SVG attribute differs,
    * as it does under a theme that paints through the cascade. */
   rows: { id: number, x: number | null, y: number | null, category?: string, fill?: string, paint?: string,
-    size?: number | null, radius?: number | null, coincident?: number | null }[]
+    vertices?: [number, number][], size?: number | null, radius?: number | null, coincident?: number | null }[]
   sourceMap: [number, SourceId][]
   /** What the chart did with the request's intent. Absent without one. It
    * rests on the request alone, so it is the same at every revision. */

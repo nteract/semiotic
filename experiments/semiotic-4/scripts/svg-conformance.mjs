@@ -128,23 +128,36 @@ export function checkChartSvg(source, scene) {
   assert.equal(chart.markBleed, (chart.size?.range[1] ?? legend.radius) + selectionWidth / 2)
   checkMarkLayer(marks, plot, chart.markBleed)
   assert.equal(concrete(attr(marks, "fill")), legend.fill)
-  const circles = children(marks, "circle")
-  assert.equal(circles.length, evidence.drawn)
-  assert.equal(circles.length, scene.marks.length)
+  const points = Array.from(marks.children)
+  assert.equal(points.length, evidence.drawn)
+  assert.equal(points.length, scene.marks.length)
   const names = new Map(scene.sourceMap)
   const readings = new Map(scene.rows.map(row => [row.id, row]))
-  for (const [i, point] of circles.entries()) {
+  for (const [i, point] of points.entries()) {
     const [id, x, y] = scene.marks[i]
     assert.equal(integer(point, "data-record-id"), id)
     assert.ok(names.has(id))
     assert.equal(attr(point, "data-source-id"), String(names.get(id)))
-    assert.deepEqual([coord(point, "cx"), coord(point, "cy")], [x, y])
+    const row = readings.get(id)
+    const radius = chart.size ? row.radius : legend.radius
+    assert.equal(point.namespaceURI, SVG)
+    if (row.vertices) {
+      assert.equal(point.localName, "path")
+      assert.deepEqual(attr(point, "transform").slice(10, -1).split(" ").map(number), [x, y])
+      assert.equal(attr(point, "stroke-linejoin"), "round")
+      const d = attr(point, "d")
+      assert.ok(d.startsWith("M") && d.endsWith("Z"))
+      assert.deepEqual(d.slice(1, -1).split("L").map(pair => pair.split(" ").map(number)),
+        row.vertices.map(pair => pair.map(n => n * radius)))
+    } else {
+      assert.equal(point.localName, "circle")
+      assert.deepEqual([coord(point, "cx"), coord(point, "cy")], [x, y])
+      assert.equal(coord(point, "r"), radius)
+    }
     if (chart.size) {
-      const row = readings.get(id)
-      assert.equal(coord(point, "r"), row.radius)
       assert.equal(coord(point, "data-size"), row.size)
       assert.equal(integer(point, "data-coincident"), row.coincident)
-    } else assert.equal(coord(point, "r"), legend.radius)
+    }
     assert.ok(legend.radius > 0)
     assert.equal(point.getAttribute("data-selected") === "true", id === chart.selected)
     if (id === chart.selected) {
