@@ -67,8 +67,9 @@ type SceneRow =
   | { id: SourceId; x: number | null; y: number | null }
 export interface AnnotationScene extends Pick<
   StaticScene,
-  "plot" | "xDomain" | "yDomain" | "categories" | "bars" | "orientation" | "lastRetainedId"
+  "plot" | "xDomain" | "yDomain" | "categories" | "bars" | "orientation"
 > {
+  lastRetainedId?: SourceId
   chart: "line" | "bar" | "scatter"
   rows: SceneRow[]
   points?: Array<AnnotationPoint & { id: SourceId }>

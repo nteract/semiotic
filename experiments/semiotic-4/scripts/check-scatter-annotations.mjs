@@ -32,6 +32,30 @@ await withPackedBrowser(scatter, async ({ page }) => {
   assert.deepEqual(fits, [["Linear trend", "M0,160 L80,120 L160,80 L240,40 L320,0"],
     ["Polynomial trend", null], ["LOESS trend", null], [null, null]])
   for (const renderer of ["svg", "canvas"]) for (const worker of [false, true]) {
+    const latest = await page.evaluate(async ({ hostPackage, annotationEntry, renderer, worker }) => {
+      const { mountScatter, mountWorkerScatter, loadScatterRuntime } = await import(hostPackage)
+      const { scatterAnnotations } = await import(annotationEntry)
+      const annotations = await scatterAnnotations([{ id: "latest", type: "label", anchor: "latest", label: "Last arrival" }])
+      const [a, b, id] = renderer === "svg" ? ["a", "b", "last"] : [3, 4, 0]
+      const root = document.querySelector("main")
+      const last = { id, x: 5, y: 5, size: null }
+      const request = { version: 2, capacity: 4, plot: { width: 320, height: 160 },
+        idType: typeof id === "string" ? "string" : "u32",
+        points: { size: { label: "Weight", domain: [0, 1], range: [2, 6] } },
+        data: [{ id: a, x: 0, y: 0, size: 1 }, { id: b, x: 10, y: 10, size: 1 }, last] }
+      const chart = worker ? mountWorkerScatter(root, request, { renderer, annotations })
+        : mountScatter(root, await loadScatterRuntime(), request, { renderer, annotations })
+      await chart.ready
+      const visible = () => !!root.querySelector('[data-annotation-id="latest"]')
+      const before = visible()
+      const result = await chart.dispatch({ op: "update", row: { ...last, size: 1 }, expectedRevision: chart.committedRevision })
+      if ("error" in result) throw Error(result.error)
+      await chart.presented?.(result.revision)
+      const after = visible()
+      chart.dispose()
+      return [before, after]
+    }, { hostPackage, annotationEntry, renderer, worker })
+    assert.deepEqual(latest, [false, true], "latest waits for the last retained row to have a mark")
     const ids = renderer === "svg" ? ["lo", "hi", "anchor", "crossing", "far"] : [3, 17, 0, 24, 37]
     await page.evaluate(async ({ hostPackage, annotationEntry, renderer, worker, ids }) => {
       const { loadScatterRuntime, mountScatter, mountWorkerScatter } = await import(hostPackage)
