@@ -317,6 +317,64 @@ async function checkSizedPoints(page, renderer, worker = false) {
   await page.evaluate(() => window.sized.dispose())
 }
 
+async function checkSymbolHits(page, renderer, worker, animate = false) {
+  const request = { version: 2, idType: "string", capacity: 4, plot: { width: 300, height: 200 },
+    points: { radius: 14, fill: "#2468ac" },
+    commands: [{ op: "replace", expectedRevision: 0, rows: [
+      { id: "back", x: 4, y: 5, symbol: "square" },
+      { id: "front", x: 4, y: 5, symbol: "diamond" }
+    ] }] }
+  await page.evaluate(async ({ pkg, renderer, worker, request, animate }) => {
+    const { mountScatterplot, mountWorkerScatter } = await import(pkg)
+    const container = document.querySelector("#first")
+    const options = { renderer, source: window.runtime.module, animation: animate && { transition: true } }
+    const { commands, version, ...spec } = request
+    const data = commands[0].rows.map(({ symbol, ...row }) => ({ ...row, label: symbol }))
+    window.symbols = worker ? mountWorkerScatter(container, request, options) :
+      await mountScatterplot(container, { ...spec, data, ...(animate ? { customMark: row => row.label } :
+        { symbolBy: "label", symbolMap: { square: "square", diamond: "diamond" } }) }, options)
+    await window.symbols.ready
+    await window.symbols.animation?.finished()
+  }, { pkg, renderer, worker, request, animate })
+  const plot = page.locator("#first [data-scatter-plot]")
+  const surface = plot.locator(":scope > " + renderer)
+  const tip = plot.locator("[role=tooltip]")
+  async function probe() {
+    const scene = await page.evaluate(() => window.symbols.snapshot())
+    assert.deepEqual(scene, JSON.parse(native("scene", request)))
+    const { presentation: { plotRect, viewport }, marks } = scene
+    const box = await surface.boundingBox()
+    const x = plotRect.x + marks[0][1], y = plotRect.y + marks[0][2]
+    if (renderer === "svg") assert.equal(await surface.locator("path[data-source-id]").count(), 2)
+    else assert.deepEqual(await surface.evaluate((canvas, { x, y, viewport }) => Array.from(canvas.getContext("2d")
+      .getImageData((x + 11) * canvas.width / viewport.width, (y + 11) * canvas.height / viewport.height, 1, 1).data).slice(0, 3),
+      { x, y, viewport }), [36, 104, 172])
+    // The front diamond and the replacement triangle leave the top-right corner clear.
+    for (const [dx, dy, label] of [[11,-11,"back"], [0,0,"front"]]) {
+      await page.mouse.move(box.x + (x + dx) * box.width / viewport.width, box.y + (y + dy) * box.height / viewport.height)
+      await tip.waitFor({ state: "visible", timeout: 3000 })
+      assert.ok((await tip.innerText()).includes(label), [renderer, worker, animate, label, await tip.innerText()].join(" "))
+      const bounds = await tip.boundingBox()
+      assert.ok(bounds.x >= box.x - 1 && bounds.x + bounds.width <= box.x + box.width + 1)
+    }
+    await page.locator("#keep").hover()
+    await tip.waitFor({ state: "hidden" })
+  }
+  await probe()
+  for (const command of [{ op: "resizeViewport", expectedRevision: 1, plot: { width: 340, height: 130 } },
+    { op: "update", expectedRevision: 2, row: { id: "front", x: 4, y: 5, symbol: { custom: [[-1,-1],[1,0],[-1,1]] } } }]) {
+    await page.evaluate(async command => {
+      const receipt = await window.symbols.dispatch(command)
+      if ("error" in receipt) throw Error(receipt.error)
+      await window.symbols.presented?.(receipt.revision)
+      await window.symbols.animation?.finished()
+    }, command)
+    request.commands.push(command)
+    await probe()
+  }
+  await page.evaluate(() => window.symbols.dispose())
+}
+
 async function checkAnimatedSize(page, renderer) {
   const result = await page.evaluate(async ({ pkg, renderer }) => {
     const { mountScatterplot } = await import(pkg)
@@ -462,6 +520,11 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, ent
   const wasm = wasmRequests[0]
   assert.equal(dirname(wasm.file), dirname(entry), "The packed loader resolves the adjacent WASM asset")
   assert.ok(wasm.bytes > 8)
+  for (const renderer of ["svg","canvas"]) {
+    await checkSymbolHits(page, renderer, false)
+    await checkSymbolHits(page, renderer, true)
+    await checkSymbolHits(page, renderer, false, true)
+  }
   await checkAnimatedSize(page, "canvas")
   await checkAnimatedSize(page, "svg")
   await checkKeepSelectedDemo(page, url)
