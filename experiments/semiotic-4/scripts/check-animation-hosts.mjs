@@ -170,7 +170,7 @@ await withPackedBrowser(staticTarball, async ({ page }) => {
         return draw.apply(this, args)
       }
       window.chart = mountChart(document.querySelector("main"), {
-        version: 3, chart: "line", capacity: 3, animation, curve: "monotoneX",
+        version: 3, chart: "line", capacity: 3, animation, curve: "monotoneX", directLabel: { position: "start" },
         plot: { width: 200, height: 90 },
         data: [100, 1, 2].map((y, x) => ({ id: String(x), x, y }))
       }, { renderer })
@@ -189,6 +189,11 @@ await withPackedBrowser(staticTarball, async ({ page }) => {
         const d = document.querySelector('[data-layer="line"]').getAttribute("d")
         return d.split("C")[1].trim().split(/[ ,]+/).map(Number)
       }, renderer)
+      const leader = page.locator('[data-layer="direct-label"][data-record-id="1"] line')
+      // The first two retained points stay 100 pixels apart as they move left.
+      assert.ok(Math.abs(Number(await leader.getAttribute("x1")) - (handles[4] - 100)) < 1e-6,
+        renderer + " label leader follows the surviving endpoint")
+      assert.equal(Number(await leader.getAttribute("y1")), 90)
       const [, ay, , by, , end] = handles
       assert.ok(90 + 1e-6 >= ay && ay >= by - 1e-6 && by >= end - 1e-6,
         renderer + " control handles remain inside the sampled span " + handles)
@@ -211,7 +216,7 @@ await withPackedBrowser(staticTarball, async ({ page }) => {
     const mid = page.locator('[data-source-id="mid"]')
     const attr = kind === "line" ? "cx" : "x"
     const initial = Number(await mid.getAttribute(attr))
-    await page.evaluate(() => chart.push(row("fourth", 4, 4)))
+    await page.evaluate(y => chart.push(row("fourth", 4, y)), curve === "cardinal" ? -3 : 4)
     await page.clock.runFor(208)
     const between = Number(await mid.getAttribute(attr))
     assert.ok(between < initial, kind + " starts moving on push")
@@ -225,6 +230,7 @@ await withPackedBrowser(staticTarball, async ({ page }) => {
         assert.ok(path.includes(" " + between + " " + await mid.getAttribute("cy")))
         const area = await page.locator('[data-layer="area"]').getAttribute("d")
         assert.ok(area.startsWith(path) && area.endsWith("Z"))
+        assert.match(area, /L[\d.]+ 45L0 45Z$/, "fill closes on the committed zero tick during motion")
       } else assert.ok(path.includes("L" + between + " "), "line geometry follows its sampled point")
     }
     const box = await mid.boundingBox()
