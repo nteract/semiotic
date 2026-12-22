@@ -52,8 +52,9 @@ export function planRates(rows: Record<string, unknown>[]) {
 }
 
 export async function replaceSales(element: HTMLElement, snapshot: LineSnapshot) {
-  const dashboard = createLinkedDashboard(element)
+  const dashboard = createLinkedDashboard(element, { maxMountedCharts: 4 })
   const { views, links } = await dashboard.replace(snapshot.stream, async (root, keep) => {
+    if (keep.remaining < 2) throw Error("Insufficient room for the comparison")
     const chart = keep(mountLine(root, { data: snapshot.rows, units: { x: { time: "utc" }, y: { currency: "USD" } } }))
     const log = await createLineReplay(chart, snapshot.stream)
     const bar = keep(mountChart(root, { version: 3, chart: "bar", plot: { width: 300, height: 120 },

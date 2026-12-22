@@ -356,7 +356,15 @@ export function networkCanvasView(container, { name, title, description, width, 
           return furniture.series[mark.item?.series ?? row.rowIndex]?.label
         }
       }
-      return { element: plot, legend: key, highlightRows: table?.highlightRows, paths(id) {
+      function focusMark(id) {
+        const index = drawnIndex(id)
+        if (!readable || index < 0) return
+        pointer = false
+        pointerPosition = undefined
+        plot.focus({ preventScroll: true })
+        move(index)
+      }
+      return { element: plot, legend: key, focusMark, tableFocus: table?.focus, highlightRows: table?.highlightRows, paths(id) {
         byId ??= new Map(marks.map(mark => [mark.id, mark]))
         const mark = byId.get(id)
         if (!mark || mark.point) return

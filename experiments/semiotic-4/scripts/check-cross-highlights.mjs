@@ -575,6 +575,13 @@ export async function installCrossHighlightCheck() {
       checked.add(component)
     } finally { group.dispose() }
     require(!host.querySelector('[role="toolbar"]'), "Legend left behind on disposal")
+    const surface = chart.highlightSurface()
+    surface.focusMark(row.id)
+    const focused = chart.state().focused
+    require(surface.element.contains(document.activeElement) && (focused?.sourceId ?? focused?.id) === row.id,
+      "could not restore keyboard focus to " + row.id)
+    require(JSON.stringify(chart.state().selected) === JSON.stringify(previous.selected), "restoring focus changed selection")
+    document.activeElement.blur()
   }
   window.finishCrossHighlights = () => {
     records.dispose()

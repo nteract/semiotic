@@ -600,7 +600,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   return {
     /** The scene on screen. */
     scene() { return frame.scene },
-    highlightSurface() { return { element: plot, highlightRows: table?.highlightRows, readMarks } },
+    highlightSurface() { return { element: plot, tableFocus: table?.focus, highlightRows: table?.highlightRows, readMarks } },
     inspection,
     /** Select the mark with this id, or clear the selection with null. Returns whether that mark is drawn. */
     select(id: string | null) {
@@ -1182,7 +1182,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   }
   function highlightSurface() {
     if (!presentation) throw Error("Wait for the chart to be ready before linking it")
-    return { ...presentation.highlightSurface(), subscribeGeometry: observations.subscribeGeometry }
+    return { ...presentation.highlightSurface(), subscribeGeometry: observations.subscribeGeometry,
+      focusMark(id: string | number) { if (typeof id === "string") presentation?.focusMark(id) } }
   }
   // Membership follows the displayed frame while a paused owner accepts later updates.
   function displayedContributors() {

@@ -82,13 +82,15 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     onDismiss() { shownId = null; keyboardHover = true; say(""); announce() }
   }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
   // A chart in a line of text has no table under it.
-  const table: Pick<ReturnType<typeof scatterTable>, "prepare" | "dispose" | "track" | "highlightRows"> & { element?: HTMLElement } = inline
+  type Table = ReturnType<typeof scatterTable>
+  const table: Pick<Table, "prepare" | "dispose" | "track" | "highlightRows"> &
+    Partial<Pick<Table, "element" | "focus">> = inline
     ? { prepare: () => () => {}, track() {}, highlightRows() {}, dispose() {} } : scatterTable(doc, id => {
       if (!active() || !displayed || animation?.paused) return
       const source = displayed.sources.get(id)
       if (source === undefined) return
       dispatch({ op: "select", expectedRevision: presentedRevision, id: displayed.scene.selected === id ? null : source })
-    })
+    }, id => displayed?.sources.get(id))
   const status = statusRegion(doc, inline ? "span" : "div")
   // The reading a keyboard reaches is spoken as well as shown.
   const spoken = doc.createElement(inline ? "span" : "div")
@@ -237,6 +239,11 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     } catch (error) {
       fail(error)
     }
+  }
+
+  function handleFor(source: SourceId) {
+    if (displayed) for (const handle of displayed.scene.presentation.accessibility.navigation)
+      if (displayed.sources.get(handle) === source) return handle
   }
 
   function showTooltip(id: number) {
@@ -532,7 +539,16 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     state() { return observations.state() },
     highlightSurface(): HighlightSurface {
       return {
-        element: plot, highlightRows: (next, token) => table.highlightRows(next, token, id => displayed?.sources.get(id)),
+        element: plot, tableFocus: table.focus,
+        focusMark(source) {
+          if (!readable || !active()) return
+          const handle = handleFor(source)
+          if (handle === undefined || !surface?.bounds(handle)) return
+          plot.focus({ preventScroll: true })
+          keyboardHover = true
+          showTooltip(handle)
+        },
+        highlightRows: (next, token) => table.highlightRows(next, token, id => displayed?.sources.get(id)),
         markRevision: () => presentedMarks.revision,
         readMarks() {
           if (!displayed) throw Error("Wait for the scatterplot to be presented")
@@ -571,11 +587,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
       if (!active() || !displayed || animation?.paused) return false
       let id: SourceId | null = null
       if (source !== null) {
-        let known = false
-        for (const handle of displayed.scene.presentation.accessibility.navigation) {
-          if (displayed.sources.get(handle) === source) { known = true; break }
-        }
-        if (!known) return false
+        if (handleFor(source) === undefined) return false
         id = source
       }
       dispatch({ op: "select", expectedRevision: presentedRevision, id })

@@ -287,7 +287,9 @@ function mount(kind, component) {
       highlightSurface() {
         // The semantic anchor alone cannot describe a mirrored cell or a whole trajectory.
         const scale = (svg.clientWidth || width) / width
-        return { element: stage, highlightRows: table.highlightRows, subscribeGeometry: observations.subscribeGeometry,
+        return { element: stage, tableFocus: table.focus, highlightRows: table.highlightRows,
+          focusMark(id) { byId.get(id)?.g.focus({ preventScroll: true }) },
+          subscribeGeometry: observations.subscribeGeometry,
           // A push can make a fully selected mark mixed without changing the
           // frame's selection. Only explicit writes replace that selection.
           subscribeSelection(listener) {

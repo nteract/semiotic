@@ -45,13 +45,14 @@ function source(next: IndexedScene, staged?: StagedRows): TableSource<number> {
 }
 
 /** Keep the same HTML rows and cells for records that survive a transition. */
-export function scatterTable(doc: Document, onActivate?: (id: number) => void) {
-  const table = keyedTable<number>(doc, { rowAttribute: "data-record-id", onActivate })
+export function scatterTable(doc: Document, onActivate?: (id: number) => void,
+  sourceKey?: (id: number) => string | number | undefined) {
+  const table = keyedTable<number>(doc, { rowAttribute: "data-record-id", onActivate, sourceKey })
   return {
     element: table.element,
     /** Build the next page of rows. The returned function publishes them. */
     prepare(next: IndexedScene, staged?: StagedRows) { return table.prepare(source(next, staged)) },
-    track: table.track, highlightRows: table.highlightRows,
+    focus: table.focus, track: table.track, highlightRows: table.highlightRows,
     dispose: table.dispose
   }
 }

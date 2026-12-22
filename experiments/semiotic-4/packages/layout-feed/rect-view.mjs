@@ -203,7 +203,7 @@ export function createRectView(container, options) {
   const nodes = new Map()
   let order = []
   const committed = new Map()
-  let activeId = null, pointer = null
+  let activeId = null, pointer = null, focusTarget
   let selectedId = null, selectionRing, selectionInk = "currentColor", forced = false
   let motionColor = "#162936"
   function showId(id) {
@@ -453,7 +453,7 @@ export function createRectView(container, options) {
       if (id !== null) choose(id)
       else if (selectedId !== null) choose(selectedId)
     })
-    on(plot, "focus", () => { input.useKeyboard(); pointer = null; showId(activeId ?? order[0] ?? null) })
+    on(plot, "focus", () => { input.useKeyboard(); pointer = null; showId(focusTarget ?? activeId ?? order[0] ?? null) })
     on(plot, "blur", () => { pointer = null; showId(null) })
     on(plot, "keydown", event => {
       if (activates(event) && event.target === plot) {
@@ -761,7 +761,16 @@ export function createRectView(container, options) {
     retainContributors,
     highlightSurface() {
       return {
-        element: plot, highlightRows: table?.highlightRows,
+        element: plot, tableFocus: table?.focus, highlightRows: table?.highlightRows,
+        focusMark(id) {
+          if (!readable) return
+          if (!bitmap) nodes.get(id)?.rect.focus({ preventScroll: true })
+          else if (committed.has(id)) {
+            focusTarget = id
+            plot.focus({ preventScroll: true })
+            focusTarget = undefined
+          }
+        },
         readMarks: () => ({ evidence: { ...viewport, plot: { ...viewport.plot } }, rows: linkRows() }),
         contributorFrame: options.contributors && (() => heldContributors ?? options.contributors()),
       }

@@ -189,9 +189,11 @@ Use a dedicated container when a rejected chart should leave the last complete c
 import { createLinkedDashboard, createLineReplay, mountLine } from "@semiotic-experiment/static-host"
 import { mountSankey } from "@semiotic-experiment/chart-feeds"
 
-const dashboard = createLinkedDashboard(container)
+status.tabIndex = -1
+const dashboard = createLinkedDashboard(container, { maxMountedCharts: 4, focusFallback: status })
 function show({ stream, nodes, edges }) {
   return dashboard.replace(stream, async (root, keep) => {
+    if (keep.remaining < 2) throw RangeError("Need room for two more charts")
     const trend = keep(mountLine(root, {
       data: edges.map(({ id, time, value }) => ({ id, x: time, y: value })),
       units: { x: { time: "utc" }, y: { currency: "USD" } }
@@ -217,7 +219,11 @@ try {
 
 The builder gets a detached root. Register each new mount with `keep` as soon as it exists, including async mounts as they resolve. Put any external legends under this root. Use explicit plot sizes when a mount needs dimensions before attachment. Keep status messages outside the container. The host holds both sets of charts during preparation. It waits for readiness and linking before replacing the container contents and publishing the new highlight. Failure disposes the staged mounts. Reader focus, pins, legend locks and the old replay cursor survive. Retry with corrected input. Await one attempt before starting another.
 
-The optional third argument takes the same options as `linkCharts`. Resume a checkpoint only for the same source scope. A new stream starts without the previous choices. The caller owns stream identity, the delivery log and any external side effects. Stop writing to a retired group. A successful swap replaces DOM nodes, so choose where to move focus if needed. The [packed recovery check](../scripts/check-linked-recovery.mjs) exercises four views, a refused final chart and an incompatible checkpoint.
+The optional third argument takes the same options as `linkCharts`. Resume a checkpoint only for the same source scope. A new stream starts without the previous choices. The caller owns stream identity, the delivery log and any external side effects. Stop writing to a retired group.
+
+**Keyboard focus.** The dashboard checks focus just before the swap. If the reader moved elsewhere while the charts loaded, focus stays there. Within one scope it looks for the same named view and the same legend label, displayed table row or plotted mark. Numeric and string IDs are distinct. Restoring focus can preview the new reading without selecting it or changing legend locks. The first published highlight includes that preview. A new stream, a missing item or a row outside the displayed page sends focus to `focusFallback` or the new root. Give the fallback a stable name and keep it outside the replaced content.
+
+**Mount budget.** By default `keep.remaining` is unlimited. Set `maxMountedCharts` to a positive safe integer to count distinct registered charts across both groups. Check capacity **before** creating mounts, especially before parallel work. A chart passed to `keep` after the budget runs out is immediately disposed and the call throws. Registration happens after construction, so a limit cannot prevent that initial allocation or bound memory per chart. The [packed recovery check](../scripts/check-linked-recovery.mjs) stages four views alongside four live ones, refuses a ninth registration and retries two interrupted HTTP corrections.
 
 ### Linked legends
 
