@@ -123,12 +123,50 @@ await withPackedBrowser(scatterTarball, async ({ page }) => {
 })
 await withPackedBrowser(staticTarball, async ({ page }) => {
   await clock(page)
-  for (const [kind, curve] of [["line"], ["line", "step"], ["bar"]]) {
+  for (const renderer of ["svg", "canvas"]) {
+    await page.evaluate(async ({ renderer, animation }) => {
+      const { mountChart } = await import("@semiotic-experiment/static-host")
+      const ctx = CanvasRenderingContext2D.prototype
+      const draw = ctx.bezierCurveTo
+      window.cubics = []
+      if (renderer === "canvas") ctx.bezierCurveTo = function (...args) {
+        window.cubics.push(args)
+        return draw.apply(this, args)
+      }
+      window.chart = mountChart(document.querySelector("main"), {
+        version: 3, chart: "line", capacity: 3, animation, curve: "monotoneX",
+        plot: { width: 200, height: 90 },
+        data: [100, 1, 2].map((y, x) => ({ id: String(x), x, y }))
+      }, { renderer })
+      await chart.ready
+      await chart.animation.ready
+      window.restore = () => { chart.dispose(); ctx.bezierCurveTo = draw }
+    }, { renderer, animation })
+    await page.clock.runFor(480)
+    // Eviction changes the vertical scale by almost 50x. The first span
+    // joins two surviving points less than one pixel apart at the start.
+    await page.evaluate(() => { window.cubics = []; return chart.push({ id: "3", x: 3, y: 3 }) })
+    for (const elapsed of [16, 160, 240]) {
+      await page.clock.runFor(elapsed)
+      const handles = await page.evaluate(renderer => {
+        if (renderer === "canvas") return window.cubics.slice(-2)[0]
+        const d = document.querySelector('[data-layer="line"]').getAttribute("d")
+        return d.split("C")[1].trim().split(/[ ,]+/).map(Number)
+      }, renderer)
+      const [, ay, , by, , end] = handles
+      assert.ok(90 + 1e-6 >= ay && ay >= by - 1e-6 && by >= end - 1e-6,
+        renderer + " control handles remain inside the sampled span " + handles)
+      if (elapsed === 16) assert.ok(end > 85 && end < 90)
+      if (elapsed === 240) assert.equal(end, 45)
+    }
+    await page.evaluate(() => window.restore())
+  }
+  for (const [kind, curve] of [["line"], ["line", "step"], ["line", "cardinal"], ["bar"]]) {
     await page.mouse.move(1, 1)
     await page.evaluate(async ({ kind, curve, animation }) => {
       const { mountChart } = await import("@semiotic-experiment/static-host")
       window.row = (id, x, y) => kind === "line" ? { id, x, y } : { id, category: id, value: y }
-      window.chart = mountChart(document.querySelector("main"), { version: 3, chart: kind, capacity: 5, animation, ...(curve && { curve }),
+      window.chart = mountChart(document.querySelector("main"), { version: 3, chart: kind, capacity: 5, animation, ...(curve && { curve }), ...(curve === "cardinal" && { fillArea: true }),
         plot: { width: 200, height: 90 }, data: [row("first", 0, 1), row("mid", 1, 2), row("third", 2, 3)] }, { renderer: "svg" })
       await chart.ready
       await chart.animation.ready
@@ -146,6 +184,11 @@ await withPackedBrowser(staticTarball, async ({ page }) => {
       if (curve === "step") {
         const y = await mid.getAttribute("cy")
         assert.ok(path.includes("H" + between / 2 + "V" + y + "H" + between), "step follows the sampled point " + path)
+      } else if (curve === "cardinal") {
+        assert.match(path, /C/)
+        assert.ok(path.includes(" " + between + " " + await mid.getAttribute("cy")))
+        const area = await page.locator('[data-layer="area"]').getAttribute("d")
+        assert.ok(area.startsWith(path) && area.endsWith("Z"))
       } else assert.ok(path.includes("L" + between + " "), "line geometry follows its sampled point")
     }
     const box = await mid.boundingBox()

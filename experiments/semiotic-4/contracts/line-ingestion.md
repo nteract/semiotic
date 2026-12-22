@@ -70,6 +70,33 @@ await bikes.push({ id: "Rentals", time: 20, value: 15 })
 
 Each path follows the displayed order within its series. A missing coordinate breaks it. Bends add no selectable points or table rows. With `sort: "x"`, equal times keep their input order. A step between equal times is vertical. The optional `direction` arrow requires a linear path.
 
+## Smooth curves and direct labels
+
+`monotoneX` limits overshoot along x. Use `monotoneY` for the mirrored case. `cardinal` and `catmullRom` pass through the observations, while `basis` smooths the path away from the interior points. Curves restart after a gap. Two readings make a straight line. All marks, table entries and links keep the original measurements.
+
+```js
+import { mountLine, zonedTime } from "@semiotic/static-host"
+
+const start = Date.parse("2026-11-01T06:00Z")
+const inventory = mountLine(element, {
+  curve: "monotoneX", directLabel: true, sort: "x",
+  series: ["Station", "Park"], fillArea: ["Station"], areaOpacity: 0.2,
+  units: { x: zonedTime("America/Chicago", start, start + 86400000) },
+  data: [
+    { id: "a", series: "Station", x: start, y: 12 },
+    { id: "b", series: "Station", x: start + 1800000, y: 18 },
+    { id: "c", series: "Station", x: start + 5400000, y: 15 },
+    { id: "d", series: "Park", x: start, y: 8 },
+    { id: "e", series: "Park", x: start + 5400000, y: 10 }
+  ]
+})
+await inventory.ready
+```
+
+Set `fillArea: true` to fill each series independently to zero. A list selects names from `series`. Opacity defaults to 0.3. For stacked totals, use the stacked area chart. The direct label picks the largest drawable x for each series, including across gaps. Ties keep the first reading. Use `directLabel: { position: "start", fontSize: 12 }` for the smallest x. Labels use a separate margin and replace the legend unless you also set `legend: true`.
+
+The two later Station readings show 01:30 with offsets −05:00 and −06:00. `zonedTime` freezes the browser or server’s time rules for up to ten years. Pass `undefined` as the zone to use its local zone. The request stores the offset and transitions so native exports reproduce those labels. Provide an interval that covers upcoming pushes. Outside it, or for fractional milliseconds, the chart shows epoch milliseconds. Use a fresh request to extend the interval. Raw coordinates stay in epoch milliseconds.
+
 ## Several regions on one timeline
 
 ```js

@@ -1,6 +1,6 @@
 import type { AnimationSpec, AnimationSource, AnimationController } from "./animation.js"
 import type { ChartAnnotation } from "./annotation-spec.js"
-import type { LineCurve } from "./svg-marks.js"
+import type { LineCurve, LinePoint } from "./svg-marks.js"
 export type { LineCurve } from "./svg-marks.js"
 
 export type * from "./core/semantic.js"
@@ -84,15 +84,26 @@ export interface CurrencyUnit {
   minimumFractionDigits?: number
 }
 
+export type TimeUnit = { time: "utc" } | {
+  time: "local"
+  start: number
+  end: number
+  offsetMinutes: number
+  transitions: [epoch: number, offsetMinutes: number][]
+}
+
 type BaseRequest = StaticOptions & (
   | (LineIngestionOptions & {
       chart: "line"
       /** Epoch milliseconds on x, amounts on y. Raw semantic cells remain numbers. */
-      units?: { x: { time: "utc" }; y?: CurrencyUnit } | { x?: { time: "utc" }; y: CurrencyUnit }
+      units?: { x: TimeUnit; y?: CurrencyUnit } | { x?: TimeUnit; y: CurrencyUnit }
       /** Stable x order within each uninterrupted run, after retention. */
       sort?: "x"
       /** Change y at the midpoint, first x or second x. Direction cues require linear lines. */
       curve?: LineCurve
+      directLabel?: boolean | { position?: "start" | "end", fontSize?: number }
+      fillArea?: boolean | string[]
+      areaOpacity?: number
       /** Ordered palette and legend keys. Each observation must name one key. */
       series?: string[]
       /** Expand the observed horizontal domain without dropping observations. */
@@ -236,7 +247,9 @@ export interface StaticScene {
   categories: string[]
   baseline: number | null
   ticks: { x: Tick[]; y: Tick[] }
-  segments: Array<Array<{ id: string; x: number; y: number }>>
+  segments: LinePoint[][]
+  areaSegments?: number[]
+  directLabels?: { pointId: string, series: number | null, label: string, x: number, y: number, textX: number, textY: number, fontSize: number }[]
   bars: Array<Size & { id: string; category: string; value: number; x: number; y: number }>
   rows: Array<LineRow | BarRow>
   /** Aligned with rows. Null keeps the raw field or its missing-value text. */

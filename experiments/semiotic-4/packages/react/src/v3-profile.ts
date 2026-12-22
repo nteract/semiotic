@@ -20,6 +20,9 @@ export interface V3LineProps extends CommonProps {
   xLabel?: string
   yLabel?: string
   curve?: Extract<StaticRequest, { chart: "line" }>["curve"]
+  directLabel?: boolean | { position?: "start" | "end"; fontSize?: number }
+  fillArea?: boolean | readonly string[]
+  areaOpacity?: number
   gapStrategy?: "break" | "interpolate" | "zero"
   lineBy?: string
   colorBy?: string
@@ -260,6 +263,7 @@ function releasedPlot(p: Record<string, unknown>, data: unknown[], group: unknow
 }
 
 function input(p: Record<string, unknown>, options: ProfileOptions, optional: string[] = []) {
+  if (p.directLabel && p.showLegend === undefined) p = { ...p, showLegend: false }
   const opts = record(options, "options")
   admittedKeys(opts, ["plot", "idField", ...optional], "options.")
   if (!Array.isArray(p.data)) fail("data", "expected an array of flat rows")
@@ -369,7 +373,7 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
   const scatter = component === "Scatterplot"
   const xy = ["xAccessor", "yAccessor", "xLabel", "yLabel", "colorBy"]
   admittedKeys(p, [...layoutFields, "data", "title", ...(line
-    ? [...xy, "lineBy", "curve", "gapStrategy", "xExtent", "yExtent", "pointIdAccessor", "annotations"]
+    ? [...xy, "lineBy", "curve", "directLabel", "fillArea", "areaOpacity", "gapStrategy", "xExtent", "yExtent", "pointIdAccessor", "annotations"]
     : scatter ? [...xy, "pointRadius", "pointOpacity", "sizeBy", "sizeRange"]
     : ["categoryAccessor", "valueAccessor", "categoryLabel", "valueLabel", "sort", "orientation", "valueExtent", "annotations"])], "")
   const { plot, legend, data, idField, identity } = input(p, options, scatter ? ["series", "sizeDomain", "sizeScale", "sizeLabel"] : line ? ["series"] : [])
@@ -404,8 +408,9 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
     if (p.pointIdAccessor !== undefined && p.pointIdAccessor !== idField)
       fail("pointIdAccessor", "use the same field as options.idField or materialize stable string IDs first")
     const { curve, gapStrategy } = p
-    if (curve !== undefined && curve !== "linear" && curve !== "step" && curve !== "stepBefore" && curve !== "stepAfter")
-      fail("curve", "use linear, step, stepBefore or stepAfter")
+    if (curve !== undefined && curve !== "linear" && curve !== "step" && curve !== "stepBefore" && curve !== "stepAfter" &&
+        curve !== "basis" && curve !== "cardinal" && curve !== "catmullRom" && curve !== "monotoneX" && curve !== "monotoneY")
+      fail("curve", "use linear, step, stepBefore, stepAfter, basis, cardinal, catmullRom, monotoneX or monotoneY")
     if (gapStrategy !== undefined && gapStrategy !== "break" && gapStrategy !== "interpolate" && gapStrategy !== "zero")
       fail("gapStrategy", "use break, interpolate or zero")
     const xField = name(p.xAccessor, "x", "xAccessor")
@@ -426,10 +431,38 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
       return { id, x, y, ...(field && { series: series.add(own(row, field), path + "." + field) }) }
     })
     const rows = gapStrategy === "interpolate" ? observations.filter(r => r.y !== null) : observations
+    let directLabel: V3LineProps["directLabel"]
+    if (typeof p.directLabel === "boolean") directLabel = p.directLabel
+    else if (p.directLabel !== undefined) {
+      const config = record(p.directLabel, "directLabel")
+      admittedKeys(config, ["position", "fontSize"], "directLabel.")
+      const { position, fontSize } = config
+      if (position !== undefined && position !== "start" && position !== "end")
+        fail("directLabel.position", "use start or end")
+      if (fontSize !== undefined && (typeof fontSize !== "number" || !Number.isFinite(fontSize) || fontSize < 1 || fontSize > 96))
+        fail("directLabel.fontSize", "use 1 to 96 pixels")
+      directLabel = { position, fontSize }
+    }
+    let fillArea: boolean | string[] | undefined
+    if (typeof p.fillArea === "boolean") fillArea = p.fillArea
+    else if (p.fillArea !== undefined) {
+      if (!Array.isArray(p.fillArea)) fail("fillArea", "use true, false or a list of series")
+      fillArea = Array.from(p.fillArea, key => text(key, "fillArea"))
+      if (fillArea.some(key => !series.keys.has(key)) || new Set(fillArea).size !== fillArea.length)
+        fail("fillArea", "use distinct names from the series list")
+    }
+    const areaOpacity = p.areaOpacity === undefined ? undefined : number(p.areaOpacity, "areaOpacity")
+    if (areaOpacity !== undefined && (areaOpacity < 0 || areaOpacity > 1)) fail("areaOpacity", "use 0 to 1")
     const xExtent = extent(p.xExtent, "xExtent", rows, r => r.y === null ? null : r.x)
     const yExtent = extent(p.yExtent, "yExtent", rows, r => r.y)
+    if (yExtent && (yExtent[0] > 0 || yExtent[1] < 0) && fillArea) {
+      const filled = Array.isArray(fillArea) ? new Set(fillArea) : undefined
+      if (rows.some(row => row.y !== null && (!filled || (row.series !== undefined && filled.has(row.series)))))
+        fail("yExtent", "include zero for the baseline of a filled series")
+    }
     return { version: 3, chart: "line", sort: "x", plot, ...legend, ...notes(p.annotations, true), labels: labels(p, "xLabel", "yLabel"), rows,
-      ...(curve && curve !== "linear" && { curve }),
+      ...(curve && curve !== "linear" && { curve }), ...(directLabel && { directLabel }),
+      ...(fillArea && { fillArea }), ...(areaOpacity !== undefined && { areaOpacity }),
       ...(series.keys.size && { series: [...series.keys] }), ...(xExtent && { xExtent }), ...(yExtent && { yExtent }) }
   }
   if (p.orientation !== undefined && p.orientation !== "vertical" && p.orientation !== "horizontal") {

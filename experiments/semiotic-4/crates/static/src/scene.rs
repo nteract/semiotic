@@ -22,6 +22,8 @@ pub struct Rect {
 pub struct Point {
     #[serde(skip)]
     pub series_index: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spline: Option<[f64; 6]>,
     pub id: String,
     pub x: f64,
     pub y: f64,
@@ -160,6 +162,12 @@ pub struct Scene<'a> {
     pub sort: Option<Sort>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub curve: Option<Curve>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub direct_labels: Vec<DirectText>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub area_segments: Vec<usize>,
+    #[serde(skip)]
+    pub area_opacity: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort_description: Option<&'static str>,
     /// A "latest" annotation tracks retention even when a sort moves the row.
@@ -442,14 +450,42 @@ fn utc_label(value: f64) -> String {
 
 #[derive(Clone, Copy)]
 enum Unit<'a> {
-    Utc,
+    Time(&'a crate::input::Time),
     Currency(&'a crate::input::Currency),
 }
 
 impl Unit<'_> {
     fn label(self, value: f64) -> String {
         match self {
-            Self::Utc => utc_label(value),
+            Self::Time(crate::input::Time::Utc {}) => utc_label(value),
+            Self::Time(crate::input::Time::Local {
+                start,
+                end,
+                offset,
+                transitions,
+            }) => {
+                if value.fract() != 0.0 || value < *start as f64 || value > *end as f64 {
+                    return format!("{} ms", tick_label(value));
+                }
+                let index = transitions.partition_point(|[at, _]| *at <= value as i64);
+                let minutes = if index == 0 {
+                    i64::from(*offset)
+                } else {
+                    transitions[index - 1][1]
+                };
+                let mut stamp = utc_label(value + (minutes * 60_000) as f64);
+                if stamp.ends_with('Z') {
+                    stamp.pop();
+                } else {
+                    stamp.push_str("T00:00");
+                }
+                let sign = if minutes < 0 { '-' } else { '+' };
+                format!(
+                    "{stamp}{sign}{:02}:{:02}",
+                    minutes.abs() / 60,
+                    minutes.abs() % 60
+                )
+            }
             Self::Currency(unit) => {
                 // Pad ordinary amounts without rounding away fractional
                 // charges. Bound the size of extreme labels with exponents.
@@ -504,8 +540,170 @@ fn admit_id<'a>(id: &'a str, ids: &mut BTreeSet<&'a str>) -> Result<(), Error> {
     Ok(())
 }
 
+/// Each cubic is owned by its two observations. Keep tangents across paint
+/// changes, but never estimate a tangent using a reading past a gap.
+fn smooth(points: &mut [Point], curve: Curve) {
+    if points.len() < 3
+        || matches!(
+            curve,
+            Curve::Step | Curve::StepBefore | Curve::StepAfter | Curve::Linear
+        )
+    {
+        return;
+    }
+    let swap = curve == Curve::MonotoneY;
+    let xy = |x, y| if swap { (y, x) } else { (x, y) };
+    let at = |i: usize| xy(points[i].x, points[i].y);
+    let last = points.len() - 1;
+    // Steffen's limited tangent keeps a monotonic interval within its endpoints.
+    let tangent = |i: usize| {
+        let (a, b) = at(i - 1);
+        let (x, y) = at(i);
+        let (c, d) = at(i + 1);
+        let (h, k) = (x - a, c - x);
+        if h == 0.0 || k == 0.0 || h + k == 0.0 {
+            return 0.0;
+        }
+        let (s, t) = ((y - b) / h, (d - y) / k);
+        let mean = (s * k + t * h) / (h + k);
+        (s.signum() + t.signum()) * s.abs().min(t.abs()).min(mean.abs() / 2.0)
+    };
+    let mut handles = Vec::with_capacity(points.len());
+    for i in 0..=last {
+        let (a, b) = at(i.saturating_sub(1));
+        let (x, y) = at(i);
+        let (c, d) = at((i + 1).min(last));
+        let mut knot = (x, y);
+        let (before, after) = match curve {
+            Curve::Basis => {
+                knot = ((a + 4.0 * x + c) / 6.0, (b + 4.0 * y + d) / 6.0);
+                (
+                    ((a + 2.0 * x) / 3.0, (b + 2.0 * y) / 3.0),
+                    ((2.0 * x + c) / 3.0, (2.0 * y + d) / 3.0),
+                )
+            }
+            Curve::Cardinal | Curve::CatmullRom => {
+                let (mut h, mut k) = (1.0, 1.0);
+                if curve == Curve::CatmullRom {
+                    // Centripetal parameterization, measured in plot pixels.
+                    h = (x - a).hypot(y - b).sqrt();
+                    k = (c - x).hypot(d - y).sqrt();
+                }
+                if i == 0 || i == last || h == 0.0 || k == 0.0 {
+                    (knot, knot)
+                } else {
+                    let dx = ((x - a) / h + (c - x) / k - (c - a) / (h + k)) / 3.0;
+                    let dy = ((y - b) / h + (d - y) / k - (d - b) / (h + k)) / 3.0;
+                    ((x - h * dx, y - h * dy), (x + k * dx, y + k * dy))
+                }
+            }
+            _ => {
+                let slope = if i == 0 && x != c {
+                    (3.0 * (d - y) / (c - x) - tangent(1)) / 2.0
+                } else if i == last && x != a {
+                    (3.0 * (y - b) / (x - a) - tangent(last - 1)) / 2.0
+                } else if i == 0 || i == last {
+                    0.0
+                } else {
+                    tangent(i)
+                };
+                let control = |other: f64| {
+                    let step = (other - x) / 3.0;
+                    let y1 = y + step * slope;
+                    (x + step, if y1.is_finite() { y1 } else { y })
+                };
+                (control(a), control(c))
+            }
+        };
+        let (ix, iy) = xy(before.0, before.1);
+        let (ox, oy) = xy(after.0, after.1);
+        let (kx, ky) = xy(knot.0, knot.1);
+        handles.push([ix, iy, kx, ky, ox, oy]);
+    }
+    for (point, handles) in points.iter_mut().zip(handles) {
+        point.spline = Some(handles);
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectText {
+    pub point_id: String,
+    pub series: Option<usize>,
+    pub label: String,
+    pub x: f64,
+    pub y: f64,
+    pub text_x: f64,
+    pub text_y: f64,
+    pub font_size: f64,
+}
+
+fn endpoints(
+    req: &Request,
+    geometry: &Geometry,
+    left: &mut f64,
+    right: &mut f64,
+) -> Vec<DirectText> {
+    let Some((start, size)) = req.direct_label else {
+        return Vec::new();
+    };
+    let mut chosen = vec![None::<&Point>; req.series.len().max(1)];
+    for p in geometry.segments.iter().flatten() {
+        let slot = &mut chosen[p.series_index.unwrap_or(0)];
+        if slot.is_none_or(|other| if start { p.x < other.x } else { p.x > other.x }) {
+            *slot = Some(p);
+        }
+    }
+    let text_x = if start {
+        -*left - 12.0
+    } else {
+        req.plot.width + 16.0
+    };
+    let mut labels: Vec<_> = chosen
+        .into_iter()
+        .flatten()
+        .map(|p| DirectText {
+            point_id: p.id.clone(),
+            series: p.series_index,
+            label: p
+                .series_index
+                .map_or(&req.labels.series_label, |i| &req.series[i])
+                .clone(),
+            x: p.x,
+            y: p.y,
+            text_x,
+            text_y: p.y,
+            font_size: size,
+        })
+        .collect();
+    labels.sort_by(|a, b| a.y.total_cmp(&b.y));
+    let step = size + 4.0;
+    let mut floor = size / 2.0;
+    let mut width: f64 = 0.0;
+    for label in &mut labels {
+        label.text_y = label.y.max(floor);
+        floor = label.text_y + step;
+        width = width.max(category_width(&label.label) * size / 11.0);
+    }
+    let mut ceiling = req.plot.height - size / 2.0;
+    ceiling = ceiling.max(size / 2.0 + labels.len().saturating_sub(1) as f64 * step);
+    for label in labels.iter_mut().rev() {
+        label.text_y = label.text_y.min(ceiling);
+        ceiling = label.text_y - step;
+    }
+    if !labels.is_empty() {
+        if start {
+            *left += width + 20.0
+        } else {
+            *right = right.max(width + 24.0)
+        }
+    }
+    labels
+}
+
 fn line(
     rows: &[LineRow],
+    area: &crate::input::FillArea,
     series: &[String],
     plot: Size,
     forecast_steps: Option<usize>,
@@ -522,6 +720,9 @@ fn line(
                 extend_domain(&mut g.x_domain, x);
                 samples += 1;
                 extend_domain(&mut g.y_domain, y);
+                if area.includes(row.series.as_ref()) {
+                    extend_domain(&mut g.y_domain, 0.0);
+                }
                 for bound in [row.lower_bounds, row.upper_bounds].into_iter().flatten() {
                     extend_domain(&mut g.y_domain, bound);
                 }
@@ -569,6 +770,7 @@ fn line(
             if let (Some(x), Some(y)) = (row.x, row.y) {
                 segment.push(Point {
                     series_index,
+                    spline: None,
                     id: row.id.clone(),
                     x: project(x, xmin, xmax, plot.width),
                     y: project(y, ymax, ymin, plot.height),
@@ -904,6 +1106,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     let mut g = match rows.as_ref() {
         Rows::Line(rows) => line(
             rows,
+            &req.fill_area,
             &req.series,
             req.plot,
             req.forecast_steps,
@@ -919,13 +1122,31 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
             scale,
         )?,
     };
+    let mut area_segments = Vec::new();
+    for (i, segment) in g.segments.iter_mut().enumerate() {
+        if let Some(curve) = req.curve {
+            smooth(segment, curve);
+        }
+        if segment.len() >= 2
+            && req
+                .fill_area
+                .includes(segment[0].series_index.map(|s| &req.series[s]))
+        {
+            area_segments.push(i);
+        }
+    }
+    if !area_segments.is_empty() {
+        if let Some([lo, hi]) = g.y_domain {
+            g.baseline = Some(project(0.0, hi, lo, req.plot.height));
+        }
+    }
     // Use the same wording for the fitted axes and the displayed table.
     // The raw rows and semantic cells remain numeric for linking and analysis.
     let time = req
         .units
         .as_ref()
         .and_then(|u| u.x.as_ref())
-        .map(|_| Unit::Utc);
+        .map(|time| Unit::Time(&time.0));
     let money = req
         .units
         .as_ref()
@@ -1050,6 +1271,10 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
     } else {
         edge
     };
+    let direct_labels = endpoints(req, &g, &mut left, &mut right);
+    let bottom = direct_labels.last().map_or(bottom, |last| {
+        bottom.max(last.text_y + last.font_size - req.plot.height)
+    });
     let plot_rect = Rect {
         x: left,
         y: top,
@@ -1098,6 +1323,9 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         rows,
         sort: req.sort,
         curve: req.curve,
+        direct_labels,
+        area_segments,
+        area_opacity: req.area_opacity,
         last_retained_id: (req.sort.is_some() || !req.series.is_empty())
             .then_some(&req.rows)
             .and_then(|rows| match rows {

@@ -19,6 +19,50 @@ pub enum Curve {
     Step,
     StepBefore,
     StepAfter,
+    MonotoneX,
+    MonotoneY,
+    Cardinal,
+    CatmullRom,
+    Basis,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum FillArea {
+    All(bool),
+    Named(Vec<String>),
+}
+
+impl FillArea {
+    pub fn includes(&self, name: Option<&String>) -> bool {
+        match self {
+            Self::All(value) => *value,
+            Self::Named(keys) => name.is_some_and(|key| keys.contains(key)),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum DirectLabel {
+    Enabled(bool),
+    Config(Object<LabelConfig>),
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct LabelConfig {
+    #[serde(default, deserialize_with = "present")]
+    position: Option<Side>,
+    #[serde(default, deserialize_with = "present")]
+    font_size: Option<f64>,
+}
+
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Side {
+    Start,
+    End,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
@@ -58,6 +102,12 @@ struct Envelope<'a, Name = Chart> {
     sort: Option<Sort>,
     #[serde(default, deserialize_with = "present")]
     curve: Option<Curve>,
+    #[serde(default, rename = "directLabel", deserialize_with = "present")]
+    direct_label: Option<DirectLabel>,
+    #[serde(default, rename = "fillArea", deserialize_with = "present")]
+    fill_area: Option<FillArea>,
+    #[serde(default, rename = "areaOpacity", deserialize_with = "present")]
+    area_opacity: Option<f64>,
     #[serde(default, deserialize_with = "present")]
     orientation: Option<Orientation>,
     #[serde(default, rename = "forecastSteps", deserialize_with = "present")]
@@ -471,8 +521,40 @@ pub(crate) struct Units {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Time {
-    time: String,
+#[serde(tag = "time", rename_all = "lowercase")]
+pub(crate) enum Time {
+    Utc {},
+    Local {
+        start: i64,
+        end: i64,
+        #[serde(rename = "offsetMinutes")]
+        offset: i16,
+        transitions: Vec<[i64; 2]>,
+    },
+}
+
+impl Time {
+    fn valid(&self) -> bool {
+        match self {
+            Self::Utc {} => true,
+            Self::Local {
+                start,
+                end,
+                offset,
+                transitions,
+            } => {
+                *start >= -62_135_510_400_000
+                    && start <= end
+                    && *end < 253_402_214_400_000
+                    && (-1440..=1440).contains(offset)
+                    && transitions.len() <= 256
+                    && transitions
+                        .iter()
+                        .all(|[t, n]| start < t && t <= end && (-1440..=1440).contains(n))
+                    && transitions.windows(2).all(|pair| pair[0][0] < pair[1][0])
+            }
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -487,7 +569,7 @@ impl Units {
     fn valid(&self, chart: Chart) -> bool {
         let money = match chart {
             Chart::Line if self.value.is_none() && (self.x.is_some() || self.y.is_some()) => {
-                if self.x.as_ref().is_some_and(|Object(x)| x.time != "utc") {
+                if self.x.as_ref().is_some_and(|Object(x)| !x.valid()) {
                     return false;
                 }
                 &self.y
@@ -516,6 +598,9 @@ pub struct Request {
     pub series: Vec<String>,
     pub sort: Option<Sort>,
     pub curve: Option<Curve>,
+    pub direct_label: Option<(bool, f64)>,
+    pub fill_area: FillArea,
+    pub area_opacity: f64,
     pub orientation: Option<Orientation>,
     pub forecast_steps: Option<usize>,
     pub direction: bool,
@@ -805,6 +890,11 @@ fn finish<const CONNECTED: bool>(
     if (CONNECTED && req.curve.is_some()) || (curve.is_some() && req.direction == Some(true)) {
         return Err("invalidInput");
     }
+    if (CONNECTED || matches!(chart, Chart::Bar))
+        && (req.direct_label.is_some() || req.fill_area.is_some() || req.area_opacity.is_some())
+    {
+        return Err("invalidInput");
+    }
     let horizontal = req.orientation == Some(Orientation::Horizontal);
     let invalid = match chart {
         Chart::Line => {
@@ -850,6 +940,31 @@ fn finish<const CONNECTED: bool>(
         }
     }
     let series = req.series.unwrap_or_default();
+    let fill_area = req.fill_area.unwrap_or(FillArea::All(false));
+    if let FillArea::Named(keys) = &fill_area {
+        if keys.len() > series.len()
+            || keys.iter().any(|k| !series.contains(k))
+            || keys.iter().collect::<std::collections::BTreeSet<_>>().len() != keys.len()
+        {
+            return Err("invalidSeries");
+        }
+    }
+    let area_opacity = req.area_opacity.unwrap_or(0.3);
+    if !(0.0..=1.0).contains(&area_opacity) {
+        return Err("invalidInput");
+    }
+    let direct_label = match req.direct_label {
+        None | Some(DirectLabel::Enabled(false)) => None,
+        Some(DirectLabel::Enabled(true)) => Some((false, 11.0)),
+        Some(DirectLabel::Config(Object(config))) => {
+            let size = config.font_size.unwrap_or(11.0);
+            if !(1.0..=96.0).contains(&size) {
+                return Err("invalidInput");
+            }
+            Some((config.position == Some(Side::Start), size))
+        }
+    };
+    let legend = req.legend.or_else(|| direct_label.map(|_| false));
     let mut rows = match chart {
         Chart::Line => Rows::Line(rows(req.rows)?),
         Chart::Bar => Rows::Bar(rows(req.rows)?),
@@ -910,7 +1025,10 @@ fn finish<const CONNECTED: bool>(
         theme,
         rules,
         intent,
-        chrome: Chrome::read(req.axes, req.legend, req.draw_title),
+        chrome: Chrome::read(req.axes, legend, req.draw_title),
+        fill_area,
+        area_opacity,
+        direct_label,
         stream,
         capacity: req.capacity,
         chart,

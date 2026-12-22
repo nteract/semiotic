@@ -9,7 +9,12 @@
     "version": {"const": 3},
     "chart": {"enum": ["line", "bar"]},
     "sort": {"type": "string"},
-    "curve": {"enum": ["linear", "step", "stepBefore", "stepAfter"]},
+    "curve": {"enum": ["linear", "step", "stepBefore", "stepAfter", "monotoneX", "monotoneY", "basis", "cardinal", "catmullRom"]},
+    "directLabel": {"oneOf": [{"type": "boolean"}, {"type": "object", "additionalProperties": false, "properties": {
+      "position": {"enum": ["start", "end"]}, "fontSize": {"type": "number", "minimum": 1, "maximum": 96}
+    }}]},
+    "fillArea": {"oneOf": [{"type": "boolean"}, {"type": "array", "items": {"$ref": "#/$defs/label"}, "maxItems": 32, "uniqueItems": true}]},
+    "areaOpacity": {"type": "number", "minimum": 0, "maximum": 1},
     "series": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/label"}},
     "orientation": {"enum": ["vertical", "horizontal"]},
     "axes": {
@@ -69,7 +74,16 @@
       "units": {
         "type": "object", "additionalProperties": false,
         "properties": {
-          "x": {"type": "object", "required": ["time"], "additionalProperties": false, "properties": {"time": {"const": "utc"}}},
+          "x": {"oneOf": [
+            {"type": "object", "required": ["time"], "additionalProperties": false, "properties": {"time": {"const": "utc"}}},
+            {"type": "object", "required": ["time", "start", "end", "offsetMinutes", "transitions"], "additionalProperties": false, "properties": {
+              "time": {"const": "local"}, "start": {"type": "integer", "minimum": -62135510400000},
+              "end": {"type": "integer", "exclusiveMaximum": 253402214400000},
+              "offsetMinutes": {"type": "integer", "minimum": -1440, "maximum": 1440},
+              "transitions": {"type": "array", "maxItems": 256, "items": {"type": "array", "minItems": 2, "maxItems": 2,
+                "prefixItems": [{"type": "integer"}, {"type": "integer", "minimum": -1440, "maximum": 1440}]}}
+            }}
+          ]},
           "y": {"$ref": "#/$defs/currency"}
         }
       },
@@ -86,6 +100,7 @@
     "properties": {
       "annotations": {"type": "array", "items": {"type": "object", "properties": {"x": false, "y": false}}},
       "units": {"type": "object", "additionalProperties": false, "properties": {"value": {"$ref": "#/$defs/currency"}}},
+      "directLabel": false, "fillArea": false, "areaOpacity": false,
       "series": false, "curve": false, "direction": false, "forecastSteps": false, "eventTime": false, "aggregate": false,
       "sort": {"enum": ["value-asc", "value-desc", "magnitude-asc", "magnitude-desc"]},
       "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}

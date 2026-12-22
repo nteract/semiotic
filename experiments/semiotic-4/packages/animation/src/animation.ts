@@ -113,6 +113,8 @@ export interface AnimationMark {
   baseline?: number
   /** Horizontal rectangles grow from this x position, mutually exclusive with baseline. */
   baselineX?: number
+  /** Plot-local incoming handle, knot and outgoing handle for line points. */
+  spline?: [number, number, number, number, number, number]
   value?: number
   fingerprint?: string
   group?: string
@@ -232,6 +234,8 @@ function sameTarget(a: AnimationMark, b: AnimationMark) {
   for (const key of keys) {
     if (!Object.hasOwn(b,key)) return false
     if (a[key] === b[key]) continue
+    if (key === "spline" && a.spline && b.spline && a.spline.length === b.spline.length &&
+        a.spline.every((value, i) => value === b.spline![i])) continue
     if (key !== "path" || !a.path || !b.path || a.path.length !== b.path.length) return false
     for (let i=0; i<a.path.length; i++) {
       if (a.path[i].length !== 2 || b.path[i].length !== 2 || a.path[i][0] !== b.path[i][0] || a.path[i][1] !== b.path[i][1]) return false

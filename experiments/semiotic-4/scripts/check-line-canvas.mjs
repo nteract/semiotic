@@ -1,8 +1,26 @@
 import assert from "node:assert/strict"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
+import { traceLine } from "../packages/static-host/dist/svg-marks.js"
+
+// The near-vertical middle span doubles back, so its endpoints alone
+// underestimate the reveal dash. Compare with the browser's own SVG metric.
 const [tarball] = process.argv.slice(2)
 await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
+  const d = []
+  const knots = [[0, 0], [200, 0], [200, 1], [400, 1]]
+  const points = knots.map(([x, y], i) => {
+    const [dx, dy] = i === 0 || i === 3 ? [0, 0] : [200 / 6, 1 / 6]
+    return { x, y, id: String(i), spline: [x-dx, y-dy, x, y, x+dx, y+dy] }
+  })
+  const pen = { moveTo: (x, y) => d.push("M" + x + " " + y), bezierCurveTo: (...args) => d.push("C" + args.join(" ")) }
+  const { length } = traceLine(pen, { points, curve: "cardinal" }, new Map())
+  const measured = await page.evaluate(d => {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
+    path.setAttribute("d", d)
+    return path.getTotalLength()
+  }, d.join(" "))
+  assert.ok(length > 438 && Math.abs(length - measured) < 0.2, [length, measured].join(" vs "))
   if (process.argv.includes("--measure")) {
     const timings = await page.evaluate(async () => {
       const { mountLine } = await import("@semiotic-experiment/static-host")
@@ -98,6 +116,30 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     await page.mouse.move(1, 1)
     assert.equal(await tip.count(), 0)
   }
+  const zoned = await page.evaluate(async () => {
+    const { zonedTime } = await import("@semiotic-experiment/static-host")
+    const start = Date.parse("2026-11-01T06:00Z")
+    const x = zonedTime("America/Chicago", start, start + 10800000)
+    await window.chart.setRequest({ ...window.lineRequest, curve: "monotoneX", directLabel: true,
+      fillArea: ["North"], areaOpacity: 0.4, series: ["North","South"], units: { x },
+      yExtent: [0, 4], data: [
+        {id: "a", series: "North", x: start, y: 1}, {id: "b", series: "North", x: start+1800000, y: 3},
+        {id: "c", series: "North", x: start+3600000, y: 1}, {id: "d", series: "South", x: start, y: 2},
+        {id: "e", series: "South", x: start+5400000, y: 1}
+      ] })
+    const next = await window.chart.push({id: "delivery", series: "North", x: start+7200000, y: 2})
+    return { transitions: x.transitions, labels: next.scene.directLabels, area: next.scene.areaSegments,
+      inside: window.probe(60, 100).rgba, outside: window.probe(60, 12).rgba, point: window.probe(60, 30) }
+  })
+  assert.deepEqual(zoned.transitions, [[Date.parse("2026-11-01T07:00Z"), -360]])
+  assert.deepEqual(zoned.labels.map(l => l.pointId), ["delivery", "e"])
+  assert.deepEqual(zoned.area, [0])
+  assert.ok(zoned.inside[3] >= 100 && zoned.inside[3] <= 104 && zoned.outside[3] === 0)
+  assert.equal(await root.locator('[data-layer="direct-label"]').count(), 2)
+  assert.match(await root.innerText(), /01:30-06:00/)
+  await page.mouse.move(zoned.point.x, zoned.point.y)
+  assert.match(await tip.innerText(), /North.*01:30-05:00/)
+  await page.mouse.move(1, 1)
   await page.evaluate(() => window.chart.setRequest(window.lineRequest))
   const scaledWidth = await page.evaluate(async () => {
     const canvas = document.querySelector("main canvas")

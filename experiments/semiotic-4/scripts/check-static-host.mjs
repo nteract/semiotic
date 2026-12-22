@@ -244,6 +244,8 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.equal(await projected.getAttribute("stroke"), "#b3541e")
   assert.equal(await projected.getAttribute("fill"), "#b3541e")
   await checkTooltip(page, "mid", /mid.*North.*Hour: 2.*Degrees: 4/)
+  await checkFrame(page, { ...line, curve: "basis", fillArea: true, directLabel: true, legend: true })
+  await checkTooltip(page, "mid", /mid.*Hour: 2.*Degrees: 4/)
   const large = { ...line, rows: Array.from({length: 105}, (_, i) => ({ id: "p" + i, x: 105 - i, y: i })) }
   await page.evaluate(async request => {
     window.detach()

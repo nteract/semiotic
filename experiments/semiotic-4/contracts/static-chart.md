@@ -10,7 +10,7 @@ A line can also set `eventTime` to reorder observations and `aggregate` to summa
 
 Native JSON uses numbers for `lateness`, `size`, and `hop`, in the units of x. The browser's `mountLine` also accepts duration strings such as `"500ms"` and converts them to milliseconds. Lateness can be zero. Window sizes and hops must be positive. Set `window` to `"hopping"` to choose a hop smaller than the size. Rust checks that the hop fits within the window, that at most 1,000 windows cover an observation, and that the computed endpoints are finite and distinct. [Native line schema](static-chart.schema.json) · [Browser authoring interface](../packages/static-host/src/line.ts)
 
-For lines, `curve` accepts `"linear"` (default), `"step"`, `"stepBefore"` and `"stepAfter"`. The [step timing example](line-ingestion.md#when-a-value-changes) compares the four paths. A stepped scene includes `curve` and keeps only the observed points in `segments`. Direction arrows require linear paths. Bars and connected scatterplots refuse `curve`.
+For lines, `curve` accepts `"linear"` (default), `"step"`, `"stepBefore"`, `"stepAfter"`, `"monotoneX"`, `"monotoneY"`, `"basis"`, `"cardinal"` and `"catmullRom"`. The [step timing example](line-ingestion.md#when-a-value-changes) compares step timing. [Smooth curves, areas, endpoint labels and local times](line-ingestion.md#smooth-curves-and-direct-labels) also work in exported frames. A stepped scene includes `curve` and keeps only the observed points in `segments`. Direction arrows require linear paths. Bars and connected scatterplots refuse `curve`.
 
 ## Fitting the container
 

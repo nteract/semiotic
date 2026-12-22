@@ -53,6 +53,22 @@ const cases = [
   { name: "compensated bar contributors", input: traced },
   ...directionCases.filter(c => c.input.chart === "line"),
   ...orderingCases,
+  ...["monotoneX", "monotoneY", "basis", "cardinal", "catmullRom"].map(curve => ({
+    name: curve + " split stroke, direct labels, repeated x and independent fills",
+    input: { version: 3, chart: "line", curve, plot: traced.plot, sort: "x",
+      series: ["A", "B"], directLabel: true, fillArea: ["A"], areaOpacity: 0.25,
+      styleRules: [{ when: { field: "id", eq: "b" }, style: { stroke: "#123456" } }],
+      rows: [
+        { id: "c", series: "A", x: 5, y: 1 }, { id: "d", series: "B", x: 3, y: 3 },
+        { id: "a", series: "A", x: 1, y: 1 }, { id: "b", series: "A", x: 3, y: 2 },
+        { id: "e", series: "B", x: 3, y: 4 }, { id: "f", series: "B", x: 5, y: 1 },
+        { id: "gap", series: "A", x: 6 }, { id: "g", series: "A", x: 7, y: 1 }
+      ] }, expect: { curve, areaSegments: [0], yDomain: [0, 4], navigation: ["a", "b", "c", "g", "d", "e", "f"] }
+  })),
+  { name: "repeated civil hour", input: { version: 3, chart: "line", plot: traced.plot,
+    units: { x: { time: "local", start: 1793512800000, end: 1793523600000, offsetMinutes: -300, transitions: [[1793516400000,-360]] } },
+    rows: [{ id: "early", x: 1793514600000, y: 3 }, { id: "late", x: 1793518200000, y: 1 }] },
+    expect: { displayCells: [["2026-11-01T01:30-05:00",null], ["2026-11-01T01:30-06:00",null]] } },
   ...["step", "stepBefore", "stepAfter"].map(curve => ({
     name: curve + " with gaps, equal times and split strokes",
     input: { version: 3, chart: "line", curve, plot: traced.plot, sort: "x",
@@ -88,6 +104,12 @@ for (const { name, input, expect } of cases) {
   assert.equal(svg, native("svg", input), name)
   for (const [key, expected] of Object.entries(expect ?? {})) {
     assert.deepEqual(scene[key], expected, name + " " + key)
+  }
+  if (input.directLabel) {
+    assert.deepEqual(scene.directLabels.map(l => l.pointId), ["g", "f"])
+    assert.ok(scene.directLabels[1].textY - scene.directLabels[0].textY >= 11)
+    assert.equal(svg.match(/data-layer="direct-label"/g).length, 2)
+    assert.ok(!svg.includes('data-layer="legend"'))
   }
   if (input.units?.x) {
     for (const tick of scene.ticks.x) assert.match(tick.label, /^\d{4}-\d\d-\d\d| ms$/)
@@ -135,6 +157,11 @@ for (const [input, error] of [
     { y: { currency: "GBP", minimumFractionDigits: null } }].map(units => [{ ...base, units }, "invalidInput"]),
   [{ ...base, xExtent: [2, 0] }, "invalidExtent"],
   [{ ...base, xExtent: null }, "invalidInput"],
+  [{ ...base, fillArea: ["absent"] }, "invalidSeries"],
+  [{ ...base, areaOpacity: 1.5 }, "invalidInput"],
+  [{ ...base, directLabel: { fontSize: 0 } }, "invalidInput"],
+  [{ ...base, directLabel: [] }, "invalidInput"],
+  [{ ...base, units: { x: { time: "local", start: 1, end: 5, offsetMinutes: 0, transitions: [[4,60],[3,0]] } } }, "invalidInput"],
   [{ ...base, direction: null }, "invalidInput"],
   [{ ...base, direction: "right" }, "invalidInput"],
   [{ ...base, chart: "bar", rows: [], direction: false }, "invalidInput"],
