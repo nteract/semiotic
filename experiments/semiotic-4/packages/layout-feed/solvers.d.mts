@@ -4,8 +4,15 @@ export type Point = [number, number]
 export interface SeriesRow { id: string; values: number[]; x?: number }
 export interface SeriesMatrix { series: string[]; rows: SeriesRow[] }
 export interface Sample { id: string; value: number }
-export interface Samples { groups: { id: string; samples: Sample[] }[] }
+export interface Samples {
+  groups: { id: string; samples: Sample[] }[]
+  orientation?: "vertical" | "horizontal" | "radial"
+  /** Fixed bounds shared across groups. Must include every sample. */
+  valueExtent?: [number, number]
+}
 export interface BoxSamples extends Samples {
+  showOutliers?: boolean
+  outlierRadius?: number
   /** Pixels reserved at each end of the value scale. Defaults to zero. */
   inset?: number
 }
@@ -25,7 +32,7 @@ export type SolverRequest = { plot: { width: number; height: number } } & (
   | { chart: "candlestick"; data: { id: string; x: number; open: number; high: number; low: number; close: number }[] }
   | { chart: "dot" | "swarm"; data: Samples & { radius?: number } }
   | { chart: "box"; data: BoxSamples }
-  | { chart: "violin"; data: Samples & { bandwidth?: number } }
+  | { chart: "violin"; data: Samples & { bandwidth?: number; bins?: number; showIQR?: boolean } }
   | { chart: "pie" | "funnel"; data: { rows: Sample[] } }
   | { chart: "donut"; data: { rows: Sample[]; innerRatio?: number } }
   | { chart: "gauge"; data: { rows: [Sample]; domain?: Point } }

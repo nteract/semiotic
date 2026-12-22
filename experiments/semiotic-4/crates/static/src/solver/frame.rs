@@ -64,6 +64,14 @@ pub(super) fn region_color(
 
 impl Drawing<'_> {
     fn bands(&self, horizontal: bool) -> Value {
+        // Center ticks on the occupied span, including asymmetric swarms.
+        // An empty sample group keeps the midpoint of its reserved band.
+        let groups = self.data["groups"].as_array();
+        let length = if horizontal {
+            self.plot.height
+        } else {
+            self.plot.width
+        };
         let mut spans: HashMap<&str, (f64, f64)> = HashMap::new();
         for mark in &self.scene.marks {
             let b = geometry::bounds(&mark.shape);
@@ -81,10 +89,14 @@ impl Drawing<'_> {
             if horizontal { "left" } else { "bottom" },
             list(rows)
                 .iter()
-                .filter_map(|row| {
+                .enumerate()
+                .filter_map(|(i, row)| {
                     let label = name(&row["id"]);
-                    let (lo, hi) = spans.get(label)?;
-                    Some(json!({"label":label,"at":(lo+hi)/2.}))
+                    let at = match spans.get(label) {
+                        Some((lo, hi)) => (lo + hi) / 2.,
+                        None => length * (i as f64 + 0.5) / groups?.len() as f64,
+                    };
+                    Some(json!({"label": label, "at": at}))
                 })
                 .collect(),
         )
@@ -92,6 +104,9 @@ impl Drawing<'_> {
 
     fn axes(&self) -> Vec<Value> {
         let mut axes = Vec::new();
+        if self.data["orientation"] == "radial" {
+            return axes;
+        }
         let rows = list(&self.data["rows"]);
         let series = list(&self.data["series"]);
         let mut scales = self
@@ -174,7 +189,8 @@ impl Drawing<'_> {
                 | "donut"
                 | "funnel"
                 | "radar"
-        ) {
+        ) || self.data["orientation"] == "radial"
+        {
             let entries = groups
                 .iter()
                 .filter(|g| !g.is_empty())

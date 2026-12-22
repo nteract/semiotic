@@ -38,7 +38,8 @@ fn box_median_stands_out_and_outliers_keep_their_source_ids() {
         (json!(["outlier", ["South", "Refund"]]), -7),
         (json!(["outlier", ["South", "Wholesale"]]), 80),
     ] {
-        let row = rows.iter().find(|row| row.id == id.to_string()).unwrap();
+        let key = id.to_string();
+        let row = rows.iter().find(|row| row.id == key).unwrap();
         assert_eq!(row.cells[1].as_f64(), Some(f64::from(amount)));
     }
 }
@@ -596,5 +597,59 @@ fn a_solver_refusal_keeps_its_kind_in_the_native_code() {
             "{}",
             request["chart"]
         );
+    }
+}
+
+#[test]
+fn swarm_ticks_center_the_ink_and_reserve_empty_groups() {
+    for (orientation, axis, occupied, empty) in
+        [("vertical", "x", 57, 180), ("horizontal", "y", 37, 120)]
+    {
+        let data = json!({"orientation":orientation,"valueExtent":[0,6],"groups":[
+            {"id":"Crowd","samples":[{"id":"one","value":3},{"id":"two","value":3}]},
+            {"id":"Void","samples":[]}
+        ]});
+        let mut request = input("swarm", data);
+        request["plot"] = json!({"width":240,"height":160});
+        let svg = render_chart(request.to_string().as_bytes()).unwrap().svg;
+        for (label, center) in [("Crowd", occupied), ("Void", empty)] {
+            let (before, _) = svg.split_once(&format!(">{label}</text>")).unwrap();
+            let (_, tick) = before.rsplit_once("<text ").unwrap();
+            assert!(tick.contains(&format!(r#"data-axis="{axis}""#)));
+            assert!(tick.contains(&format!(r#" {axis}="{center}""#)), "{tick}");
+        }
+    }
+}
+
+#[test]
+fn sample_projections_keep_rank_readings_and_fitted_geometry() {
+    let samples: Vec<_> = [1, 2, 3, 4, 80]
+        .iter()
+        .map(|v| json!({"id":v.to_string(),"value":v}))
+        .collect();
+    for orientation in ["vertical", "horizontal", "radial"] {
+        for kind in ["violin", "box"] {
+            let mut data = json!({"groups":[{"id":"A","samples":samples}],"orientation":orientation,"valueExtent":[0,90]});
+            if kind == "violin" {
+                data["showIQR"] = json!(true);
+            } else {
+                data["outlierRadius"] = json!(6);
+            }
+            let chart = render_chart(input(kind, data).to_string().as_bytes()).unwrap();
+            assert!(mark_tag(&chart.svg, "median").contains(" stroke="));
+            let median = chart
+                .semantic_scene
+                .table
+                .rows
+                .iter()
+                .find(|r| r.id == r#"["median",["A"]]"#)
+                .unwrap();
+            assert_eq!(median.cells[1].as_f64(), Some(3.));
+            if kind == "violin" {
+                assert!(mark_tag(&chart.svg, "density").contains("fill-opacity=\"0.35\""));
+            } else {
+                assert!(chart.svg.contains("r=\"6\""));
+            }
+        }
     }
 }

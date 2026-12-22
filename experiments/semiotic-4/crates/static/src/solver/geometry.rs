@@ -93,6 +93,7 @@ impl Drawing<'_> {
                     "observation" if self.chart == "scatterplot-matrix" => {
                         radius.min(point * 2. / 3.)
                     }
+                    "outlier" if self.data["outlierRadius"].is_number() => radius,
                     "prefix" | "node" | "source" | "target" | "member" | "place" | "outlier" => {
                         radius.min(point)
                     }
@@ -253,6 +254,8 @@ impl Drawing<'_> {
             );
         let alpha = if self.chart == "area" {
             0.65
+        } else if m.role == "density" && self.data["showIQR"] == true && !open {
+            0.35
         } else if m.role == "quartiles" {
             // Keep the median visible in the same series ink as the box.
             0.2

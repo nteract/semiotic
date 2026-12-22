@@ -300,6 +300,11 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
     let mut rows = Vec::new();
     let mut groups = Vec::new();
     let mut indices = HashMap::new();
+    for group in list(&drawing.data["groups"]) {
+        let id = name(&group["id"]).to_owned();
+        indices.insert(id.clone(), groups.len());
+        groups.push(id);
+    }
     let joins = readings::Sources::new(&drawing);
     let mut marks = Vec::with_capacity(scene.marks.len());
     let mut records = vec![];

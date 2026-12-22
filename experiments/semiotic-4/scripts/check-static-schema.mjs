@@ -18,6 +18,15 @@ for (const [component, input] of [...Object.entries(solverCharts), ...styledChar
   for (const bad of [{ version: 3 }, { chart: "unknown" }, { data: null }, { marks: [] }, { title: "" }])
     assert.equal(solver({ ...input, ...bad }), false, component)
 }
+for (const chart of ["dot", "swarm", "violin", "box"]) {
+  const source = { version: 1, chart, plot: { width: 240, height: 160 } }
+  const data = { groups: [], valueExtent: [-5, 12], orientation: "radial" }
+  assert.ok(solver({ ...source, data }), ajv.errorsText(solver.errors))
+  for (const extra of [{ valueExtent: [0] }, { orientation: "across" }, { bins: 129 }])
+    assert.equal(solver({ ...source, data: { ...data, ...extra } }), false)
+  assert.equal(solver({ ...source, data: { ...data, bins: 25, showIQR: true } }), chart === "violin")
+  assert.equal(solver({ ...source, data: { ...data, outlierRadius: 7, showOutliers: true } }), chart === "box")
+}
 assert.equal(solver({ ...solverCharts.WordCloud, data: [{ id: "a", text: "One", fontSize: 16, weight: 1 }] }), false)
 const { GeoFrame, GeoCustomChart, WeightedMatrix } = solverCharts
 for (const invalid of [

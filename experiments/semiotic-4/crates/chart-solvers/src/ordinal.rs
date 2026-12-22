@@ -212,9 +212,123 @@ pub(super) fn bars(chart: &str, p: Plot, data: Bars, s: &mut Scene) -> Result<()
     }
     Ok(())
 }
+#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Projection {
+    #[default]
+    Vertical,
+    Horizontal,
+    Radial,
+}
+
+impl Projection {
+    // Pack once with the value axis running up. The radial chart uses the
+    // outer three quarters of the radius for values. With circumference 4r
+    // at the inner radius r, even the chord of a half turn is at least the
+    // packed distance. Swarm disks stay separated across the seam as well.
+    fn layout(self, plot: Plot) -> Plot {
+        match self {
+            Self::Vertical => plot,
+            Self::Horizontal => Plot {
+                width: plot.height,
+                height: plot.width,
+            },
+            Self::Radial => {
+                let outer = plot.width.min(plot.height) / 2.;
+                Plot {
+                    width: outer,
+                    height: outer * 0.75,
+                }
+            }
+        }
+    }
+
+    fn project(self, marks: &mut [Mark], plot: Plot, band: f64) {
+        if self == Self::Vertical {
+            return;
+        }
+        let center = [plot.width / 2., plot.height / 2.];
+        let span = self.layout(plot).width;
+        let distance = if self == Self::Horizontal {
+            plot.width
+        } else {
+            span
+        };
+        let angle =
+            |x: f64| (x - band / 2.) / span * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+        let at = |[x, y]: Point| {
+            if self == Self::Horizontal {
+                return [distance - y, x];
+            }
+            let (sin, cos) = angle(x).sin_cos();
+            [
+                center[0] + (distance - y) * cos,
+                center[1] + (distance - y) * sin,
+            ]
+        };
+        for mark in marks {
+            match &mut mark.shape {
+                Shape::Point { x, y, .. } => [*x, *y] = at([*x, *y]),
+                Shape::Rect {
+                    x,
+                    y,
+                    width,
+                    height,
+                } => {
+                    if self == Self::Horizontal {
+                        [*x, *y, *width, *height] = [distance - *y - *height, *x, *height, *width];
+                    } else {
+                        mark.shape = Shape::Sector {
+                            center,
+                            inner: distance - *y - *height,
+                            outer: distance - *y,
+                            start: angle(*x),
+                            end: angle(*x + *width),
+                        }
+                    }
+                }
+                Shape::Path { points, closed } if self == Self::Radial => {
+                    // Subdivide before projection, including the closing edge
+                    // of a density. A wide violin can span more than half a
+                    // turn. Joining its endpoints with a chord cuts off the
+                    // category axis and can fill the opposite side instead.
+                    let mut projected = Vec::with_capacity(points.len());
+                    for (i, &[x, y]) in points.iter().enumerate() {
+                        projected.push(at([x, y]));
+                        if i + 1 == points.len() && !*closed {
+                            break;
+                        }
+                        let [end_x, end_y] = points[(i + 1) % points.len()];
+                        let steps = ((angle(end_x) - angle(x)).abs() * 16.).ceil() as usize;
+                        for k in 1..steps {
+                            let t = k as f64 / steps as f64;
+                            projected.push(at([x + t * (end_x - x), y + t * (end_y - y)]));
+                        }
+                    }
+                    *points = projected;
+                }
+                Shape::Path { points, .. } => {
+                    for p in points {
+                        *p = at(*p);
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+}
+
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Samples {
+    #[serde(default)]
+    orientation: Projection,
+    value_extent: Option<[f64; 2]>,
+    show_outliers: Option<bool>,
+    outlier_radius: Option<f64>,
+    bins: Option<usize>,
+    #[serde(rename = "showIQR")]
+    show_iqr: Option<bool>,
     groups: Vec<Group>,
     radius: Option<f64>,
     bandwidth: Option<f64>,
@@ -238,7 +352,21 @@ fn quantile(values: &[Sample], p: f64) -> f64 {
     let a = values[lo].value;
     a + at.fract() * (values[at.ceil() as usize].value - a)
 }
-pub fn samples(chart: &str, p: Plot, mut data: Samples, s: &mut Scene) -> Result<()> {
+pub fn samples(chart: &str, plot: Plot, mut data: Samples, s: &mut Scene) -> Result<()> {
+    let p = data.orientation.layout(plot);
+    let bins = data.bins.unwrap_or(64);
+    check(
+        (chart == "violin" || (data.bins.is_none() && data.show_iqr.is_none()))
+            && (2..=128).contains(&bins),
+        "showIQR and 2 to 128 bins apply only to violins",
+    )?;
+    check(
+        chart == "box" || (data.show_outliers.is_none() && data.outlier_radius.is_none()),
+        "outlier controls apply only to boxes",
+    )?;
+    if let Some(r) = data.outlier_radius {
+        check(r > 0. && r <= 256., "invalid outlier radius")?;
+    }
     within(
         data.groups.len() <= MAX_ROWS
             && data.groups.iter().map(|g| g.samples.len()).sum::<usize>() <= MAX_ROWS,
@@ -263,17 +391,37 @@ pub fn samples(chart: &str, p: Plot, mut data: Samples, s: &mut Scene) -> Result
         g.samples
             .sort_by(|a, b| a.value.total_cmp(&b.value).then(a.id.cmp(&b.id)));
     }
-    let domain = extent(
-        data.groups
-            .iter()
-            .flat_map(|g| g.samples.iter().map(|r| r.value)),
-    );
+    let domain = if let Some([lo, hi]) = data.value_extent {
+        number(lo)?;
+        number(hi)?;
+        check(lo < hi, "expected increasing valueExtent bounds")?;
+        for group in &data.groups {
+            if let (Some(a), Some(b)) = (group.samples.first(), group.samples.last()) {
+                check(
+                    a.value >= lo && b.value <= hi,
+                    "valueExtent must include every sample",
+                )?;
+            }
+        }
+        [lo, hi]
+    } else {
+        extent(
+            data.groups
+                .iter()
+                .flat_map(|g| g.samples.iter().map(|r| r.value)),
+        )
+    };
     let band = p.width / data.groups.len().max(1) as f64;
-    let radius = data.radius.unwrap_or(3.).min(p.height / 2.).min(band / 2.);
+    let radius = data
+        .radius
+        .or(data.outlier_radius)
+        .unwrap_or(3.)
+        .min(p.height / 2.)
+        .min(band / 2.);
     let inset = if let Some(pad) = data.inset {
         check(
             chart == "box" && pad >= 0. && pad < p.height / 2.,
-            "box inset must be nonnegative and less than half the plot height",
+            "box inset must be nonnegative and less than half the value span",
         )?;
         pad
     } else if matches!(chart, "dot" | "swarm") {
@@ -281,7 +429,20 @@ pub fn samples(chart: &str, p: Plot, mut data: Samples, s: &mut Scene) -> Result
     } else {
         0.
     };
-    let y = s.scale("value", domain, [p.height - inset, inset]);
+    let y = if data.orientation == Projection::Vertical {
+        s.scale("value", domain, [p.height - inset, inset])
+    } else {
+        let start = if data.orientation == Projection::Radial {
+            p.width / 4.
+        } else {
+            0.
+        };
+        s.scale("value", domain, [start + inset, start + p.height - inset]);
+        Scale {
+            domain,
+            range: [p.height - inset, inset],
+        }
+    };
     let mut work = 0usize;
     for (i, g) in data.groups.iter().enumerate() {
         if g.samples.is_empty() {
@@ -365,6 +526,9 @@ pub fn samples(chart: &str, p: Plot, mut data: Samples, s: &mut Scene) -> Result
                         false,
                     )?;
                 }
+                if !data.show_outliers.unwrap_or(true) {
+                    continue;
+                }
                 for row in &g.samples {
                     if row.value < q1 - fence || row.value > q3 + fence {
                         s.point("outlier", &[&g.id, &row.id], [cx, y.at(row.value)], radius)?;
@@ -379,38 +543,50 @@ pub fn samples(chart: &str, p: Plot, mut data: Samples, s: &mut Scene) -> Result
                         vec![[cx - half, y.at(min)], [cx + half, y.at(min)]],
                         false,
                     )?;
-                    continue;
-                }
-                let h = data
-                    .bandwidth
-                    .unwrap_or((max - min) / (g.samples.len() as f64).powf(0.2) / 4.)
-                    .max(f64::from_bits(1));
-                let mut density = Vec::new();
-                for step in 0..=64 {
-                    let v = min + (max - min) * step as f64 / 64.;
-                    let d = g
-                        .samples
+                } else {
+                    let h = data
+                        .bandwidth
+                        .unwrap_or((max - min) / (g.samples.len() as f64).powf(0.2) / 4.)
+                        .max(f64::from_bits(1));
+                    let mut density = Vec::new();
+                    for step in 0..=bins {
+                        let v = min + (max - min) * step as f64 / bins as f64;
+                        let d = g
+                            .samples
+                            .iter()
+                            .map(|r| (-0.5 * ((v - r.value) / h).powi(2)).exp())
+                            .sum::<f64>();
+                        density.push((y.at(v), d));
+                    }
+                    let peak = density.iter().map(|(_, d)| *d).fold(0., f64::max);
+                    let mut path: Vec<_> = density
                         .iter()
-                        .map(|r| (-0.5 * ((v - r.value) / h).powi(2)).exp())
-                        .sum::<f64>();
-                    density.push((y.at(v), d));
+                        .map(|&(yy, d)| [cx - half * (d / peak), yy])
+                        .collect();
+                    path.extend(
+                        density
+                            .iter()
+                            .rev()
+                            .map(|&(yy, d)| [cx + half * (d / peak), yy]),
+                    );
+                    s.path("density", &[&g.id], path, true)?;
                 }
-                let peak = density.iter().map(|(_, d)| *d).fold(0., f64::max);
-                let mut path: Vec<_> = density
-                    .iter()
-                    .map(|&(yy, d)| [cx - half * (d / peak), yy])
-                    .collect();
-                path.extend(
-                    density
-                        .iter()
-                        .rev()
-                        .map(|&(yy, d)| [cx + half * (d / peak), yy]),
-                );
-                s.path("density", &[&g.id], path, true)?;
+                if data.show_iqr.unwrap_or(false) {
+                    let q = |rank| y.at(quantile(&g.samples, rank));
+                    let w = half.min(10.) / 2.;
+                    s.rect("quartiles", &[&g.id], [cx - w, q(0.25)], [cx + w, q(0.75)])?;
+                    s.path(
+                        "median",
+                        &[&g.id],
+                        vec![[cx - w, q(0.5)], [cx + w, q(0.5)]],
+                        false,
+                    )?;
+                }
             }
             _ => unreachable!(),
         }
     }
+    data.orientation.project(&mut s.marks, plot, band);
     Ok(())
 }
 #[derive(Deserialize)]

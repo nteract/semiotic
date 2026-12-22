@@ -56,7 +56,7 @@ Each plotted series keeps its authored observations. An interpolated sign crossi
 | `scatterplot-matrix`, `radar` | Matrix columns name quantitative dimensions. Each off-diagonal panel supplies points keyed by both dimensions and source ID. The diagonal contains eight-bin marginal histograms. Radar uses at least three named axes and one closed polygon per row on a common nonnegative scale. |
 | `candlestick` | Input rows contain ID, distinct numeric x and OHLC. Results include a high–low wick and an open–close body for each ID. The narrowest x gap limits body width. |
 | `grouped-bar`, `stacked-bar`, `likert`, `swimlane` | Supply a matrix, using row IDs as categories or lanes. Groups subdivide each band and stacks share a baseline. Likert needs ordered, nonnegative response counts. An odd middle response straddles zero. Swimlane puts series side by side within horizontal lanes. |
-| `dot`, `swarm`, `box`, `violin` | Use named groups of identified scalar samples. Dot and swarm preserve measured y. Swarm finds collision-free positions within a category and reports when placement fails. Box uses interpolated quartiles and Tukey 1.5-IQR whiskers, retaining source IDs for outliers. Violin samples a Gaussian density at 65 positions between observed extrema. A constant distribution becomes a line. |
+| `dot`, `swarm`, `box`, `violin` | Use named groups of identified scalar samples. Dot and swarm preserve the measured coordinate in [each orientation](#comparing-distributions). Swarm finds collision-free positions within a category and reports when placement fails. Box uses interpolated quartiles and Tukey 1.5-IQR whiskers, retaining source IDs for outliers. Violin samples a Gaussian density at 65 positions between observed extrema. A constant distribution becomes a line. |
 | `pie`, `donut`, `gauge`, `funnel` | Supply named part values. Sectors use radians from positive x clockwise, with pies starting at twelve o'clock. Donut adds an inner radius ratio. Gauge expects one in-domain reading and returns the semicircular track and value arc. Funnel connects adjacent stage widths in authored order. |
 | `choropleth`, `proportional-symbol-map`, `flow-map` | Coordinates are longitude and latitude in degrees. Maps use a centered, square Web Mercator world. Join each numeric region value to an ID before calling the solver. A region takes an exterior ring followed by holes, with each ring closed. Holes may start in a different longitude copy from the exterior. Draw polygon pieces with even-odd fill. Flow samples shortest great-circle routes and splits at the date line. An antipodal route needs an authored intermediate waypoint. |
 | `tile-map`, `distance-cartogram` | Tile geometry takes a center and integer zoom 0–22. Keys give zoom, wrapped tile x, tile y and horizontal world copy for 256-pixel XYZ tiles. The chart owns clipping and image loading. A distance cartogram keeps initial bearings from its origin and scales radial distance by supplied travel cost. The four reference rings divide that cost range into quarters. |
@@ -145,7 +145,7 @@ chart.select(south.median.markId)
 * Groups follow first category appearance in the source. Empty categories have no box. Pass `includeIds: []` to clear every group. Each group's `count` and `sourceIds` cover all included measurements, including outliers. All boxes share one value scale. Filtering can change its domain.
 * `quartiles.q1`, `median` and `quartiles.q3` interpolate at zero-based ranks `(count - 1) * p` for p of 0.25, 0.5 and 0.75. Each lists every source tied at either contributing rank in input order. The `whisker.lower` and `whisker.upper` observations are the extremes within 1.5 interquartile ranges of the box, including the boundaries. Each outlier has its own `sourceId`. The `markId` of each box, median, whisker, cap or outlier matches a selectable table row.
 * The caller supplies `revision` and `unit`. Keep the matching trace after a successful replacement. The chart's own revision counts accepted updates. For native SVG and semantic rows, send the same grouped data in a version 1 `box` request and keep the trace alongside it. The export contains the mark IDs and readings. It does not embed the original transaction table.
-* The optional `data.inset` reserves pixels at both ends of the value scale. Choose enough room for the outlier radius and selection outline. The default of zero preserves the original geometry and can clip marks at the extremes. An inset must be nonnegative and less than half the plot height. Both Canvas and native SVG outline the quartiles and use a 20% fill so the median remains visible. A style rule can override the fill opacity.
+* The optional `data.inset` reserves pixels at both ends of the value scale. Choose enough room for the outlier radius and selection outline. The default of zero preserves the original geometry and can clip marks at the extremes. An inset must be nonnegative and less than half the available value span. Both Canvas and native SVG outline the quartiles and use a 20% fill so the median remains visible. A style rule can override the fill opacity.
 
 ### Geometry and existing chart APIs
 
@@ -164,3 +164,45 @@ Circle pack, tree (including cluster), orbit, chord and forward Sankey have Canv
 `mountRadar` is the Canvas consumer for `radar`. It retains the submitted rows, paints each spoke and closed polygon, and joins the tooltip and table to that row's source values. The live table has a column for the row ID and one for every spoke. The semantic cells retain the first two values. A push sends a new complete frame. The solver still retains no source history. [Initial rows and replacement pushes](chart-updates.md)
 
 The request limit is 2 MiB. Plot dimensions range from 1 to 16,384 pixels. Input magnitudes are bounded, IDs are unique within their collection, and each scene admits up to 65,536 marks. Denser searches and projections have additional limits. A missing datum can be handled by splitting the series into contiguous runs before solving. Optional chart features such as tiled image hosting, polar polygon winding, alternate projections, rotated words and graph motif mining need their own implementations.
+
+### Comparing distributions
+
+Use the same `data.valueExtent` on dot, swarm, box and violin charts to
+keep a reading in place when a filter removes the largest order. Set two
+increasing finite bounds that contain every sample. An out-of-range update
+is refused and the previous frame remains interactive. Without bounds the
+scale follows the current groups. Reserve a category by keeping its ID with
+an empty sample list. It keeps its slot and palette position.
+
+```js
+const data = {
+  orientation: "horizontal", valueExtent: [-10, 100],
+  bins: 25, showIQR: true,
+  groups: [
+    { id: "North", samples: [
+      { id: "refund", value: -7 }, { id: "retail", value: 20 },
+      { id: "web", value: 26 }, { id: "wholesale", value: 80 }
+    ] },
+    { id: "South", samples: [] }
+  ]
+}
+const chart = await mountViolin(container, { data })
+chart.reset({ ...data, groups: data.groups.map(g => ({
+  ...g, samples: g.samples.filter(row => row.id !== "wholesale")
+})) })
+```
+
+* `orientation` defaults to `"vertical"`. Horizontal charts read from left
+  to right. Radial charts start at twelve o'clock and step clockwise by
+  category. Values increase outward over the outer three quarters of the
+  radius. The legend lists categories and the table gives exact readings.
+  Swarms can refuse a crowded band, including at the inner edge of a ring.
+* On boxes, `showOutliers` defaults to true. Hiding the dots keeps all samples
+  in the statistics and domain. `outlierRadius` sets their radius in pixels,
+  limited by the band and value span. Use `inset` to leave room at both ends.
+* On violins, `bins` sets the number of intervals between the observed
+  minimum and maximum, from 2 through 128. The default is 64. These are
+  evaluation intervals for a Gaussian density. Use `bandwidth` for smoothing
+  and `showIQR: true` for the middle half of the sample and its median.
+  The density links to all sample IDs. The overlay links to the observations
+  that determine its ranks, including ties. The default shows density alone.

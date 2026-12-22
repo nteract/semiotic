@@ -35,6 +35,8 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
     "import { prepareBoxPlot, type BoxTrace } from '" + name + "'",
     "const prepared = prepareBoxPlot({data: [{id:'sale',region:'North',amount:25}], categoryField:'region', valueField:'amount', unit:'USD', revision:1})",
     "const trace: BoxTrace = prepared.trace",
+    "await mountViolin(host, {data: {groups: [], orientation: 'radial', valueExtent: [0, 10], bins: 25, showIQR: true}})",
+    "await mountBox(host, {data: {...prepared.data, orientation: 'horizontal', outlierRadius: 6, showOutliers: true}})",
     "const box = await mountBox(host, {data: prepared.data})",
     "box.select(trace.groups[0].median.markId)",
     "await mountPie(host, { data: { rows: [{ id: 'a', value: 1 }] }, legendInteraction: 'highlight' })",
@@ -219,6 +221,77 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
     }
     await page.evaluate(() => { window.owner.dispose(); window.owner.dispose() })
     assert.equal(await canvas.count(), 0)
+  }
+  for (const mount of ["mountDot", "mountSwarm", "mountBox", "mountViolin"]) {
+    for (const orientation of ["horizontal", "radial"]) {
+      const { domain, role, ids } = await page.evaluate(async ({ name, mount, plot, orientation }) => {
+        const entry = await import(name)
+        const samples = [1,2,3,4,5].map(value => ({ id: "s" + value, value }))
+        const data = { groups: [{ id: "A", samples }, { id: "empty", samples: [] }],
+          valueExtent: [0, 6], orientation,
+          ...(mount === "mountViolin" && { showIQR: true, bins: 25 }) }
+        const owner = window.owner = await entry[mount](document.querySelector("main"), { plot, data })
+        const { marks, scales } = owner.snapshot()
+        const ids = owner.semanticScene().table.rows.map(row => row.id)
+        const role = marks.some(mark => mark.role === "median") ? "median" : "sample s3"
+        return { domain: scales[0].domain, role, ids }
+      }, { name, mount, plot, orientation })
+      assert.deepEqual(domain, [0, 6])
+      assert.ok(ids.every(id => id.includes('"A"')))
+      if (orientation === "horizontal") {
+        assert.deepEqual(await page.locator('main text[data-axis="y"]').allTextContents(), ["A", "empty"])
+      } else assert.equal(await page.locator("main [data-axis]").count(), 0)
+      const tip = page.locator('main [role="tooltip"]')
+      for (const width of ["", "180px"]) {
+        await page.locator("main").evaluate((el, w) => { el.style.width = w }, width)
+        const box = await page.locator("main canvas").boundingBox()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height * (orientation === "horizontal" ? 40 : 30) / plot.height)
+        await tip.waitFor({ timeout: 3000 })
+        assert.ok((await tip.innerText()).includes("A · " + role + " · 3"), [mount, orientation, await tip.innerText()].join(" "))
+        const rect = await tip.boundingBox()
+        assert.ok(rect.width && rect.x >= 0 && rect.x + rect.width <= page.viewportSize().width + 1)
+        await page.keyboard.press("Escape")
+        await tip.waitFor({ state: "hidden" })
+        await page.mouse.move(800, 500)
+      }
+      if (orientation === "horizontal" && mount === "mountSwarm") {
+        const { ticks, centers } = await page.evaluate(() => {
+          const { data } = window.owner.snapshot()
+          const samples = ["one", "two"].map(id => ({ id, value: 3 }))
+          const { marks } = window.owner.reset({ ...data, groups: [{ id: "A", samples }, data.groups[1]] })
+          const ticks = Array.from(document.querySelectorAll('main text[data-axis="y"]'), el => Number(el.getAttribute("y")))
+          return { ticks, centers: marks.map(mark => mark.y) }
+        })
+        assert.deepEqual(centers.slice().sort((a,b) => a - b), [34, 40])
+        assert.deepEqual(ticks, [37, 120], "ticks center on packed marks or the reserved empty band")
+      }
+      if (orientation === "radial" && mount === "mountViolin") {
+        await page.evaluate(() => {
+          const { data } = window.owner.snapshot()
+          window.owner.reset({ ...data, groups: [data.groups[0]], bandwidth: 100, bins: 2, showIQR: false })
+        })
+        const box = await page.locator("main canvas").boundingBox()
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height * 30 / plot.height)
+        await tip.waitFor({ timeout: 3000 })
+        assert.match(await tip.innerText(), /A · density · 5/)
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await tip.waitFor({ state: "hidden", timeout: 3000 })
+      }
+      const filtered = await page.evaluate(() => {
+        const owner = window.owner
+        const { data } = owner.snapshot()
+        const groups = data.groups.map(g => ({ ...g, samples: [] }))
+        const cleared = owner.reset({ ...data, groups })
+        let rejected = false
+        try { owner.reset({ ...data, valueExtent: [0, 2] }) } catch { rejected = true }
+        const unchanged = owner.snapshot().sourceRevision === cleared.sourceRevision
+        const restored = owner.reset(data)
+        owner.dispose()
+        document.querySelector("main").style.width = ""
+        return [cleared.scales, restored.scales, cleared.marks.length, rejected, unchanged]
+      })
+      assert.deepEqual(filtered.slice(1), [filtered[0], 0, true, true])
+    }
   }
   // Horizontal groups and divergent stacks must put the category on the
   // vertical axis. Inspect the negative mark at the position the reader sees.
