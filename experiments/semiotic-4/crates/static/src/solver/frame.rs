@@ -64,17 +64,14 @@ pub(super) fn region_color(
 
 impl Drawing<'_> {
     fn bands(&self, horizontal: bool) -> Value {
-        // Category slots belong to the submitted groups, including empty
-        // groups and asymmetric swarms. Their ink need not be centered.
-        if let Some(groups) = self.data["groups"].as_array() {
-            let span = if horizontal {
-                self.plot.height
-            } else {
-                self.plot.width
-            };
-            return band(if horizontal {"left"} else {"bottom"}, groups.iter().enumerate().map(|(i,g)|
-                json!({"label":g["id"],"at":span*(i as f64+0.5)/groups.len() as f64})).collect());
-        }
+        // Center ticks on the occupied span, including asymmetric swarms.
+        // An empty sample group keeps the midpoint of its reserved band.
+        let groups = self.data["groups"].as_array();
+        let length = if horizontal {
+            self.plot.height
+        } else {
+            self.plot.width
+        };
         let mut spans: HashMap<&str, (f64, f64)> = HashMap::new();
         for mark in &self.scene.marks {
             let b = geometry::bounds(&mark.shape);
@@ -92,10 +89,14 @@ impl Drawing<'_> {
             if horizontal { "left" } else { "bottom" },
             list(rows)
                 .iter()
-                .filter_map(|row| {
+                .enumerate()
+                .filter_map(|(i, row)| {
                     let label = name(&row["id"]);
-                    let (lo, hi) = spans.get(label)?;
-                    Some(json!({"label":label,"at":(lo+hi)/2.}))
+                    let at = match spans.get(label) {
+                        Some((lo, hi)) => (lo + hi) / 2.,
+                        None => length * (i as f64 + 0.5) / groups?.len() as f64,
+                    };
+                    Some(json!({"label": label, "at": at}))
                 })
                 .collect(),
         )
