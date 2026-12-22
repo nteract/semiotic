@@ -143,10 +143,13 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
 // A staged upgrade owns its package.json and lockfile across each build.
 export const reactToolchain = { ...versions.react, typescript: "6.0.3" }
 
-export async function compileStaticReactApp(app) {
-  const imports = { [staticHost]: "./static-engine/index.js" }
+export async function compileDashboard(app) {
+  const imports = { "@semiotic/static-host": "./static-engine/index.js",
+    "@semiotic/scatter-host/framework": "./scatter-engine/framework.js" }
   await writeFile(join(app, "index.html"), indexHTML("react", imports, "Regional orders"))
-  return compileApplication("react", app, imports, { [staticHost]: "static-engine" })
+  return compileApplication("react", app, imports, {
+    "@semiotic/static-host": "static-engine", "@semiotic/scatter-host": "scatter-engine"
+  })
 }
 
 export async function buildDeliveryApplication(kind, experiment, app, dependencies, prepare) {

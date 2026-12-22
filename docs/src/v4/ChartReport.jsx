@@ -91,7 +91,7 @@ function MigrationNotes({ chart }) {
         <strong>{name}</strong>{" · "}
         {api ? <>Use <code>{api}</code> from <code>{module}</code>.</> : "Keep this workflow in v3."}
         {action === "convert" && <> See <Link to="/v4/reference/v3-react-profile">supported props</Link>.</>}
-        {wrapper && <> The React wrapper <code>{name}</code> from <code>{wrapper}</code> requires <code>portable</code>.</>}
+        {wrapper && <> The React wrapper <code>{name}</code> from <code>{wrapper}</code> accepts optional <code>portable</code> settings.</>}
         {action === "layout" && <> Your application provides drawing and interaction. <a href={sourceUrl("experiments/semiotic-4/scripts/check-stream-families.mjs")}>Layout example</a></>}
         <p>{guidance}</p>
       </div>

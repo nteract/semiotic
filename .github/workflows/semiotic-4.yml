@@ -282,12 +282,24 @@ jobs:
         shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           semiotic-xtask check generated-consumers target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz --out target/generated-demos
-      - name: Upgrade a regional React dashboard and reinstall without v3
+      - name: Upgrade React and plain JavaScript dashboards and reinstall without v3
         shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
           packages=target/generated-demos/packages
-          semiotic-xtask check v3-upgrade "$packages"/semiotic-experiment-scatter-react-*.tgz \
-            "$packages"/semiotic-experiment-static-host-*.tgz "$packages"/semiotic-experiment-scatter-host-*.tgz
+          semiotic-xtask pack dashboard "$packages"/semiotic-experiment-scatter-react-*.tgz \
+            "$packages"/semiotic-experiment-static-host-*.tgz "$packages"/semiotic-experiment-scatter-host-*.tgz target/dashboard-packages
+          packages=target/dashboard-packages
+          semiotic-xtask check v3-upgrade --packages "$packages"/semiotic-react-*.tgz "$packages"/semiotic-migrate-*.tgz \
+            "$packages"/semiotic-static-host-*.tgz "$packages"/semiotic-scatter-host-*.tgz --out target/regional-upgrade
+      - name: Replay the two independently released static hosts
+        run: |
+          packages=target/regional-upgrade/packages
+          semiotic-xtask check released-hosts "$packages"/semiotic-migrate-*.tgz "$packages"/semiotic-static-host-*.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-regional-upgrade
+          path: experiments/semiotic-4/target/regional-upgrade/
+          if-no-files-found: error
       - run: semiotic-xtask check optional-packages target/generated-demos/packages
 
       - name: Build and exercise the live network author controls

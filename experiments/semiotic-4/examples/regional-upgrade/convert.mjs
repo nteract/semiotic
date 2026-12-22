@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { writeFile } from "node:fs/promises"
-import { fromV3Chart, prepareV3Bars } from "@semiotic-experiment/scatter-react/v3-profile"
+import { fromV3Chart, prepareV3Bars } from "@semiotic/migrate/v3"
 import { regionalLead } from "../regional-orders.mjs"
 import { report } from "./report.mjs"
 
@@ -10,8 +10,21 @@ function chart(request) {
   return { request, fallback }
 }
 
+function points(props, plot) {
+  const input = fromV3Chart("Scatterplot", props, { plot, series: ["North", "South"] })
+  const { svg, semanticScene } = JSON.parse(execFileSync(process.env.SEMIOTIC4_SCATTER_BIN ?? "semiotic4-scatter",
+    ["evidence"], { input: JSON.stringify(input) }))
+  const { commands, ...request } = input
+  // Only the rows change during the correction. Retain the mounted owner.
+  return { request, data: commands[0].rows, fallback: {
+    image: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"),
+    title: props.title, columns: ["ID", ...semanticScene.table.columns],
+    rows: semanticScene.table.rows.map(row => [row.id, ...row.cells])
+  } }
+}
+
 function convert(corrected) {
-  const { orders, line, bars } = report(corrected)
+  const { orders, line, bars, scatter } = report(corrected)
   // Replace display callbacks explicitly. The serialized requests keep numeric data.
   const refund = orders.find(row => row.id === "Refund")
   const { xFormat, yFormat, ...daily } = line
@@ -24,6 +37,7 @@ function convert(corrected) {
     annotations: regionalLead(regional.data.map(row => ({ id: row.id, value: row.amount }))) },
   { plot, aggregate: "sum", trace: { revision: corrected ? 2 : 1, unit: "USD", publishContributors: true } })
   return {
+    posted: points(scatter, plot),
     daily: chart({ ...trend, units: { x: { time: "utc" }, y: usd } }),
     regional: chart({ ...request, units: { value: usd } }),
     refund: "Refund of " + valueFormat(Math.abs(refund.amount)) + " in " + refund.region + " on March " + refund.day,

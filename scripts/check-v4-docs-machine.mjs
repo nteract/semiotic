@@ -40,7 +40,10 @@ assert.deepEqual(report, JSON.parse(JSON.stringify(buildReportCard(frameExamples
 const hosts = new Map()
 for (const folder of ["browser", "static-host", "layout-feed"]) {
   const root = new URL("../experiments/semiotic-4/packages/" + folder + "/", import.meta.url)
-  const manifest = JSON.parse(readFileSync(new URL("package.json", root), "utf8"))
+  // Dashboard tarballs ship the host's compiled tree under the pilot manifest.
+  const file = folder === "layout-feed" ? "package.json"
+    : "../dashboard/" + (folder === "browser" ? "scatter-host" : folder) + "/package.json"
+  const manifest = JSON.parse(readFileSync(new URL(file, root), "utf8"))
   hosts.set(manifest.name, await import(new URL(manifest.exports["."].import, root)))
 }
 for (const { migrations } of report.charts) {

@@ -121,7 +121,10 @@ if (process.argv[2] === "--reference") {
   }
   const { report } = await import("../examples/regional-upgrade/report.mjs")
   for (const corrected of [false, true]) {
-    const { bars, line } = report(corrected)
+    const { bars, line, scatter } = report(corrected)
+    const posted = renderChartWithEvidence("Scatterplot", scatter)
+    assert.deepEqual(posted.evidence.markCountByType, { point: 11 })
+    assert.equal(scatter.data.find(row => row.id === "Refund").amount, corrected ? -7 : -5)
     const trend = renderChartWithEvidence("LineChart", line)
     assert.deepEqual(trend.evidence.markCountByType, { line: 1 })
     assert.deepEqual(line.data.map(row => row.amount), corrected ? [41, 63, 53, 145] : [41, 58, 60, 145])
@@ -201,8 +204,10 @@ if (process.argv[2] === "--reference") {
   // The consumer harness copies this script into the externally installed React app.
   const { createElement } = await import("react")
   const { renderToString } = await import("react-dom/server")
-  const { BarChart, LineChart, fromV3Chart, V3ProfileError } = await import("@semiotic-experiment/scatter-react/v3")
-  const profile = await import("@semiotic-experiment/scatter-react/v3-profile")
+  const dashboard = process.argv[2] === "--dashboard"
+  const { BarChart, LineChart, fromV3Chart, V3ProfileError } = await import(
+    dashboard ? "@semiotic/react/v3" : "@semiotic-experiment/scatter-react/v3")
+  const profile = await import(dashboard ? "@semiotic/migrate/v3" : "@semiotic-experiment/scatter-react/v3-profile")
   const options = { plot: { width: 360, height: 180 }, idField: "key" }
   assert.equal(profile.fromV3Chart, fromV3Chart)
   const measured = fromV3Chart("LineChart", { ...line, pointIdAccessor: "key" })

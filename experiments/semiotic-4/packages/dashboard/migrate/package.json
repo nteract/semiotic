@@ -1,0 +1,11 @@
+{
+  "name": "@semiotic/migrate",
+  "version": "4.0.0-preview.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    "./v3": { "types": "./dist/v3-profile.d.ts", "import": "./dist/v3-profile.js" }
+  }
+}

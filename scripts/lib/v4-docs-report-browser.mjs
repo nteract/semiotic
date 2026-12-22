@@ -40,7 +40,9 @@ export async function verifyReportCard(page) {
   await rows.getByRole("link", { name: "Line Chart", exact: true }).click()
   await expect(notes).toContainText("fromV3Chart")
   await expect(notes).toContainText("RealtimeLineChart")
-  await expect(notes).toContainText("@semiotic-experiment/static-host")
+  await expect(notes).toContainText("@semiotic/static-host")
+  await expect(notes).toContainText("@semiotic/migrate/v3")
+  await expect(notes).toContainText("@semiotic/react/v3")
   await report.getByText("Try the native snapshot", { exact: true }).click()
   const example = snapshot.charts.find(c => c.id === "line")
   for (const source of [example.nativeSource, example.styledSource]) {
