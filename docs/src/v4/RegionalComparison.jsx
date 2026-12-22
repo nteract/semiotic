@@ -71,7 +71,12 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
       linked?.setStyles(next)
     },
     async present(next) {
-      const focused = bar.state().focused?.id ?? line.state().focused?.id
+      // Escape or pointer motion can dismiss a preview while the mark still
+      // owns focus. The same reading can also have focus in its data table.
+      const element = bars.ownerDocument.activeElement
+      const chart = bars.contains(element) ? bar : trend.contains(element) ? line : null
+      const surface = chart?.highlightSurface()
+      const focused = surface?.markId(element) ?? surface?.tableFocus?.read(element)
       const lost = focused && !next.tips.has(focused) ? data.tips.get(focused)?.split("\n")[0] : null
       updating = true
       linked?.suspend()
@@ -193,7 +198,7 @@ export default function RegionalComparison({ view, links, state, details, restor
   const [custom, setCustom] = useState(restored?.custom ?? false)
   const [tables, setTables] = useState(restored?.tables ?? false)
   const [order, setOrder] = useState(restored?.order ?? null)
-  const [removed, setRemoved] = useState(null)
+  const removed = presented?.removed
   const [error, setError] = useState("")
   const { trace, barRows, points, fromDay, throughDay, region } = view
   const { groups } = trace
@@ -253,15 +258,18 @@ export default function RegionalComparison({ view, links, state, details, restor
       if (active) {
         setError("")
         setSaveError("")
-        setPresented({ trace, request: next.bar })
-        setRemoved(lost)
-        if ((lost || reopened.current) && document.activeElement === document.body) status.current.focus({ preventScroll: true })
-        reopened.current = false
+        setPresented({ trace, request: next.bar, removed: lost })
       }
     }
     present().catch(reason => { if (active) setError(reason.message) })
     return () => { active = false }
   }, [trace, barRows, points, links, details, restored])
+  // Move focus after React has committed the new wording to the live region.
+  useLayoutEffect(() => {
+    if (pending) return
+    if ((removed || reopened.current) && document.activeElement === document.body) status.current.focus()
+    reopened.current = false
+  }, [pending, removed])
   useLayoutEffect(() => {
     owner.current?.traceOrder(pinned ? null : order)
     if (pinned) setOrder(null)
@@ -277,7 +285,7 @@ export default function RegionalComparison({ view, links, state, details, restor
         <span>Days {fromDay}–{throughDay} · {region || "Both regions"} · Revision {trace.revision}</span>
         <span>{pending && !error ? "Updating totals and trend…" : !pinned ? order ? "Tracing " + order : "No region pinned."
           : "Pinned " + pinned + (group ? " · " + money(group.value) : " is outside this filter.")}</span>
-        {removed && <span>The filter removed the focused reading ({removed}).</span>}
+        {!pending && removed && <span>The filter removed the focused reading ({removed}).</span>}
       </div>
       <div className="v4-quickstart-controls">
         <div className="v4-region-legend" ref={legend} />
