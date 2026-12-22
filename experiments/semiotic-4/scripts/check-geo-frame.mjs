@@ -204,6 +204,33 @@ if (tarball) await withPackedBrowser(tarball, async ({ page }) => {
   await auditMountedChart(page, "main")
   await page.evaluate(() => window.map.dispose())
   await page.setViewportSize({ width: 900, height: 700 })
+  // Mixed layers label the units in the semantic table. Format their numeric
+  // values for display while keeping the layer labels and original numbers.
+  await page.evaluate(async ({ plot, data }) => {
+    window.map = await window.lib.mountGeoFrame(window.host, { plot, data },
+      { format: { value: n => "USD " + n.toFixed(2) } })
+  }, { plot, data })
+  const table = page.locator("main table")
+  const expected = { "7": "areas · USD 0.00", W: "points · USD 4.00", trip: "lines · USD 90.00" }
+  for (const [id, value] of Object.entries(expected)) {
+    const row = table.locator('tr[data-source-id="' + id + '"]')
+    assert.ok((await row.textContent()).includes(value), id + " table reading includes " + value)
+  }
+  assert.doesNotMatch(await table.locator('tr[data-source-id="islands"]').textContent(), /USD/)
+  await hover([170, 0], /West pier · USD 4\.00/)
+  await hover([176, 0], /Ferry · USD 90\.00 · West pier → East pier/)
+  await hover([-170, 7], /7 · USD 0\.00/)
+  await page.locator("main [role=group]").focus()
+  await page.keyboard.press("End")
+  assert.equal(await page.evaluate(() => window.map.state().focused.cells[1]), "points · USD 16.00")
+  await page.keyboard.press("Escape")
+  const raw = await page.evaluate(() => {
+    const { table } = window.map.semanticScene()
+    return [table.statistics[1].count, table.rows.find(row => row.id === "W").cells[1],
+      window.map.snapshot().rows.find(row => row.id === "W").value]
+  })
+  assert.deepEqual(raw, [0, "points · 4", 4])
+  await page.evaluate(() => window.map.dispose())
   // Bespoke geometry has one reading per source even for a stem and dot.
   const custom = await page.evaluate(async points => {
     window.map = await window.lib.mountGeoCustomChart(window.host, {
