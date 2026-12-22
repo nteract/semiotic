@@ -44,7 +44,7 @@ function extent(mark, axis) {
 }
 
 /** The middle of the marks that share a first key, along one axis, in the order `ids` gives. */
-function bands(scene, ids, axis) {
+function bands(scene, ids, axis, reserveEmpty) {
   const spans = new Map()
   for (const mark of scene.marks) {
     const span = extent(mark, axis)
@@ -55,7 +55,14 @@ function bands(scene, ids, axis) {
       held[1] = Math.max(held[1], span[1])
     } else spans.set(mark.key[0], span)
   }
-  return ids.filter(id => spans.has(id)).map(id => ({ at: (spans.get(id)[0] + spans.get(id)[1]) / 2, label: id }))
+  // A packed swarm can be asymmetric. Only an empty sample group
+  // needs the nominal midpoint of its reserved slot.
+  const length = axis === "x" ? scene.width : scene.height
+  return ids.flatMap((label, i) => {
+    const span = spans.get(label)
+    if (span) return [{ label, at: (span[0] + span[1]) / 2 }]
+    return reserveEmpty ? [{ label, at: length * (i + 0.5) / ids.length }] : []
+  })
 }
 
 const scaleOf = (scene, id) => scene.scales.find(scale => scale.id === id)
@@ -122,9 +129,7 @@ export function solverFurniture(chart, scene, data, groups) {
   } else if ((valueUp.has(chart) || valueAcross.has(chart)) && data.orientation !== "radial") {
     const value = scaleOf(scene, "value")
     const ids = (data.rows ?? data.groups).map(row => row.id)
-    const ticks = axis => data.groups ? ids.map((label, i) => ({
-      label, at: (axis === "x" ? scene.width : scene.height) * (i + 0.5) / ids.length
-    })) : bands(scene, ids, axis)
+    const ticks = axis => bands(scene, ids, axis, Boolean(data.groups))
     if (valueUp.has(chart) && data.orientation !== "horizontal") {
       if (value) axes.push(linear(value, "left", "y", "value", true))
       axes.push({ side: "bottom", scale: "band", dimension: "x", ticks: ticks("x") })

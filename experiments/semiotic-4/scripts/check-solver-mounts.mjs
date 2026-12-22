@@ -254,6 +254,17 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
         await tip.waitFor({ state: "hidden" })
         await page.mouse.move(800, 500)
       }
+      if (orientation === "horizontal" && mount === "mountSwarm") {
+        const { ticks, centers } = await page.evaluate(() => {
+          const { data } = window.owner.snapshot()
+          const samples = ["one", "two"].map(id => ({ id, value: 3 }))
+          const { marks } = window.owner.reset({ ...data, groups: [{ id: "A", samples }, data.groups[1]] })
+          const ticks = Array.from(document.querySelectorAll('main text[data-axis="y"]'), el => Number(el.getAttribute("y")))
+          return { ticks, centers: marks.map(mark => mark.y) }
+        })
+        assert.deepEqual(centers.slice().sort((a,b) => a - b), [34, 40])
+        assert.deepEqual(ticks, [37, 120], "ticks center on packed marks or the reserved empty band")
+      }
       if (orientation === "radial" && mount === "mountViolin") {
         await page.evaluate(() => {
           const { data } = window.owner.snapshot()
