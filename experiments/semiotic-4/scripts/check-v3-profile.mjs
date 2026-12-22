@@ -119,13 +119,17 @@ if (process.argv[2] === "--reference") {
       for (const label of ["alpha", "beta"]) assert.ok(svg.includes(label), field + " retains " + label)
     }
   }
-  const { regionalOrders } = await import("../examples/regional-orders.mjs")
+  const { report } = await import("../examples/regional-upgrade/report.mjs")
   for (const corrected of [false, true]) {
-    const rows = regionalOrders(corrected, true)
-    const data = ["North", "South"].map(category => ({ id: category, category,
-      value: rows.filter(r => r.region === category && r.amount !== null).reduce((total, r) => total + r.amount, 0) }))
-    const result = renderChartWithEvidence("BarChart", { data, orientation: "horizontal", sort: "desc" })
-    const sorted = [...data].sort((a, b) => b.value - a.value)
+    const { bars, line } = report(corrected)
+    const trend = renderChartWithEvidence("LineChart", line)
+    assert.deepEqual(trend.evidence.markCountByType, { line: 1 })
+    assert.deepEqual(line.data.map(row => row.amount), corrected ? [41, 63, 53, 145] : [41, 58, 60, 145])
+    assert.match(trend.svg, /2026-03-02/)
+    assert.match(trend.svg, /USD 100\.00/)
+    const result = renderChartWithEvidence("BarChart", bars)
+    assert.match(result.svg, /USD 150\.00/)
+    const sorted = bars.data.map(({ id, amount }) => ({ id, value: amount })).sort((a, b) => b.value - a.value)
     assert.deepEqual(sorted.map(r => [r.id, r.value]), corrected ? [["North", 155], ["South", 147]] : [["South", 154], ["North", 150]])
     assert.deepEqual(result.evidence.categories, sorted.map(r => r.id))
     const [first, second] = [...result.svg.matchAll(/<rect x="[^"]+" y="[^"]+" width="([^"]+)"/g)].slice(-2)
@@ -470,6 +474,9 @@ if (process.argv[2] === "--reference") {
     assert.equal(evidence(request).semanticScene.table.rows[0].id, sources[0].markId)
   }
   const invalid = [
+    ["LineChart", { ...line, xFormat: String }, "xFormat"],
+    ["LineChart", { ...line, yFormat: String }, "yFormat"],
+    ["BarChart", { ...bar, valueFormat: String }, "valueFormat"],
     ["LineChart", colorOnly, "colorBy"],
     ["LineChart", { ...sales, colorBy: "other" }, "colorBy"],
     ["Scatterplot", { ...scatter, data: sales.data }, "data[2].y"],
