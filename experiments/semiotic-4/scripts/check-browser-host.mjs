@@ -312,8 +312,35 @@ async function checkSizedPoints(page, renderer, worker = false) {
     assert.equal(await page.evaluate(() => window.sized.state().selected?.id), id)
     assert.ok((await tip.innerText()).includes(id))
   }
+  // ResizeObserver may deliver the first size just after an arrow press.
+  const resize = async width => page.evaluate(async width => {
+    const result = await window.sized.dispatch({ op: "resizeViewport", expectedRevision: window.sized.committedRevision,
+      plot: { width, height: 160 } })
+    if ("error" in result) throw Error(result.error)
+    await window.sized.presented?.(result.revision)
+  }, width)
+  await resize(248)
+  assert.equal(await page.evaluate(() => window.sized.state().selected?.id), "late")
+  assert.ok(await tip.isVisible(), renderer + " keeps the keyboard reading through viewport changes")
+  assert.ok((await tip.innerText()).includes("late"))
+  if (renderer === "svg") await assertBesideTooltip(surface.locator('circle[data-source-id="late"]'), tip)
+  else {
+    const { marks, selected, rows, presentation: { plotRect, viewport } } = await snapshot()
+    const [, x, y] = marks.find(([id]) => id === selected)
+    const radius = rows.find(row => row.id === selected).radius
+    const box = await surface.boundingBox()
+    const sx = box.width / viewport.width, sy = box.height / viewport.height
+    await assertBesideTooltip(surface, tip, undefined, {
+      x: box.x + (plotRect.x + x - radius) * sx, y: box.y + (plotRect.y + y - radius) * sy,
+      width: radius * 2 * sx, height: radius * 2 * sy
+    })
+  }
   await plot.press("Escape")
   await tip.waitFor({ state: "hidden" })
+  await page.evaluate(() => window.sized.presented?.(9))
+  assert.equal((await snapshot()).selected, null)
+  await resize(320)
+  assert.ok(await tip.isHidden(), "a dismissed reading stays dismissed on resize")
   await page.evaluate(() => window.sized.dispose())
 }
 
@@ -514,6 +541,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, ent
   await page.evaluate(() => window.large.dispose())
   await checkSizedPoints(page, "svg")
   await checkSizedPoints(page, "canvas")
+  await checkSizedPoints(page, "svg", true)
   await checkSizedPoints(page, "canvas", true)
   await checkFrameworkCleanup(page)
   assert.equal(wasmRequests.length, 1, "All chart owners should use the runtime's one compiled WASM module")
