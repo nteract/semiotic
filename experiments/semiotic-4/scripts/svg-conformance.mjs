@@ -208,10 +208,16 @@ export function checkStaticSvg(source, scene) {
     assert.equal(paths.length, runs.length)
     for (const [i, path] of paths.entries()) {
       const d = attr(path, "d")
-      const commands = [...d.matchAll(/([ML])([^ML]+)/g)]
+      const commands = [...d.matchAll(/([MLHV])([^MLHV]+)/g)]
       assert.equal(commands.map(m => m[0]).join(""), d)
-      assert.deepEqual(commands.map(m => m[1]), runs[i].map((_, j) => j === 0 ? "M" : "L"))
-      assert.deepEqual(commands.map(m => numbers(m[2])), runs[i].map(p => [p.x, p.y]))
+      const expected = runs[i].flatMap(({ x, y }, j, points) => {
+        if (!j) return [["M", x, y]]
+        if (scene.curve === "stepBefore") return [["V", y], ["H", x]]
+        if (scene.curve === "stepAfter") return [["H", x], ["V", y]]
+        if (scene.curve === "step") return [["H", (points[j - 1].x + x) / 2], ["V", y], ["H", x]]
+        return [["L", x, y]]
+      })
+      assert.deepEqual(commands.map(m => [m[1], ...numbers(m[2])]), expected)
     }
   } else {
     assert.equal(marks.length, scene.bars.length)

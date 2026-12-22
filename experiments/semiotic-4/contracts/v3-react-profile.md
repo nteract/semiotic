@@ -40,11 +40,13 @@ export function RegionalChange() {
 | Surface | Admitted v3 behavior |
 | --- | --- |
 | Common props | Flat `data` array, plain-text `title`, field-name accessors, `width`, `height`, `margin` and `showLegend`. The identity field defaults to `id`. A line can use `pointIdAccessor`. It must agree with `options.idField` if both are present. |
-| LineChart | Numeric or Date `xAccessor` and `yAccessor` (defaults `x` and `y`), `xLabel`, `yLabel`, `xExtent`, `yExtent`, `curve="linear"`, `gapStrategy="break"`. A missing or null y splits the path. Each x must be finite. The adapter requests a stable sort by x within each continuous segment. |
+| LineChart | Numeric or Date `xAccessor` and `yAccessor` (defaults `x` and `y`), `xLabel`, `yLabel`, `xExtent`, `yExtent`, `curve` (`linear`, `step`, `stepBefore`, `stepAfter`), `gapStrategy` (`break`, `interpolate`, `zero`). Each x must be finite. The adapter requests a stable sort by x within each continuous segment. |
 | BarChart | `categoryAccessor` and `valueAccessor` (defaults `category` and `value`), `categoryLabel`, `valueLabel`, `valueExtent`, `orientation` and `sort`. Supply one row per string category with a finite signed or zero value. |
 | Scatterplot | Use the converter for x/y fields and labels, categorical `colorBy`, `pointOpacity` and either `pointRadius` or a numeric field named by `sizeBy` with optional `sizeRange`. Both coordinates must be present. |
 | GroupedBarChart and StackedBarChart | Use the converter with category and value fields, `groupBy` or `stackBy`, orientation and optional stack normalization. |
 | Portable options | Optional `plot` in inner CSS pixels, optional `idField`, optional WASM `source` and server `fallback` frame. The React wrappers also take `fitWidth` and a `tooltip` callback here. Both stay on the host. |
+
+Lines default to a straight path with a break at a missing or null y. The [step modes](line-ingestion.md#when-a-value-changes) control when the line changes height. The adapter applies the gap strategy before sorting or checking extents. With `interpolate`, it leaves missing rows out of the converted request and table, joining the remaining readings within each series. With `zero`, it keeps the ID and substitutes a numeric zero in the chart and table. Use that option only when a missing value means zero. Neither option changes the original data. For incremental pushes, apply the same conversion to incoming rows or convert the full snapshot again.
 
 To carry a scale across snapshots, pass two increasing finite bounds that include every drawable observation. A bar's `valueExtent` must also include zero. The adapter maps it to `yExtent` for vertical bars and `xExtent` for horizontal bars. The table always reads category first. A partial, clipping or empty-data range raises `V3ProfileError` because an expanding v4 domain would change the comparison.
 
@@ -90,7 +92,7 @@ To test independent builds, pass the four tarball paths directly after `--packag
 
 The [release replay](../scripts/check-released-hosts.mjs) downloads the static hosts from [8cb6f1b](https://github.com/nteract/semiotic/releases/tag/semiotic4-preview-8cb6f1bb95d0f94b9eb48430e917aec165561a7f) and [2e1b5e3](https://github.com/nteract/semiotic/releases/tag/semiotic4-preview-2e1b5e30b77e2e7d9762f98214b8b7b430ca4605). Both report `0.0.0-experiment`. The check pins each SHA-256 digest, installs each archive offline and loads its own WASM. For an offline replay append the two downloaded host files in that order.
 
-Both released hosts accept a plain vertical bar from the new converter with an explicit plot. They reject sorting and currency units, including the line converter’s explicit x ordering. **Upgrade the host before converting lines or ranked totals.** Replay the saved version 3 requests on the new host, compare the readings, then replace the inputs. The test repeats the comparison after removing the old host. Neither release shipped the dashboard adapter, converter or scatter host. Their first independent public release pairs still need verification.
+Both released hosts accept a plain vertical bar from the new converter with an explicit plot. They reject step curves, currency units and sorting, including the line converter’s explicit x ordering. **Upgrade the host before converting lines or ranked totals.** Replay the saved version 3 requests on the new host, compare the readings, then replace the inputs. The test repeats the comparison after removing the old host. Neither release shipped the dashboard adapter, converter or scatter host. Their first independent public release pairs still need verification.
 
 ## Carrying a label through server rendering
 

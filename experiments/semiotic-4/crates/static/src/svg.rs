@@ -1,3 +1,4 @@
+use crate::input::Curve;
 use crate::scene::{outline, LineRun, Scene};
 use semiotic_chart_core::theme::{Area, DataState, MarkKind, Painted, Swatch};
 use semiotic_chart_core::{num, xml};
@@ -258,9 +259,18 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         }
         .attrs(out)?;
         out.write_str(" d=\"")?;
-        for (i, p) in g.segments[*segment][*first..=*last].iter().enumerate() {
-            let command = if i == 0 { "M" } else { "L" };
-            write!(out, "{command}{} {}", num(p.x), num(p.y))?;
+        // Bends are paint only. The scene, hit targets and table retain source points.
+        let points = &g.segments[*segment][*first..=*last];
+        write!(out, "M{} {}", num(points[0].x), num(points[0].y))?;
+        for pair in points.windows(2) {
+            let p = &pair[1];
+            let (x, y) = (num(p.x), num(p.y));
+            match scene.curve.unwrap_or(Curve::Linear) {
+                Curve::Linear => write!(out, "L{x} {y}")?,
+                Curve::StepBefore => write!(out, "V{y}H{x}")?,
+                Curve::StepAfter => write!(out, "H{x}V{y}")?,
+                Curve::Step => write!(out, "H{}V{y}H{x}", num((pair[0].x + p.x) / 2.0))?,
+            }
         }
         out.write_str("\"/>")?;
     }

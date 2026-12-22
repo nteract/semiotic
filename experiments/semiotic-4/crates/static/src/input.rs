@@ -13,6 +13,15 @@ pub enum Chart {
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Curve {
+    Linear,
+    Step,
+    StepBefore,
+    StepAfter,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Sort {
     X,
@@ -47,6 +56,8 @@ struct Envelope<'a, Name = Chart> {
     series: Option<Vec<String>>,
     #[serde(default, deserialize_with = "present")]
     sort: Option<Sort>,
+    #[serde(default, deserialize_with = "present")]
+    curve: Option<Curve>,
     #[serde(default, deserialize_with = "present")]
     orientation: Option<Orientation>,
     #[serde(default, rename = "forecastSteps", deserialize_with = "present")]
@@ -504,6 +515,7 @@ pub struct Request {
     pub chart: Chart,
     pub series: Vec<String>,
     pub sort: Option<Sort>,
+    pub curve: Option<Curve>,
     pub orientation: Option<Orientation>,
     pub forecast_steps: Option<usize>,
     pub direction: bool,
@@ -788,6 +800,11 @@ fn finish<const CONNECTED: bool>(
     }) {
         return Err("invalidInput");
     }
+    // Direction arrows describe a straight chord, never a step's two or three legs.
+    let curve = req.curve.filter(|c| *c != Curve::Linear);
+    if (CONNECTED && req.curve.is_some()) || (curve.is_some() && req.direction == Some(true)) {
+        return Err("invalidInput");
+    }
     let horizontal = req.orientation == Some(Orientation::Horizontal);
     let invalid = match chart {
         Chart::Line => {
@@ -795,6 +812,7 @@ fn finish<const CONNECTED: bool>(
         }
         Chart::Bar => {
             req.direction.is_some()
+                || req.curve.is_some()
                 || req.sort == Some(Sort::X)
                 || if horizontal {
                     req.y_extent.is_some()
@@ -902,6 +920,7 @@ fn finish<const CONNECTED: bool>(
         y_extent: req.y_extent,
         labels: req.labels.finish(chart, horizontal)?,
         sort: req.sort,
+        curve,
         series,
         orientation: req.orientation,
         plot: req.plot,

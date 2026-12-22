@@ -142,6 +142,35 @@ async function verifyContinuity(page) {
   await page.setViewportSize(original)
 }
 
+async function verifyLineCurves(page) {
+  await page.goto("/charts/line-chart")
+  const demo = page.getByRole("region", { name: "Bike station example" })
+  const curve = demo.getByRole("combobox", { name: "Curve" })
+  await expect(curve).toBeEnabled()
+  await expect(curve).toHaveValue("stepAfter")
+  await hoverCanvasReading(demo, /Delivery.*18/)
+  await page.mouse.move(0, 0)
+  await expect(demo.getByRole("tooltip")).toBeHidden()
+  await curve.selectOption("step")
+  await expect(demo.getByText(/jump happens at minute 5/)).toBeVisible()
+  await demo.getByRole("link", { name: "Open SVG reference" }).click()
+  const path = demo.locator('[data-layer="line"]')
+  await expect(path).toHaveAttribute("d", /^M[^HV]+H[^HV]+V/)
+  await curve.selectOption("stepBefore")
+  await expect(path).toHaveAttribute("d", /^M[^HV]+V[^HV]+H/)
+  await curve.selectOption("linear")
+  await expect(path).toHaveAttribute("d", /^M[^L]+L[^L]+L[^L]+L/)
+  await demo.getByRole("checkbox").check()
+  await expect(demo.locator("circle[data-source-id]")).toHaveCount(3)
+  await expect(demo.getByRole("row").filter({ hasText: "Delivery" })).toHaveCount(1)
+  await expect(path).toHaveAttribute("d", /^M[^L]+L[^L]+$/)
+  await demo.getByRole("checkbox").uncheck()
+  await demo.locator('circle[data-source-id="Delivery"]').hover()
+  await expect(demo.getByRole("tooltip")).toContainText(/Delivery.*18/)
+  await page.mouse.move(0, 0)
+  await expect(demo.getByRole("tooltip")).toBeHidden()
+}
+
 async function verifyConnectedScatter(page) {
   await page.goto("/charts/connected-scatterplot")
   const demo = page.getByRole("region", { name: "Shop inventory example" })
@@ -794,6 +823,7 @@ try {
   await verifyGeo(page)
   await verifyDecisions(page)
   await verifyContinuity(page)
+  await verifyLineCurves(page)
   await verifyConnectedScatter(page)
   await verifyTransactions(page)
   await verifyDistributions(page)

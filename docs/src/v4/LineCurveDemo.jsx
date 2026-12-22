@@ -1,0 +1,82 @@
+import React, { useEffect, useRef, useState } from "react"
+import { mountLine } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
+import { RendererReference, useDiagramRenderer } from "./RendererReference.jsx"
+
+const readings = [
+  { id: "Opening", time: 0, value: 12 },
+  { id: "Delivery", time: 10, value: 18 },
+  { id: "Rentals", time: 20, value: 15 },
+  { id: "Returns", time: 30, value: 19 },
+]
+
+const explanations = {
+  stepAfter: "The station has 12 bikes until the delivery at minute 10. Each count holds until the next change.",
+  stepBefore: "The first jump happens at minute 0. Use this when a reading describes the interval that just ended.",
+  step: "The first jump happens at minute 5, halfway between readings. That puts the delivery five minutes early.",
+  linear: "The slope suggests a gradual gain of six bikes. All six actually arrived together at minute 10.",
+}
+
+function request(curve, missing) {
+  return {
+    curve, fitWidth: true, animation: false, yExtent: [10, 20],
+    labels: { title: "Station inventory", xLabel: "Minute", yLabel: "Bikes" },
+    data: missing ? readings.map(row => row.id === "Delivery" ? { ...row, value: null } : row) : readings,
+  }
+}
+
+export default function LineCurveDemo() {
+  const renderer = useDiagramRenderer()
+  const element = useRef(null)
+  const [curve, setCurve] = useState("stepAfter")
+  const [missing, setMissing] = useState(false)
+  const [owner, setOwner] = useState(null)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    let active = true
+    setOwner(null)
+    setError("")
+    const chart = mountLine(element.current, request("stepAfter", false), { renderer })
+    chart.ready.then(
+      // The chart handle is callable. React would run it as a state updater.
+      () => { if (active) setOwner(() => chart) },
+      reason => { if (active) setError(reason.message) },
+    )
+    return () => {
+      active = false
+      chart.dispose()
+    }
+  }, [renderer])
+
+  useEffect(() => {
+    if (!owner) return
+    let active = true
+    setError("")
+    owner.setRequest(request(curve, missing)).catch(reason => {
+      if (active) setError(reason.message)
+    })
+    return () => { active = false }
+  }, [owner, curve, missing])
+
+  return (
+    <section aria-label="Bike station example">
+      <p>Which path shows when the bikes arrived? Switch the curve, then remove the delivery count. <RendererReference /></p>
+      <div className="v4-quickstart-example">
+        <div className="v4-quickstart-controls">
+          <label>Curve{" "}
+            <select value={curve} disabled={!owner} onChange={event => setCurve(event.target.value)}>
+              {Object.keys(explanations).map(name => <option key={name}>{name}</option>)}
+            </select>
+          </label>
+          <label><input type="checkbox" checked={missing} disabled={!owner}
+            onChange={event => setMissing(event.target.checked)} /> Missing delivery count</label>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <div className="v4-quickstart-plot" ref={element} />
+        <div className="v4-quickstart-observation" aria-live="polite">
+          {missing ? "The missing count stays in the table. The line resumes at minute 20." : explanations[curve]}
+        </div>
+      </div>
+    </section>
+  )
+}

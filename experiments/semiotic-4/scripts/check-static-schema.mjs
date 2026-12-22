@@ -33,6 +33,12 @@ function check(input, valid) {
 }
 for (const { input } of read("../fixtures/static-breadth-v3.json")) check(input, true)
 check(line, true)
+for (const curve of ["linear", "step", "stepBefore", "stepAfter"]) {
+  check({ ...line, curve }, true)
+  check({ ...line, curve, direction: true }, curve === "linear")
+  check({ ...bar, curve }, false)
+}
+for (const curve of [null, "basis", "step-before", 1]) check({ ...line, curve }, false)
 const usd = { currency: "USD" }
 check({ ...line, units: { x: { time: "utc" }, y: usd } }, true)
 check({ ...bar, units: { value: { ...usd, minimumFractionDigits: 0 } } }, true)
@@ -109,7 +115,7 @@ for (const { name, input } of [...directionCases, ...orderingCases]) assert(evid
 const connected = directionCases.find(c => c.component === "ConnectedScatterplot").input
 check(connected, false)
 for (const invalid of [{ annotations: [] }, { rows: [{ id: "a", x: 1 }] }, { rows: [{ id: "a", x: 1, y: null }] },
-  { rows: [{ id: "a", x: 1, y: 2, lowerBounds: 0 }] }, { orderField: "date" }, { sort: "x" }, { orientation: "horizontal" },
+  { rows: [{ id: "a", x: 1, y: 2, lowerBounds: 0 }] }, { orderField: "date" }, { sort: "x" }, { curve: "step" }, { orientation: "horizontal" },
   { eventTime: { lateness: 0 } }, { aggregate: { size: 1 } }, { forecastSteps: 1 }])
   assert.equal(evidence({ ...connected, ...invalid }), false)
 for (const chart of [line, bar]) {

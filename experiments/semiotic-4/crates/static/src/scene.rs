@@ -1,5 +1,5 @@
 use crate::input::{
-    BarRow, Chart, Chrome, Labels, LineRow, Orientation, Request, Rows, Size, Sort,
+    BarRow, Chart, Chrome, Curve, Labels, LineRow, Orientation, Request, Rows, Size, Sort,
 };
 use crate::Error;
 use semiotic_chart_core::axis_labels::{solve, AxisLabelRequest, LabelInterval, LabelPlan};
@@ -158,6 +158,8 @@ pub struct Scene<'a> {
     pub display_cells: Option<Vec<[Option<String>; 2]>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort: Option<Sort>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub curve: Option<Curve>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort_description: Option<&'static str>,
     /// A "latest" annotation tracks retention even when a sort moves the row.
@@ -1095,6 +1097,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         display_cells,
         rows,
         sort: req.sort,
+        curve: req.curve,
         last_retained_id: (req.sort.is_some() || !req.series.is_empty())
             .then_some(&req.rows)
             .and_then(|rows| match rows {

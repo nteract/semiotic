@@ -599,7 +599,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       const runs = scene.lineRuns ?? scene.segments.flatMap((segment, index) =>
         segment.length > 1 ? [[index, 0, segment.length - 1] as [number, number, number]] : [])
       const segments = runs.map(([segment, first, last], i) =>
-        ({ ids: scene.segments[segment].slice(first, last + 1).map(p => p.id), path: paths[i] }))
+        ({ ids: scene.segments[segment].slice(first, last + 1).map(p => p.id), path: paths[i], curve: scene.curve }))
       painter = animatedSvg(layer, targets, spec, segments)
     }
     animation.commit(targets, { initial, sourceChanged, reset })
@@ -946,6 +946,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     if (fitWidth !== undefined && typeof fitWidth !== "boolean") throw TypeError("fitWidth expects a boolean")
     if (direction !== undefined && (typeof direction !== "boolean" || input.chart !== "line"))
       throw new TypeError("Only line paths take a boolean direction cue")
+    if (direction && input.chart === "line" && input.curve !== undefined && input.curve !== "linear")
+      throw new TypeError("Direction cues require a linear path")
     const { setting, engine } = readSetting(input, wording)
     const native = { ...stated, ...engine, ...(direction && { direction }) }
     const { data, ...config } = native as Extract<ChartRequest, { data?: unknown }>

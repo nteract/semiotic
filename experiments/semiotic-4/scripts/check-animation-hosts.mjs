@@ -123,15 +123,16 @@ await withPackedBrowser(scatterTarball, async ({ page }) => {
 })
 await withPackedBrowser(staticTarball, async ({ page }) => {
   await clock(page)
-  for (const kind of ["line", "bar"]) {
-    await page.evaluate(async ({ kind, animation }) => {
+  for (const [kind, curve] of [["line"], ["line", "step"], ["bar"]]) {
+    await page.mouse.move(1, 1)
+    await page.evaluate(async ({ kind, curve, animation }) => {
       const { mountChart } = await import("@semiotic-experiment/static-host")
       window.row = (id, x, y) => kind === "line" ? { id, x, y } : { id, category: id, value: y }
-      window.chart = mountChart(document.querySelector("main"), { version: 3, chart: kind, capacity: 5, animation,
+      window.chart = mountChart(document.querySelector("main"), { version: 3, chart: kind, capacity: 5, animation, ...(curve && { curve }),
         plot: { width: 200, height: 90 }, data: [row("first", 0, 1), row("mid", 1, 2), row("third", 2, 3)] }, { renderer: "svg" })
       await chart.ready
       await chart.animation.ready
-    }, { kind, animation })
+    }, { kind, curve, animation })
     await page.clock.runFor(480)
     const mid = page.locator('[data-source-id="mid"]')
     const attr = kind === "line" ? "cx" : "x"
@@ -142,7 +143,10 @@ await withPackedBrowser(staticTarball, async ({ page }) => {
     assert.ok(between < initial, kind + " starts moving on push")
     if (kind === "line") {
       const path = await page.locator('[data-layer="line"]').getAttribute("d")
-      assert.ok(path.includes("L" + between + " "), "line geometry follows its sampled point")
+      if (curve === "step") {
+        const y = await mid.getAttribute("cy")
+        assert.ok(path.includes("H" + between / 2 + "V" + y + "H" + between), "step follows the sampled point " + path)
+      } else assert.ok(path.includes("L" + between + " "), "line geometry follows its sampled point")
     }
     const box = await mid.boundingBox()
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)

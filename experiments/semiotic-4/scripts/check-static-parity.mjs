@@ -53,6 +53,17 @@ const cases = [
   { name: "compensated bar contributors", input: traced },
   ...directionCases.filter(c => c.input.chart === "line"),
   ...orderingCases,
+  ...["step", "stepBefore", "stepAfter"].map(curve => ({
+    name: curve + " with gaps, equal times and split strokes",
+    input: { version: 3, chart: "line", curve, plot: traced.plot, sort: "x",
+      series: ["A", "B"], styleRules: [{ when: { field: "id", eq: "b" }, style: { stroke: "#123456" } }],
+      rows: [
+        { id: "c", series: "A", x: 5, y: 0 }, { id: "d", series: "B", x: 3, y: 3 },
+        { id: "a", series: "A", x: 1, y: 1 }, { id: "b", series: "A", x: 3, y: 2 },
+        { id: "e", series: "B", x: 3, y: 4 }, { id: "gap", series: "B", x: 4 },
+        { id: "f", series: "B", x: 5, y: 1 }
+      ] }, expect: { curve, navigation: ["a", "b", "c", "d", "e", "f"] }
+  })),
   ...["line", "bar"].map(chart => {
     const label = { type: "label", placement: "fixed", noWrap: true, label: "Five & rising", dx: -90, dy: 4 }
     const target = chart === "line" ? { x: 1, y: 5 } : { category: "East", value: 5 }

@@ -173,6 +173,24 @@ if (process.argv[2] === "--reference") {
   const paths = r => [...r.svg.matchAll(/<path d="(M[^"]+)" fill="none"/g)].map(m => m[1])
   assert.equal(paths(reordered).length, 2)
   assert.deepEqual(paths(reordered), paths(renderChartWithEvidence("LineChart", ordered)))
+  for (const curve of ["step", "stepBefore", "stepAfter"]) {
+    const runs = paths(renderChartWithEvidence("LineChart", { ...line, curve }))
+    assert.equal(runs.length, 2)
+    for (const run of runs) {
+      const points = run.slice(1).split("L").map(pair => pair.split(",").map(Number))
+      const [[x, y]] = points, [endX, endY] = points.at(-1)
+      const middle = (x + endX) / 2
+      const bends = curve === "step" ? [[middle, y], [middle, endY]]
+        : curve === "stepBefore" ? [[x, endY]] : [[endX, y]]
+      assert.deepEqual(points.slice(1, -1), bends)
+    }
+  }
+  for (const gapStrategy of ["interpolate", "zero"]) {
+    const data = gapStrategy === "zero" ? line.data.map(row => ({ ...row, sales: row.sales ?? 0 }))
+      : line.data.filter(row => row.sales !== null)
+    assert.deepEqual(paths(renderChartWithEvidence("LineChart", { ...line, gapStrategy })),
+      paths(renderChartWithEvidence("LineChart", { ...line, data })))
+  }
   for (const [sort, expected] of ranking) {
     const result = renderChartWithEvidence("BarChart", { ...ranked, sort })
     assert.deepEqual(result.evidence.categories, expected)
@@ -231,7 +249,7 @@ if (process.argv[2] === "--reference") {
     assert.throws(() => fromV3Chart("LineChart", { ...line, margin }, options),
       error => error.field === "margin" && error.message.includes("evidence.plot"))
   }
-  function render(component, props, Component) {
+  function render(component, props, Component, skipped = []) {
     const request = fromV3Chart(component, props, options)
     const fallback = JSON.parse(execFileSync(process.env.SEMIOTIC4_STATIC_BIN, ["frame"], { input: JSON.stringify(request) }))
     const markup = renderToString(createElement(Component, { ...props, portable: { ...options, fallback } }))
@@ -242,7 +260,7 @@ if (process.argv[2] === "--reference") {
       assert.ok(markup.includes(fallback.scene.sortDescription))
       assert.ok(fallback.svg.includes(fallback.scene.sortDescription))
     }
-    for (const row of props.data) assert.ok(markup.includes(">" + row.key + "<"))
+    for (const row of props.data) assert.equal(markup.includes(">" + row.key + "<"), !skipped.includes(row.key), row.key)
     return fallback.scene
   }
   const note = { type: "label", pointId: "tue", label: "By identifier", dx: 12, dy: 14 }
@@ -265,6 +283,18 @@ if (process.argv[2] === "--reference") {
   assert.deepEqual(lineScene.segments.map(segment => segment.map(point => point.id)), [["mon", "tue"], ["thu", "fri"]])
   assert.deepEqual(lineScene.omissions, [{ id: "wed", fields: ["y"] }])
   assert.deepEqual([lineScene.labels.xLabel, lineScene.labels.yLabel], ["Day", "Sales"])
+  for (const curve of ["step", "stepBefore", "stepAfter"]) {
+    const stepped = render("LineChart", { ...line, curve }, LineChart)
+    assert.equal(stepped.curve, curve)
+    assert.deepEqual(stepped.segments, lineScene.segments)
+  }
+  const joined = render("LineChart", { ...sales, curve: "stepAfter", gapStrategy: "interpolate" }, LineChart, ["nb"])
+  assert.deepEqual(joined.series, ["North", "South"])
+  assert.deepEqual(joined.segments.map(run => run.map(p => p.id)), [["na", "nc", "nd"], ["sa", "sb"]])
+  const zeroLine = render("LineChart", { ...line, curve: "stepBefore", gapStrategy: "zero" }, LineChart)
+  assert.deepEqual(zeroLine.rows.map(row => row.y), [2, 4, 0, 1, 5])
+  assert.deepEqual(zeroLine.segments[0].map(p => p.id), ["mon", "tue", "wed", "thu", "fri"])
+  assert.equal(line.data[2].sales, null)
   const sorted = render("LineChart", unordered, LineChart)
   assert.deepEqual(sorted.segments.map(segment => segment.map(point => point.id)), [["mon", "tue"], ["thu", "fri"]])
   assert.deepEqual(unordered.data.map(d => d.key), ["tue", "mon", "wed", "fri", "thu"])
@@ -501,7 +531,9 @@ if (process.argv[2] === "--reference") {
     ["BarChart", { ...bar, valueExtent: [-2, 6] }, "valueExtent"],
     ["UnknownChart", line, "component"], ["LineChart", { ...line, width: 600 }, "width"],
     ["LineChart", { ...line, onClick: () => {} }, "onClick"], ["LineChart", { ...line, curve: "basis" }, "curve"],
-    ["LineChart", { ...line, gapStrategy: "zero" }, "gapStrategy"], ["LineChart", { ...line, xAccessor: d => d.time }, "xAccessor"],
+    ["LineChart", { ...line, gapStrategy: "zero", yExtent: [1, 5] }, "yExtent"],
+    ["LineChart", { ...line, gapStrategy: "interpolate", data: [line.data[2], line.data[2]] }, "data[1].key"],
+    ["LineChart", { ...line, gapStrategy: "bridge" }, "gapStrategy"], ["LineChart", { ...line, xAccessor: d => d.time }, "xAccessor"],
     ["LineChart", { ...line, data: [line.data[0], { ...line.data[1], time: "Monday" }] }, "data[1].time"],
     ["LineChart", { ...line, data: [line.data[0], line.data[0]] }, "data[1].key"],
     ["LineChart", { ...line, title: " " }, "title"],

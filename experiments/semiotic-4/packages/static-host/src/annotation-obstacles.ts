@@ -1,4 +1,5 @@
 import type { StaticScene } from "./types.js"
+import { stepX } from "./svg-marks.js"
 
 export interface AnnotationRect { x: number; y: number; width: number; height: number }
 
@@ -47,6 +48,11 @@ export function annotationObstacles(scene: StaticScene, ink?: PathInk): Annotati
     ranges[row * stride + end]--
   }
   const pad = Math.max(1, (ink?.stroke ?? 2) / 2)
+  function coverLeg(x0: number, y0: number, x1: number, y1: number) {
+    const first = Math.max(0, Math.floor((Math.min(y0, y1) - pad) / cell))
+    const last = Math.min(rows, Math.ceil((Math.max(y0, y1) + pad) / cell))
+    for (let row = first; row < last; row++) cover(row, Math.min(x0, x1) - pad, Math.max(x0, x1) + pad)
+  }
   for (const segment of scene.segments) {
     for (let i = 0; i < segment.length; i++) {
       const p = segment[i]
@@ -56,6 +62,13 @@ export function annotationObstacles(scene: StaticScene, ink?: PathInk): Annotati
       for (let row = top; row < bottom; row++) cover(row, p.x - radius, p.x + radius)
       if (!i) continue
       const q = segment[i - 1]
+      if (scene.curve && scene.curve !== "linear") {
+        const x = stepX(scene.curve, q.x, p.x)
+        coverLeg(q.x, q.y, x, q.y)
+        coverLeg(x, q.y, x, p.y)
+        coverLeg(x, p.y, p.x, p.y)
+        continue
+      }
       const a = p.y < q.y ? p : q
       const b = a === p ? q : p
       const first = Math.max(0, Math.floor((a.y - pad) / cell))
