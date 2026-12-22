@@ -205,13 +205,15 @@ const layoutFields = ["width", "height", "margin", "showLegend"]
 function releasedPlot(p: Record<string, unknown>, data: unknown[], group: unknown) {
   const outer = p.width === undefined ? 600 : number(p.width, "width")
   const height = p.height === undefined ? 400 : number(p.height, "height")
+  if (outer <= 0) fail("width", "expected a positive chart width")
+  if (height <= 0) fail("height", "expected a positive chart height")
   const margin = { top: 50, right: 40, bottom: 60, left: 70 }
   if (p.margin !== undefined && p.margin !== "auto") {
     const sides = Object.keys(margin) as (keyof typeof margin)[]
     const stated = typeof p.margin === "number" ? undefined : record(p.margin, "margin")
     if (stated) admittedKeys(stated, sides, "margin.")
     for (const side of sides) {
-      if (stated && !Object.hasOwn(stated, side)) continue
+      if (stated && own(stated, side) === undefined) continue
       const path = stated ? "margin." + side : "margin"
       const pixels = number(stated ? stated[side] : p.margin, path)
       if (pixels < 0) fail(path, "expected a nonnegative margin")
@@ -250,9 +252,11 @@ function releasedPlot(p: Record<string, unknown>, data: unknown[], group: unknow
       margin.right = Math.max(margin.right, Math.min(reservation, outer - margin.left - 8))
     }
   }
-  const plot = { width: outer - margin.left - margin.right, height: height - margin.top - margin.bottom }
-  if (plot.width <= 0 || plot.height <= 0) fail("margin", "increase the chart size or reduce the reserved margins")
-  return plot
+  // V3 keeps a one-pixel plot even when the original margins exhaust a dimension.
+  return {
+    width: Math.max(1, outer - margin.left - margin.right),
+    height: Math.max(1, height - margin.top - margin.bottom)
+  }
 }
 
 function input(p: Record<string, unknown>, options: ProfileOptions, optional: string[] = []) {

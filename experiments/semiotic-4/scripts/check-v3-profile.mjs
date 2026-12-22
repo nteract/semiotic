@@ -77,6 +77,8 @@ function checkLayout(read) {
     [{ showLegend: false }, 210, 100], [{ margin: { left: 25 } }, 182, 100],
     [{ width: 180 }, 8, 100], [{ width: 180, margin: { right: 105 } }, 5, 100],
     [{ width: 180, showLegend: false }, 70, 100],
+    [{ width: 90, height: 90 }, 1, 1], [{ width: 110.5, height: 110.5, showLegend: false }, 1, 1],
+    [{ width: 120, margin: { left: undefined, right: 105 } }, 1, 100],
     [crowded(6), 351, 100], [crowded(12), 337, 100], [{ ...crowded(18), width: 840 }, 506, 100]]) {
     for (const [component, split] of [["LineChart", { lineBy: "s", colorBy: "s" }],
       ["Scatterplot", { colorBy: "s" }], ["GroupedBarChart", { groupBy: "s" }], ["StackedBarChart", { stackBy: "s" }]]) {
@@ -84,6 +86,8 @@ function checkLayout(read) {
       assert.deepEqual([plot.width, plot.height], [width, height], component)
     }
   }
+  const tiny = read("BarChart", { ...bar, width: 90, height: 90 })
+  assert.deepEqual([tiny.width, tiny.height], [1, 1])
   for (const [props, height] of [[{ title: undefined, categoryLabel: undefined }, 196], [{}, 144],
     [{ orientation: "horizontal", categoryLabel: undefined }, 144],
     [{ orientation: "horizontal", valueLabel: undefined }, 172]]) {
@@ -211,7 +215,9 @@ if (process.argv[2] === "--reference") {
   assert.doesNotThrow(() => renderToString(createElement(LineChart, { ...line,
     portable: { idField: "key", fitWidth: true, tooltip: reading => reading.text } })))
   assert.throws(() => fromV3Chart("LineChart", { ...line, margin: { left: -1 } }), /margin.left/)
-  assert.throws(() => fromV3Chart("LineChart", { ...line, height: 90 }), /margin/)
+  assert.deepEqual(fromV3Chart("LineChart", { ...line, height: 90, pointIdAccessor: "key" }).plot, { width: 490, height: 1 })
+  assert.throws(() => fromV3Chart("LineChart", { ...line, height: 0 }), /height/)
+  assert.throws(() => fromV3Chart("LineChart", { ...line, width: -1 }), /width/)
   for (const margin of ["auto", 18]) {
     assert.throws(() => fromV3Chart("LineChart", { ...line, margin }, options),
       error => error.field === "margin" && error.message.includes("evidence.plot"))
