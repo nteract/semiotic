@@ -1,5 +1,7 @@
 import type { AnimationSpec, AnimationSource, AnimationController } from "./animation.js"
 import type { ChartAnnotation } from "./annotation-spec.js"
+import type { LineCurve } from "./svg-marks.js"
+export type { LineCurve } from "./svg-marks.js"
 
 export type * from "./core/semantic.js"
 export type * from "./core/theme.js"
@@ -89,6 +91,8 @@ type BaseRequest = StaticOptions & (
       units?: { x: { time: "utc" }; y?: CurrencyUnit } | { x?: { time: "utc" }; y: CurrencyUnit }
       /** Stable x order within each uninterrupted run, after retention. */
       sort?: "x"
+      /** Change y at the midpoint, first x or second x. Direction cues require linear lines. */
+      curve?: LineCurve
       /** Ordered palette and legend keys. Each observation must name one key. */
       series?: string[]
       /** Expand the observed horizontal domain without dropping observations. */
@@ -217,6 +221,7 @@ export interface StaticScene {
   chart: "line" | "bar"
   orientation?: "vertical" | "horizontal"
   sort?: "x" | BarSort
+  curve?: LineCurve
   /** The same order explanation used in the SVG description and table caption. */
   sortDescription?: string
   series?: string[]

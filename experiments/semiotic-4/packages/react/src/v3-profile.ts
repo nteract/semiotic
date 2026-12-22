@@ -19,8 +19,8 @@ export interface V3LineProps extends CommonProps {
   yExtent?: [number, number]
   xLabel?: string
   yLabel?: string
-  curve?: "linear"
-  gapStrategy?: "break"
+  curve?: Extract<StaticRequest, { chart: "line" }>["curve"]
+  gapStrategy?: "break" | "interpolate" | "zero"
   lineBy?: string
   colorBy?: string
 }
@@ -403,8 +403,11 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
   if (line) {
     if (p.pointIdAccessor !== undefined && p.pointIdAccessor !== idField)
       fail("pointIdAccessor", "use the same field as options.idField or materialize stable string IDs first")
-    if (p.curve !== undefined && p.curve !== "linear") fail("curve", "only linear is supported")
-    if (p.gapStrategy !== undefined && p.gapStrategy !== "break") fail("gapStrategy", "only break is supported")
+    const { curve, gapStrategy } = p
+    if (curve !== undefined && curve !== "linear" && curve !== "step" && curve !== "stepBefore" && curve !== "stepAfter")
+      fail("curve", "use linear, step, stepBefore or stepAfter")
+    if (gapStrategy !== undefined && gapStrategy !== "break" && gapStrategy !== "interpolate" && gapStrategy !== "zero")
+      fail("gapStrategy", "use break, interpolate or zero")
     const xField = name(p.xAccessor, "x", "xAccessor")
     const yField = name(p.yAccessor, "y", "yAccessor")
     const color = p.colorBy === undefined ? undefined : name(p.colorBy, "", "colorBy")
@@ -412,18 +415,21 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
     if (color && !field) fail("colorBy", "color alone does not split a v3 path. Omit colorBy for one line or set lineBy explicitly for separate lines")
     if (color && color !== field) fail("colorBy", "use the line grouping field for color")
     const series = seriesKeys(options.series, !!field)
-    const rows = Array.from(data, (datum, i) => {
+    // Validate identities and reserve series colors before dropping interpolated gaps.
+    const observations = Array.from(data, (datum, i) => {
       const path = `data[${i}]`
       const row = record(datum, path)
       const id = identity(row, path + "." + idField)
       const x = coordinate(own(row, xField), path + "." + xField)
       const value = own(row, yField)
-      const y = value == null ? null : number(value, path + "." + yField)
+      const y = value == null ? (gapStrategy === "zero" ? 0 : null) : number(value, path + "." + yField)
       return { id, x, y, ...(field && { series: series.add(own(row, field), path + "." + field) }) }
     })
+    const rows = gapStrategy === "interpolate" ? observations.filter(r => r.y !== null) : observations
     const xExtent = extent(p.xExtent, "xExtent", rows, r => r.y === null ? null : r.x)
     const yExtent = extent(p.yExtent, "yExtent", rows, r => r.y)
     return { version: 3, chart: "line", sort: "x", plot, ...legend, ...notes(p.annotations, true), labels: labels(p, "xLabel", "yLabel"), rows,
+      ...(curve && curve !== "linear" && { curve }),
       ...(series.keys.size && { series: [...series.keys] }), ...(xExtent && { xExtent }), ...(yExtent && { yExtent }) }
   }
   if (p.orientation !== undefined && p.orientation !== "vertical" && p.orientation !== "horizontal") {

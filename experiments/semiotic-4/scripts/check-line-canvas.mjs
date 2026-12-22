@@ -43,7 +43,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     const after = document.createElement("input")
     after.id = "after-line"
     host.after(after)
-    const request = { plot: { width: 240, height: 120 }, data, animation: false }
+    const request = window.lineRequest = { plot: { width: 240, height: 120 }, data, animation: false }
     window.chart = mountLine(host, request, { fallbackElement: window.fallback })
     if (window.fallback.hidden) throw Error("Fallback hidden before WASM is ready")
     await window.chart.ready
@@ -82,6 +82,23 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   const tip = root.getByRole("tooltip")
   assert.equal(await root.locator('svg [data-source-id]').count(), 0)
   assert.equal(await page.evaluate(() => window.fallback.hidden), true)
+  // The first two readings project to (40,90) and (80,30). Only one vertical leg
+  // has ink, and the gap between the high readings stays blank in all three modes.
+  for (const [curve, leg] of [["stepBefore", 40], ["step", 60], ["stepAfter", 80]]) {
+    await page.evaluate(curve => window.chart.setRequest({
+      ...window.lineRequest, curve, xExtent: [-1, 5], yExtent: [-1, 3]
+    }), curve)
+    const { pixels, point } = await page.evaluate(() => ({
+      pixels: [[40,60], [60,60], [80,60], [50,90], [70,30], [120,30]].map(([x, y]) => window.probe(x, y).rgba[3] > 0),
+      point: window.probe(80, 30)
+    }))
+    assert.deepEqual(pixels, [leg === 40, leg === 60, leg === 80, leg > 40, leg < 80, false], curve)
+    await page.mouse.move(point.x, point.y)
+    assert.match(await tip.innerText(), /P1.*2/)
+    await page.mouse.move(1, 1)
+    assert.equal(await tip.count(), 0)
+  }
+  await page.evaluate(() => window.chart.setRequest(window.lineRequest))
   const scaledWidth = await page.evaluate(async () => {
     const canvas = document.querySelector("main canvas")
     canvas.style.transform = "scaleX(500)"
@@ -178,5 +195,5 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   await page.evaluate(() => window.chart.dispose())
   assert.equal(await root.locator("canvas").count(), 0)
   assert.equal(await page.evaluate(() => window.fallback.hidden), false)
-  console.log(browserEngine + " verified Canvas line gaps, intermediate geometry, hover, keyboard, resize, revision and fallback")
+  console.log(browserEngine + " verified Canvas step curves, gaps, intermediate geometry, hover, keyboard, resize, revision and fallback")
 }, "@semiotic-experiment/static-host", [], { deviceScaleFactor: 2 })

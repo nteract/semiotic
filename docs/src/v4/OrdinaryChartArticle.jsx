@@ -5,6 +5,7 @@ import CodeBlock from "../components/CodeBlock"
 import { FrameLinks } from "./FrameExplorer.jsx"
 import "./quickstart.css"
 
+const LineCurveDemo = lazy(() => import("./LineCurveDemo.jsx"))
 const ConnectedScatterDemo = lazy(() => import("./ConnectedScatterDemo.jsx"))
 const TransactionScatterDemo = lazy(() => import("./TransactionScatterDemo.jsx"))
 const stock = {
@@ -87,17 +88,25 @@ chart.push({ shift: "Morning", clinic: "North", visits: 3 })`,
   },
   "/charts/line-chart": {
     title: "Line chart",
-    summary: "Trace a single measurement through an ordered series. These readings track the number of riders crossing a bridge in successive ten-minute intervals.",
+    summary: "A bike station opens with 12 bikes. A truck delivers six more at minute 10. Each reading records the inventory just after a change.",
+    demo: <LineCurveDemo />,
     code: `import { mountLine } from "@semiotic/static-host"
 
 const chart = mountLine(document.querySelector("#chart"), {
-  labels: { title: "Bridge traffic", xLabel: "Minute", yLabel: "Riders" },
-  data: [{ time: 0, value: 12 }, { time: 10, value: 18 }]
+  curve: "stepAfter", fitWidth: true, yExtent: [10, 20],
+  labels: { title: "Station inventory", xLabel: "Minute", yLabel: "Bikes" },
+  data: [
+    { id: "Opening", time: 0, value: 12 },
+    { id: "Delivery", time: 10, value: 18 }
+  ]
 })
 await chart.ready
 
-await chart.push({ time: 20, value: 15 })`,
-    reading: <>Rows can also use <code>x</code> and <code>y</code>. A missing coordinate creates a break in the path. For out-of-order arrivals, <code>eventTime.lateness</code> lets the line hold observations until their order is known. The <Link to="/v4/reference/line-ingestion">line ingestion guide</Link> covers late arrivals, flushing, and time-window statistics.</>,
+await chart.push([
+  { id: "Rentals", time: 20, value: 15 },
+  { id: "Returns", time: 30, value: 19 }
+])`,
+    reading: <>The default curve is <code>linear</code>. Use <code>stepAfter</code> for a count that holds until the next change, <code>stepBefore</code> for a count that applies to the preceding interval, or <code>step</code> to change halfway between readings. Rows can also use <code>x</code> and <code>y</code>. A missing coordinate creates a break in the path. For out-of-order arrivals, <code>eventTime.lateness</code> lets the line hold observations until their order is known. The <Link to="/v4/reference/line-ingestion">line ingestion guide</Link> covers late arrivals, flushing, and time-window statistics.</>,
   },
   "/charts/box-plot": {
     title: "Box plot",

@@ -3,6 +3,7 @@ import { bitmapLimits, canvasLook } from "./core/scatter-canvas.js"
 import { canvasInk as ink } from "./core/theme.js"
 import { positionCanvas } from "./canvas-viewport.js"
 import type { StaticScene } from "./types.js"
+import { stepX } from "./svg-marks.js"
 
 type Point = StaticScene["segments"][number][number]
 type Sample = AnimationFrame["marks"][number]
@@ -27,6 +28,7 @@ export function lineCanvas(doc: Document) {
   let clip = { x: 0, y: 0, width: 1, height: 1 }
   let points = new Map<string, Point & { paint: ReturnType<typeof style> }>()
   let order: Point[] = []
+  let curve: StaticScene["curve"]
   let runs: { points: Point[], paint: ReturnType<typeof style> }[] = []
   let samples = new Map<string, Sample>()
   let frame: AnimationFrame | undefined
@@ -56,21 +58,26 @@ export function lineCanvas(doc: Document) {
       const { paint } = run
       if (paint.stroke === "none" || !paint.width) continue
       ctx.beginPath()
-      let move = true, reveal = 0, length = 0, alpha = 0
+      let reveal = 0, length = 0, alpha = 0
       let previous: Point | Sample | undefined
       for (const p of run.points) {
         const sample = samples.get(p.id)
         reveal += sample?.reveal ?? 1
         alpha = Math.max(alpha, sample?.opacity ?? 1)
-        if (sample?.opacity === 0) { move = true; continue }
+        if (sample?.opacity === 0) { previous = undefined; continue }
         const point = sample ?? p
-        if (move) ctx.moveTo(point.x, point.y)
-        else {
+        if (!previous) ctx.moveTo(point.x, point.y)
+        else if (curve && curve !== "linear") {
+          const x = stepX(curve, previous.x, point.x)
+          if (x !== previous.x) ctx.lineTo(x, previous.y)
+          ctx.lineTo(x, point.y)
+          if (x !== point.x) ctx.lineTo(point.x, point.y)
+          length += Math.abs(point.x - previous.x) + Math.abs(point.y - previous.y)
+        } else {
           ctx.lineTo(point.x, point.y)
-          if (previous) length += Math.hypot(point.x - previous.x, point.y - previous.y)
+          length += Math.hypot(point.x - previous.x, point.y - previous.y)
         }
         previous = point
-        move = false
       }
       const fraction = reveal / run.points.length
       ctx.setLineDash(fraction < 1 ? [length * fraction, length] : paint.dash)
@@ -153,6 +160,7 @@ export function lineCanvas(doc: Document) {
       clip = { x, y, width, height }
       positionCanvas(canvas, clip, scene)
       look = canvasLook(scene.theme)
+      curve = scene.curve
       series = ink(layer.getAttribute("fill"), "#267582")
       const segments = scene.lineRuns ?? scene.segments.flatMap((s, i) => s.length > 1 ? [[i, 0, s.length - 1]] : [])
       const paths = layer.querySelectorAll('[data-layer="line"]')

@@ -9,6 +9,7 @@
     "version": {"const": 3},
     "chart": {"enum": ["line", "bar"]},
     "sort": {"type": "string"},
+    "curve": {"enum": ["linear", "step", "stepBefore", "stepAfter"]},
     "series": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/label"}},
     "orientation": {"enum": ["vertical", "horizontal"]},
     "axes": {
@@ -73,6 +74,7 @@
         }
       },
       "orientation": false, "sort": {"const": "x"}, "rows": {"type": "array", "items": {"$ref": "#/$defs/lineRow"}}},
+    "not": {"required": ["curve", "direction"], "properties": {"curve": {"not": {"const": "linear"}}, "direction": {"const": true}}},
     "if": {"properties": {"series": true}, "required": ["series"]},
     "then": {"properties": {
       "eventTime": false, "aggregate": false, "direction": {"const": false}, "forecastSteps": false,
@@ -84,7 +86,7 @@
     "properties": {
       "annotations": {"type": "array", "items": {"type": "object", "properties": {"x": false, "y": false}}},
       "units": {"type": "object", "additionalProperties": false, "properties": {"value": {"$ref": "#/$defs/currency"}}},
-      "series": false, "direction": false, "forecastSteps": false, "eventTime": false, "aggregate": false,
+      "series": false, "curve": false, "direction": false, "forecastSteps": false, "eventTime": false, "aggregate": false,
       "sort": {"enum": ["value-asc", "value-desc", "magnitude-asc", "magnitude-desc"]},
       "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}
     },

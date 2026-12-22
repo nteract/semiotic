@@ -3,7 +3,13 @@ import { paintAnimationOverlay, type AnimationFrame, type AnimationMark, type An
 const namespace = "http://www.w3.org/2000/svg"
 type Geometry = Pick<AnimationMark, "x" | "y" | "width" | "height">
 type MarkPaint = AnimationFrame["marks"][number]
-export type AnimatedSegment = { ids: string[], path: SVGPathElement }
+export type LineCurve = "linear" | "step" | "stepBefore" | "stepAfter"
+export type AnimatedSegment = { ids: string[], path: SVGPathElement, curve?: LineCurve }
+
+/** The change in y happens at this x between two consecutive projected readings. */
+export function stepX(curve: Exclude<LineCurve, "linear">, from: number, to: number) {
+  return curve === "stepBefore" ? from : curve === "stepAfter" ? to : (from + to) / 2
+}
 
 /** Paint sampled geometry onto the native SVG. Keep one interactive element per committed ID. */
 export function animatedSvg(layer: SVGElement, targets: AnimationMark[], spec: AnimationSpec, segments: AnimatedSegment[] = []) {
@@ -83,7 +89,7 @@ export function animatedSvg(layer: SVGElement, targets: AnimationMark[], spec: A
           if (segment.ids.some(id => previous.has(id))) restorePath(segment, i)
           continue
         }
-        let move = true
+        let previousX: number | undefined
         let totalReveal = 0
         let maxOpacity = 0
         const d: string[] = []
@@ -92,9 +98,15 @@ export function animatedSvg(layer: SVGElement, targets: AnimationMark[], spec: A
           const point = sample ?? entries.get(id)!
           totalReveal += sample?.reveal ?? 1
           maxOpacity = Math.max(maxOpacity, sample?.opacity ?? 1)
-          if (sample?.opacity === 0) { move = true; continue }
-          d.push((move ? "M" : "L") + point.x + " " + point.y)
-          move = false
+          if (sample?.opacity === 0) { previousX = undefined; continue }
+          if (previousX === undefined) d.push("M" + point.x + " " + point.y)
+          else if (segment.curve && segment.curve !== "linear") {
+            const x = stepX(segment.curve, previousX, point.x)
+            if (x !== previousX) d.push("H" + x)
+            d.push("V" + point.y)
+            if (x !== point.x) d.push("H" + point.x)
+          } else d.push("L" + point.x + " " + point.y)
+          previousX = point.x
         }
         segment.path.setAttribute("d", d.join(""))
         const reveal = totalReveal / segment.ids.length

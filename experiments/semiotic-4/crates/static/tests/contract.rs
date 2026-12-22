@@ -104,6 +104,44 @@ fn same_numbers(actual: &Value, expected: &Value) {
 }
 
 #[test]
+fn step_curves_keep_the_same_source_points_and_never_join_a_gap() {
+    let mut line = request(
+        "line",
+        json!([
+            {"id":"a","x":0,"y":0}, {"id":"b","x":2,"y":2},
+            {"id":"missing","x":3}, {"id":"tail","x":4,"y":1}
+        ]),
+    );
+    let frame = |req: &Value| check_json(req, Mode::Frame).unwrap();
+    let original = frame(&line);
+    line["curve"] = json!("linear");
+    assert_eq!(frame(&line), original);
+    for (curve, path) in [
+        ("step", "M0.0 100.0H50.0V0.0H100.0"),
+        ("stepBefore", "M0.0 100.0V0.0H100.0"),
+        ("stepAfter", "M0.0 100.0H100.0V0.0"),
+    ] {
+        line["curve"] = json!(curve);
+        let out: Value = serde_json::from_slice(&frame(&line)).unwrap();
+        let svg = out["svg"].as_str().unwrap();
+        assert!(svg.contains(&format!(r#" d="{path}""#)));
+        assert_eq!(svg.matches(r#"data-layer="line""#).count(), 1);
+        assert_eq!(out["scene"]["curve"], curve);
+        assert_eq!(out["scene"]["navigation"], json!(["a", "b", "tail"]));
+    }
+    line["direction"] = json!(true);
+    assert_eq!(check_json(&line, Mode::Frame), Err("invalidInput"));
+    line["direction"] = json!(false);
+    for invalid in [json!("basis"), Value::Null, json!(false)] {
+        line["curve"] = invalid;
+        assert_eq!(check_json(&line, Mode::Frame), Err("invalidInput"));
+    }
+    let mut bar = request("bar", json!([]));
+    bar["curve"] = json!("linear");
+    assert_eq!(check_json(&bar, Mode::Frame), Err("invalidInput"));
+}
+
+#[test]
 fn hand_calculated_domains_runs_and_bands() {
     let cases: Value =
         serde_json::from_str(include_str!("../../../fixtures/static-breadth-v3.json")).unwrap();

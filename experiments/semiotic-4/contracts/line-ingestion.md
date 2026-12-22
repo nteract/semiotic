@@ -48,6 +48,28 @@ await reader.apply({ stream: reader.stream, offset: 1, op: "push",
 
 For a linked dashboard, [stage a complete replacement](interaction.md#replacing-a-linked-dashboard) from the same snapshot. Keep the old cursor and dashboard until the replacement succeeds. Start the new log at offset 1 only after acceptance. The [packed line check](../scripts/check-mounted-line-ingestion.mjs) compares the held tail, late count and selection after cold replay in SVG and Canvas. The [four-view check](../scripts/check-linked-recovery.mjs) exercises HTTP expiry and a reused transfer ID.
 
+## When a value changes
+
+Use `curve: "stepAfter"` for counts that hold until a known change. If a station opens with 12 bikes and receives six at minute 10, the count at minute 7 is still 12.
+
+```js
+const bikes = mountLine(element, {
+  curve: "stepAfter",
+  data: [{ id: "Opening", time: 0, value: 12 }, { id: "Delivery", time: 10, value: 18 }]
+})
+await bikes.ready
+await bikes.push({ id: "Rentals", time: 20, value: 15 })
+```
+
+| Curve | Where the change from 12 to 18 occurs |
+| --- | --- |
+| `linear` (default) | Gradually between minutes 0 and 10 |
+| `stepBefore` | At minute 0 |
+| `step` | At minute 5 |
+| `stepAfter` | At minute 10 |
+
+Each path follows the displayed order within its series. A missing coordinate breaks it. Bends add no selectable points or table rows. With `sort: "x"`, equal times keep their input order. A step between equal times is vertical. The optional `direction` arrow requires a linear path.
+
 ## Several regions on one timeline
 
 ```js

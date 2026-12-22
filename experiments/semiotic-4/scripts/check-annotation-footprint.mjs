@@ -19,6 +19,15 @@ assert.ok(occupied < 320 * 160 / 10, "A diagonal should leave its empty corners 
 assert.ok(diagonal.some(r => contains(r, 160, 80)))
 assert.ok(!footprint([[a], [b]]).some(r => contains(r, 160, 80)), "A missing observation breaks the connecting stroke")
 
+for (const [curve, turn] of [["stepBefore", 20], ["step", 160], ["stepAfter", 300]]) {
+  const boxes = annotationObstacles({ chart: "line", curve, plotRect: { width: 320, height: 160 },
+    segments: [[{ x: 20, y: 140 }, { x: 300, y: 20 }]] })
+  const covered = (x, y) => boxes.some(rect => contains(rect, x, y))
+  assert.ok(covered(turn, 80), curve + " protects the vertical stroke")
+  assert.ok(covered((20 + turn) / 2, 140) && covered((turn + 300) / 2, 20))
+  assert.ok(!covered(90, 110), curve + " leaves the unused diagonal available")
+}
+
 let state = 123
 function random() {
   state = (Math.imul(1664525, state) + 1013904223) >>> 0

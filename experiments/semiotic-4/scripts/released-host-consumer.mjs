@@ -43,6 +43,15 @@ for (const corrected of [false, true]) {
       assert.throws(() => old({ ...original, units: { [chart === "bar" ? "value" : "y"]: { currency: "USD" } } }),
         { message: "invalidInput" })
     }
+    if (chart === "line") {
+      const stepped = { ...original, curve: "stepAfter" }
+      if (old) assert.throws(() => old(stepped), { message: "invalidInput" })
+      if (modern) {
+        const frame = modern(stepped)
+        check(frame)
+        assert.equal(frame.scene.curve, stepped.curve)
+      }
+    }
     const baseline = old && check(old(original))
     if (modern) {
       check(modern(original))
