@@ -54,6 +54,9 @@ pub struct Mark {
     pub baseline: Option<f64>,
     #[serde(default, deserialize_with = "crate::supplied")]
     pub baseline_x: Option<f64>,
+    /// Incoming handle, knot and outgoing handle of an identified line point.
+    #[serde(default, deserialize_with = "crate::supplied")]
+    pub spline: Option<[f64; 6]>,
     #[serde(default, deserialize_with = "crate::supplied")]
     pub value: Option<f64>,
     #[serde(default, deserialize_with = "crate::supplied")]
@@ -96,6 +99,9 @@ impl Mark {
             && self.baseline_x.is_none_or(|v| {
                 self.kind == Kind::Rect && self.baseline.is_none() && v.abs() <= MAX_COORD
             })
+            && self
+                .spline
+                .is_none_or(|s| self.kind == Kind::Point && s.iter().all(|v| v.abs() <= MAX_COORD))
             && self.value.is_none_or(f64::is_finite)
             && match self.path_curve {
                 Some(PathCurve::Quadratic) => self.path.len() == 3,
@@ -135,6 +141,7 @@ impl Mark {
             y: self.y,
             width: self.width,
             height: self.height,
+            spline: self.spline,
             opacity: 1.0,
             reveal: 1.0,
         }
@@ -202,6 +209,8 @@ impl Mark {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Pose {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spline: Option<[f64; 6]>,
     pub x: f64,
     pub y: f64,
     pub width: f64,
@@ -238,6 +247,17 @@ impl Tween {
         let u = self.easing.at((now - self.start) / (self.end - self.start));
         let mix = |a, b| a + (b - a) * u;
         Pose {
+            spline: self.to.spline.map(|to| {
+                let from = self.from.spline.unwrap_or([
+                    self.from.x,
+                    self.from.y,
+                    self.from.x,
+                    self.from.y,
+                    self.from.x,
+                    self.from.y,
+                ]);
+                std::array::from_fn(|i| mix(from[i], to[i]))
+            }),
             x: mix(self.from.x, self.to.x),
             y: mix(self.from.y, self.to.y),
             width: mix(self.from.width, self.to.width).max(0.0),
