@@ -190,16 +190,42 @@
       "chart": { "enum": ["bubble", "quadrant", "candlestick", "pie", "donut", "gauge", "funnel", "distance-cartogram"] },
       "data": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "array", "items": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } } } }
     } },
-    { "properties": {
-      "chart": { "enum": ["dot", "swarm", "violin", "box"] },
-      "data": { "type": "object", "required": ["groups"], "properties": { "groups": { "type": "array", "items": {
-        "type": "object", "required": ["id", "samples"], "properties": {
-          "id": { "type": "string" }, "samples": { "type": "array", "items": {
-            "type": "object", "required": ["id", "value"], "properties": { "id": { "type": "string" }, "value": { "type": "number" } }
-          } }
+    {
+      "properties": {
+        "chart": { "enum": ["dot", "swarm", "violin", "box"] },
+        "data": {
+          "type": "object", "required": ["groups"], "additionalProperties": false,
+          "properties": {
+            "orientation": { "enum": ["vertical", "horizontal", "radial"] },
+            "valueExtent": { "type": "array", "minItems": 2, "maxItems": 2,
+              "items": { "type": "number", "minimum": -1e100, "maximum": 1e100 } },
+            "radius": { "type": "number", "exclusiveMinimum": 0, "maximum": 256 },
+            "inset": { "type": "number", "minimum": 0 },
+            "showOutliers": { "type": "boolean" },
+            "outlierRadius": { "type": "number", "exclusiveMinimum": 0, "maximum": 256 },
+            "showIQR": { "type": "boolean" },
+            "bins": { "type": "integer", "minimum": 2, "maximum": 128 },
+            "bandwidth": { "type": "number", "exclusiveMinimum": 0, "maximum": 1e100 },
+            "groups": { "type": "array", "maxItems": 4096, "items": {
+              "type": "object", "required": ["id", "samples"], "additionalProperties": false, "properties": {
+                "id": { "type": "string" }, "samples": { "type": "array", "maxItems": 4096, "items": {
+                  "type": "object", "required": ["id", "value"], "additionalProperties": false,
+                  "properties": { "id": { "type": "string" }, "value": { "type": "number" } }
+                } }
+              }
+            } }
+          }
         }
-      } } } }
-    } },
+      },
+      "allOf": [
+        { "if": { "properties": { "chart": { "enum": ["dot", "swarm"] } } },
+          "else": { "properties": { "data": { "type": "object", "properties": { "radius": false } } } } },
+        { "if": { "properties": { "chart": { "const": "box" } } },
+          "else": { "properties": { "data": { "type": "object", "properties": { "inset": false, "showOutliers": false, "outlierRadius": false } } } } },
+        { "if": { "properties": { "chart": { "const": "violin" } } },
+          "else": { "properties": { "data": { "type": "object", "properties": { "showIQR": false, "bins": false, "bandwidth": false } } } } }
+      ]
+    },
     { "properties": {
       "chart": { "enum": ["choropleth", "flow-map", "proportional-symbol-map", "motif-braid"] },
       "data": { "type": "array", "items": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } }
