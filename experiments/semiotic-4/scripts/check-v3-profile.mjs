@@ -93,6 +93,15 @@ function checkLayout(read) {
       assert.deepEqual([plot.width, plot.height], [width, height], component)
     }
   }
+  const labeled = { ...compact, showLegend: undefined, lineBy: "s", colorBy: "s", directLabel: true }
+  const missing = compact.data.map(row => row.s === "Sud" ? row : { ...row, y: null })
+  for (const [props, width] of [[{}, 168.5], [{ directLabel: { fontSize: 14 } }, 149],
+    [{ directLabel: { position: "start", fontSize: 14 } }, 179],
+    [{ showLegend: true, directLabel: { position: "start", fontSize: 14 } }, 106],
+    [{ margin: { right: 12 } }, 238], [{ margin: 18 }, 284], [{ margin: { left: 25 } }, 213.5],
+    [{ data: missing }, 210], [{ data: missing, gapStrategy: "zero" }, 168.5]]) {
+    assert.equal(read("LineChart", { ...labeled, ...props }).width, width, JSON.stringify(props))
+  }
   const tiny = read("BarChart", { ...bar, width: 90, height: 90 })
   assert.deepEqual([tiny.width, tiny.height], [1, 1])
   for (const [props, height] of [[{ title: undefined, categoryLabel: undefined }, 196], [{}, 144],

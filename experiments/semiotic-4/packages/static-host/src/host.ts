@@ -575,9 +575,33 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     }
     return { evidence: { ...scene.viewport, plot: scene.plotRect }, rows: rows() }
   }
+  // The label text stays in its packed slot. Its leader follows the same
+  // sampled point in SVG and in the foreground over the Canvas.
+  const leaders = new Map<string, { group: SVGGElement, line: SVGLineElement, x: string, y: string }>()
+  function paintLeaders(sample?: AnimationFrame) {
+    if (!leaders.size) return
+    const points = new Map<string, AnimationFrame["marks"][number]>()
+    if (sample) for (const mark of sample.marks) if (leaders.has(mark.id)) points.set(mark.id, mark)
+    for (const [id, { group, line, x, y }] of leaders) {
+      // A settled point drops out of sparse motion frames.
+      const point = points.get(id)
+      line.setAttribute("x1", point ? String(point.x) : x)
+      line.setAttribute("y1", point ? String(point.y) : y)
+      const opacity = (sample?.opacity ?? 1) * (point?.opacity ?? 1) * (point?.reveal ?? 1)
+      group.style.opacity = opacity === 1 ? "" : String(opacity)
+    }
+  }
   function animate(next: StaticFrame, initial: boolean, sourceChanged: boolean, reset: boolean) {
+    leaders.clear()
     if (!animation || !spec) return
     const { scene } = next
+    if (scene.directLabels?.length) {
+      const layer = foreground?.frame ?? svg
+      for (const group of layer.querySelectorAll<SVGGElement>('[data-layer="direct-label"]')) {
+        const line = group.querySelector("line")!
+        leaders.set(group.getAttribute("data-record-id")!, { group, line, x: line.getAttribute("x1")!, y: line.getAttribute("y1")! })
+      }
+    }
     const rows = new Map(scene.rows.map(row => [row.id, row]))
     const targets: AnimationMark[] = scene.chart === "line"
       ? scene.segments.flatMap(segment => segment.map(({ id, x, y, spline }) => {
@@ -642,6 +666,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     setMotion(controller?: AnimationController, next?: AnimationSpec) {
       painter?.dispose()
       painter = undefined
+      paintLeaders()
+      leaders.clear()
       animation = controller
       spec = next
       motionStatus.textContent = ""
@@ -665,6 +691,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     paint(sample: AnimationFrame) {
       if (surface) surface.sample(sample, spec)
       else painter?.paint(sample)
+      paintLeaders(sample)
       if (spec) {
         const message = animationStatus(sample, spec)
         if (motionStatus.textContent !== message) motionStatus.textContent = message
@@ -676,6 +703,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       painter?.dispose()
       painter = undefined
       surface?.resetMotion()
+      paintLeaders()
       reposition()
       motionStatus.textContent = error instanceof Error ? error.message : String(error)
     },
