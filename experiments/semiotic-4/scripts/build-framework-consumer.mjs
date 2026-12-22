@@ -140,6 +140,15 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   return { app: await build(), adapterTarball, rebuild: build }
 }
 
+// A staged upgrade owns its package.json and lockfile across each build.
+export const reactToolchain = { ...versions.react, typescript: "6.0.3" }
+
+export async function compileStaticReactApp(app) {
+  const imports = { [staticHost]: "./static-engine/index.js" }
+  await writeFile(join(app, "index.html"), indexHTML("react", imports, "Regional orders"))
+  return compileApplication("react", app, imports, { [staticHost]: "static-engine" })
+}
+
 export async function buildDeliveryApplication(kind, experiment, app, dependencies, prepare) {
   await cp(join(experiment, "examples/frameworks", kind), app, { recursive: true })
   await cp(join(experiment, "examples/frameworks/shared/demo.css"), join(app, "demo.css"))

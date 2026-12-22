@@ -1,0 +1,5 @@
+body { max-width: 36rem; margin: 1rem auto; padding: 0 .75rem; font: 1rem/1.4 system-ui, sans-serif; color: #172e44 }
+section { margin-block: 1rem; overflow-wrap: anywhere }
+table { border-collapse: collapse; width: 100%; font-size: .875rem }
+td, th { text-align: left; border-block-end: 1px solid #ced8df; padding: .2rem }
+button { font: inherit; padding: .3rem .5rem }

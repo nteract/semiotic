@@ -137,7 +137,7 @@ An authored request may include a top-level `"animation"` property beside `"vers
 
 Each framework accepts all three charts. The generated components import the framework adapter and read their data from JSON. Static line and bar share an optional WASM module. The existing scatter entry uses its own module. The native SVG image and accessible table provide the first paint and stay readable if the browser cannot load WASM. To replace a dataset, supply the new request and matching fallback. The CLI refuses to overwrite a directory containing your edits. [Line request](examples/line.json) · [Bar request](examples/bar.json) · [Wire contract and limits](contracts/static-chart.md) · [Limited v3 React API](contracts/v3-react-profile.md)
 
-To try all nine combinations, build both hosts and run the packed-consumer check with Node, TypeScript and Playwright as described below. Serve `target/generated-demos` and open `http://127.0.0.1:4175/`. Each app lets you update the data, resize the plot and inspect individual marks. The output also includes the editable files under `sources/<framework>/<chart>/`.
+To try all nine combinations, keep the native CLIs above on your path, build both hosts and run the packed-consumer check with Node, TypeScript and Playwright as described below. The resulting packages also support the [staged React dashboard upgrade](contracts/v3-react-profile.md#testing-a-staged-upgrade) from v3 through a clean v4 reinstall. Serve `target/generated-demos` and open `http://127.0.0.1:4175/`. Each app lets you update the data, resize the plot and inspect individual marks. The output also includes the editable files under `sources/<framework>/<chart>/`.
 
 ```sh
 npm --prefix packages/browser run build

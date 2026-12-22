@@ -41,14 +41,28 @@ On both 3.15.2 and 3.15.3, the [two-series reference](../scripts/check-v3-profil
 
 ## Testing a staged upgrade
 
-The [upgrade check](../scripts/check-v3-upgrade.mjs) installs React 19.3.1 and Semiotic 3.15.2 in a temporary app, upgrades to 3.15.3, then adds the three packed v4 packages. It exercises the released renderer again with both versions present. It checks the v4 geometry, server markup and rejected options before and after removing v3. Run it from the experiment with the native binaries on the path or set `SEMIOTIC4_STATIC_BIN` and `SEMIOTIC4_SCATTER_BIN` to absolute paths.
+Use the [regional orders dashboard](../examples/regional-upgrade/App.tsx) to rehearse replacing two charts while keeping the rest of a React app on v3. The [upgrade check](../scripts/check-v3-upgrade.mjs) keeps one app, React 19.3.1 and an npm lockfile across these steps.
+
+1. Install Semiotic 3.15.2 and upgrade to 3.15.3. Run the [same report](../examples/regional-upgrade/report.mjs) through each released server renderer. Compare the daily series, formatted axes, ranked bars and their relative lengths before and after the refund correction.
+2. Install the three experimental tarballs alongside 3.15.3. Recheck the v3 renderer. [Convert the report](../examples/regional-upgrade/convert.mjs), type-check the app, render it on the server and hydrate it in Chromium.
+3. Remove `semiotic` and run `npm ci`. Confirm the v3 package no longer resolves. Rebuild the report and repeat the browser exercise in a fresh process.
+
+The v3 app formats numeric timestamps and amounts with callbacks. The converter rejects `xFormat`, `yFormat` and `valueFormat` by field name. Remove these callbacks and supply `units.x.time` as `"utc"` and `units.y.currency` or `units.value.currency` as `"USD"` on the converted requests. Keep the daily rollup. Give `prepareV3Bars` the original orders with `aggregate: "sum"` to retain each total’s contributors. A missing amount stays out of the sums. A zero-dollar gift still contributes an ID.
+
+Run the [generated consumer build](../README.md#generate-editable-react-vue-and-angular-source) first to produce the three tarballs. From the experiment directory with Playwright Chromium installed, run the following. Omit `--out` to run only the check. The preview needs a new output directory.
 
 ```sh
-node scripts/check-v3-upgrade.mjs ./semiotic-experiment-scatter-react-*.tgz \
-  ./semiotic-experiment-static-host-*.tgz ./semiotic-experiment-scatter-host-*.tgz
+export PATH="$PWD/target/debug:$PATH"
+packages=target/generated-demos/packages
+node scripts/check-v3-upgrade.mjs "$packages"/semiotic-experiment-scatter-react-*.tgz \
+  "$packages"/semiotic-experiment-static-host-*.tgz "$packages"/semiotic-experiment-scatter-host-*.tgz \
+  --out target/regional-upgrade
+npx --no-install vite preview --outDir target/regional-upgrade --host 127.0.0.1 --port 4176 --strictPort
 ```
 
-The [conversion-only install](../scripts/check-profile-install.mjs) tests the separate case of importing the profile in a project without React. Hydration uses the browser exercise below.
+Open the [local dashboard](http://127.0.0.1:4176/). At 360 CSS pixels wide, inspect March 2, select South with Enter and choose **Correct refund**. March 2 rises from USD 58 to USD 63. March 3 falls from USD 60 to USD 53. South stays selected as it drops from first to second. North now leads USD 155 to USD 147. Save the SVG and undo the correction. The download should retain the eight-dollar lead and a single refund of −7 in South. The example deliberately publishes source IDs in the exported SVG. Only enable contributor publication for data you can share.
+
+Run `npm ls --all` after installing the adapter and hosts. An optional peer can be missing even when installation succeeds, so also build and exercise the imported charts. The check installs a deliberately misversioned copy of the static host in a separate temporary app and verifies npm identifies the adapter’s invalid peer. This tests package metadata. Compatibility between independently released v4 binaries remains open. The [conversion-only install](../scripts/check-profile-install.mjs) covers the separate case of importing the profile without React.
 
 ## Carrying a label through server rendering
 
