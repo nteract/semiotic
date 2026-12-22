@@ -105,7 +105,11 @@ export async function scatterAnnotations(input: readonly ScatterAnnotation[] | {
         const visibleIds = new Set(scene.marks.map(([id]) => id))
         const drawn = scene.rows.filter(row => visibleIds.has(row.id))
         const radii = new Map(drawn.map(row => [row.id, row.radius]))
+        // "latest" follows ingestion order even if the last observation
+        // has no mark. Statistical fits only see the drawn observations.
+        const last = scene.rows.at(-1)
         const annotations = resolveAnnotations({
+          lastRetainedId: last && ids.get(last.id),
           chart: "scatter", plot: plotRect, xDomain: scene.xDomain, yDomain: scene.yDomain,
           points, rows: drawn.map(row => ({ ...row, id: ids.get(row.id)! })), categories: [], bars: []
         }, visible, sticky)
