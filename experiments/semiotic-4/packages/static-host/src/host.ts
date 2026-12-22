@@ -884,19 +884,20 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   let spec = selectAnimation(explicitAnimation, request.animation)
   let source = options.animationSource
   let configKey = JSON.stringify(spec ?? false)
+  // Resuming, replacing and disabling motion all publish the latest retained frame.
+  function resumePresentation() {
+    if (!owner || !presentation) return
+    unpresentedCommits = 0
+    const before = owner.push([])
+    const frame = fit(owner, before)
+    if (frame !== before) pendingStyle = true
+    present(frame, pendingOffered, true)
+    pendingOffered = 0
+  }
   function attach() { return spec ? attachAnimation(element, spec, {
     source,
     paint: sample => presentation?.paint(sample),
-    onResume() {
-      if (owner && presentation) {
-        unpresentedCommits = 0
-        const before = owner.push([])
-        const frame = fit(owner, before)
-        if (frame !== before) pendingStyle = true
-        present(frame, pendingOffered, true)
-        pendingOffered = 0
-      }
-    },
+    onResume: resumePresentation,
     onError: error => presentation?.motionError(error)
   }) : undefined }
   let animation = attach()
@@ -911,11 +912,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     source = wasm
     animation = attach()
     presentation?.setMotion(animation, spec)
-    if (owner && presentation) {
-      unpresentedCommits = 0
-      present(owner.push([]), pendingOffered, true)
-      pendingOffered = 0
-    }
+    resumePresentation()
   }
   // Read now so that a refused mode or inline throws from the mount call, as a refused tooltip does.
   let setting = readSetting(request, wording).setting
@@ -1020,7 +1017,9 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     await ready
     if (!active || !owner || !presentation) throw disposed()
     const command = !Array.isArray(batch)
-    const frame = fit(owner, command ? owner.lineCommand(batch) : owner.push(batch))
+    const committed = command ? owner.lineCommand(batch) : owner.push(batch)
+    // A read or push while paused must not consume a deferred resize.
+    const frame = animation?.paused ? committed : fit(owner, committed)
     const offered = command ? 0 : batch.length
     if (batch === "clear") generation++
     if (offered || command) {

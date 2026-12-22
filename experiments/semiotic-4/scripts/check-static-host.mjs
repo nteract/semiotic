@@ -110,6 +110,50 @@ async function checkFit(page, request, id, expression) {
   await host.evaluate(el => { el.style.cssText = "" })
 }
 
+async function checkPausedFit(page, request, id, expression) {
+  const host = page.locator("#first")
+  const initial = await host.evaluate(async (el, { request, id }) => {
+    el.style.width = "320px"
+    const chart = window.detach = window.api.mountChart(el, { ...request, fitWidth: true })
+    await chart.ready
+    chart.select(id)
+    const { sourceRevision, sourceGeneration } = await chart.semanticScene()
+    return { sourceRevision, sourceGeneration, width: chart.sizes.box[0] }
+  }, { request, id })
+  for (const action of ["disable", "resume", "replace"]) {
+    const result = await host.evaluate(async (el, action) => {
+      const chart = window.detach
+      chart.setAnimation(true)
+      await chart.animation.ready
+      chart.animation.setPaused(true)
+      const before = chart.sizes.box[0], geometry = chart.geometryRevision
+      el.style.width = action === "resume" ? "320px" : "540px"
+      // Let ResizeObserver deliver the change and its scheduled frame while paused.
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))))
+      const held = chart.sizes.box[0]
+      if (action === "disable") chart.setAnimation(false)
+      else if (action === "replace") chart.setAnimation({ transition: { durationMs: 100 } })
+      else {
+        await chart.push([])
+        chart.animation.setPaused(false)
+      }
+      const { sourceRevision, sourceGeneration } = await chart.semanticScene()
+      return { before, held, after: chart.sizes.box[0], changed: chart.geometryRevision > geometry,
+        sourceRevision, sourceGeneration, selected: chart.state().selected?.id }
+    }, action)
+    assert.equal(result.held, result.before, "the paused chart keeps its displayed width")
+    assert.equal(result.changed, true, action + " publishes the deferred resize")
+    if (action === "resume") assert.equal(result.after, initial.width)
+    else assert.ok(result.after > initial.width + 180)
+    assert.equal(result.sourceRevision, initial.sourceRevision)
+    assert.equal(result.sourceGeneration, initial.sourceGeneration)
+    assert.equal(result.selected, id)
+    await checkTooltip(page, id, expression)
+  }
+  await page.evaluate(() => window.detach())
+  await host.evaluate(el => { el.style.cssText = "" })
+}
+
 async function checkTooltip(page, id, expression) {
   const mark = page.locator('#first [data-source-id="' + id + '"]')
   const tooltip = page.locator("#first [role=tooltip]")
@@ -732,5 +776,10 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.ok(observations.retained && observations.removed)
   assert.equal(observations.calls, 1)
   assert.equal(wasmRequests.length, 1, "The projected layer shares the cached packaged engine")
+  // Only the animation exercises load the separate motion module.
+  await checkPausedFit(page, daily, "mid", /Date: 2026-03-08.*Revenue: USD 4\.00/)
+  await checkPausedFit(page, ranked, "two", /two.*Account: East.*Change: -2/)
+  assert.equal(wasmRequests.length, 2)
+  assert.ok(wasmRequests[1].file.endsWith("semiotic_motion.wasm"))
 }, pkg)
 console.log("Packed static line/bar WASM matches native frames and supports pointer, keyboard, resize, fallback and teardown.")

@@ -12,7 +12,7 @@ Native JSON uses numbers for `lateness`, `size`, and `hop`, in the units of x. T
 
 ## Fitting the container
 
-On the browser mount, set `fitWidth: true` to treat the requested plot width as an upper bound. The line, connected scatter and bar hosts subtract padding and measured axis margins from the space available. They measure the title, axis labels and legend in the chosen fonts. When labels alone need more space, the whole drawing can still scale down. A resize updates the geometry while keeping the source revision, held observations, windows and current selection. Paused charts fit on resume.
+On the browser mount, set `fitWidth: true` to treat the requested plot width as an upper bound. The line, connected scatter and bar hosts subtract padding and measured axis margins from the space available. They measure the title, axis labels and legend in the chosen fonts. When labels alone need more space, the whole drawing can still scale down. A resize updates the geometry while keeping the source revision, held observations, windows and current selection. A paused chart keeps its displayed width until animation resumes, is replaced or is turned off. The chart then fits the latest available width.
 
 ```js
 const chart = mountLine(element, {
