@@ -1,7 +1,7 @@
 import { paintAnimationOverlay, type AnimationFrame, type AnimationMark, type AnimationSpec } from "./animation.js"
 
 const namespace = "http://www.w3.org/2000/svg"
-type Geometry = Pick<AnimationMark, "x" | "y" | "width" | "height">
+type Geometry = Pick<AnimationMark, "id" | "x" | "y" | "width" | "height">
 type MarkPaint = AnimationFrame["marks"][number]
 export type LineCurve = "linear" | "step" | "stepBefore" | "stepAfter" | "basis" | "monotoneX" | "monotoneY" | "cardinal" | "catmullRom"
 export type LinePoint = {
@@ -109,7 +109,7 @@ function svgPath(d: string[], curve?: LineCurve): Pen {
 }
 
 /** Paint sampled geometry onto the native SVG. Keep one interactive element per committed ID. */
-export function animatedSvg(layer: SVGElement, targets: AnimationMark[], spec: AnimationSpec, segments: AnimatedSegment[] = []) {
+export function animatedSvg(layer: SVGElement, targets: AnimationMark[], spec: AnimationSpec, segments: AnimatedSegment[] = [], outlines?: Map<string, [number, number][]>) {
   const entries = new Map(targets.map(target => [target.id, target]))
   const elements = new Map(Array.from(layer.querySelectorAll<SVGGraphicsElement>("[data-source-id]"), node => [node.getAttribute("data-source-id")!, node]))
   const ghosts = new Map<string, SVGGraphicsElement>()
@@ -121,7 +121,12 @@ export function animatedSvg(layer: SVGElement, targets: AnimationMark[], spec: A
   const originalPaths = segments.map(segment => segment.path.getAttribute("d")!)
 
   function geometry(node: SVGGraphicsElement, position: Geometry, opacity: number, reveal = 1) {
-    if (node.localName === "circle") {
+    const vertices = outlines?.get(position.id)
+    if (vertices) {
+      const r = (position.width ?? 0) / 2
+      node.setAttribute("transform", "translate(" + position.x + " " + position.y + ")")
+      node.setAttribute("d", vertices.map(([x, y], i) => (i ? "L" : "M") + (x * r) + " " + (y * r)).join("") + "Z")
+    } else if (node.localName === "circle") {
       node.setAttribute("cx", String(position.x))
       node.setAttribute("cy", String(position.y))
       node.setAttribute("r", String((position.width ?? 0) / 2))
@@ -170,7 +175,7 @@ export function animatedSvg(layer: SVGElement, targets: AnimationMark[], spec: A
         else if (mark.exiting) {
           let ghost = ghosts.get(mark.id)
           if (!ghost) {
-            ghost = layer.ownerDocument.createElementNS(namespace, mark.kind === "rect" ? "rect" : "circle")
+            ghost = layer.ownerDocument.createElementNS(namespace, mark.kind === "rect" ? "rect" : outlines?.has(mark.id) ? "path" : "circle")
             ghost.setAttribute("aria-hidden", "true")
             ghost.setAttribute("data-animation-exit", "")
             layer.insertBefore(ghost, overlay)

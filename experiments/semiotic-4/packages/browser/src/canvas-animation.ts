@@ -1,10 +1,10 @@
 import type { AnimationMark, AnimationFrame, AnimationSpec } from "./animation.js"
 import { paintAnimationOverlay } from "./animation.js"
 import type { ScatterScene } from "./types.js"
-import { canvasLook, markClip, paintCanvas } from "./core/scatter-canvas.js"
+import { canvasLook, markClip, paintCanvas, tracePoint } from "./core/scatter-canvas.js"
 
 /** Cache stationary chrome. Hit testing and painting consume the same sample. */
-export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, marks: AnimationMark[], spec: AnimationSpec) {
+export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, marks: AnimationMark[], spec: AnimationSpec, outlines: Map<string, [number, number][]>) {
   const doc = canvas.ownerDocument
   const { viewport, plotRect, legend } = scene.presentation
   const { selection, text } = canvasLook(scene.presentation.theme)
@@ -21,7 +21,7 @@ export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, m
     const target = byId.get(id)
     return target && (samples.get(target.id) ?? target)
   }
-  function circle(mark: Pick<AnimationMark, "x" | "y" | "width">, alpha: number, selected: boolean, reveal = 1) {
+  function point(mark: Pick<AnimationMark, "id" | "x" | "y" | "width">, alpha: number, selected: boolean, reveal = 1) {
     if (alpha <= 0 || reveal <= 0 || !mark.width) return
     if (reveal < 1) {
       ctx.save()
@@ -30,8 +30,7 @@ export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, m
       ctx.clip()
     }
     ctx.globalAlpha = alpha
-    ctx.beginPath()
-    ctx.arc(mark.x, mark.y, mark.width / 2, 0, 2 * Math.PI)
+    tracePoint(ctx, mark.x, mark.y, mark.width / 2, outlines.get(mark.id))
     ctx.fill()
     if (selected) ctx.stroke()
     if (reveal < 1) ctx.restore()
@@ -55,11 +54,11 @@ export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, m
       for (const [id, target] of byId) {
         ctx.fillStyle = fills.get(id) ?? legend.fill
         const sample = samples.get(target.id)
-        circle(sample ?? target, (sample?.opacity ?? 1) * frame.opacity * (legend.opacity ?? 1), id === scene.selected, sample?.reveal)
+        point(sample ?? target, (sample?.opacity ?? 1) * frame.opacity * (legend.opacity ?? 1), id === scene.selected, sample?.reveal)
       }
       for (const mark of frame.marks) if (mark.exiting) {
         ctx.fillStyle = (mark.group === undefined ? undefined : groupColors.get(mark.group)) ?? legend.fill
-        circle(mark, mark.opacity * frame.opacity * (legend.opacity ?? 1), false, mark.reveal)
+        point(mark, mark.opacity * frame.opacity * (legend.opacity ?? 1), false, mark.reveal)
       }
       ctx.globalAlpha = frame.opacity
       paintAnimationOverlay(ctx, frame, spec, text)

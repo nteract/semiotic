@@ -182,16 +182,23 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     else if (displayed) onResume()
   }
   if (animation) root.append(motionStatus)
+  // Keep one prior set for disappearing marks, outside the motion wire.
+  let prior = new Map<string, [number, number][]>()
   function animateScene(initial: boolean) {
     if (!animation || !surface || !displayed) return
     const { scene, rows, sources } = displayed
+    const outlines = new Map<string, [number, number][]>()
     const targets = scene.marks.map(([id, x, y]) => {
       const row = rows.get(id)!
+      const source = String(sources.get(id))
+      prior.delete(source)
+      if (row.vertices) outlines.set(source, row.vertices)
       const diameter = (row.radius ?? scene.presentation.legend.radius) * 2
-      return { id: String(sources.get(id)), kind: "point" as const, x, y, width: diameter, height: diameter,
-        group: row.category, value: row.y!, fingerprint: JSON.stringify([row.x, row.y, row.category, row.size]) }
+      return { id: source, kind: "point" as const, x, y, width: diameter, height: diameter,
+        group: row.category, value: row.y!, fingerprint: JSON.stringify([row.x, row.y, row.category, row.size, row.vertices]) }
     })
-    painter = surface.motion(targets, spec!)
+    painter = surface.motion(targets, spec!, new Map([...prior, ...outlines]))
+    prior = outlines
     animation.commit(targets, { initial, sourceChanged, reset: resetMotion })
     sourceChanged = false
     resetMotion = false

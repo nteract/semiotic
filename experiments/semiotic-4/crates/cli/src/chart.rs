@@ -362,6 +362,8 @@ pub struct Presentation {
     pub size: Option<SizeScale>,
     #[serde(skip)]
     pub readings: std::collections::BTreeMap<u32, PointReading>,
+    #[serde(skip)]
+    pub symbols: std::collections::BTreeMap<u32, Vec<[f64; 2]>>,
     title: String,
     viewport: Viewport,
     plot_rect: Rect,
@@ -488,6 +490,7 @@ fn sized_presentation(
     Presentation {
         size: None,
         readings: Default::default(),
+        symbols: Default::default(),
         title: labels.title.clone(),
         viewport: Viewport {
             width: l.width,
@@ -808,16 +811,37 @@ pub fn write_svg<'a>(
             .map_or_else(String::new, |(size, others)| {
                 format!(r#" data-size="{size}" data-coincident="{others}""#)
             });
-        write!(
-            out,
-            r#"<circle data-record-id="{id}" data-source-id="{}" cx="{}" cy="{}" r="{}"{detail}{fill}{opacity}{selected}/>"#,
-            xml(&source_name(id)),
-            num(x),
-            num(y),
-            reading
-                .and_then(|r| r.radius)
-                .unwrap_or(chart.legend.radius)
-        )?;
+        let radius = reading
+            .and_then(|r| r.radius)
+            .unwrap_or(chart.legend.radius);
+        if let Some(v) = chart.symbols.get(&id) {
+            write!(
+                out,
+                r#"<path data-record-id="{id}" data-source-id="{}" transform="translate({} {})" stroke-linejoin="round" d=""#,
+                xml(&source_name(id)),
+                num(x),
+                num(y)
+            )?;
+            for (i, [a, b]) in v.iter().enumerate() {
+                write!(
+                    out,
+                    "{}{} {}",
+                    if i == 0 { "M" } else { "L" },
+                    num(a * radius),
+                    num(b * radius)
+                )?;
+            }
+            write!(out, r#"Z"{detail}{fill}{opacity}{selected}/>"#)?;
+        } else {
+            write!(
+                out,
+                r#"<circle data-record-id="{id}" data-source-id="{}" cx="{}" cy="{}" r="{}"{detail}{fill}{opacity}{selected}/>"#,
+                xml(&source_name(id)),
+                num(x),
+                num(y),
+                radius
+            )?;
+        }
     }
     if chart.chrome.is_some() || chart.size.is_some() {
         return furnished(out, chart, theme, series, &family);
