@@ -1,13 +1,32 @@
-import { linkCharts, type LinkedChart, type LinkedView, type LinkOptions } from "./link-charts.js"
+import { linkViews, type Legend, type LinkedChart, type LinkedView, type LinkOptions } from "./link-charts.js"
 
 type Mount = LinkedChart & { dispose(): void }
-type Keep = <T extends Mount>(chart: T) => T
+type Keep = {
+  <T extends Mount>(chart: T): T
+  /** Slots still available across the current and staged groups. */
+  readonly remaining: number
+}
 type Views = Record<string, LinkedView>
+type Focus = { view: string; kind: "legend" | "table" | "mark"; id: string | number; preview?: boolean }
 
-function edition(root: HTMLElement) {
+export interface LinkedDashboardOptions {
+  /** Limit distinct registered mounts, including the group still on screen. */
+  maxMountedCharts?: number
+  /** A focusable status or heading outside the replaced content. Defaults to the new root. */
+  focusFallback?: HTMLElement
+}
+
+function activeElement(root: HTMLElement) {
+  return (root.getRootNode() as Document | ShadowRoot).activeElement
+}
+
+function edition(root: HTMLElement, scope: string, capacity: number) {
   const charts = new Set<Mount>()
-  let links: Awaited<ReturnType<typeof linkCharts>> | undefined
+  const legends = new Map<string, Legend>()
+  const views = new Map<string, LinkedChart>()
+  let links: Awaited<ReturnType<typeof linkViews>> | undefined
   let closed = false
+  let building = true
   function check() {
     if (closed) throw Error("Dashboard disposed during replacement")
   }
@@ -16,24 +35,68 @@ function edition(root: HTMLElement) {
     // into an apparent failure that a caller could retry.
     try { resource.dispose() } catch (error) { queueMicrotask(() => { throw error }) }
   }
-  return {
-    root, charts, check,
-    keep<T extends Mount>(chart: T) {
-      if (closed) release(chart)
+  function register<T extends Mount>(chart: T) {
+    if (charts.has(chart)) return chart
+    if (closed || !building || charts.size === capacity) {
+      release(chart)
       check()
-      charts.add(chart)
-      return chart
-    },
-    connect(group: Awaited<ReturnType<typeof linkCharts>>) {
+      if (!building) throw Error("Dashboard build already complete")
+      throw RangeError("Dashboard mount budget exceeded")
+    }
+    charts.add(chart)
+    return chart
+  }
+  return {
+    root, scope, charts, legends, published: false, check,
+    register,
+    get remaining() { return closed || !building ? 0 : capacity - charts.size },
+    finish() { building = false; check() },
+    connect(group: Awaited<ReturnType<typeof linkViews>>, entries: Views) {
       if (closed) release(group)
       check()
       links = group
+      for (const [view, { chart }] of Object.entries(entries)) views.set(view, chart)
+    },
+    capture(active: Element): Focus | undefined {
+      for (const [view, chart] of views) {
+        const controls = legends.get(view)?.controls
+        const label = controls?.focus?.read(active)
+        if (label !== undefined) return { view, kind: "legend", id: label, preview: controls?.state().preview === label }
+        const surface = chart.highlightSurface()
+        const row = surface.tableFocus?.read(active)
+        if (row !== undefined) return { view, kind: "table", id: row }
+        if (!surface.element.contains(active)) continue
+        const mark = chart.state().focused
+        const reading = mark?.sourceId ?? mark?.id
+        const id = surface.markId?.(active) ?? reading
+        if (id !== undefined) return { view, kind: "mark", id, preview: reading === id }
+      }
+    },
+    restore(target: Focus | undefined, fallback?: HTMLElement) {
+      // A blur handler can move focus elsewhere during the DOM swap.
+      const vacant = () => {
+        const active = activeElement(root) ?? root.ownerDocument.activeElement
+        return !closed && root.isConnected && (!active || active === root.ownerDocument.body)
+      }
+      if (!vacant()) return
+      if (target) {
+        const { view, kind, id } = target
+        if (kind === "legend") legends.get(view)?.controls.focus?.restore(id, target.preview)
+        else if (kind === "table") views.get(view)?.highlightSurface().tableFocus?.restore(id)
+        else views.get(view)?.highlightSurface().focusMark?.(id, target.preview)
+      }
+      if (vacant()) fallback?.focus({ preventScroll: true })
+      if (vacant()) {
+        if (!root.hasAttribute("tabindex")) root.tabIndex = -1
+        root.focus({ preventScroll: true })
+      }
     },
     dispose() {
       if (closed) return
       closed = true
       if (links) release(links)
       for (const chart of charts) release(chart)
+      views.clear()
       charts.clear()
       root.remove()
     }
@@ -45,7 +108,9 @@ function edition(root: HTMLElement) {
  * the detached root and register each with keep as soon as it is created.
  * A failed build or link leaves the previous mounts and checkpoints live.
  */
-export function createLinkedDashboard(container: HTMLElement) {
+export function createLinkedDashboard(container: HTMLElement, { maxMountedCharts, focusFallback }: LinkedDashboardOptions = {}) {
+  if (maxMountedCharts !== undefined && (!Number.isSafeInteger(maxMountedCharts) || maxMountedCharts < 1))
+    throw RangeError("Expected a positive dashboard mount budget")
   let current: ReturnType<typeof edition> | undefined
   let pending: typeof current
   let disposed = false
@@ -54,32 +119,45 @@ export function createLinkedDashboard(container: HTMLElement) {
     build: (root: HTMLElement, keep: Keep) => T | Promise<T>, options: LinkOptions = {}) {
     if (disposed) throw Error("Dashboard disposed")
     if (pending) throw Error("Await the pending dashboard replacement")
-    const next = edition(container.ownerDocument.createElement("div"))
+    const capacity = (maxMountedCharts ?? Infinity) - (current?.charts.size ?? 0)
+    const next = edition(container.ownerDocument.createElement("div"), scope, capacity)
     pending = next
     try {
-      const views = await build(next.root, chart => {
+      const keep = Object.defineProperty(<M extends Mount>(chart: M) => {
         if (current?.charts.has(chart)) throw Error("Build fresh dashboard charts")
-        return next.keep(chart)
-      })
-      next.check()
+        return next.register(chart)
+      }, "remaining", { get: () => next.remaining }) as Keep
+      const views = await build(next.root, keep)
+      next.finish()
       for (const { chart, legend } of Object.values(views)) {
         if (!next.charts.has(chart as Mount)) throw Error("Register each dashboard chart with keep")
         if (legend && !next.root.contains(legend.container)) throw Error("Build legends inside the dashboard root")
       }
-      const links = await linkCharts(scope, views, {
+      const links = await linkViews(scope, views, {
         ...options,
-        onChange(state) { if (current === next) options.onChange?.(state) }
-      })
-      next.connect(links)
+        onChange(state) { if (next.published && current === next) options.onChange?.(state) }
+      }, next.legends)
+      next.connect(links, views)
       const old = current
+      const active = old && activeElement(old.root)
+      const inside = active && old?.root.contains(active)
+      const target = inside && old.scope === scope ? old.capture(active) : undefined
+      if (old) old.published = false
       container.replaceChildren(next.root)
+      next.check()
       current = next
       old?.dispose()
-      // Publish the initial state only after every view is on screen.
+      if (inside) {
+        try { next.restore(target, focusFallback) } catch (error) { queueMicrotask(() => { throw error }) }
+      }
+      next.check()
+      // Publish once, after focus and its preview settle on the accepted group.
+      next.published = true
       try { options.onChange?.(links.state()) } catch (error) { queueMicrotask(() => { throw error }) }
       return { views, links }
     } finally {
       if (current !== next) next.dispose()
+      if (current) current.published = true
       pending = undefined
     }
   }

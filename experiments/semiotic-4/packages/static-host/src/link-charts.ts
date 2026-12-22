@@ -94,7 +94,7 @@ function versionReader(chart: LinkedChart) {
   }
 }
 
-type Legend = NonNullable<HighlightSurface["legend"]>
+export type Legend = NonNullable<HighlightSurface["legend"]>
 
 function connectLegend({ chart, legend }: LinkedView, stops: (() => void)[]) {
   const surface = chart.highlightSurface()
@@ -170,7 +170,12 @@ type Target = Awaited<ReturnType<typeof readView>>
 
 /** One Rust posting index across all the views. A regrouping never expands
  * the original selection through an intermediate aggregate. */
-export async function linkCharts(scope: string, views: Record<string, LinkedView>, options: LinkOptions = {}) {
+export function linkCharts(scope: string, views: Record<string, LinkedView>, options: LinkOptions = {}) {
+  return linkViews(scope, views, options, new Map())
+}
+
+export async function linkViews(scope: string, views: Record<string, LinkedView>, options: LinkOptions,
+  legends: Map<string, Legend>) {
   const entries = Object.entries(views)
   if (!entries.length || entries.some(([name]) => !name)) throw TypeError("Expected named views")
   let resume = options.resume === undefined ? undefined :
@@ -194,7 +199,6 @@ export async function linkCharts(scope: string, views: Record<string, LinkedView
   let current: CrossHighlight | null = null
   let project: (() => void) | undefined
   const stops: (() => void)[] = []
-  const legends = new Map<string, Legend>()
 
   function clear() {
     for (const { layer } of targets.values()) layer.clear()

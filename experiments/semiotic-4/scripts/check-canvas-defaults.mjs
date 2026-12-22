@@ -119,6 +119,10 @@ await withPackedBrowser(
       reference = page.locator("aside")
     for (const kind of ["bar", "horizontal", "line", "regions", "connected", "histogram", "heatmap", "waterfall", "treemap"]) {
       await page.evaluate((kind) => openPair(kind), kind)
+      await reference.evaluate(el => { el.tabIndex = -1; el.focus() })
+      await page.keyboard.press("Tab")
+      assert.equal(await reference.locator("svg [data-source-id]:focus").count(), 1, kind + " Tab reaches a drawn mark")
+      await page.keyboard.press("Escape")
       if (["bar", "horizontal", "line", "regions", "connected"].includes(kind)) {
         assert.deepEqual(await page.evaluate(() => focusPair("absent")), [false, false])
         const id = kind === "bar" || kind === "horizontal" ? "two" : "high"

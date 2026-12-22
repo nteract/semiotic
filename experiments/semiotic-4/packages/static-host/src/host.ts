@@ -9,7 +9,7 @@ import { animatedSvg, animationStatus } from "./svg-marks.js"
 import { staticTable } from "./presentation.js"
 import { loadRowFeed } from "./runtime.js"
 import { HostError } from "./core/errors.js"
-import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./core/keyboard.js"
+import { cursorIndex, focusControl, navigationIntent, previewOnFocus, readingInput, rovingMarks } from "./core/keyboard.js"
 import { keyedTable, type LinkRow, type LinkSnapshot } from "./core/keyed-table.js"
 import { chartObservations, type ChartState, type ObservedMark } from "./core/observations.js"
 import { watchDisplay } from "./core/display.js"
@@ -138,6 +138,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   const line = useCanvas && frame.scene.chart === "line" ? lineCanvas(doc) : undefined
   const surface = useCanvas && frame.scene.chart === "bar" ? barCanvas(doc) : line
   let cursor: string | null = null
+  // The Canvas plot stays focused when Escape dismisses the reading.
+  let keyboardOrigin: string | null = null
   let svg = svgFor(doc, frame, !!surface, readable)
   frame = withSourceStates(frame, svg)
   annotations?.measure(svg, frame.scene)
@@ -403,6 +405,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   function showPoint(id: string | null, restoring = false) {
     const previous = cursor
     cursor = id
+    if (!pointer && id !== null) keyboardOrigin = id
     surface!.select(id)
     const box = id === null ? undefined : surface!.box(id)
     const text = id === null ? undefined : tooltipText(id)
@@ -456,9 +459,12 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   on("pointerover", showPointer)
   on("pointermove", showPointer)
   on("pointerdown", showPointer)
-  on("focusin", event => { input.useKeyboard(); show(event) })
+  on("focusin", event => {
+    input.useKeyboard()
+    if (previewOnFocus(event.target)) show(event)
+  })
   on("pointerout", () => { if (!input.fromKeyboard) hide() })
-  on("focusout", hide)
+  on("focusout", () => { keyboardOrigin = null; hide() })
   on("click", event => {
     const { target, clientX: x, clientY: y } = event
     let id: string | null
@@ -491,19 +497,20 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       event.preventDefault()
       pointer = null
       const order = frame.scene.navigation
+      const origin = cursor ?? keyboardOrigin
       if (intent.kind === "axis") {
-        const index = cursor === null ? undefined : findRow(cursor)
+        const index = origin === null ? undefined : findRow(origin)
         const page = semantics?.(index ?? 0, 1)
         if (page) {
           const next = keyboardTarget(intent.key, true, page, index === undefined ? undefined : page.table.rows[0])
           if (next != null) showPoint(frame.scene.rows[next].id)
         } else {
           const kind = intent.key === "ArrowRight" || intent.key === "ArrowDown" ? "next" : "previous"
-          const next = cursorIndex({ kind }, cursor === null ? -1 : order.indexOf(cursor), order.length)
+          const next = cursorIndex({ kind }, origin === null ? -1 : order.indexOf(origin), order.length)
           if (next !== null) showPoint(order[next])
         }
       } else {
-        const next = cursorIndex(intent, cursor === null ? -1 : order.indexOf(cursor), order.length)
+        const next = cursorIndex(intent, origin === null ? -1 : order.indexOf(origin), order.length)
         if (next !== null) showPoint(order[next])
       }
       return
@@ -600,7 +607,13 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   return {
     /** The scene on screen. */
     scene() { return frame.scene },
-    highlightSurface() { return { element: plot, highlightRows: table?.highlightRows, readMarks } },
+    highlightSurface() {
+      return { element: plot, tableFocus: table?.focus, highlightRows: table?.highlightRows, readMarks,
+        markId(active: Element) {
+          if (surface && active === plot) return keyboardOrigin ?? undefined
+          return svg.contains(active) ? active.getAttribute("data-source-id") ?? undefined : undefined
+        } }
+    },
     inspection,
     /** Select the mark with this id, or clear the selection with null. Returns whether that mark is drawn. */
     select(id: string | null) {
@@ -612,21 +625,24 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       if (id !== selected) choose(id)
       return true
     },
-    focusMark(id: string) {
+    focusMark(id: string, preview = true) {
       if (!readable) return false
       if (surface) {
         if (!surface.box(id)) return false
         input.useKeyboard()
         pointer = null
-        plot.focus({ preventScroll: true })
-        showPoint(id)
+        // Prevent the native focus event from previewing the first point.
+        focusControl(plot, false)
+        keyboardOrigin = id
+        if (preview) showPoint(id)
+        else if (cursor !== null) hide()
         return true
       }
       const target = roving.marks().find(node => node.getAttribute("data-source-id") === id)
       if (!target) return false
       input.useKeyboard()
-      target.focus({ preventScroll: true })
-      showTarget(target, null)
+      focusControl(target, preview)
+      if (preview) showTarget(target, null)
       return true
     },
     setMotion(controller?: AnimationController, next?: AnimationSpec) {
@@ -683,6 +699,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
           plot.focus({ preventScroll: true })
         }
         clear()
+        keyboardOrigin = null
         selected = null
         say("")
       }
@@ -709,6 +726,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       if (surface) {
         if (readable) plot.setAttribute("aria-label", next.scene.labels.title)
         surface.resize()
+        if (keyboardOrigin !== null && !surface.box(keyboardOrigin)) keyboardOrigin = null
         if (cursor !== null && !surface.box(cursor)) showPoint(null)
         else if (pointer) showPoint(pointUnderPointer())
         else if (cursor !== null) showPoint(cursor, true)
@@ -1182,7 +1200,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   }
   function highlightSurface() {
     if (!presentation) throw Error("Wait for the chart to be ready before linking it")
-    return { ...presentation.highlightSurface(), subscribeGeometry: observations.subscribeGeometry }
+    return { ...presentation.highlightSurface(), subscribeGeometry: observations.subscribeGeometry,
+      focusMark(id: string | number, preview?: boolean) { if (typeof id === "string") presentation?.focusMark(id, preview) } }
   }
   // Membership follows the displayed frame while a paused owner accepts later updates.
   function displayedContributors() {

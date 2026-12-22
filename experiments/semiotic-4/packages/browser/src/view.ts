@@ -79,16 +79,18 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     plain: "background:white;color:#162936;border:1px solid #79909e;padding:4px 8px",
     // Escape with focus elsewhere closes the tooltip and leaves the selection.
     // A stationary pointer must not reopen it.
-    onDismiss() { shownId = null; keyboardHover = true; say(""); announce() }
+    onDismiss() { keyboardHover = true; hideTooltip() }
   }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
   // A chart in a line of text has no table under it.
-  const table: Pick<ReturnType<typeof scatterTable>, "prepare" | "dispose" | "track" | "highlightRows"> & { element?: HTMLElement } = inline
+  type Table = ReturnType<typeof scatterTable>
+  const table: Pick<Table, "prepare" | "dispose" | "track" | "highlightRows"> &
+    Partial<Pick<Table, "element" | "focus">> = inline
     ? { prepare: () => () => {}, track() {}, highlightRows() {}, dispose() {} } : scatterTable(doc, id => {
       if (!active() || !displayed || animation?.paused) return
       const source = displayed.sources.get(id)
       if (source === undefined) return
       dispatch({ op: "select", expectedRevision: presentedRevision, id: displayed.scene.selected === id ? null : source })
-    })
+    }, id => displayed?.sources.get(id))
   const status = statusRegion(doc, inline ? "span" : "div")
   // The reading a keyboard reaches is spoken as well as shown.
   const spoken = doc.createElement(inline ? "span" : "div")
@@ -111,6 +113,8 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
   let surface: ScatterSurface | undefined
   let hasAnswer = false
   let focusAfterSelection: number | null = null
+  // Hover can temporarily cover the reading while the plot still owns DOM focus.
+  let keyboardCursor: number | null = null
   let keyboardHover = false
   let pointerPosition: { x: number, y: number } | undefined
   let observer: ResizeObserver | undefined
@@ -198,6 +202,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
   }
 
   function hideTooltip() {
+    if (keyboardHover) keyboardCursor = null
     shownId = null
     tooltip.hide()
     say("")
@@ -239,12 +244,18 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     }
   }
 
+  function handleFor(source: SourceId) {
+    if (displayed) for (const handle of displayed.scene.presentation.accessibility.navigation)
+      if (displayed.sources.get(handle) === source) return handle
+  }
+
   function showTooltip(id: number) {
     if (!displayed || !surface) return
     const row = displayed.rows.get(id)
     const rect = surface.bounds(id)
     if (!row || !rect) { hideTooltip(); return }
     shownId = id
+    if (keyboardHover) keyboardCursor = id
     const { axes, accessibility, size } = displayed.scene.presentation
     let text = [String(displayed.sources.get(id)), axes.x.label + ": " + row.x, axes.y.label + ": " + row.y, ...(row.category == null ? [] : [row.category]),
       ...(size ? [size.label + ": " + (row.size ?? "Missing")] : []),
@@ -281,10 +292,11 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     const intent = navigationIntent(event)
     if (!active() || !displayed || !intent) return
     const ids = displayed.scene.presentation.accessibility.navigation
-    const selected = animation?.paused && shownId !== null ? shownId : displayed.scene.selected
+    // Restoring a reading moves focus independently of the committed selection.
+    const origin = (animation?.paused ? shownId : keyboardCursor) ?? displayed.scene.selected
     if (intent.kind === "axis" && semantics && presentedRevision === committedRevision) {
       const revision = presentedRevision
-      const rowIndex = selected === null ? -1 : displayed.scene.rows.findIndex(row => row.id === selected)
+      const rowIndex = origin === null ? -1 : displayed.scene.rows.findIndex(row => row.id === origin)
       const page = semantics(Math.max(0, rowIndex), 1)
       if (page) {
         event.preventDefault()
@@ -310,7 +322,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     // Without the axis reader, Shift and an arrow move in reading order.
     const step = intent.kind === "axis"
       ? { kind: intent.key === "ArrowRight" || intent.key === "ArrowDown" ? "next" as const : "previous" as const } : intent
-    const index = cursorIndex(step, selected === null ? -1 : ids.indexOf(selected), ids.length)
+    const index = cursorIndex(step, origin === null ? -1 : ids.indexOf(origin), ids.length)
     if (index !== null) select(ids[index])
   }
 
@@ -373,7 +385,10 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
       if (animation.paused) animation.noteActivity()
       else sourceChanged = true
     }
-    if (revision !== presentedRevision && !animation?.paused) hideTooltip()
+    if (revision !== presentedRevision && !animation?.paused) {
+      keyboardCursor = null
+      hideTooltip()
+    }
   }
 
   function presentInitial(frame: ScatterFrame) {
@@ -502,14 +517,19 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     }, { capture: true, signal: listeners.signal })
     plot.addEventListener("pointerout", event => {
       if (keyboardHover) {
-        if (!pointerPosition || (event.clientX === pointerPosition.x && event.clientY === pointerPosition.y)) return
+        // A replacement can put a new canvas under a stationary pointer.
+        // WebKit then sends out, over and move at the same coordinates.
+        // Remember the outgoing position even on a keyboard-only mount.
+        pointerPosition ??= { x: event.clientX, y: event.clientY }
+        if (event.clientX === pointerPosition.x && event.clientY === pointerPosition.y) return
         keyboardHover = false
       }
       hideTooltip()
     }, events)
     plot.addEventListener("pointercancel", hideTooltip, events)
-    plot.addEventListener("blur", hideTooltip, events)
+    plot.addEventListener("blur", () => { keyboardCursor = null; hideTooltip() }, events)
     plot.addEventListener("click", event => {
+      keyboardCursor = null
       keyboardHover = false
       pointerPosition = { x: event.clientX, y: event.clientY }
       const id = active() && surface ? surface.hit(event.target, event.clientX, event.clientY) : null
@@ -532,7 +552,19 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     state() { return observations.state() },
     highlightSurface(): HighlightSurface {
       return {
-        element: plot, highlightRows: (next, token) => table.highlightRows(next, token, id => displayed?.sources.get(id)),
+        element: plot, tableFocus: table.focus,
+        markId(active) {
+          return active === plot && keyboardCursor !== null ? displayed?.sources.get(keyboardCursor) : undefined
+        },
+        focusMark(source) {
+          if (!readable || !active()) return
+          const handle = handleFor(source)
+          if (handle === undefined || !surface?.bounds(handle)) return
+          plot.focus({ preventScroll: true })
+          keyboardHover = true
+          showTooltip(handle)
+        },
+        highlightRows: (next, token) => table.highlightRows(next, token, id => displayed?.sources.get(id)),
         markRevision: () => presentedMarks.revision,
         readMarks() {
           if (!displayed) throw Error("Wait for the scatterplot to be presented")
@@ -571,11 +603,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
       if (!active() || !displayed || animation?.paused) return false
       let id: SourceId | null = null
       if (source !== null) {
-        let known = false
-        for (const handle of displayed.scene.presentation.accessibility.navigation) {
-          if (displayed.sources.get(handle) === source) { known = true; break }
-        }
-        if (!known) return false
+        if (handleFor(source) === undefined) return false
         id = source
       }
       dispatch({ op: "select", expectedRevision: presentedRevision, id })

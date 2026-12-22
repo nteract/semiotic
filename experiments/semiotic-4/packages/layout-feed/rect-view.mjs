@@ -1,7 +1,7 @@
 import { observeSize } from "./observe-size.mjs"
 import { HostError } from "./dist/errors.js"
 import { hasRectFill, hasRectStroke, rectCanvas } from "./dist/rect-canvas.js"
-import { cursorIndex, navigationIntent, readingInput, rovingMarks } from "./dist/keyboard.js"
+import { cursorIndex, focusControl, navigationIntent, previewOnFocus, readingInput, rovingMarks } from "./dist/keyboard.js"
 import { keyedTable } from "./dist/keyed-table.js"
 import { keyboardTarget } from "./dist/semantic.js"
 import { admitSvg } from "./dist/svg-admission.js"
@@ -136,7 +136,9 @@ export function createRectView(container, options) {
   }
   let axes = svg("g", { "aria-hidden": "true" })
   const layer = svg("g", { "data-layer": "marks", fill: "#267582" })
-  const shapes = svg("g", {})
+  // Chromium can make a group with focus listeners a sequential tab stop.
+  // Only the current rectangle should receive Tab.
+  const shapes = svg("g", readable ? { tabindex: -1 } : {})
   const bitmap = options.renderer === "svg" ? undefined : rectCanvas(doc, options.partition ? ownsPoint : undefined)
   if (bitmap) {
     bitmap.setBounds({ x: -frame.x, y: -frame.y, width: outerWidth, height: outerHeight })
@@ -203,12 +205,13 @@ export function createRectView(container, options) {
   const nodes = new Map()
   let order = []
   const committed = new Map()
-  let activeId = null, pointer = null
+  let activeId = null, pointer = null, keyboardOrigin = null
   let selectedId = null, selectionRing, selectionInk = "currentColor", forced = false
   let motionColor = "#162936"
   function showId(id) {
     const previous = activeId
     activeId = id
+    if (!pointer && id !== null) keyboardOrigin = id
     bitmap.select(id)
     const mark = committed.get(id), bounds = mark && bitmap.box(id)
     if (!bounds || wording === false) {
@@ -219,7 +222,7 @@ export function createRectView(container, options) {
       else tooltip.show(text, bounds, undefined, plot, id)
     }
     // A pointer reads the tooltip it is over; a keyboard is told.
-    if (previous !== id) {
+    if (previous !== id || (!pointer && mark && spokenId !== id)) {
       if (!pointer && mark) say(reading(mark), id)
       else say("")
     }
@@ -308,6 +311,7 @@ export function createRectView(container, options) {
     return null
   }
   function readPointer() {
+    if (keyboardOrigin !== null && !committed.has(keyboardOrigin)) keyboardOrigin = null
     if (pointer) showId(bitmap.hit(pointer.x, pointer.y))
     else if (activeId !== null) showId(committed.has(activeId) ? activeId : null)
   }
@@ -433,6 +437,12 @@ export function createRectView(container, options) {
       return undefined
     }
   }
+  function focusReading(target) {
+    input.useKeyboard()
+    pointer = null
+    if (bitmap) showId(target)
+    else inspect(target)
+  }
   // A chart nobody reads answers no pointer and no key.
   const on = (target, event, handler) => { if (readable) target.addEventListener(event, handler, { signal: listeners.signal }) }
   const activates = event => (event.key === "Enter" || event.key === " ") && !event.altKey && !event.ctrlKey && !event.metaKey
@@ -453,8 +463,8 @@ export function createRectView(container, options) {
       if (id !== null) choose(id)
       else if (selectedId !== null) choose(selectedId)
     })
-    on(plot, "focus", () => { input.useKeyboard(); pointer = null; showId(activeId ?? order[0] ?? null) })
-    on(plot, "blur", () => { pointer = null; showId(null) })
+    on(plot, "focus", () => { if (previewOnFocus(plot)) focusReading(activeId ?? order[0] ?? null) })
+    on(plot, "blur", () => { keyboardOrigin = pointer = null; showId(null) })
     on(plot, "keydown", event => {
       if (activates(event) && event.target === plot) {
         if (activeId === null || !committed.has(activeId)) return
@@ -468,10 +478,11 @@ export function createRectView(container, options) {
       input.useKeyboard()
       pointer = null
       if (intent.kind === "dismiss") { showId(null); return }
-      const index = order.indexOf(activeId)
+      const origin = activeId ?? keyboardOrigin
+      const index = order.indexOf(origin)
       let target
       if (intent.kind === "axis") {
-        const id = neighbour(intent.key, activeId, index)
+        const id = neighbour(intent.key, origin, index)
         if (committed.has(id)) { showId(id); return }
         target = cursorIndex({ kind: ["ArrowDown", "ArrowRight"].includes(intent.key) ? "next" : "previous" }, index, order.length)
       } else target = cursorIndex(intent, index, order.length)
@@ -492,7 +503,7 @@ export function createRectView(container, options) {
     if (options.partition) pointer = null
     if (!input.fromKeyboard && (options.partition || event.target === inspected)) dismiss()
   })
-  on(shapes, "focusin", event => { input.useKeyboard(); pointer = null; inspect(event.target) })
+  on(shapes, "focusin", event => { if (previewOnFocus(event.target)) focusReading(event.target) })
   on(shapes, "focusout", event => { if (event.target === inspected) dismiss() })
   on(shapes, "click", event => {
     const id = options.partition && event.detail ? partitionHit(event.clientX, event.clientY)
@@ -761,7 +772,25 @@ export function createRectView(container, options) {
     retainContributors,
     highlightSurface() {
       return {
-        element: plot, highlightRows: table?.highlightRows,
+        element: plot, tableFocus: table?.focus, highlightRows: table?.highlightRows,
+        markId(active) {
+          if (bitmap && active === plot) return keyboardOrigin ?? undefined
+          const id = active.getAttribute("data-source-id")
+          return nodes.get(id)?.rect === active ? id : undefined
+        },
+        focusMark(id, preview = true) {
+          if (!readable) return
+          if (bitmap) {
+            if (!committed.has(id)) return
+            focusControl(plot, false)
+            keyboardOrigin = id
+            focusReading(preview ? id : null)
+            return
+          }
+          const target = nodes.get(id)?.rect
+          if (target?.matches(":focus") && preview) focusReading(target)
+          else if (target) focusControl(target, preview)
+        },
         readMarks: () => ({ evidence: { ...viewport, plot: { ...viewport.plot } }, rows: linkRows() }),
         contributorFrame: options.contributors && (() => heldContributors ?? options.contributors()),
       }

@@ -8,10 +8,134 @@ export async function checkLinkedRecovery(page, { nodes, edges, plot }) {
   const first = batch(1, "push", edges)
   const corrected = batch(2, "replace", edges.map(e => e.id === "ne" ? { ...e, source: "South", value: 8 } : e))
   const snapshot = { stream: "warehouse:2", rows: corrected.rows.map(r => ({ ...r, y: r.y + 100 })) }
+  const subsequent = [1, 2, 3].map(offset => ({ stream: snapshot.stream, offset, op: "replace",
+    rows: snapshot.rows.map(row => ({ ...row, y: row.y + offset - 1 })) }))
   await withInterruptedFeed(first, corrected, async (url, requested) => {
-    await page.evaluate(restart, { scope, nodes, edges, plot, url })
-    assert.deepEqual(requested, ["/from/1", "/from/2", "/from/1", "/from/3", "/snapshot"])
-  }, snapshot)
+    const peak = await page.evaluate(restart, { scope, nodes, edges, plot, url })
+    assert.deepEqual(requested, ["/from/1", "/from/2", "/from/1", "/from/3", "/snapshot",
+      "/restarted/2", "/restarted/2", "/restarted/3", "/restarted/3"])
+    console.log("Four-view dashboard replacement peak", peak)
+  }, snapshot, subsequent)
+  await page.evaluate(restoreTypedIds)
+  await page.evaluate(restoreDismissedMarks)
+}
+
+// Escape dismisses the reading. The next arrow should still move from the
+// focused mark after replacement, even when the renderer changes.
+async function restoreDismissedMarks() {
+  const { createLinkedDashboard, mountChart } = await import("@semiotic-experiment/static-host")
+  const { mountIntersections, mountWaterfall } = await import("@semiotic-experiment/chart-feeds")
+  const host = document.body.appendChild(document.createElement("div"))
+  const dashboard = createLinkedDashboard(host)
+  const plot = { width: 300, height: 180 }
+  const data = ["A", "B", "C"].map((id, i) => ({ id, category: id, value: i + 1 }))
+  const show = renderer => dashboard.replace("keys", async (root, keep) => ({
+    bars: { chart: keep(mountChart(root, { chart: "bar", version: 3, plot, rows: data }, { renderer, animation: false })), members: "id" },
+    falls: { chart: keep(await mountWaterfall(root, { plot, idField: "id", data }, { renderer, animation: false })), members: "id" },
+    sets: { chart: keep(await mountIntersections(root, { sets: ["Clay", "Print", "Glass"],
+      data: ["Clay", "Print", "Glass"].map((label, i) => ({ id: data[i].id, sets: [label] })) })) }
+  }))
+  const press = key => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }))
+  try {
+    for (const [view, from, to] of [
+      ["sets", "svg", "svg"],
+      ...["bars", "falls"].flatMap(view => [["svg", "svg"], ["svg", "canvas"], ["canvas", "svg"], ["canvas", "canvas"]]
+        .map(pair => [view, ...pair]))
+    ]) {
+      let group = await show(from)
+      const chart = () => group.views[view].chart
+      const surface = () => chart().highlightSurface()
+      const [, { id }, next] = (await chart().semanticScene()).table.rows
+      surface().focusMark(id)
+      const active = document.activeElement
+      if (chart().state().focused?.id !== id) throw Error(view + " missing focus before Escape")
+      press("Escape")
+      if (document.activeElement !== active || chart().state().focused) throw Error(view + " failed to dismiss")
+      for (let swap = 0; swap < 2; swap++) {
+        group = await show(to)
+        if (active.isConnected || surface().markId(document.activeElement) !== id ||
+            chart().state().focused || group.links.state() || host.querySelector('[role="tooltip"]:not([hidden])'))
+          throw Error(view + " " + from + " to " + to + " lost focus or reopened a dismissed reading")
+      }
+      press("ArrowRight")
+      if (chart().state().focused?.id !== next.id)
+        throw Error(view + " " + from + " to " + to + " did not continue from the restored mark")
+    }
+  } finally {
+    dashboard.dispose()
+    host.remove()
+  }
+}
+
+// Switch hosts, reorder handles, then reuse the displayed text as a string.
+async function restoreTypedIds() {
+  const { createLinkedDashboard } = await import("@semiotic-experiment/static-host")
+  const { mountScatterplot, mountWorkerScatter } = await import("@semiotic-experiment/scatter-host")
+  const host = document.body.appendChild(document.createElement("div"))
+  const dashboard = createLinkedDashboard(host)
+  const show = (ids, worker = false) => dashboard.replace("scatter", async (root, keep) => {
+    const data = ids.map((id, x) => ({ id, x, y: x + 1 }))
+    const spec = { plot: { width: 320, height: 160 }, idType: typeof ids[0] === "string" ? "string" : "u32", capacity: ids.length, data }
+    const options = { animation: false }
+    const chart = keep(worker ? mountWorkerScatter(root, { version: 2, ...spec }, options) :
+      await mountScatterplot(root, spec, options))
+    const legend = { container: root, title: "Comparison", series: () => "Sample",
+      entries: [{ label: "Sample", fill: "#194583" }] }
+    return { points: { chart, legend, members: "id" } }
+  })
+  try {
+    let group = await show([7, 8])
+    const chart = () => group.views.points.chart
+    const surface = () => chart().highlightSurface()
+    for (const worker of [true, false]) {
+      for (const shiftKey of [false, true]) {
+        surface().focusMark(7)
+        group = await show([8, 7, 9], worker)
+        if (document.activeElement !== surface().element || chart().state().focused?.sourceId !== 7 ||
+            chart().state().selected) throw Error("Lost the numeric point or selected it")
+        surface().element.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey, bubbles: true }))
+        for (let i = 0; i < 60 && !chart().state().selected; i++) await new Promise(requestAnimationFrame)
+        if (chart().state().selected?.sourceId !== 9)
+          throw Error("Scatter navigation ignored restored focus, worker=" + worker + ", shift=" + shiftKey)
+      }
+    }
+    group = await show([8, 7, 9], true)
+    surface().focusMark(7)
+    // Replacing the painted surface can produce all three events with
+    // no pointer motion. The reader is still using the keyboard.
+    const plot = surface().element
+    const canvas = plot.querySelector("canvas")
+    const { left, top } = plot.getBoundingClientRect()
+    const point = { clientX: left + 1, clientY: top + 1, bubbles: true }
+    plot.dispatchEvent(new PointerEvent("pointerout", { ...point, relatedTarget: canvas }))
+    canvas.dispatchEvent(new PointerEvent("pointerover", { ...point, relatedTarget: plot }))
+    canvas.dispatchEvent(new PointerEvent("pointermove", point))
+    if (chart().state().focused?.sourceId !== 7) throw Error("Stationary pointer displaced keyboard focus")
+    canvas.dispatchEvent(new PointerEvent("pointermove", { ...point, clientX: left + 4 }))
+    if (chart().state().focused) throw Error("Real motion did not resume pointer inspection")
+    group = await show([8, 7, 9], true)
+    if (chart().state().focused?.sourceId !== 7) throw Error("Pointer inspection lost the keyboard cursor")
+    surface().tableFocus.restore(7)
+    group = await show([7, 8])
+    if (surface().tableFocus.read(document.activeElement) !== 7) throw Error("Restored an internal handle")
+    group = await show(["7", "8"])
+    if (document.activeElement !== host.firstElementChild) throw Error("Conflated string and numeric row keys")
+    const key = () => host.querySelector('[role="toolbar"] button')
+    key().focus()
+    group = await show(["8", "7"])
+    if (document.activeElement !== key() || group.links.checkpoint().locks.length)
+      throw Error("External legend lost focus or acquired an unwanted lock")
+    key().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    group = await show(["7", "8"])
+    if (document.activeElement !== key() || group.links.state()) throw Error("Restored a dismissed legend preview")
+    surface().focusMark("7")
+    group = await show(["8", "9"])
+    if (document.activeElement !== host.firstElementChild || group.links.state())
+      throw Error("A removed reading gave its focus or preview to another point")
+  } finally {
+    dashboard.dispose()
+    host.remove()
+  }
 }
 
 // Run in a clean browser consumer. Restart the log, charts and posting index
@@ -150,22 +274,39 @@ async function restart({ scope, nodes, edges, plot, url }) {
   // Stage the same replacement from the HTTP snapshot. Even a refusal from
   // the final chart must leave the source cursor, focus and links usable.
   const host = document.createElement("section")
-  document.body.append(host)
-  const dashboard = createLinkedDashboard(host)
+  const status = document.createElement("h2")
+  status.tabIndex = -1
+  status.textContent = "Transfers"
+  document.body.append(status, host)
+  await refuses(() => createLinkedDashboard(host, { maxMountedCharts: 0 }), /budget/)
+  const dashboard = createLinkedDashboard(host, { maxMountedCharts: 8, focusFallback: status })
   const changes = []
-  function replace(next, invalid = false, resume) {
+  const peak = { mounts: 0, canvasBytes: 0 }
+  function replace(next, { invalid, resume, cursor, deliveries, reverse, extra } = {}) {
     return dashboard.replace(next?.stream ?? scope, async (root, keep) => {
+      const slots = host.childElementCount ? 4 : 8
+      check(keep.remaining === slots, "A prior replacement stranded mounts")
       const trend = keep(mountLine(root, { animation: false, plot, units: { y: { currency: "USD" } } }))
-      const log = await createLineReplay(trend, scope)
-      if (next) await log.resync(next)
+      check(keep(trend) === trend && keep.remaining === slots - 1, "Repeated registration consumed another slot")
+      const log = await createLineReplay(trend, cursor ? next.stream : scope, cursor)
+      if (cursor) {
+        for (const delivery of deliveries) await log.apply(delivery)
+        check(log.recovered, "Did not replay to the saved cursor")
+      } else if (next) await log.resync(next)
       else await log.apply({ stream: scope, op: "push", offset: 1,
         rows: edges.map(({ id, value }, x) => ({ id, x, y: value })) })
-      const transfers = next ? next.rows.map(({ id, source, target, y }) => ({ id, source, target, value: y })) : edges
+      const rows = deliveries?.at(-1).rows ?? next?.rows
+      const transfers = rows ? rows.map(({ id, source, target, y }) => ({ id, source, target, value: y })) : edges
       const flow = keep(await mountSankey(root, { plot, nodes, edges: transfers }))
       const bars = keep(await mountGroupedBar(root, { plot, legendInteraction: "highlight",
-        data: totals(["North", "South", "East"], transfers, next ? 2 : 1) }))
+        data: totals(reverse ? ["East", "South", "North"] : ["North", "South", "East"], transfers, next ? 2 : 1) }))
       check(!root.isConnected, "A staged view entered the document")
       const circle = keep(await mountChord(root, { plot, edges: transfers, nodes: invalid ? [...nodes, nodes[0]] : nodes }))
+      check(keep.remaining === slots - 4, "Wrong combined chart budget")
+      peak.mounts = Math.max(peak.mounts, 8 - keep.remaining)
+      const canvases = [...host.querySelectorAll("canvas"), ...root.querySelectorAll("canvas")]
+      peak.canvasBytes = Math.max(peak.canvasBytes, canvases.reduce((total, c) => total + c.width * c.height * 4, 0))
+      if (extra) keep(extra)
       return { trend: { chart: trend, log, members: "id" }, flow: { chart: flow }, bars: { chart: bars }, circle: { chart: circle } }
     }, { resume, onChange: state => changes.push(state) })
   }
@@ -179,8 +320,11 @@ async function restart({ scope, nodes, edges, plot, url }) {
     const cursor = first.views.trend.log.checkpoint()
     const count = changes.length
     check(before.pin?.source.id === "ne" && before.locks.length === 1 && cursor.offset === 1, "Missing initial choices")
-    await refuses(() => replace(snapshot, true), /invalid or duplicate/)
-    await refuses(() => replace(snapshot, false, before), /scope/)
+    await refuses(() => replace(snapshot, { invalid: true }), /invalid or duplicate/)
+    await refuses(() => replace(snapshot, { resume: before }), /scope/)
+    let released = 0
+    await refuses(() => replace(snapshot, { extra: { dispose() { released++ } } }), /budget/)
+    check(released === 1, "Surplus chart was not released exactly once")
     same(first.links.checkpoint(), before, "Failed replacement changed a pin or lock")
     same(first.views.trend.log.checkpoint(), cursor, "Failed replacement advanced the cursor")
     check(changes.length === count && host.childElementCount === 1 && document.activeElement === key,
@@ -190,6 +334,7 @@ async function restart({ scope, nodes, edges, plot, url }) {
     const retry = replace(snapshot)
     await refuses(() => replace(snapshot), /pending/)
     const fresh = await retry
+    check(document.activeElement === status, "Reused a focused key across different streams")
     check(!key.isConnected && !fresh.links.state() && changes.at(-1) === null, "Retry retained an old choice")
     same(fresh.views.trend.log.checkpoint(), { stream: snapshot.stream, offset: 0, selected: null }, "Wrong new cursor")
     await refuses(() => first.links.checkpoint(), /refresh/)
@@ -200,12 +345,59 @@ async function restart({ scope, nodes, edges, plot, url }) {
     const { log } = fresh.views.trend
     check(await log.apply(delivery) === "accepted" && await log.apply(delivery) === "duplicate", "Retry replayed a correction twice")
     same(log.checkpoint(), { stream: snapshot.stream, offset: 1, selected: "ne" }, "Retry lost the new selection")
+    let live = fresh
+    const north = () => host.querySelector('[role="toolbar"] button[value="North"]')
+    north().click()
+    north().focus()
+    let deliveries
+    for (const offset of [2, 3]) {
+      const cursor = live.views.trend.log.checkpoint()
+      const resume = live.links.checkpoint()
+      const active = document.activeElement
+      const count = changes.length
+      const receive = async () => (await fetch(new URL("/restarted/" + (cursor.offset + 1), url))).json()
+      let cut = false
+      try { await receive() } catch { cut = true }
+      check(cut && document.activeElement === active, "Interrupted retry moved focus")
+      same(live.views.trend.log.checkpoint(), cursor, "Broken response advanced the accepted stream")
+      same(live.links.checkpoint(), resume, "Broken response changed the restored choices")
+      deliveries = await receive()
+      live = await replace(snapshot, { cursor, deliveries, resume, reverse: offset === 2 })
+      check(changes.length === count + 1 && !active.isConnected, "Swap published intermediate highlights")
+      same(live.links.checkpoint(), resume, "Lost a pin or lock on reconnect")
+      same(live.views.trend.log.checkpoint(), { ...cursor, offset }, "Lost selection on reconnect")
+      check(live.views.trend.chart.state().selected.cells.includes("USD " + (107 + offset) + ".00"),
+        "Did not present the correction")
+      if (offset === 2) {
+        check(document.activeElement === north() && north().getAttribute("aria-pressed") === "true",
+          "Focused the wrong reordered legend key")
+        check(live.views.trend.chart.focusMark("ns"), "Cannot focus another reading")
+      } else {
+        check(live.views.trend.chart.state().focused?.id === "ns" &&
+          live.views.trend.chart.highlightSurface().element.contains(document.activeElement), "Lost focused reading")
+      }
+    }
+    const savedGroup = { deliveries, cursor: live.views.trend.log.checkpoint(), resume: live.links.checkpoint() }
+    live.views.flow.chart.highlightSurface().focusMark("node:South")
+    live = await replace(snapshot, savedGroup)
+    check(live.views.flow.chart.state().focused?.id === "node:South", "Lost network canvas focus")
+    const table = () => live.views.flow.chart.highlightSurface().tableFocus
+    table().restore("node:North")
+    live = await replace(snapshot, savedGroup)
+    check(table().read(document.activeElement) === "node:North", "Lost the focused table row")
+    const continuing = replace(snapshot, savedGroup)
+    status.focus()
+    await continuing
+    check(document.activeElement === status, "Stole focus while preparing a replacement")
+    check(peak.mounts === 8 && peak.canvasBytes > 0, "Missing replacement footprint")
     const pending = replace(snapshot)
     dashboard.dispose()
     await refuses(() => pending, /disposed/i)
     check(!host.childElementCount, "Late build republished after disposal")
+    return peak
   } finally {
     dashboard.dispose()
     host.remove()
+    status.remove()
   }
 }

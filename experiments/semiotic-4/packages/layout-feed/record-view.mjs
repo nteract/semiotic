@@ -1,4 +1,5 @@
 import { observeSize } from "./observe-size.mjs"
+import { focusControl, previewOnFocus } from "./dist/keyboard.js"
 import { keyedTable } from "./dist/keyed-table.js"
 import { watchDisplay, systemInk } from "./dist/display.js"
 import { semanticBox } from "./dist/semantic.js"
@@ -146,16 +147,18 @@ function mount(kind, component) {
         hit.onpointermove = g.onpointermove
         hit.onpointerleave = g.onpointerleave
       }
-      g.onfocus = () => {
+      function focusReading() {
         if (tabStop !== g) {
           tabStop?.setAttribute("tabindex", "-1")
           g.setAttribute("tabindex", "0")
           tabStop = g
         }
         g.style.outline = "2px solid var(--record-focus)"
+        if (!previewOnFocus(g)) return
         show(i, g)
-        observations.update({ focused: observed(i) })
+        observations.update({ hovered: null, focused: observed(i) })
       }
+      g.onfocus = focusReading
       g.onblur = () => {
         keyboardTarget = undefined
         g.style.outline = ""
@@ -174,7 +177,7 @@ function mount(kind, component) {
         else return
         e.preventDefault()
       }
-      return { id, cells: [label, value], shape, g, activate, boxes: g.querySelectorAll("[data-cell],[data-bar]") }
+      return { id, cells: [label, value], shape, g, activate, focusReading, boxes: g.querySelectorAll("[data-cell],[data-bar]") }
     }
     function render(restyle = false) {
       if (disposed) return
@@ -287,7 +290,14 @@ function mount(kind, component) {
       highlightSurface() {
         // The semantic anchor alone cannot describe a mirrored cell or a whole trajectory.
         const scale = (svg.clientWidth || width) / width
-        return { element: stage, highlightRows: table.highlightRows, subscribeGeometry: observations.subscribeGeometry,
+        return { element: stage, tableFocus: table.focus, highlightRows: table.highlightRows,
+          markId(active) { return rows.find(row => row.g === active)?.id },
+          focusMark(id, preview = true) {
+            const row = byId.get(id)
+            if (row?.g.matches(":focus")) row.focusReading()
+            else if (row) focusControl(row.g, preview)
+          },
+          subscribeGeometry: observations.subscribeGeometry,
           // A push can make a fully selected mark mixed without changing the
           // frame's selection. Only explicit writes replace that selection.
           subscribeSelection(listener) {

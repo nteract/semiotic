@@ -1,4 +1,4 @@
-import { cursorIndex, navigationIntent } from "./keyboard.js"
+import { cursorIndex, focusControl, navigationIntent } from "./keyboard.js"
 import type { SemanticEvidence, SemanticRow } from "./semantic.js"
 
 /** Membership uses the displayed reading, independent of keyboard navigation. */
@@ -19,9 +19,37 @@ export interface RowHighlight {
 }
 export type RowHighlights = ReadonlyMap<string | number, RowHighlight>
 
+/** Use typed keys rather than DOM attributes or the position of a button. */
+export interface ButtonFocus {
+  read(active: Element): string | number | undefined
+  restore(id: string | number, preview?: boolean): void
+}
+
+export function buttonFocus<Id extends string | number>(buttons: ReadonlyMap<Id, HTMLButtonElement>,
+  key: (id: Id) => string | number | undefined = id => id): ButtonFocus {
+  return {
+    read(active) {
+      for (const [id, button] of buttons) if (active === button) return key(id)
+    },
+    restore(target, preview) {
+      for (const [id, button] of buttons) {
+        if (key(id) !== target) continue
+        const details = button.closest("table")?.parentElement
+        if (details?.tagName === "DETAILS") (details as HTMLDetailsElement).open = true
+        focusControl(button, preview)
+        return
+      }
+    }
+  }
+}
+
 /** Plot and table share the same typed mark IDs, including when the table pages. */
 export interface HighlightSurface {
   element: HTMLElement
+  tableFocus?: ButtonFocus
+  /** SVG marks can own DOM focus after Escape has cleared the preview. */
+  markId?(active: Element): string | number | undefined
+  focusMark?(id: string | number, preview?: boolean): void
   legend?: {
     controls: import("./series.js").LegendControls
     series(row: LinkRow): string | undefined
@@ -59,6 +87,7 @@ export interface TableSource<Id extends string | number> {
 export interface KeyedTableOptions<Id extends string | number = string | number> {
   /** Let the chart owner toggle a drawn mark by its native ID. Read-only tables omit this. */
   onActivate?(id: Id): void
+  sourceKey?(id: Id): string | number | undefined
   pageSize?: number
   /** A data attribute that carries each row's id, such as `data-record-id`. */
   rowAttribute?: string
@@ -338,6 +367,7 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
     get offset() { return pageOffset },
     get pageSize() { return pageSize },
     prepare, track, highlightRows,
+    focus: buttonFocus(buttons, options.sourceKey),
     dispose() {
       published = undefined
       previous.onclick = next.onclick = null
