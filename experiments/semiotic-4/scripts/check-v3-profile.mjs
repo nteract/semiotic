@@ -12,6 +12,13 @@ const line = {
   xAccessor: "time", yAccessor: "sales", xLabel: "Day", yLabel: "Sales",
   title: "Daily sales", curve: "linear", gapStrategy: "break"
 }
+// First incoming handle at the second observation, rounded as the released
+// server writes it. Compare both renderers at the same scale and plot size.
+const curveSample = {
+  data: [1,2,0,3].map((y,x) => ({ key: String(x), x, y })), xExtent: [0,3], yExtent: [0,3]
+}
+const handles = { monotoneX: [108.889,96.667], monotoneY: [163.333,128.889],
+  basis: [108.889,128.889], cardinal: [108.889,80.556], catmullRom: [112.275,88.036] }
 const bar = {
   data: [
     { key: "loss", item: "West", delta: -3 }, { key: "flat", item: "East", delta: 0 },
@@ -185,6 +192,10 @@ if (process.argv[2] === "--reference") {
       assert.deepEqual(points.slice(1, -1), bends)
     }
   }
+  for (const [curve, expected] of Object.entries(handles)) {
+    const [d] = paths(renderChartWithEvidence("LineChart", { ...curveSample, curve }))
+    assert.deepEqual(d.split("C")[1].split(",").slice(2,4).map(Number), expected)
+  }
   for (const gapStrategy of ["interpolate", "zero"]) {
     const data = gapStrategy === "zero" ? line.data.map(row => ({ ...row, sales: row.sales ?? 0 }))
       : line.data.filter(row => row.sales !== null)
@@ -287,6 +298,17 @@ if (process.argv[2] === "--reference") {
     const stepped = render("LineChart", { ...line, curve }, LineChart)
     assert.equal(stepped.curve, curve)
     assert.deepEqual(stepped.segments, lineScene.segments)
+  }
+  for (const curve of ["basis", "monotoneX", "monotoneY", "cardinal", "catmullRom"]) {
+    const request = fromV3Chart("LineChart", { ...curveSample, curve }, { ...options, plot: { width: 490, height: 290 } })
+    const sample = JSON.parse(execFileSync(process.env.SEMIOTIC4_STATIC_BIN, ["scene"], { input: JSON.stringify(request) }))
+    assert.deepEqual(sample.segments[0][1].spline.slice(0,2).map(v => +v.toFixed(3)), handles[curve])
+    const styled = render("LineChart", { ...sales, curve, directLabel: { position: "start", fontSize: 13 },
+      fillArea: ["North"], areaOpacity: 0.2, gapStrategy: "interpolate" }, LineChart, ["nb"])
+    assert.deepEqual(styled.areaSegments, [0])
+    assert.equal(styled.segments[0][1].spline.length, 6)
+    assert.deepEqual(styled.directLabels.map(l => l.pointId), ["na", "sa"])
+    assert.ok(styled.directLabels.every(l => l.textX < 0 && l.fontSize === 13))
   }
   const joined = render("LineChart", { ...sales, curve: "stepAfter", gapStrategy: "interpolate" }, LineChart, ["nb"])
   assert.deepEqual(joined.series, ["North", "South"])
@@ -530,7 +552,10 @@ if (process.argv[2] === "--reference") {
     ["BarChart", { ...bar, data: [bar.data[2]], valueExtent: [1, 7] }, "valueExtent"],
     ["BarChart", { ...bar, valueExtent: [-2, 6] }, "valueExtent"],
     ["UnknownChart", line, "component"], ["LineChart", { ...line, width: 600 }, "width"],
-    ["LineChart", { ...line, onClick: () => {} }, "onClick"], ["LineChart", { ...line, curve: "basis" }, "curve"],
+    ["LineChart", { ...line, onClick: () => {} }, "onClick"], ["LineChart", { ...line, curve: "natural" }, "curve"],
+    ["LineChart", { ...line, directLabel: { position: "middle" } }, "directLabel.position"],
+    ["LineChart", { ...sales, fillArea: ["East"] }, "fillArea"],
+    ["LineChart", { ...line, areaOpacity: -1 }, "areaOpacity"],
     ["LineChart", { ...line, gapStrategy: "zero", yExtent: [1, 5] }, "yExtent"],
     ["LineChart", { ...line, gapStrategy: "interpolate", data: [line.data[2], line.data[2]] }, "data[1].key"],
     ["LineChart", { ...line, gapStrategy: "bridge" }, "gapStrategy"], ["LineChart", { ...line, xAccessor: d => d.time }, "xAccessor"],

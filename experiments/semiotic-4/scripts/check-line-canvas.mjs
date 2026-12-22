@@ -98,6 +98,30 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     await page.mouse.move(1, 1)
     assert.equal(await tip.count(), 0)
   }
+  const zoned = await page.evaluate(async () => {
+    const { zonedTime } = await import("@semiotic-experiment/static-host")
+    const start = Date.parse("2026-11-01T06:00Z")
+    const x = zonedTime("America/Chicago", start, start + 10800000)
+    await window.chart.setRequest({ ...window.lineRequest, curve: "monotoneX", directLabel: true,
+      fillArea: ["North"], areaOpacity: 0.4, series: ["North","South"], units: { x },
+      yExtent: [0, 4], data: [
+        {id: "a", series: "North", x: start, y: 1}, {id: "b", series: "North", x: start+1800000, y: 3},
+        {id: "c", series: "North", x: start+3600000, y: 1}, {id: "d", series: "South", x: start, y: 2},
+        {id: "e", series: "South", x: start+5400000, y: 1}
+      ] })
+    const next = await window.chart.push({id: "delivery", series: "North", x: start+7200000, y: 2})
+    return { transitions: x.transitions, labels: next.scene.directLabels, area: next.scene.areaSegments,
+      inside: window.probe(60, 100).rgba, outside: window.probe(60, 12).rgba, point: window.probe(60, 30) }
+  })
+  assert.deepEqual(zoned.transitions, [[Date.parse("2026-11-01T07:00Z"), -360]])
+  assert.deepEqual(zoned.labels.map(l => l.pointId), ["delivery", "e"])
+  assert.deepEqual(zoned.area, [0])
+  assert.ok(zoned.inside[3] >= 100 && zoned.inside[3] <= 104 && zoned.outside[3] === 0)
+  assert.equal(await root.locator('[data-layer="direct-label"]').count(), 2)
+  assert.match(await root.innerText(), /01:30-06:00/)
+  await page.mouse.move(zoned.point.x, zoned.point.y)
+  assert.match(await tip.innerText(), /North.*01:30-05:00/)
+  await page.mouse.move(1, 1)
   await page.evaluate(() => window.chart.setRequest(window.lineRequest))
   const scaledWidth = await page.evaluate(async () => {
     const canvas = document.querySelector("main canvas")

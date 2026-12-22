@@ -200,7 +200,15 @@ export function checkStaticSvg(source, scene) {
       assert.equal(mark.localName, "circle")
       assert.deepEqual([coord(mark, "cx"), coord(mark, "cy")], [points[i].x, points[i].y])
     }
-    const paths = children(layer, "path")
+    const paths = children(layer, "path").filter(path => attr(path, "data-layer") === "line")
+    const areas = children(layer, "path").filter(path => attr(path, "data-layer") === "area")
+    assert.equal(paths.length + areas.length, children(layer, "path").length)
+    assert.equal(areas.length, scene.areaSegments?.length ?? 0)
+    for (const [i, area] of areas.entries()) {
+      const segment = scene.segments[scene.areaSegments[i]]
+      const [,base,left] = /V([^H]+)H([^Z]+)Z$/.exec(attr(area, "d"))
+      assert.deepEqual([number(base), number(left)], [scene.baseline, segment[0].x])
+    }
     // Style rules can change a line's stroke partway; `lineRuns` names each stroked run.
     const runs = scene.lineRuns
       ? scene.lineRuns.map(([segment, first, last]) => scene.segments[segment].slice(first, last + 1))
@@ -208,9 +216,18 @@ export function checkStaticSvg(source, scene) {
     assert.equal(paths.length, runs.length)
     for (const [i, path] of paths.entries()) {
       const d = attr(path, "d")
-      const commands = [...d.matchAll(/([MLHV])([^MLHV]+)/g)]
+      const commands = [...d.matchAll(/([MLHVC])([^MLHVC]+)/g)]
       assert.equal(commands.map(m => m[0]).join(""), d)
       const expected = runs[i].flatMap(({ x, y }, j, points) => {
+        const spline = points[j].spline
+        if (spline) {
+          const [, , u, v] = spline
+          const basis = scene.curve === "basis"
+          const segment = scene.lineRuns ? scene.segments[scene.lineRuns[i][0]] : points
+          if (!j) return basis && points[j] === segment[0] ? [["M", x, y], ["L", u, v]] : [["M", u, v]]
+          const cubic = ["C", ...points[j - 1].spline.slice(4), ...spline.slice(0, 4)]
+          return basis && points[j] === segment.at(-1) ? [cubic, ["L", x, y]] : [cubic]
+        }
         if (!j) return [["M", x, y]]
         if (scene.curve === "stepBefore") return [["V", y], ["H", x]]
         if (scene.curve === "stepAfter") return [["H", x], ["V", y]]

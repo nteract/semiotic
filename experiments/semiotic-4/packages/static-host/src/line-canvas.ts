@@ -3,7 +3,7 @@ import { bitmapLimits, canvasLook } from "./core/scatter-canvas.js"
 import { canvasInk as ink } from "./core/theme.js"
 import { positionCanvas } from "./canvas-viewport.js"
 import type { StaticScene } from "./types.js"
-import { stepX } from "./svg-marks.js"
+import { linePaths, traceLine } from "./svg-marks.js"
 
 type Point = StaticScene["segments"][number][number]
 type Sample = AnimationFrame["marks"][number]
@@ -28,8 +28,7 @@ export function lineCanvas(doc: Document) {
   let clip = { x: 0, y: 0, width: 1, height: 1 }
   let points = new Map<string, Point & { paint: ReturnType<typeof style> }>()
   let order: Point[] = []
-  let curve: StaticScene["curve"]
-  let runs: { points: Point[], paint: ReturnType<typeof style> }[] = []
+  let runs: { run: Omit<ReturnType<typeof linePaths>[number], "path">, paint: ReturnType<typeof style> }[] = []
   let samples = new Map<string, Sample>()
   let frame: AnimationFrame | undefined
   let spec: AnimationSpec | undefined
@@ -54,32 +53,17 @@ export function lineCanvas(doc: Document) {
     const sx = canvas.width / clip.width, sy = canvas.height / clip.height
     ctx.setTransform(sx, 0, 0, sy, -clip.x * sx, -clip.y * sy)
     const opacity = frame?.opacity ?? 1
-    for (const run of runs) {
-      const { paint } = run
-      if (paint.stroke === "none" || !paint.width) continue
+    for (const { run, paint } of runs) {
+      const area = run.baseline !== undefined
+      if (!area && (paint.stroke === "none" || !paint.width)) continue
       ctx.beginPath()
-      let reveal = 0, length = 0, alpha = 0
-      let previous: Point | Sample | undefined
-      for (const p of run.points) {
-        const sample = samples.get(p.id)
-        reveal += sample?.reveal ?? 1
-        alpha = Math.max(alpha, sample?.opacity ?? 1)
-        if (sample?.opacity === 0) { previous = undefined; continue }
-        const point = sample ?? p
-        if (!previous) ctx.moveTo(point.x, point.y)
-        else if (curve && curve !== "linear") {
-          const x = stepX(curve, previous.x, point.x)
-          if (x !== previous.x) ctx.lineTo(x, previous.y)
-          ctx.lineTo(x, point.y)
-          if (x !== point.x) ctx.lineTo(point.x, point.y)
-          length += Math.abs(point.x - previous.x) + Math.abs(point.y - previous.y)
-        } else {
-          ctx.lineTo(point.x, point.y)
-          length += Math.hypot(point.x - previous.x, point.y - previous.y)
-        }
-        previous = point
+      const { reveal: fraction, alpha, length } = traceLine(ctx, run, samples)
+      if (area) {
+        ctx.fillStyle = paint.fill
+        ctx.globalAlpha = paint.opacity * paint.fillOpacity * alpha * opacity * fraction
+        ctx.fill()
+        continue
       }
-      const fraction = reveal / run.points.length
       ctx.setLineDash(fraction < 1 ? [length * fraction, length] : paint.dash)
       ctx.lineWidth = paint.width
       ctx.strokeStyle = paint.stroke
@@ -160,11 +144,8 @@ export function lineCanvas(doc: Document) {
       clip = { x, y, width, height }
       positionCanvas(canvas, clip, scene)
       look = canvasLook(scene.theme)
-      curve = scene.curve
       series = ink(layer.getAttribute("fill"), "#267582")
-      const segments = scene.lineRuns ?? scene.segments.flatMap((s, i) => s.length > 1 ? [[i, 0, s.length - 1]] : [])
-      const paths = layer.querySelectorAll('[data-layer="line"]')
-      runs = segments.map(([i, a, b], k) => ({ points: scene.segments[i].slice(a, b + 1), paint: style(paths[k], series) }))
+      runs = linePaths(layer, scene).map(({ path, ...run }) => ({ run, paint: style(path, series) }))
       order = scene.segments.flat()
       const circles = layer.querySelectorAll("circle[data-source-id]")
       points = new Map(order.map((p,i) => [p.id, { ...p, paint: style(circles[i], series) }]))

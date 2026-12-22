@@ -23,6 +23,58 @@ fn label(id: &str, state: DataState) -> String {
     }
 }
 
+fn line_path(
+    out: &mut impl Write,
+    scene: &Scene,
+    LineRun(segment, first, last): &LineRun,
+    area: bool,
+) -> fmt::Result {
+    let source = &scene.geometry.segments[*segment];
+    let points = &source[*first..=*last];
+    let a = &points[0];
+    let b = &source[*last];
+    if let Some([_, _, x, y, ..]) = a.spline {
+        if *first == 0 && scene.curve == Some(Curve::Basis) {
+            write!(out, "M{} {}L{} {}", num(a.x), num(a.y), num(x), num(y))?;
+        } else {
+            write!(out, "M{} {}", num(x), num(y))?;
+        }
+    } else {
+        write!(out, "M{} {}", num(a.x), num(a.y))?;
+    }
+    for pair in points.windows(2) {
+        let p = &pair[1];
+        if let (Some([.., ax, ay]), Some([bx, by, x, y, ..])) = (pair[0].spline, p.spline) {
+            write!(
+                out,
+                "C{} {} {} {} {} {}",
+                num(ax),
+                num(ay),
+                num(bx),
+                num(by),
+                num(x),
+                num(y)
+            )?;
+            continue;
+        }
+        let (x, y) = (num(p.x), num(p.y));
+        match scene.curve {
+            Some(Curve::StepBefore) => write!(out, "V{y}H{x}")?,
+            Some(Curve::StepAfter) => write!(out, "H{x}V{y}")?,
+            Some(Curve::Step) => write!(out, "H{}V{y}H{x}", num((pair[0].x + p.x) / 2.0))?,
+            _ => write!(out, "L{x} {y}")?,
+        }
+    }
+    if *last + 1 == source.len() && scene.curve == Some(Curve::Basis) && b.spline.is_some() {
+        write!(out, "L{} {}", num(b.x), num(b.y))?;
+    }
+    if area {
+        let baseline = scene.geometry.baseline.ok_or(fmt::Error)?;
+        write!(out, "V{}H{}Z", num(baseline), num(a.x))?;
+    }
+    Ok(())
+}
+
 pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
     let g = &scene.geometry;
     let r = &scene.plot_rect;
@@ -68,6 +120,9 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
     }
     if let Some(step) = &scene.direction {
         write!(out, " {}.", xml(&step.description))?;
+    }
+    for label in &scene.direct_labels {
+        write!(out, " {} at {}.", xml(&label.label), xml(&label.point_id))?;
     }
     for note in &scene.annotations {
         write!(out, " {}.", xml(note.label))?;
@@ -237,7 +292,19 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             r#"</g><svg data-layer="marks" width="{w}" height="{h}" viewBox="0 0 {w} {h}" overflow="hidden" fill="{series}">"#
         )?;
     }
-    for (run, LineRun(segment, first, last)) in runs.iter().enumerate() {
+    for &index in &scene.area_segments {
+        let points = &g.segments[index];
+        let color = points[0].series_index.map(|i| theme.category(i).attr(mode));
+        write!(
+            out,
+            r#"<path data-layer="area" fill="{}" fill-opacity="{}" d=""#,
+            color.as_deref().unwrap_or(&series),
+            scene.area_opacity
+        )?;
+        line_path(out, scene, &LineRun(index, 0, points.len() - 1), true)?;
+        out.write_str("\"/>")?;
+    }
+    for (run, LineRun(segment, first, _)) in runs.iter().enumerate() {
         let style = scene.run_paint.get(run).unwrap_or(&plain);
         let category = g.segments[*segment][*first]
             .series_index
@@ -259,19 +326,7 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         }
         .attrs(out)?;
         out.write_str(" d=\"")?;
-        // Bends are paint only. The scene, hit targets and table retain source points.
-        let points = &g.segments[*segment][*first..=*last];
-        write!(out, "M{} {}", num(points[0].x), num(points[0].y))?;
-        for pair in points.windows(2) {
-            let p = &pair[1];
-            let (x, y) = (num(p.x), num(p.y));
-            match scene.curve.unwrap_or(Curve::Linear) {
-                Curve::Linear => write!(out, "L{x} {y}")?,
-                Curve::StepBefore => write!(out, "V{y}H{x}")?,
-                Curve::StepAfter => write!(out, "H{x}V{y}")?,
-                Curve::Step => write!(out, "H{}V{y}H{x}", num((pair[0].x + p.x) / 2.0))?,
-            }
-        }
+        line_path(out, scene, &runs[run], false)?;
         out.write_str("\"/>")?;
     }
     // The painter visits only plotted rows, in the scene's display order.
@@ -431,6 +486,27 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         }
         out.write_str("</g>")?;
     }
+    out.write_str("</svg>")?;
+    for label in &scene.direct_labels {
+        let color = label.series.map(|i| theme.category(i).attr(mode));
+        let color = color.as_deref().unwrap_or(&series);
+        let start = label.text_x < 0.0;
+        let anchor = if start { "end" } else { "start" };
+        let tip = label.text_x + if start { 4.0 } else { -4.0 };
+        write!(
+            out,
+            r#"<g data-layer="direct-label" data-record-id="{}" fill="{color}" pointer-events="none"><line x1="{}" y1="{}" x2="{}" y2="{}" stroke="{color}"/><text text-anchor="{anchor}" x="{}" y="{}" dy=".35em" font-size="{}">{}</text></g>"#,
+            xml(&label.point_id),
+            num(label.x),
+            num(label.y),
+            num(tip),
+            num(label.text_y),
+            num(label.text_x),
+            num(label.text_y),
+            label.font_size,
+            xml(&label.label)
+        )?;
+    }
     let family = |own: &str| {
         if own == t.font_family.attr(mode) {
             String::new()
@@ -444,7 +520,7 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
     }
     write!(
         out,
-        r#"</svg><g data-layer="labels" fill="{}"><text y="{}" font-size="{}" font-weight="{}"{}>{title}</text><text y="{}" font-size="{label}">{}</text><text y="{}" font-size="{label}">{}</text></g>"#,
+        r#"<g data-layer="labels" fill="{}"><text y="{}" font-size="{}" font-weight="{}"{}>{title}</text><text y="{}" font-size="{label}">{}</text><text y="{}" font-size="{label}">{}</text></g>"#,
         theme.colors.text.attr(mode),
         m.title_y,
         t.title_size,
@@ -465,7 +541,7 @@ fn furnished(out: &mut impl Write, scene: &Scene, family: &dyn Fn(&str) -> Strin
     let (mode, t) = (theme.paint, &theme.typography);
     write!(
         out,
-        r#"</svg><g data-layer="labels" fill="{}">"#,
+        r#"<g data-layer="labels" fill="{}">"#,
         theme.colors.text.attr(mode)
     )?;
     if chrome.title {

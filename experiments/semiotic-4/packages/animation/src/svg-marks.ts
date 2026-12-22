@@ -3,12 +3,109 @@ import { paintAnimationOverlay, type AnimationFrame, type AnimationMark, type An
 const namespace = "http://www.w3.org/2000/svg"
 type Geometry = Pick<AnimationMark, "x" | "y" | "width" | "height">
 type MarkPaint = AnimationFrame["marks"][number]
-export type LineCurve = "linear" | "step" | "stepBefore" | "stepAfter"
-export type AnimatedSegment = { ids: string[], path: SVGPathElement, curve?: LineCurve }
+export type LineCurve = "linear" | "step" | "stepBefore" | "stepAfter" | "basis" | "monotoneX" | "monotoneY" | "cardinal" | "catmullRom"
+export type LinePoint = {
+  id: string; x: number; y: number
+  /** Incoming control, knot, outgoing control in plot coordinates. */
+  spline?: [number, number, number, number, number, number]
+}
+type Segment = { points: LinePoint[], first: boolean, last: boolean, curve?: LineCurve, baseline?: number }
+type AnimatedSegment = Segment & { path: SVGPathElement }
 
-/** The change in y happens at this x between two consecutive projected readings. */
-export function stepX(curve: Exclude<LineCurve, "linear">, from: number, to: number) {
-  return curve === "stepBefore" ? from : curve === "stepAfter" ? to : (from + to) / 2
+/** A filled segment sits behind all strokes. Paint changes split strokes only. */
+export function linePaths(layer: Element, scene: {
+  segments: LinePoint[][], lineRuns?: [number, number, number][], areaSegments?: number[],
+  baseline: number | null, curve?: LineCurve
+}): AnimatedSegment[] {
+  const areas = layer.querySelectorAll<SVGPathElement>('[data-layer="area"]')
+  const paths = layer.querySelectorAll<SVGPathElement>('[data-layer="line"]')
+  const output: AnimatedSegment[] = (scene.areaSegments ?? []).map((index, i) => ({
+    points: scene.segments[index], first: true, last: true, path: areas[i], baseline: scene.baseline!, curve: scene.curve
+  }))
+  const runs = scene.lineRuns ?? scene.segments.flatMap((s, i) => s.length > 1 ? [[i, 0, s.length - 1]] : [])
+  for (const [i, [index, from, to]] of runs.entries()) {
+    const points = scene.segments[index]
+    output.push({ points: points.slice(from, to + 1), first: !from, last: to + 1 === points.length, path: paths[i], curve: scene.curve })
+  }
+  return output
+}
+
+export function stepX(curve: LineCurve | undefined, from: number, to: number) {
+  return curve === "stepBefore" ? from : curve === "stepAfter" ? to : curve === "step" ? (from + to) / 2 : undefined
+}
+
+type Pen = Pick<CanvasRenderingContext2D, "moveTo" | "lineTo" | "bezierCurveTo" | "closePath">
+/** Both painters follow the same sampled knots. Translate the two handles with
+ * their owner, so a change in paint never changes the tangent. */
+export function traceLine(ctx: Pen, run: Segment, samples: Map<string, MarkPaint>) {
+  const { curve, baseline, points } = run
+  let reveal = 0, length = 0, alpha = 0
+  let previous: LinePoint | MarkPaint | undefined
+  let from = 0, outX = 0, outY = 0, prevX = 0, prevY = 0
+  function finish() {
+    if (previous && baseline !== undefined) {
+      ctx.lineTo(previous.x, baseline)
+      ctx.lineTo(from, baseline)
+      ctx.closePath()
+    }
+    previous = undefined
+  }
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i], sample = samples.get(p.id)
+    reveal += sample?.reveal ?? 1
+    alpha = Math.max(alpha, sample?.opacity ?? 1)
+    if (sample?.opacity === 0) { finish(); continue }
+    const point = sample ?? p, { x, y } = point
+    if (p.spline) {
+      const s = p.spline, dx = x - p.x, dy = y - p.y
+      const kx = s[2] + dx, ky = s[3] + dy
+      if (previous) {
+        ctx.bezierCurveTo(outX, outY, s[0]+dx, s[1]+dy, kx, ky)
+        length += Math.hypot(kx-prevX, ky-prevY)
+      } else if (curve === "basis" && run.first && i === 0) {
+        ctx.moveTo(x, y)
+        ctx.lineTo(kx, ky)
+        length += Math.hypot(kx-x, ky-y)
+      } else ctx.moveTo(kx, ky)
+      if (curve === "basis" && run.last && i === points.length - 1) {
+        ctx.lineTo(x, y)
+        length += Math.hypot(kx-x, ky-y)
+      }
+      prevX = kx; prevY = ky
+      outX = s[4] + dx; outY = s[5] + dy
+    } else if (!previous) ctx.moveTo(x, y)
+    else {
+      const turn = stepX(curve, previous.x, x)
+      if (turn === undefined) {
+        ctx.lineTo(x, y)
+        length += Math.hypot(x - previous.x, y - previous.y)
+      } else {
+        if (turn !== previous.x) ctx.lineTo(turn, previous.y)
+        ctx.lineTo(turn, y)
+        if (turn !== x) ctx.lineTo(x, y)
+        length += Math.abs(x - previous.x) + Math.abs(y - previous.y)
+      }
+    }
+    if (!previous) from = x
+    previous = point
+  }
+  finish()
+  return { reveal: reveal / points.length, alpha, length }
+}
+
+function svgPath(d: string[], curve?: LineCurve): Pen {
+  let x = 0, y = 0
+  return {
+    moveTo(a, b) { d.push("M" + a + " " + b); x = a; y = b },
+    lineTo(a, b) {
+      if (curve?.startsWith("step") && b === y) d.push("H" + a)
+      else if (curve?.startsWith("step") && a === x) d.push("V" + b)
+      else d.push("L" + a + " " + b)
+      x = a; y = b
+    },
+    bezierCurveTo(a,b,c,e,u,v) { d.push("C" + [a,b,c,e,u,v].join(" ")) },
+    closePath() { d.push("Z") }
+  }
 }
 
 /** Paint sampled geometry onto the native SVG. Keep one interactive element per committed ID. */
@@ -85,32 +182,15 @@ export function animatedSvg(layer: SVGElement, targets: AnimationMark[], spec: A
       }
       // Paths inherit the native segment topology, including breaks for missing data.
       for (const [i, segment] of segments.entries()) {
-        if (!segment.ids.some(id => current.has(id))) {
-          if (segment.ids.some(id => previous.has(id))) restorePath(segment, i)
+        if (!segment.points.some(p => current.has(p.id))) {
+          if (segment.points.some(p => previous.has(p.id))) restorePath(segment, i)
           continue
         }
-        let previousX: number | undefined
-        let totalReveal = 0
-        let maxOpacity = 0
         const d: string[] = []
-        for (const id of segment.ids) {
-          const sample = current.get(id)
-          const point = sample ?? entries.get(id)!
-          totalReveal += sample?.reveal ?? 1
-          maxOpacity = Math.max(maxOpacity, sample?.opacity ?? 1)
-          if (sample?.opacity === 0) { previousX = undefined; continue }
-          if (previousX === undefined) d.push("M" + point.x + " " + point.y)
-          else if (segment.curve && segment.curve !== "linear") {
-            const x = stepX(segment.curve, previousX, point.x)
-            if (x !== previousX) d.push("H" + x)
-            d.push("V" + point.y)
-            if (x !== point.x) d.push("H" + point.x)
-          } else d.push("L" + point.x + " " + point.y)
-          previousX = point.x
-        }
+        const { reveal, alpha } = traceLine(svgPath(d, segment.curve), segment, current)
         segment.path.setAttribute("d", d.join(""))
-        const reveal = totalReveal / segment.ids.length
-        if (reveal < 1) {
+        const maxOpacity = segment.baseline === undefined ? alpha : alpha * reveal
+        if (reveal < 1 && segment.baseline === undefined) {
           segment.path.setAttribute("pathLength", "1")
           segment.path.style.strokeDasharray = "1"
           segment.path.style.strokeDashoffset = String(1 - reveal)

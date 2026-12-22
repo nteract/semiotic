@@ -594,8 +594,8 @@ const entries = {
     "These playground controls run against the v3 chart components. Each playground identifies any corresponding v4 engine.",
   ),
   "/playground/line-chart": partial(
-    "mountLine draws linear or stepped paths for named series from initial rows and pushed observations. The legend, table and tooltips identify each series. The v4 playground compares fresh and updated charts.",
-    "Smooth curves and some style controls in this playground still require v3.",
+    "mountLine draws linear, stepped or smooth paths for named series from initial rows and pushed observations. The legend, table and tooltips identify each series. The v4 playground compares fresh and updated charts.",
+    "Some style controls in this playground still require v3.",
     "packages/static-host/src/types.ts",
   ),
   "/playground/bar-chart": partial(

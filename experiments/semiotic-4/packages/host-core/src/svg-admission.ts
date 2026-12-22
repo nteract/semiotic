@@ -22,7 +22,8 @@ function copy(doc: Document, element: Element): SVGElement {
   }
   const admitted = doc.createElementNS(namespace, element.localName)
   for (const attr of Array.from(element.attributes)) {
-    if (attributes.has(attr.name) || (["stroke", "fill"].includes(attr.name) && paint.test(attr.value))) {
+    if ((attr.name === "pointer-events" && attr.value === "none") ||
+        attributes.has(attr.name) || (["stroke", "fill"].includes(attr.name) && paint.test(attr.value))) {
       admitted.setAttribute(attr.name, attr.value)
     }
   }

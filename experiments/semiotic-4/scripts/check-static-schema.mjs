@@ -33,12 +33,12 @@ function check(input, valid) {
 }
 for (const { input } of read("../fixtures/static-breadth-v3.json")) check(input, true)
 check(line, true)
-for (const curve of ["linear", "step", "stepBefore", "stepAfter"]) {
+for (const curve of ["linear", "step", "stepBefore", "stepAfter", "monotoneX", "monotoneY", "basis", "cardinal", "catmullRom"]) {
   check({ ...line, curve }, true)
   check({ ...line, curve, direction: true }, curve === "linear")
   check({ ...bar, curve }, false)
 }
-for (const curve of [null, "basis", "step-before", 1]) check({ ...line, curve }, false)
+for (const curve of [null, "natural", "step-before", 1]) check({ ...line, curve }, false)
 const usd = { currency: "USD" }
 check({ ...line, units: { x: { time: "utc" }, y: usd } }, true)
 check({ ...bar, units: { value: { ...usd, minimumFractionDigits: 0 } } }, true)

@@ -5,7 +5,7 @@ import { lineCanvas } from "./line-canvas.js"
 import { observePlotResize } from "./resize-paint.js"
 import { valueKey } from "./core/request-key.js"
 import { clippedMark } from "./core/clip-hit.js"
-import { animatedSvg, animationStatus } from "./svg-marks.js"
+import { animatedSvg, animationStatus, linePaths } from "./svg-marks.js"
 import { staticTable } from "./presentation.js"
 import { loadRowFeed } from "./runtime.js"
 import { HostError } from "./core/errors.js"
@@ -594,13 +594,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       })
     if (!surface) {
       const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
-      const paths = layer.querySelectorAll<SVGPathElement>('[data-layer="line"]')
-      // Style rules can split one segment into several stroked runs.
-      const runs = scene.lineRuns ?? scene.segments.flatMap((segment, index) =>
-        segment.length > 1 ? [[index, 0, segment.length - 1] as [number, number, number]] : [])
-      const segments = runs.map(([segment, first, last], i) =>
-        ({ ids: scene.segments[segment].slice(first, last + 1).map(p => p.id), path: paths[i], curve: scene.curve }))
-      painter = animatedSvg(layer, targets, spec, segments)
+      painter = animatedSvg(layer, targets, spec, linePaths(layer, scene))
     }
     animation.commit(targets, { initial, sourceChanged, reset })
   }

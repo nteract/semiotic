@@ -62,8 +62,16 @@ export function annotationObstacles(scene: StaticScene, ink?: PathInk): Annotati
       for (let row = top; row < bottom; row++) cover(row, p.x - radius, p.x + radius)
       if (!i) continue
       const q = segment[i - 1]
-      if (scene.curve && scene.curve !== "linear") {
-        const x = stepX(scene.curve, q.x, p.x)
+      if (q.spline && p.spline) {
+        const [, , ax, ay, bx, by] = q.spline
+        const [cx, cy, dx, dy] = p.spline
+        // A cubic lies in its control hull. Include the two short basis end legs.
+        coverLeg(Math.min(ax, bx, cx, dx, q.x, p.x), Math.min(ay, by, cy, dy, q.y, p.y),
+          Math.max(ax, bx, cx, dx, q.x, p.x), Math.max(ay, by, cy, dy, q.y, p.y))
+        continue
+      }
+      const x = stepX(scene.curve, q.x, p.x)
+      if (x !== undefined) {
         coverLeg(q.x, q.y, x, q.y)
         coverLeg(x, q.y, x, p.y)
         coverLeg(x, p.y, p.x, p.y)

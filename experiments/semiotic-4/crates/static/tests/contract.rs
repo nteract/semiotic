@@ -132,7 +132,7 @@ fn step_curves_keep_the_same_source_points_and_never_join_a_gap() {
     line["direction"] = json!(true);
     assert_eq!(check_json(&line, Mode::Frame), Err("invalidInput"));
     line["direction"] = json!(false);
-    for invalid in [json!("basis"), Value::Null, json!(false)] {
+    for invalid in [json!("natural"), Value::Null, json!(false)] {
         line["curve"] = invalid;
         assert_eq!(check_json(&line, Mode::Frame), Err("invalidInput"));
     }
