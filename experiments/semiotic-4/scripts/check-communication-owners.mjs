@@ -74,6 +74,8 @@ const supportExports = new Set([
   "createLinkedDashboard",
   // Replays an upstream log into an existing line. The line owns the readings.
   "createLineReplay",
+  // Prepares time-zone offsets. The chart owns the formatted readings.
+  "zonedTime",
   // The list of framework charts names mounts. It opens none.
   "frameworkCharts",
   "HostError", "ArtifactError", "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",
