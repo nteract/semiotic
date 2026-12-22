@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { json } from "node:stream/consumers"
 import { expect } from "@playwright/test"
 import { hoverCanvasMark, hoverCanvasReading } from "../../experiments/semiotic-4/scripts/canvas-mark-check.mjs"
 import { assertBesideTooltip } from "../../experiments/semiotic-4/scripts/packed-browser-consumer.mjs"
@@ -487,8 +488,25 @@ export async function verifyLinkedOrders(page) {
   await button("North $155").evaluate(el => el.click())
   await expect(status).toContainText("The filter removed the focused reading (South · day 3 · $13)")
   await expect(status).toBeFocused()
+  await expect(status).toHaveAttribute("aria-atomic", "true")
+  await expect(demo.getByRole("status").filter({ hasText: "The filter removed the focused reading" })).toHaveCount(1)
   await expect(daily).toBeHidden()
   await button("Both regions").click()
+  await day("South-3").press("Escape")
+  await expect(day("South-3")).toBeFocused()
+  await expect(daily).toBeHidden()
+  await status.evaluate(el => el.addEventListener("focus", () => { el.dataset.atFocus = el.textContent }, { once: true }))
+  await button("North $155").evaluate(el => el.click())
+  await expect(status).toContainText("The filter removed the focused reading (South · day 3 · $13)")
+  await expect(status).toBeFocused()
+  await expect(status).toHaveAttribute("data-at-focus", /The filter removed the focused reading/)
+  await expect(status).toBeInViewport()
+  await button("Both regions").click()
+  await linkedRow(bars, "South").focus()
+  await button("North $155").evaluate(el => el.click())
+  await expect(status).toContainText("The filter removed the focused reading (South · $147 · 5 orders)")
+  await button("Both regions").click()
+  await expect(status).not.toContainText("The filter removed")
   await strip.scrollIntoViewIfNeeded()
   const band = await strip.boundingBox()
   const middle = band.y + band.height / 2
@@ -513,7 +531,8 @@ export async function verifyLinkedOrders(page) {
 
   const phone = await page.context().browser().newPage({ hasTouch: true, viewport: { width: 390, height: 850 } })
   try {
-    await phone.goto(page.url())
+    await phone.goto(page.url() + "?reading=regional")
+    await expect(phone.getByRole("heading", { name: "Regional dashboard" })).toBeVisible()
     const mobile = phone.getByRole("region", { name: "Regional transactions" })
     const totals = mobile.getByRole("region", { name: "Ranked regions" })
     const line = mobile.getByRole("region", { name: "Daily trend" })
@@ -560,8 +579,72 @@ export async function verifyLinkedOrders(page) {
     await expect(mobile.getByText("No region pinned.")).toBeVisible()
     await expect(line.getByRole("tooltip")).toBeHidden()
     await expect(totals.locator("[data-selection]")).toBeHidden()
+    await totals.locator('rect[data-source-id="North"]').tap()
+    await selected(totals, "North")
+    await verifyEnlargedDashboard(phone, mobile, totals)
+    // Use the painted center. WebKit's automation quad for this nested SVG
+    // can extend outside the mark after rotation. Check the real hit first.
+    const tapReading = async () => {
+      let target
+      await expect.poll(async () => {
+        target = await wholesale.evaluate(async el => {
+          el.scrollIntoView({ block: "center", inline: "center" })
+          await new Promise(resolve => requestAnimationFrame(resolve))
+          const box = el.getBoundingClientRect()
+          const x = Math.round(box.x + box.width / 2)
+          const y = Math.round(box.y + box.height / 2)
+          return document.elementFromPoint(x, y) === el ? { x, y } : null
+        })
+        return target
+      }, { message: "South day 4 must be visible and unobstructed after rotation" }).toBeTruthy()
+      await phone.touchscreen.tap(target.x, target.y)
+    }
+    await tapReading()
+    await selected(totals, "South")
+    await selected(line, "South-4")
+    await tapReading()
+    await expect(mobile.getByText("No region pinned.")).toBeVisible()
+    await expect(line.getByRole("tooltip")).toBeHidden()
+    await expect(line.locator("[data-selection]")).toBeHidden()
   } finally {
     await phone.close()
+  }
+}
+
+async function verifyEnlargedDashboard(phone, mobile, totals) {
+  await phone.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"))
+  await phone.setViewportSize({ width: 320, height: 850 })
+  await mobile.getByRole("checkbox", { name: "Show totals and orders tables" }).tap()
+  await expect(totals.getByRole("button", { name: "North", pressed: true })).toBeVisible()
+  await expect(mobile.getByRole("slider", { name: "From day" })).toHaveAttribute("aria-valuetext", "Day 1, 4 orders")
+  await expect(mobile.getByRole("slider", { name: "Through day" })).toHaveAttribute("aria-valuetext", "Day 5, 0 orders")
+  await mobile.locator(".v4-transfer summary").tap()
+  await mobile.getByRole("button", { name: "Show delivery log" }).tap()
+  const scrollers = mobile.locator(".v4-change-scroll")
+  await expect(scrollers).toHaveCount(3)
+  for (const table of await scrollers.all()) {
+    await table.focus()
+    await expect(table).toBeFocused()
+    // Check the last column can actually be brought inside the scrollport.
+    assert.ok(await table.evaluate(el => {
+      el.scrollLeft = el.scrollWidth
+      const last = el.querySelector("tbody tr td:last-child").getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      return el.scrollLeft > 0 && last.right <= box.right + 1 && last.left >= box.left - 1
+    }))
+  }
+  for (const viewport of [{ width: 320, height: 850 }, { width: 850, height: 390 }]) {
+    await phone.setViewportSize(viewport)
+    // The fitWidth observer schedules a new SVG on the next animation frame.
+    await phone.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))))
+    await expect.poll(() => mobile.evaluate(el => {
+      const panels = el.querySelectorAll(".v4-transactions, .v4-quickstart-controls, .v4-interval, .v4-bin-members button, .v4-change")
+      return [...panels, document.documentElement].filter(node => node.scrollWidth > node.clientWidth + 1)
+        .map(node => node.className || node.tagName)
+    })).toEqual([])
+    await expect(mobile.getByText("Pinned North · $155")).toBeVisible()
+    await expect(totals.getByRole("button", { name: "North", pressed: true })).toBeVisible()
   }
 }
 
@@ -625,4 +708,43 @@ async function verifyDeliveryChallenge(page, demo) {
   await check()
   await expect(quiz).toContainText("You answered without opening the log")
   await page.setViewportSize(original)
+}
+
+// A synthetic export verifies the offline form. It never enters the handbook
+// or counts as evidence from a participant.
+export async function verifySessionSheet(browser) {
+  const sheet = await browser.newPage({ viewport: { width: 320, height: 850 } })
+  try {
+    await sheet.context().setOffline(true)
+    await sheet.goto(new URL("../../experiments/semiotic-4/examples/regional-session.html", import.meta.url).href)
+    await sheet.getByLabel("Anonymous code").fill("test-only")
+    await sheet.getByRole("combobox", { name: "Pass", exact: true }).selectOption("speech")
+    await sheet.getByLabel(/Build revision/).fill("test build")
+    await sheet.getByLabel(/Device, OS/).fill("synthetic")
+    const valid = () => sheet.locator("form").evaluate(form => form.checkValidity())
+    assert.equal(await valid(), false)
+    await sheet.getByRole("checkbox").check()
+    assert.equal(await valid(), true)
+    await sheet.getByRole("button", { name: "Start first answer timer" }).click()
+    await sheet.getByRole("button", { name: "Stop at first answer" }).click()
+    const task = sheet.getByRole("group", { name: /Focus and announcement/ })
+    await task.getByRole("combobox", { name: "Outcome" }).selectOption("Blocked")
+    assert.equal(await valid(), false)
+    await task.getByLabel("Observation").fill("test note")
+    assert.equal(await valid(), true)
+    const pending = sheet.waitForEvent("download")
+    await sheet.getByRole("button", { name: "Download notes" }).click()
+    const file = await pending
+    assert.equal(file.suggestedFilename(), "regional-test-only-speech.json")
+    const record = await json(await file.createReadStream())
+    assert.ok(Number.isFinite(record.seconds) && record.seconds >= 0)
+    assert.equal(record.confidence, null)
+    assert.equal(record.observations.filter(row => row.outcome === "Untested").length, 7)
+    assert.deepEqual(record.observations.filter(row => row.outcome !== "Untested"),
+      [{ task: "eviction", outcome: "Blocked", notes: "test note" }])
+    await expect(sheet.getByRole("status")).toContainText("Untested tasks: 7")
+    assert.ok(await sheet.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  } finally {
+    await sheet.close()
+  }
 }

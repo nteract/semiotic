@@ -1,0 +1,204 @@
+// Diagnostic controls only. Graduation skips timing decisions for identical modules.
+import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import {
+  families, frame, rankingFrame, recipeFrame, refinementFrame,
+  type RegisteredFamily, type Request
+} from "../graduation/fixtures.mts"
+import { additionalFrame, additionalRecipes, chainRecipes } from "../graduation/recipe-controls.mts"
+import { sampling, equivalenceAllowance } from "../graduation/scorecard.mts"
+import { inspect } from "../graduation/metrics.mts"
+import { moduleName, wasm } from "../graduation/wasm.mts"
+import { corpus, plot } from "../graduation/chart-solvers/corpus.mjs"
+
+type Fixture = {
+  id: string
+  family: RegisteredFamily
+  input: (expanded: boolean) => Request
+  inspectChart?: (scene: Request, expanded: boolean) => void
+  control?: boolean
+}
+
+// The JS corpus exports heterogeneous tuples without TypeScript annotations.
+type ChartCase = [string, (expanded: boolean) => Request, NonNullable<Fixture["inspectChart"]>]
+
+export const fixtures: Fixture[] = [
+  ...families.map(family => ({ id: family, family, input: (more: boolean) => frame(family, more) })),
+  { id: "supplied", family: "matrix", input: rankingFrame, control: true },
+  ...chainRecipes.map(chart => ({ id: chart, family: "physics" as const, control: true,
+    input: (more: boolean) => recipeFrame(chart, more) })),
+  ...additionalRecipes.map(chart => ({ id: chart, family: "physics" as const, control: true,
+    input: (more: boolean) => additionalFrame(chart, more) })),
+  { id: "refinement", family: "layered-dag", input: refinementFrame },
+  ...(corpus as ChartCase[]).map(([chart, data, inspectChart]) => ({
+    id: "chart/" + chart, family: "chart-solvers" as const, inspectChart,
+    input: (more: boolean) => ({ plot, chart, data: data(more) })
+  }))
+]
+
+export function digest(bytes: Buffer | string) {
+  return createHash("sha256").update(bytes).digest("hex")
+}
+
+const charts = "semiotic4_chart_solvers.wasm"
+export const moduleNames = [...new Set([...families.map(moduleName), charts])]
+export function binaries(dir: string) {
+  return Object.fromEntries(moduleNames.map(name =>
+    [name, digest(readFileSync(join(dir, name)))]))
+}
+
+// Match graduation/chart-solvers/check.mjs. Only the call into Rust is timed.
+function chartSolver(dir: string) {
+  const module = new WebAssembly.Module(readFileSync(join(dir, charts)))
+  const engine = new WebAssembly.Instance(module).exports as {
+    memory: WebAssembly.Memory
+    feed_input(n: number): number
+    solve_chart(): number
+    feed_output_ptr(): number
+    feed_output_len(): number
+  }
+  return (input: Request) => {
+    const bytes = Buffer.from(JSON.stringify(input))
+    return (expected?: Buffer) => {
+      const ptr = engine.feed_input(bytes.length)
+      assert.ok(ptr)
+      new Uint8Array(engine.memory.buffer, ptr, bytes.length).set(bytes)
+      const start = process.hrtime.bigint()
+      const status = engine.solve_chart()
+      const elapsed = Number(process.hrtime.bigint() - start)
+      const output = Buffer.from(engine.memory.buffer, engine.feed_output_ptr(), engine.feed_output_len())
+      if (status) throw Error(output.toString("utf8"))
+      if (!expected) return Buffer.from(output)
+      assert.ok(expected.equals(output), "Nondeterministic chart output")
+      return elapsed
+    }
+  }
+}
+
+export function percentiles(samples: number[], percentile: number) {
+  samples.sort((a, b) => a - b)
+  return { p50: samples[Math.ceil(samples.length / 2) - 1], p99: samples[Math.ceil(samples.length * percentile) - 1] }
+}
+
+export function order(trial: number) {
+  assert.ok(Number.isSafeInteger(trial) && trial >= 0)
+  const expandedFirst = Boolean(trial & 1)
+  const candidateFirst = Boolean(trial & 2)
+  return { expandedFirst, candidateFirst, slowFirst: expandedFirst !== candidateFirst }
+}
+
+export function measure(dir: string, trial: number, slow: boolean) {
+  const { expandedFirst, candidateFirst } = order(trial)
+  const engines = [chartSolver(dir), chartSolver(dir)]
+  return fixtures.flatMap(({ id, family, input, inspectChart, control }) => {
+    const schedule = sampling(family, control)
+    const frames = [expandedFirst, !expandedFirst]
+    const inputs = frames.map(input)
+    const runs = (family === "chart-solvers" ? engines : [wasm(dir, family), wasm(dir, family)])
+      .map(prepare => inputs.map(request => prepare(request)))
+    const expected = inputs.map((request, i) => {
+      const bytes = runs[0][i]() as Buffer
+      assert.deepEqual(runs[1][i](), bytes, id)
+      const scene = JSON.parse(bytes.toString("utf8"))
+      if (inspectChart) inspectChart(scene, frames[i])
+      else if (family !== "chart-solvers") assert.deepEqual(inspect(family, request, scene).hardViolations, [], id)
+      return bytes
+    })
+    const samples = runs.map(() => frames.map(() => [] as number[]))
+    // The headless chart gate completes one snapshot before starting the next.
+    // The other gates interleave snapshots on every iteration.
+    const batches = family === "chart-solvers" ? [[0], [1]] : [[0, 1]]
+    for (const batch of batches) {
+      for (const timed of [false, true]) {
+        const count = timed ? schedule.samplesPerFrame : schedule.warmupPerFrame
+        for (let i = 0; i < count; i++) for (let j = 0; j < batch.length; j++) {
+          const fi = batch[(i + j) % batch.length]
+          for (let k = 0; k < 2; k++) {
+            const side = (i + k + Number(candidateFirst)) % 2
+            const solve = runs[side][fi]
+            let ns = solve(expected[fi]) as number
+            if (slow && side === 1) ns += solve(expected[fi]) as number
+            if (timed) samples[side][fi].push(ns)
+          }
+        }
+      }
+    }
+    return frames.map((expanded, fi) => {
+      const [base, candidate] = samples.map(side => {
+        assert.equal(side[fi].length, schedule.samplesPerFrame)
+        return percentiles(side[fi], schedule.percentile)
+      })
+      return { id, expanded, input: digest(JSON.stringify(inputs[fi])), output: digest(expected[fi]),
+        samples: schedule.samplesPerFrame, base, candidate }
+    })
+  })
+}
+
+type Result = ReturnType<typeof measure>
+export type Pair = ReturnType<typeof order> & {
+  trial: number
+  revision: string
+  modules: Record<string, string>
+  runner: { node: string, platform: string, cpu: string, os: string, arch: string, image?: string }
+  same: Result
+  doubleSolve: Result
+}
+
+// Count a run once if any gated snapshot flags. A single bad tail can
+// account for a failed run even when the overall frame rate looks good.
+export function summarize(pairs: Pair[]) {
+  assert.ok(pairs.length > 0 && pairs.length % 4 === 0, "Use balanced groups of four trials")
+  const reference = pairs[0]
+  assert.match(reference.revision, /^[0-9a-f]{40}$/)
+  assert.deepEqual(Object.keys(reference.modules).sort(), [...moduleNames].sort())
+  for (const hash of Object.values(reference.modules)) assert.match(hash, /^[0-9a-f]{64}$/)
+  const rows = fixtures.flatMap(({ id, family, control, input }) => [false, true].map(expanded => ({
+    id, expanded, family, gated: id !== "refinement", allowance: equivalenceAllowance(family),
+    ...sampling(family, control), input: digest(JSON.stringify(input(expanded))), output: "",
+    same: 0, doubleSolve: 0
+  })))
+  const keys = new Map(rows.map(row => [row.id + "/" + row.expanded, row]))
+  assert.equal(keys.size, rows.length)
+  const runs = pairs.map((pair, i) => {
+    assert.equal(pair.trial, i, "Missing or repeated trial")
+    const { expandedFirst, candidateFirst, slowFirst } = pair
+    assert.deepEqual({ expandedFirst, candidateFirst, slowFirst }, order(i), "Incorrect trial order")
+    for (const key of ["node", "platform", "cpu", "os", "arch"] as const)
+      assert.ok(typeof pair.runner[key] === "string" && pair.runner[key].trim(), "Missing runner " + key)
+    assert.equal(pair.revision, reference.revision)
+    assert.deepEqual(pair.modules, reference.modules)
+    const counts = { same: 0, doubleSolve: 0 }
+    for (const mode of ["same", "doubleSolve"] as const) {
+      const seen = new Set()
+      for (const frame of pair[mode]) {
+        assert.equal(typeof frame.expanded, "boolean")
+        const key = frame.id + "/" + frame.expanded
+        const row = keys.get(key)
+        assert.ok(row && !seen.has(key), "Unknown or repeated frame " + key)
+        seen.add(key)
+        assert.equal(frame.samples, row.samplesPerFrame)
+        assert.equal(frame.input, row.input)
+        assert.match(frame.output, /^[0-9a-f]{64}$/)
+        if (!row.output) row.output = frame.output
+        assert.equal(frame.output, row.output, "Changed output for " + key)
+        for (const { p50, p99 } of [frame.base, frame.candidate]) {
+          assert.ok(Number.isSafeInteger(p50) && Number.isSafeInteger(p99) && p50 > 0 && p99 >= p50)
+        }
+        if (frame.candidate.p99 > frame.base.p99 * row.allowance) {
+          row[mode]++
+          if (row.gated) counts[mode]++
+        }
+      }
+      assert.equal(seen.size, rows.length, "Incomplete run")
+    }
+    return { trial: i, expandedFirst, candidateFirst, slowFirst, ...counts }
+  })
+  const gated = rows.filter(row => row.gated)
+  const totals = (mode: "same" | "doubleSolve") => ({
+    flaggedFrames: runs.reduce((n, run) => n + run[mode], 0), frames: gated.length * runs.length,
+    flaggedRuns: runs.filter(run => run[mode] > 0).length, runs: runs.length
+  })
+  return { same: totals("same"), doubleSolve: totals("doubleSolve"), runs, rows }
+}

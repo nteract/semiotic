@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Regional dashboard · Observer notes</title>
+<style>
+  body { max-width: 41rem; padding: 1rem; margin: auto; font: 1rem/1.5 system-ui, sans-serif; color: #153433; background: #fafcf9 }
+  h1, h2 { line-height: 1.15 }
+  fieldset { min-width: 0; margin: 1.5rem 0; border: 1px solid #98aba8; padding: 1rem; background: white }
+  legend { font-weight: 700 }
+  label { display: block; margin-block: .6rem }
+  input:not([type=checkbox]), select, textarea, button { box-sizing: border-box; max-width: 100%; font: inherit; padding: .45rem; border-radius: .3rem; border: 1px solid #54706d }
+  input:not([type=checkbox]), textarea, select { width: 100%; display: block; color: inherit; background: white }
+  button { background: #145251; color: white; cursor: pointer }
+  :focus-visible { outline: 3px solid #b44a0b; outline-offset: 3px }
+</style>
+<main>
+  <h1>Regional dashboard</h1>
+  <p>Observer only. Use one sheet per pass. Ask permission first. Leave out names and identifying details.
+    This file works offline. Download the notes before closing it.</p>
+  <form autocomplete="off">
+    <fieldset>
+      <legend>Session</legend>
+      <label><input name="permission" type="checkbox" required> The participant agreed to these notes.</label>
+      <label>Anonymous code <input name="code" required pattern="[A-Za-z0-9_\-]{1,32}" title="Use up to 32 letters, digits, hyphens or underscores"></label>
+      <label>Pass
+        <select name="pass" required>
+          <option value="">Choose a pass</option>
+          <option value="phone">Physical phone</option>
+          <option value="speech">Screen reader with participant</option>
+          <option value="return">Later visit</option>
+        </select>
+      </label>
+      <label>Build revision and page URL without private parameters <input name="build" required></label>
+      <label>Device, OS, browser, assistive technology and versions, input, orientation and text size
+        <textarea name="setup" required rows="2"></textarea>
+      </label>
+    </fieldset>
+    <h2>First reading</h2>
+    <p>On a return visit, ask before reopening the chart. Note the time since the first visit.</p>
+    <button id="timer" type="button">Start first answer timer</button>
+    <label>Seconds to first answer <input type="number" min="0" step="any" name="seconds"></label>
+    <label>Confidence from 1 to 5 <input type="number" min="1" max="5" name="confidence"></label>
+    <h2>Observations</h2>
+    <p>Keep the first answer, where it came from, help given and corrections. For speech, quote the words heard or note silence and repetition. For touch, describe gestures and barriers.</p>
+    <div id="tasks"></div>
+    <label>Follow-up and reasons for any skipped steps <textarea name="followUp" rows="3"></textarea></label>
+    <button type="submit">Download notes</button>
+    <p role="status"></p>
+  </form>
+</main>
+<script>
+  const form = document.querySelector("form")
+  const timer = document.getElementById("timer")
+  let start
+  timer.onclick = () => {
+    if (start === undefined) {
+      start = performance.now()
+      timer.textContent = "Stop at first answer"
+    } else {
+      form.elements.seconds.value = ((performance.now() - start) / 1000).toFixed(1)
+      timer.textContent = "First answer timed"
+      timer.disabled = true
+    }
+  }
+
+  const tasks = {
+    reading: "Leader, difference and source of the answer",
+    locks: "One lock, both, then clear. What changed?",
+    correction: "Pin, refund, new lead and location of the order",
+    filters: "Date range, South, reset dates and surviving pin",
+    details: "Find, dismiss and revisit after rotation or larger text",
+    eviction: "Focus and announcement when South day 3 disappears",
+    transfer: "Trace a different total and explain the relationships",
+    delivery: "Library delivery challenge and any revised answer"
+  }
+  const list = document.getElementById("tasks")
+  for (const [id, prompt] of Object.entries(tasks)) {
+    const group = document.createElement("fieldset")
+    group.innerHTML = `<legend>${prompt}</legend>
+      <label>Outcome<select name="${id}">
+        <option>Untested</option><option>Independent</option><option>Assisted</option><option>Blocked</option>
+      </select></label>
+      <label>Observation<textarea name="${id}Notes" rows="3"></textarea></label>`
+    const note = group.querySelector("textarea")
+    group.querySelector("select").onchange = event => { note.required = event.target.value !== "Untested" }
+    list.append(group)
+  }
+
+  form.onsubmit = event => {
+    event.preventDefault()
+    const data = Object.fromEntries(new FormData(form))
+    const observations = Object.keys(tasks).map(task => ({
+      task, outcome: data[task], notes: data[task + "Notes"]
+    }))
+    const { code, pass, build, setup, seconds, confidence, followUp } = data
+    const record = { code, pass, build, setup, savedAt: new Date().toISOString(),
+      seconds: seconds ? Number(seconds) : null, confidence: confidence ? Number(confidence) : null,
+      observations, followUp }
+    const link = document.createElement("a")
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }))
+    link.download = "regional-" + code + "-" + pass + ".json"
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+    const skipped = observations.filter(row => row.outcome === "Untested").length
+    document.querySelector("[role=status]").textContent = "Download requested. Untested tasks: " + skipped + "."
+  }
+</script>
+</html>

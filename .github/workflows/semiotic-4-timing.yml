@@ -1,0 +1,88 @@
+name: Semiotic 4 timing controls
+
+on:
+  pull_request:
+    branches: [experiment/semiotic-4-rust-lean]
+    paths:
+      - .github/workflows/semiotic-4-timing.yml
+      - experiments/semiotic-4/scripts/*release-timing.mts
+      - experiments/semiotic-4/tooling/release-timing.test.mts
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v4-controls-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - name: Build one copy of the release WASM for all controls
+        run: bash experiments/semiotic-4/graduation/build-wasm.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/controls"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: timing-wasm
+          path: ${{ runner.temp }}/controls/*.wasm
+          if-no-files-found: error
+
+  measure:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: timing-wasm
+          path: wasm
+      - name: Measure both controls on this runner
+        run: node experiments/semiotic-4/scripts/measure-release-timing.mts pair wasm ${{ matrix.trial }} pair-${{ matrix.trial }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: timing-pair-${{ matrix.trial }}
+          path: pair-${{ matrix.trial }}.json
+          if-no-files-found: error
+
+  report:
+    needs: measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: timing-pair-*
+          merge-multiple: true
+          path: trials
+      - name: Report false alarms and slowdown detections without changing graduation
+        shell: bash
+        run: node experiments/semiotic-4/scripts/measure-release-timing.mts summary timing-report.json trials/pair-*.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: semiotic-4-timing-controls
+          path: timing-report.json
+          if-no-files-found: error
