@@ -598,3 +598,36 @@ fn a_solver_refusal_keeps_its_kind_in_the_native_code() {
         );
     }
 }
+
+#[test]
+fn sample_projections_keep_rank_readings_and_fitted_geometry() {
+    let samples: Vec<_> = [1, 2, 3, 4, 80]
+        .iter()
+        .map(|v| json!({"id":v.to_string(),"value":v}))
+        .collect();
+    for orientation in ["vertical", "horizontal", "radial"] {
+        for kind in ["violin", "box"] {
+            let mut data = json!({"groups":[{"id":"A","samples":samples}],"orientation":orientation,"valueExtent":[0,90]});
+            if kind == "violin" {
+                data["showIQR"] = json!(true);
+            } else {
+                data["outlierRadius"] = json!(6);
+            }
+            let chart = render_chart(input(kind, data).to_string().as_bytes()).unwrap();
+            assert!(mark_tag(&chart.svg, "median").contains(" stroke="));
+            let median = chart
+                .semantic_scene
+                .table
+                .rows
+                .iter()
+                .find(|r| r.id == json!(["median", ["A"]]).to_string())
+                .unwrap();
+            assert_eq!(median.cells[1].as_f64(), Some(3.));
+            if kind == "violin" {
+                assert!(mark_tag(&chart.svg, "density").contains("fill-opacity=\"0.35\""));
+            } else {
+                assert!(chart.svg.contains("r=\"6\""));
+            }
+        }
+    }
+}

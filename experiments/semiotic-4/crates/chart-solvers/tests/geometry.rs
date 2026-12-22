@@ -377,3 +377,93 @@ fn a_refusal_names_its_kind_and_keeps_its_sentence() {
         assert_eq!(solve(&bytes).err().unwrap().refusal(), Refusal::Malformed);
     }
 }
+
+#[test]
+fn projected_distributions_preserve_bounds_identities_and_empty_bands() {
+    let groups = json!([{"id":"A","samples":[{"id":"low","value":-1},{"id":"high","value":1}]},
+        {"id":"empty","samples":[]}]);
+    for chart in ["dot", "swarm", "box", "violin"] {
+        let mut data = json!({"groups":groups,"valueExtent":[-2,2],"orientation":"horizontal"});
+        let across = scene(chart, data.clone());
+        let marks = across["marks"].as_array().unwrap();
+        assert!(marks.iter().all(|m| m["key"][0] == "A"));
+        assert_eq!(across["scales"][0]["domain"], json!([-2., 2.]));
+        if chart == "dot" || chart == "swarm" {
+            assert_eq!(marks[0]["x"], 61.5);
+            assert_eq!(marks[0]["y"], 40.);
+            assert_eq!(marks[1]["x"], 178.5);
+        }
+        data["orientation"] = json!("radial");
+        let polar = scene(chart, data.clone());
+        assert_eq!(polar["marks"].as_array().unwrap().len(), marks.len());
+        for (i, m) in marks.iter().enumerate() {
+            assert_eq!(polar["marks"][i]["key"], m["key"]);
+            assert_eq!(polar["marks"][i]["role"], m["role"]);
+        }
+        if chart == "box" {
+            assert_eq!(polar["marks"][1]["shape"], "sector");
+            assert_eq!(polar["marks"][1]["inner"], 42.5);
+            assert_eq!(polar["marks"][1]["outer"], 57.5);
+        }
+        data["groups"] = json!([]);
+        assert_eq!(scene(chart, data.clone())["scales"], polar["scales"]);
+        data["groups"] = groups.clone();
+        for bad in [
+            json!([0, 1]),
+            json!([2, 2]),
+            json!([2, 0]),
+            json!([-1e110, 1]),
+        ] {
+            data["valueExtent"] = bad;
+            assert!(solve(&request(chart, data.clone())).is_err());
+        }
+    }
+}
+
+#[test]
+fn radial_swarm_cannot_collide_across_the_seam() {
+    let groups:Vec<Value>=(0..4).map(|i|json!({"id":i.to_string(),"samples":[
+        {"id":"a","value":0},{"id":"b","value":0},{"id":"c","value":0},{"id":"d","value":0.01}
+    ]})).collect();
+    let data = json!({"groups":groups,"orientation":"radial","valueExtent":[0,1],"radius":2});
+    let swarm = scene("swarm", data);
+    let points: Vec<_> = swarm["marks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| (m["x"].as_f64().unwrap(), m["y"].as_f64().unwrap()))
+        .collect();
+    assert_eq!(points.len(), 16);
+    for (i, &(x, y)) in points.iter().enumerate() {
+        let r = if i % 4 == 3 { 22.56 } else { 22. };
+        assert!(((x - 120.).hypot(y - 80.) - r).abs() < 1e-8);
+        assert!(points[..i]
+            .iter()
+            .all(|&(a, b)| (a - x).hypot(b - y) >= 4. - 1e-8));
+    }
+}
+
+#[test]
+fn violin_ranks_and_outlier_options_stay_local_to_their_chart() {
+    let samples: Vec<_> = [1, 2, 3, 4, 80]
+        .iter()
+        .map(|n| json!({"id":n.to_string(),"value":n}))
+        .collect();
+    let mut data = json!({"groups":[{"id":"A","samples":samples}],"bins":25,"showIQR":true});
+    let result = scene("violin", data.clone());
+    assert_eq!(result["marks"][0]["points"].as_array().unwrap().len(), 52);
+    assert_eq!(result["marks"][1]["role"], "quartiles");
+    assert_eq!(result["marks"][2]["role"], "median");
+    assert!(solve(&request("box", data.clone())).is_err());
+    for bins in [0, 1, 129] {
+        data["bins"] = json!(bins);
+        assert!(solve(&request("violin", data.clone())).is_err());
+    }
+    let mut data = json!({"groups":[{"id":"A","samples":samples}],"outlierRadius":7.});
+    assert_eq!(scene("box", data.clone())["marks"][5]["radius"], 7.);
+    assert!(solve(&request("dot", data.clone())).is_err());
+    data["showOutliers"] = json!(false);
+    let hidden = scene("box", data);
+    assert_eq!(hidden["marks"].as_array().unwrap().len(), 5);
+    assert_eq!(hidden["scales"][0]["domain"], json!([1., 80.]));
+}

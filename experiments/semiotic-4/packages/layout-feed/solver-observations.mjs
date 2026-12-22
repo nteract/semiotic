@@ -60,14 +60,14 @@ function distributionReadings(chart, data, format) {
     if (!samples.length) return [id, undefined]
     const { lower, upper, median, q1, q3, min, max } = boxStatistics(samples)
     let ranks
-    if (chart === "box") {
+    if (chart === "box" || (chart === "violin" && data.showIQR)) {
       const lo = rankIds(samples, { value: lower }), hi = rankIds(samples, { value: upper })
       ranks = { lower: lo, upper: hi, median: rankIds(samples, median), whisker: [...new Set([...lo, ...hi])],
         quartiles: [...new Set([...rankIds(samples, q1), ...rankIds(samples, q3)])] }
     }
     return [id, { samples: indexById(samples), ranks, values: { lower, upper, median: median.value,
       whisker: range(lower, upper), quartiles: range(q1.value, q3.value), density: samples.length },
-      formatted: format && chart === "box" ? { whisker: () => range(lower, upper, format), quartiles: () => range(q1.value, q3.value, format) } : {},
+      formatted: format && ranks ? { whisker: () => range(lower, upper, format), quartiles: () => range(q1.value, q3.value, format) } : {},
       density: chart === "violin" ? () => "samples, range " + range(min, max, format) : undefined }]
   }))
   return ({ role, key: [id, sample] }) => {
@@ -75,7 +75,7 @@ function distributionReadings(chart, data, format) {
     const value = sample === undefined ? group.values[role] : group.samples.get(sample).value
     const row = reading(id + " · " + role + (sample === undefined ? "" : " " + sample), value,
       role === "density" ? group.density : "", id)
-    const members = sample !== undefined ? [sample] : group.ranks ? group.ranks[role] : [...group.samples.keys()]
+    const members = sample !== undefined ? [sample] : group.ranks?.[role] ?? [...group.samples.keys()]
     return [{ ...row, members, formatted: group.formatted[role] }]
   }
 }

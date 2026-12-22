@@ -44,6 +44,6 @@ export function prepareBoxPlot<Row extends object>(options: {
   unit: string
   /** Omit for all observations. An empty array includes none. */
   includeIds?: readonly string[]
-  /** Reserve room for outliers at both ends. Must be less than half the plot height. */
+  /** Reserve room for outliers at both ends. Must be less than half the available value span. */
   inset?: number
 }): { data: BoxSamples; trace: BoxTrace }

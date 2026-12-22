@@ -64,6 +64,17 @@ pub(super) fn region_color(
 
 impl Drawing<'_> {
     fn bands(&self, horizontal: bool) -> Value {
+        // Category slots belong to the submitted groups, including empty
+        // groups and asymmetric swarms. Their ink need not be centered.
+        if let Some(groups) = self.data["groups"].as_array() {
+            let span = if horizontal {
+                self.plot.height
+            } else {
+                self.plot.width
+            };
+            return band(if horizontal {"left"} else {"bottom"}, groups.iter().enumerate().map(|(i,g)|
+                json!({"label":g["id"],"at":span*(i as f64+0.5)/groups.len() as f64})).collect());
+        }
         let mut spans: HashMap<&str, (f64, f64)> = HashMap::new();
         for mark in &self.scene.marks {
             let b = geometry::bounds(&mark.shape);
@@ -92,6 +103,9 @@ impl Drawing<'_> {
 
     fn axes(&self) -> Vec<Value> {
         let mut axes = Vec::new();
+        if self.data["orientation"] == "radial" {
+            return axes;
+        }
         let rows = list(&self.data["rows"]);
         let series = list(&self.data["series"]);
         let mut scales = self
@@ -174,7 +188,8 @@ impl Drawing<'_> {
                 | "donut"
                 | "funnel"
                 | "radar"
-        ) {
+        ) || self.data["orientation"] == "radial"
+        {
             let entries = groups
                 .iter()
                 .filter(|g| !g.is_empty())

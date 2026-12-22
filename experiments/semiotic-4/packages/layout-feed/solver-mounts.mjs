@@ -56,6 +56,7 @@ function tooltip(row) {
 
 function prepare(chart, scene, data, win, ctx, family, sizes, format) {
   const items = [], rows = [], semantics = [], groups = new Map()
+  for (const { id } of data.groups ?? []) groups.set(id, groups.size)
   const observations = solverObservations(chart, data, scene, format)
   let low = Infinity, high = -Infinity
   const regions = new Map()
@@ -65,7 +66,8 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
     regions.set(region.id, index)
   })
   for (const mark of scene.marks) {
-    const item = solverGeometry(win.Path2D, mark, sizes)
+    const item = solverGeometry(win.Path2D, mark,
+      mark.role === "outlier" && data.outlierRadius != null ? undefined : sizes)
     const readings = observations(mark)
     item.first = rows.length
     const group = readings[0]?.group
@@ -75,6 +77,7 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
     item.plain = seriesColor(item.series)
     if (chart === "area") item.alpha = .65
     // The median uses the same series ink as the box.
+    if (mark.role === "density" && data.showIQR && mark.closed) item.alpha = .35
     if (mark.role === "quartiles") item.alpha = .2
     if (mark.role === "track" || mark.role === "cost-ring") item.plain = "#a9b7bc"
     if (mark.role === "tile") item.plain = group === "0" ? "#adced0" : "#cddfdd"
