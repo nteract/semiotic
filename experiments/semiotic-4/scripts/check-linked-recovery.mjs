@@ -94,6 +94,21 @@ async function restoreTypedIds() {
       }
     }
     group = await show([8, 7, 9], true)
+    surface().focusMark(7)
+    // Replacing the painted surface can produce all three events with
+    // no pointer motion. The reader is still using the keyboard.
+    const plot = surface().element
+    const canvas = plot.querySelector("canvas")
+    const { left, top } = plot.getBoundingClientRect()
+    const point = { clientX: left + 1, clientY: top + 1, bubbles: true }
+    plot.dispatchEvent(new PointerEvent("pointerout", { ...point, relatedTarget: canvas }))
+    canvas.dispatchEvent(new PointerEvent("pointerover", { ...point, relatedTarget: plot }))
+    canvas.dispatchEvent(new PointerEvent("pointermove", point))
+    if (chart().state().focused?.sourceId !== 7) throw Error("Stationary pointer displaced keyboard focus")
+    canvas.dispatchEvent(new PointerEvent("pointermove", { ...point, clientX: left + 4 }))
+    if (chart().state().focused) throw Error("Real motion did not resume pointer inspection")
+    group = await show([8, 7, 9], true)
+    if (chart().state().focused?.sourceId !== 7) throw Error("Pointer inspection lost the keyboard cursor")
     surface().tableFocus.restore(7)
     group = await show([7, 8])
     if (surface().tableFocus.read(document.activeElement) !== 7) throw Error("Restored an internal handle")
