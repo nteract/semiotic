@@ -60,15 +60,16 @@ export function networkCanvasView(container, { name, title, description, width, 
   canvas.setAttribute("aria-hidden", "true")
   const context = bitmap.getContext("2d")
   if (!context) throw new Error("A Canvas 2D context is required")
-  // A chart nobody can point at has no tooltip to build.
-  const tooltip = readable && frame.tooltip !== false ? createTooltip(plot, {
+  // Even with host-rendered tooltips, the shared controller listens for
+  // Escape during hover so linked previews can close with focus elsewhere.
+  const tooltip = readable ? createTooltip(plot, {
     observations: frame.observations,
     idPrefix: "semiotic-" + name + "-tip-",
     plain: "padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1",
     onDismiss() { move(-1) }
   }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
   plot.append(canvas)
-  if (tooltip.element) plot.append(tooltip.element)
+  if (tooltip.element && frame.tooltip !== false) plot.append(tooltip.element)
   const legend = legendInteraction === "highlight" && frame.legend && !inline
     ? seriesLegend(plot, title, paint) : undefined
   if (legend) root.append(legend.element)

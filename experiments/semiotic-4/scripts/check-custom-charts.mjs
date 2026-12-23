@@ -44,7 +44,7 @@ async function exerciseLayers(page, renderer) {
     const other = await mountPlot(plot, {
       plot: { width: 360, height: 150 }, data: [{ id: "reading", x: 1, y: 2 }], axes: false,
       mark: (_, { base }) => ({ drawing: base, hitArea: area }),
-    }, { renderer, embedded: true })
+    }, { renderer, embedded: true, tooltip: false })
     other.layer().append("comparison")
     window.layerTest = { root, network, other, label, activations }
     return network.contributorFrame().marks
@@ -115,6 +115,10 @@ async function exerciseLayers(page, renderer) {
   await root.locator('[data-plot] > [role="group"] > ' + renderer + ':not([data-furniture])')
     .hover({ position: { x: 26, y: 25 } })
   assert.equal(await page.evaluate(() => window.layerTest.other.state().hovered?.id), "reading")
+  assert.equal(await root.locator('[data-plot] [role="tooltip"]').count(), 0)
+  // The Network button still has focus. Escape also clears the Plot preview.
+  await page.keyboard.press("Escape")
+  assert.equal(await page.evaluate(() => window.layerTest.other.state().hovered), null)
   assert.equal(await page.evaluate(() => {
     const { root, network, other } = window.layerTest
     other.dispose()
