@@ -25,7 +25,7 @@ For a new chart start with [Dispatch ports](../../../../docs/src/v4/CustomCharts
 
 [The route list](routes.spec.mts) names the expected layouts on **38 pages in 49 states**. It checks the V4 surface, visible content, keyboard reading and dismissal for each expected chart. One literal GoFish diagram has no datum and must expose no targets. The route list includes both Gestalt chapters, six network visualization chapters including a matrix switch, all six GoFish displays, the Atlas acceptance lab, the network view of Plane Day, and the tool path in Insight Forge. Add new mounted examples here, including controls needed to reach them.
 
-A [focused interaction test](activation.spec.mts) checks keyboard focus and activation on straight and curved edges, including the change from hover to focus on the same edge and repeated activation of an empty area.
+A [focused interaction test](activation.spec.mts) checks keyboard focus and activation on straight and curved edges, including the change from hover to focus on the same edge, a corrected datum under a stationary pointer, SVG edge placement and repeated activation of an empty area.
 
 The same run includes [16 original browser suites](playwright.config.mts) with 57 scenarios. These check real node and edge tooltips, selection and layout changes, responsive and mobile layouts, focus retention, accessible alternatives and the pages' existing exports. The novel network lab switches between custom and standard charts. Only the custom network views change engines. The two Flow Circuit pages use the physics frame. A mention of NetworkCustomChart in a code block or a static SVG alone does not count as a mounted example.
 

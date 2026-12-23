@@ -14,6 +14,11 @@ test("focus and activation use the edge geometry after a pointer reading", async
   await expect(tip).toContainText("At 110,30")
   await surface.hover({ position: { x: 42, y: 30 } })
   await expect(host).toHaveAttribute("data-event", "hover pointer 42,30")
+  await expect(tip).toContainText("Original At 42,30")
+  // Keep the pointer still across a correction that retains the same ID.
+  await page.getByRole("button", { name: "Correct edge" }).evaluate(button => (button as HTMLButtonElement).click())
+  await expect(tip).toContainText("Updated At 42,30")
+  await expect(frame.locator('[data-plot-layer="background"] line')).toBeAttached()
   await group.press("Home")
   await expect(host).toHaveAttribute("data-event", "focus keyboard 110,30")
   await group.press("Enter")

@@ -101,7 +101,7 @@ export default React.forwardRef(function RecipeFrame(props, ref) {
     const element = host.current
     const { props, drawing, width, height } = live.current
     const { title, description, renderAs } = props
-    let last, lastInput
+    let lastReading, lastInput
     const hitFor = (id, input) => {
       const row = live.current.drawing.records.get(id)
       if (!row) return null
@@ -112,13 +112,17 @@ export default React.forwardRef(function RecipeFrame(props, ref) {
     }
     const onChange = state => {
       const { props } = live.current
-      const id = (state.hovered ?? state.focused)?.id
+      if (props.enableHover === false) return
+      const reading = state.hovered ?? state.focused
       const input = state.focused ? "keyboard" : state.hovered ? "pointer" : undefined
-      if (props.enableHover === false || (last === id && lastInput === input)) return
-      last = id
-      lastInput = input
-      const hit = hitFor(id, input)
+      // A reset can replace a datum under a stationary pointer. Refresh
+      // the tooltip even if the visible reading and focus mode are unchanged.
+      const hit = hitFor(reading?.id, input)
       hover.set(hit)
+      if (lastInput === input && lastReading?.id === reading?.id &&
+        (!reading || reading.cells.every((cell, i) => cell === lastReading.cells[i]))) return
+      lastReading = reading
+      lastInput = input
       props.customHoverBehavior?.(hit, state.focused ? { type: "focus", inputType: "keyboard" } : undefined)
     }
     const onActivate = (reading, inputType) => live.current.props.customClickBehavior?.(

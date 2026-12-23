@@ -115,7 +115,7 @@ export function drawRecipe(layout, selection) {
     // a point target without inventing a visible segment.
     const coincident = type === "line" && item.x1 === item.x2 && item.y1 === item.y2
     const drawing = !coincident && visible && !complex ? { ...shape, fill, stroke, strokeWidth: width, dash } : []
-    if (complex) art.push(jsx())
+    if (complex) (edge ? under : art).push(jsx())
     const pointer = !edge || result.edgeHitTesting !== false && item.interactive !== false
     let hitArea = coincident ? { shape: "point", x: item.x1, y: item.y1, radius: Math.max(3, width / 2) } :
       line ? { ...shape, fill: "none", stroke: "edge", strokeWidth: Math.max(12, width) } :
