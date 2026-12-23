@@ -83,7 +83,9 @@ export function networkCanvasView(container, { name, title, description, width, 
     status.style.cssText = unseen
     root.append(status)
   }
-  let summary, table
+  const listeners = new win.AbortController()
+  const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal })
+  let summary, table, tableSource
   if (!inline) {
     summary = doc.createElement("p")
     const details = doc.createElement("details")
@@ -97,11 +99,14 @@ export function networkCanvasView(container, { name, title, description, width, 
         if (index >= 0) choose(index)
       }
     })
+    // A retained framework view can receive a new formatter while the
+    // disclosure is closed. Read the current page again when it opens.
+    if (Object.keys(frame.format).length) on(details, "toggle", () => {
+      if (details.open && tableSource) table.prepare(tableSource)()
+    })
     details.append(toggle, table.element)
     root.append(summary, details)
   }
-  const listeners = new win.AbortController()
-  const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal })
   // A camera can hide the selected mark. Only a change in the chosen
   // record should replace or clear a pin in a linked view.
   const selections = new win.EventTarget()
@@ -426,11 +431,12 @@ export function networkCanvasView(container, { name, title, description, width, 
         if (plot.getAttribute("aria-label") !== named) plot.setAttribute("aria-label", named)
       } else {
         if (summary.textContent !== text) summary.textContent = text
-        table.prepare({ caption: title + " data", columns: dataTable.columns, total: tableRows.length,
+        tableSource = { caption: title + " data", columns: dataTable.columns, total: tableRows.length,
           rows: (offset, limit) => tableRows.slice(offset, offset + limit).map(mark => ({
             id: mark.id, cells: dataTable.cells(mark).map(String),
             selectable: mark.selectable !== false && (tableRows === next || Boolean(mark.shape))
-          })) })()
+          })) }
+        table.prepare(tableSource)()
       }
       paint()
       annotate()
@@ -457,6 +463,7 @@ export function networkCanvasView(container, { name, title, description, width, 
       listeners.abort()
       layer?.dispose()
       legend?.dispose()
+      tableSource = undefined
       table?.dispose()
       tooltip.dispose()
       root.remove()

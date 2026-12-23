@@ -199,7 +199,6 @@ async function open(network, request, options, container) {
     view = networkCanvasView(container, { name: chart, title, description, ...plot, frame,
       drawSvg: vector && ((...args) => vector(current, ...args)),
       columns: current.columns, cells: words, tip: text,
-      dataTable: { columns: current.columns, cells: row => row.cells.map(value => value ?? "") },
       semantics: semanticScene, legendInteraction,
       draw: (...args) => draw(current, ...args), emphasize: (...args) => emphasize(current, ...args),
       pick: (ctx, x, y) => pick(current, ctx, x, y, view.look) })

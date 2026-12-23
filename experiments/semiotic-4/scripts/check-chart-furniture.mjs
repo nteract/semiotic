@@ -435,7 +435,7 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       if (request.data.normalize || kind === "violin") assert.doesNotMatch(measured.text, /USD/, kind)
       else assert.match(measured.text, /USD /, kind + " formats table values")
     }
-    const live = ["difference", "geo-frame", "geo-custom-chart"].includes(kind)
+    const live = ["network", "plot", "difference", "geo-frame", "geo-custom-chart"].includes(kind)
     const told = await page.evaluate(async ({ name, mount, request, refused, formatted, live }) => {
       const entry = await import(name), host = document.querySelector("aside")
       const open = (more, options) => () => entry[mount](host, { ...request, ...more }, options)
@@ -510,6 +510,13 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       const text = await custom.innerText()
       assert.match(text, /EUR /, kind + " reads with the current formatter")
       assert.doesNotMatch(text, /USD /)
+      const table = page.locator("aside table tbody")
+      assert.match(await table.textContent(), /USD /, kind + " formats visible table values")
+      await page.locator("aside details > summary").click()
+      await page.waitForFunction(() => document.querySelector("aside table tbody").textContent.includes("EUR "))
+      assert.doesNotMatch(await table.textContent(), /USD /, kind + " refreshes the current page on open")
+      const cells = await page.evaluate(() => window.owner.semanticScene().table.rows.map(row => row.cells))
+      assert.doesNotMatch(JSON.stringify(cells), /(?:USD|EUR) /, kind + " retains raw semantic values")
     }
     await page.keyboard.press("Escape")
     await page.evaluate(() => window.owner.dispose())
