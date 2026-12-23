@@ -12,6 +12,8 @@
   },
   "files": [
     "../host-core/src/marks.ts",
+    "../host-core/src/author-geometry.ts",
+    "../host-core/src/author-data.ts",
     "../host-core/src/partition.ts",
     "../host-core/src/intent.ts",
     "../host-core/src/keyboard.ts",

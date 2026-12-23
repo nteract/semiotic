@@ -7,6 +7,7 @@ import treemapReview from "../../../experiments/semiotic-4/target/treemap-adapti
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
 
+const CustomChartsExample = lazy(() => import("./CustomChartsExample.jsx"))
 const EvidenceExample = lazy(() => import("./EvidenceExample.jsx"))
 const MotionExample = lazy(() => import("./MotionExample.jsx"))
 const GeoExample = lazy(() => import("./GeoExample.jsx"))
@@ -91,6 +92,9 @@ function Article({ page, markdown }) {
         <p><a href={treemapReview} target="_blank" rel="noreferrer">Compare both layouts and inspect all eight scores</a></p>
       )}
       {page.path === "/v4/reference/annotations" && <p><a href={annotationReview} target="_blank" rel="noreferrer">Try the streaming annotation example</a></p>}
+      {page.path === "/v4/reference/custom-charts" && (
+        <Suspense fallback={<p role="status">Loading library shipments…</p>}><CustomChartsExample /></Suspense>
+      )}
       {page.path === "/v4/reference/chart-furniture" && (
         <Suspense fallback={<p role="status">Loading the clinic comparison…</p>}><ShiftExample /></Suspense>
       )}

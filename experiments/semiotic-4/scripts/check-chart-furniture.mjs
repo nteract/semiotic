@@ -25,12 +25,12 @@ const blended = ["heatmap", "choropleth", "area"]
 const fitted = ["area", "bump", "stacked-area", "difference", "multi-axis-line", "grouped-bar", "stacked-bar",
   "likert", "swimlane", "box", "dot", "violin"]
 // The charts with a linear axis or a value ramp, whose numbers a `format` words.
-const numeric = ["area", "stacked-area", "difference", "multi-axis-line", "grouped-bar", "stacked-bar", "likert", "swimlane",
+const numeric = ["plot", "area", "stacked-area", "difference", "multi-axis-line", "grouped-bar", "stacked-bar", "likert", "swimlane",
   "dot", "swarm", "box", "violin", "bubble", "quadrant", "candlestick", "choropleth"]
 // What each chart draws around its plot unless it is told not to: axis ticks at the bottom (x) and
 // the left (y), a legend (l), and notes beside its marks (n). A chart that is not listed draws none.
 const furniture = {
-  bump: "xyl", area: "xyl", "stacked-area": "xyl", difference: "xyl", "multi-axis-line": "xyl",
+  plot: "xy", bump: "xyl", area: "xyl", "stacked-area": "xyl", difference: "xyl", "multi-axis-line": "xyl",
   "grouped-bar": "xyl", "stacked-bar": "xyl", likert: "xyl", swimlane: "xyl",
   dot: "xy", swarm: "xy", box: "xy", violin: "xy", bubble: "xy", quadrant: "xy", candlestick: "xy",
   pie: "l", donut: "l", funnel: "l", radar: "nl", "scatterplot-matrix": "xy", choropleth: "l",
@@ -48,7 +48,7 @@ const charts = furnishedCharts.map(([kind, mount]) => {
   // The rect family animates a change of look. This check reads the pixels it settles on.
   return { kind, mount, request: { ...request, title: "Furnished chart", ...(rect && { animation: false }) }, next, rect, drawn: furniture[kind] ?? "" }
 })
-assert.equal(charts.length, 43)
+assert.equal(charts.length, 45)
 assert.equal(recordCharts.length, 5)
 
 const theme = { version: 1, selection: { strokeWidth: 5 }, colors: { primary: "#7b3fa1", categorical: ["#7b3fa1", "#d1782b", "#2f8f6b", "#c43d5a"],
@@ -752,4 +752,4 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   assert.deepEqual(failures, [])
 }, name, ["@semiotic-experiment/static-host", answers].map(specifier => ({ name: "@semiotic-experiment/static-host", specifier, tarball: staticHost })))
 assert.ok(denser.size >= 8, "a count of ticks draws more than three on the numeric axes of most charts that have one: " + [...denser])
-console.log("Verified axes, requested ticks, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 43 furnished mounts, plus layout capture on all 48 feeds and accessible, themed, revision-bound callouts on all five record views.")
+console.log("Verified axes, requested ticks, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 45 furnished mounts, plus layout capture on all 50 feeds and accessible, themed, revision-bound callouts on all five record views.")

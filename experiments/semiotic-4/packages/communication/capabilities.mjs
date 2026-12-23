@@ -98,6 +98,13 @@ export function chartCapabilities({ includeFrames = false } = {}) {
     basis: "aggregate", unit, questions: ["overview", "table", "lookup", "compare", "extreme"],
     relations: false, containment: false, measures: "columns", portableSource: false
   })
+  if (includeFrames) for (const [component, profile, unit] of [
+    ["Network", "network", "nodes and directed links"], ["Plot", "plot", "observations"]
+  ]) charts.push({
+    route: "/reference/custom-charts#" + profile, component, owner: "render", profile,
+    basis: profile === "network" ? "layout" : "render", unit, questions: ["overview", "table", "lookup"],
+    relations: false, containment: false, measures: "columns", portableSource: false
+  })
   return charts
 }
 

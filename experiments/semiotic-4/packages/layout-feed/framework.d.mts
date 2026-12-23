@@ -55,6 +55,8 @@ interface ChartMounts {
   sankey: typeof charts.mountSankey
   "circle-pack": typeof charts.mountCirclePack
   orbit: typeof charts.mountOrbit
+  network: typeof charts.mountNetwork
+  plot: typeof charts.mountPlot
 }
 
 export type ChartKind = keyof ChartMounts

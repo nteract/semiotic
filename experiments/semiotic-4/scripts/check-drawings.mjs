@@ -1,0 +1,59 @@
+import assert from "node:assert/strict"
+
+// Exercise the public functions under Node, with no DOM, Canvas or Path2D.
+export async function verifyDrawings({ renderNetwork, renderPlot }, options) {
+  const graph = {
+    layout: "positioned", nodes: [{ id: "a", x: 70, y: 80 }, { id: "b", x: 260, y: 80 }],
+    edges: [
+      { id: "self", source: "a", target: "a" },
+      { id: "out", source: "a", target: "b" },
+      { id: "back", source: "b", target: "a" }
+    ]
+  }
+  const routes = []
+  const chart = await renderNetwork({
+    ...graph, title: "<Orders>", description: "Stock & returns",
+    nodeMark(d, { base, incident }) {
+      assert.deepEqual(incident.map(e => e.id), d.id === "a" ? ["self", "out", "back"] : ["out", "back"])
+      return [base, { shape: "text", x: base.x, y: base.y, text: "</text><script>" }]
+    },
+    edgeMark(_, { base }) {
+      routes.push(base)
+      return base
+    }
+  }, { format: { value: n => n + " units" } })
+  assert.match(chart.svg, /&lt;Orders&gt;/)
+  assert.match(chart.svg, /Stock &amp; returns/)
+  assert.doesNotMatch(chart.svg, /<script>/)
+  assert.match(chart.svg, /a · 3 links/)
+  assert.match(chart.svg, /a → b · 1 units/)
+  assert.deepEqual(routes.map(r => r.curve), ["cubic", "quadratic", "quadratic"])
+  assert.notDeepEqual(routes[1].points[1], routes[2].points[1])
+  assert.deepEqual(chart.snapshot.data, { nodes: graph.nodes, edges: graph.edges })
+  const reject = (change, error) => assert.rejects(renderNetwork({ ...graph, ...change }), error)
+  await reject({ nodes: null }, /nodes/)
+  await reject({ nodeMark: () => [] }, /visible geometry/)
+  await reject({ edgeMark: () => ({ shape: "path", points: [[0, 0], [0, 0]] }) }, /Empty path/)
+  await reject({ edgeMark: (_, { base }) => ({ ...base, stroke: "url(#style)" }) }, /color/)
+  await reject({ nodeMark: (_, { base }) => ({ ...base, dash: [0] }) }, /size/)
+  await reject({ nodeMark: (_, { base }) => ({ ...base, onclick: "event" }) }, /onclick/)
+  await reject({ layout: () => [] }, /one .* per record/)
+  await reject({ layout: () => [graph.nodes[0], graph.nodes[0]] }, /Duplicate position/)
+  await reject({ layout: () => [graph.nodes[0], { id: "unknown", x: 0, y: 0 }] }, /Missing position/)
+  await reject({ id: "constructor" }, /Missing own field/)
+  await reject({ id: "code.name" }, /Missing own field/)
+  const data = [{ "code.name": "a", value: 5, type: "in" }, { "code.name": "b", value: 6, type: "out" }]
+  const request = { data, id: "code.name", x: "type", y: "value" }
+  const changed = await renderPlot({
+    ...request, radius: 6,
+    layout: ({ rows }) => rows.map(({ id, y }, i) => ({ id, x: 25 + i * 100, y })).reverse(),
+    background: ({ rows }) => [{ shape: "path", points: rows.map(r => [r.x, r.y]), stroke: "muted" }],
+    foreground: ({ scales }) => ({ shape: "text", x: scales.x("in"), y: 18, text: "Arrivals" })
+  }, options)
+  assert.deepEqual(changed.snapshot.marks.map(m => [m.id, m.box.left, m.cells[2]]), [["a", 19, 5], ["b", 119, 6]])
+  assert.deepEqual(changed.scene.table.rows.map(r => r.cells), [["in", 5], ["out", 6]])
+  assert.match(changed.svg, /Arrivals/)
+  await assert.rejects(renderPlot({ ...request, radius: "type" }, options), /Invalid size/)
+  await assert.rejects(renderPlot({ ...request, xExtent: [0, 2] }, options), /band axis/)
+  await assert.rejects(renderPlot({ ...request, layout: () => [] }, options), /per record/)
+}

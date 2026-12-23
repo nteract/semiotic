@@ -44,7 +44,7 @@ const charts = [
   { kind: "scatterplot", from: "scatter", mount: "mountScatterplot", family: "scatter",
     request: { labels: { title }, animation: false, data: points.map(([x, y], i) => ({ id: "p" + i, x, y })) } }
 ]
-assert.equal(charts.length, 47)
+assert.equal(charts.length, 49)
 assert.equal(recordCharts.length, 5)
 
 // The plots each mount is drawn in, from its usual size to one pixel.
@@ -391,4 +391,4 @@ await withPackedBrowser(feeds, async ({ page, wasmRequests, consumer }) => {
   { name: specifiers.static, specifier: specifiers.static, tarball: staticHost },
   { name: specifiers.scatter, specifier: specifiers.scatter, tarball: scatterHost }
 ])
-console.log("Verified the sizes, refusals, sparkline, inline name, tooltip and overrides of all 47 fixed-plot mounts and the five responsive record views separately. Checked fixed plots at " + ladder.length + " plot sizes.")
+console.log("Verified the sizes, refusals, sparkline, inline name, tooltip and overrides of all 49 fixed-plot mounts and the five responsive record views separately. Checked fixed plots at " + ladder.length + " plot sizes.")

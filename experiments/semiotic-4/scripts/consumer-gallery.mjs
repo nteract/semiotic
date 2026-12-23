@@ -148,7 +148,8 @@ export async function checkGallery(browser, directory, framework, experiment) {
       }
       if (liveKinds.includes(kind)) {
         const [wrapped, vanilla] = await page.evaluate(async ({ i, kind, request }) => {
-          const row = kind === "waterfall" ? { id: "D", time: 2, value: 7 } : { id: "D", x: 2, y: 3 }
+          const row = kind === "network" ? { nodes: [{ id: "New" }], edges: [{ id: "nx", source: "North", target: "New" }] } :
+            kind === "plot" ? [{ id: "D", x: 2, y: 3 }] : kind === "waterfall" ? { id: "D", time: 2, value: 7 } : { id: "D", x: 2, y: 3 }
           return Promise.all(["case", "direct"].map(async key => {
             const owner = (key === "case" ? window.charts.get(i) : window.direct)
             const root = document.querySelector('[data-' + key + '="' + i + '"]')

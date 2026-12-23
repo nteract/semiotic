@@ -34,7 +34,7 @@ const percent = share => (share * 100) + "%"
  * a keyboard and the chart is not a tab stop.
  */
 export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, emphasize, contains, pick,
-  palette, legendInteraction,
+  palette, legendInteraction, drawSvg,
   columns = ["Node", "Value"], cells = mark => [mark.label, String(mark.value)],
   // A table can expose more fields than the two cells of the public reading.
   dataTable = { columns, cells },
@@ -53,9 +53,12 @@ export function networkCanvasView(container, { name, title, description, width, 
   plot.setAttribute("aria-label", title)
   if (description) plot.setAttribute("aria-description", description)
   plot.style.cssText = (inline ? "display:block;" : "") + "position:relative;width:fit-content;max-width:100%"
-  const canvas = doc.createElement("canvas")
+  // SVG views use the same logical-pixel path tests on an unmounted
+  // context, so decorative text can never take the reading under it.
+  const bitmap = doc.createElement("canvas")
+  const canvas = drawSvg ? doc.createElementNS(svgNS, "svg") : bitmap
   canvas.setAttribute("aria-hidden", "true")
-  const context = canvas.getContext("2d")
+  const context = bitmap.getContext("2d")
   if (!context) throw new Error("A Canvas 2D context is required")
   // A chart nobody can point at has no tooltip to build.
   const tooltip = readable ? createTooltip(plot, {
@@ -66,7 +69,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
   plot.append(canvas)
   if (tooltip.element) plot.append(tooltip.element)
-  const legend = palette && legendInteraction === "highlight" && frame.legend && !inline
+  const legend = legendInteraction === "highlight" && frame.legend && !inline
     ? seriesLegend(plot, title, paint) : undefined
   if (legend) root.append(legend.element)
   root.append(plot)
@@ -173,6 +176,12 @@ export function networkCanvasView(container, { name, title, description, width, 
   }
 
   function paint() {
+    if (drawSvg) {
+      canvas.setAttribute("width", String(plotWidth))
+      canvas.setAttribute("height", String(plotHeight))
+      canvas.setAttribute("viewBox", "0 0 " + plotWidth + " " + plotHeight)
+      return drawSvg(canvas, cursor, { selected, look, highlighted: legend?.indices() })
+    }
     const ratio = Math.min(win.devicePixelRatio || 1, bitmapLimits.dimension / Math.max(plotWidth, plotHeight),
       Math.sqrt(bitmapLimits.pixels / (plotWidth * plotHeight)))
     const w = Math.max(1, Math.floor(plotWidth * ratio)), h = Math.max(1, Math.floor(plotHeight * ratio))
@@ -354,7 +363,7 @@ export function networkCanvasView(container, { name, title, description, width, 
           if (mark?.id !== row.id) throw Error("Legend reading changed during projection")
           // Every solver reading retains its painted item's series. Radar
           // uses one polygon per row. Both follow the current palette order.
-          return furniture.series[mark.item?.series ?? row.rowIndex]?.label
+          return furniture.series[mark.series ?? mark.item?.series ?? row.rowIndex]?.label
         }
       }
       function focusMark(id) {
@@ -399,8 +408,8 @@ export function networkCanvasView(container, { name, title, description, width, 
         : around
       cursor = drawnIndex(id)
       selected = drawnIndex(chosen)
-      // Only a separate camera table can remember a selection beyond the visible extent.
-      if (selected < 0 && chosen !== undefined && (tableRows === next || !tableRows.some(r => r.id === chosen))) selectedId = undefined
+      // Keep a selection outside the camera while its record is still in the table.
+      if (selected < 0 && chosen !== undefined && !tableRows.some(r => r.id === chosen)) selectedId = undefined
       place()
       if (inline) {
         // The one line under a chart is part of the name of a chart that has no room for it.

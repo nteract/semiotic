@@ -53,4 +53,6 @@ export const frameworkCharts = Object.freeze([
   ["sankey", "mountSankey", "SankeyDiagram"],
   ["circle-pack", "mountCirclePack", "CirclePack"],
   ["orbit", "mountOrbit", "OrbitDiagram"],
+  ["network", "mountNetwork", "Network"],
+  ["plot", "mountPlot", "Plot"],
 ].map(row => Object.freeze(row)))

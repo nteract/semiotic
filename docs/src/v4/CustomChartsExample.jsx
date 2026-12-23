@@ -1,0 +1,140 @@
+import React, { useEffect, useRef, useState } from "react"
+import { mountNetwork, mountPlot } from "../../../experiments/semiotic-4/packages/layout-feed/charts.mjs"
+import { linkCharts } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
+import { RendererReference, useDiagramRenderer } from "./RendererReference.jsx"
+import "./custom-charts.css"
+
+const branches = [
+  { name: "Oak", side: "Sending" }, { name: "Lake", side: "Sending" },
+  { name: "Union", side: "Receiving" }, { name: "Hill", side: "Receiving" },
+]
+const transfers = [
+  { id: "OU", from: "Oak", to: "Union", books: 34 },
+  { id: "OH", from: "Oak", to: "Hill", books: 12 },
+  { id: "LU", from: "Lake", to: "Union", books: 18 },
+  { id: "LH", from: "Lake", to: "Hill", books: 26 },
+]
+
+function columns({ nodes, plot }) {
+  return nodes.map(({ id, index, datum }) => ({
+    id, x: datum.side === "Sending" ? 68 : plot.width - 68, y: index % 2 ? 181 : 63,
+  }))
+}
+
+function card(_, { x, y, label, incident }) {
+  const count = incident.reduce((total, e) => total + e.value, 0)
+  return [
+    { shape: "rect", x: x - 52, y: y - 31, width: 104, height: 62, fill: "surface", stroke: "series", strokeWidth: 2 },
+    { shape: "rect", x: x - 52, y: y - 31, width: 6, height: 62 },
+    { shape: "text", x, y: y - 9, text: label, fontSize: 17 },
+    { shape: "text", x, y: y + 13, text: count + " books", fontSize: 14, fill: "muted" },
+  ]
+}
+
+function ribbon(_, { source, target, base }) {
+  const mid = (source.x + target.x) / 2
+  return { ...base, curve: "cubic", opacity: .76, points: [
+    [source.x, source.y], [mid, source.y], [mid, target.y], [target.x, target.y],
+  ] }
+}
+
+function transferMark(_, { x, y, scales, base }) {
+  const left = scales.x(0)
+  return [
+    { shape: "path", points: [[left, y], [x, y]], stroke: "series", strokeWidth: 4 },
+    { ...base, radius: 7 },
+  ]
+}
+
+const plot = { width: 480, height: 244 }
+const theme = { version: 1, colors: { categorical: ["#156765", "#a44b1c"], surface: "#fffef9", text: "#183333" } }
+
+export default function CustomChartsExample() {
+  const renderer = useDiagramRenderer()
+  const [layout, setLayout] = useState("columns")
+  const [failure, setFailure] = useState("")
+  const [message, setMessage] = useState("")
+  const graph = useRef(null)
+  const amounts = useRef(null)
+  const owner = useRef(null)
+  const saved = useRef(null)
+
+  useEffect(() => {
+    let active = true
+    const release = []
+    const controls = layout === "columns" ? { layout: columns, nodeMark: card, edgeMark: ribbon } : {
+      layout, radius: 10,
+      nodeMark: (_, { base, x, y, label }) => [base, { shape: "text", text: label, x, y: y < 45 ? y + 23 : y - 22 }],
+    }
+    setFailure("")
+    async function draw() {
+      const network = await mountNetwork(graph.current, {
+        title: "Branch transfers", plot, theme, nodes: branches, edges: transfers,
+        id: "name", source: "from", target: "to", value: "books", colorBy: "side",
+        edgeWidth: edge => edge.books / 2, zoomable: true, legendInteraction: "highlight", ...controls,
+      }, { renderer })
+      if (!active) return network.dispose()
+      owner.current = network
+      release.push(() => network.dispose())
+      const totals = await mountPlot(amounts.current, {
+        title: "Books per route", data: transfers, theme, plot: { width: 264, height: 172 },
+        x: "books", y: d => d.from + " → " + d.to, xExtent: [0, 40], mark: transferMark,
+        labels: { xLabel: "Books" },
+      }, { renderer })
+      if (!active) return totals.dispose()
+      release.push(() => totals.dispose())
+      const links = await linkCharts("library", { branches: { chart: network }, routes: { chart: totals } }, {
+        resume: saved.current ?? undefined,
+        onChange: state => {
+          if (!active) return
+          const entries = transfers.filter(t => state?.members.includes(t.id))
+          const count = entries.reduce((sum, t) => sum + t.books, 0)
+          setMessage(entries.length ? count + " books on " + entries.length + (entries.length === 1 ? " route" : " routes") : "")
+        },
+      })
+      if (!active) return links.dispose()
+      release.push(() => {
+        try {
+          saved.current = links.checkpoint()
+        } finally {
+          links.dispose()
+        }
+      })
+    }
+    draw().catch(error => { if (active) setFailure(error.message) })
+    return () => {
+      active = false
+      owner.current = null
+      for (const dispose of release.reverse()) dispose()
+    }
+  }, [layout, renderer])
+
+  return (
+    <section className="custom-branches" aria-label="Library transfers">
+      <header>
+        <div>
+          <span>Library exchange · Tuesday</span>
+          <h2>Where did Oak’s books go?</h2>
+        </div>
+        <RendererReference />
+      </header>
+      <p>Choose Oak to see its two shipments. Follow a route into the second chart to compare it with the other three.</p>
+      <div className="custom-controls">
+        <label>Layout <select value={layout} onChange={event => setLayout(event.target.value)}>
+          <option value="columns">Branch cards</option>
+          <option value="force">Force</option>
+          <option value="arc">Arc</option>
+          <option value="radial">Radial</option>
+        </select></label>
+        <button onClick={() => owner.current?.fit()}>Reset zoom</button>
+        <output>{message || "90 books on 4 routes"}</output>
+      </div>
+      {failure && <p role="alert">{failure}</p>}
+      <div className="custom-views">
+        <div ref={graph} />
+        <div ref={amounts} />
+      </div>
+      <footer>Line width shows books sent. Choose a legend item to lock a group. Drag to pan, use + or − to zoom, and press 0 to fit.</footer>
+    </section>
+  )
+}

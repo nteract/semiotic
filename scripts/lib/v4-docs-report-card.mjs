@@ -24,7 +24,7 @@ const records = new Set(recordCharts.map(([, , component]) => component))
 const ordinary = { line: "mountLine", bar: "mountChart", scatter: "mountScatterplot", "connected-scatterplot": "mountConnectedScatterplot" }
 const titles = {
   MinimapChart: "Minimap Chart", CalendarHeatmapRecipe: "Calendar Heatmap",
-  GeoFrame: "GeoFrame", GeoCustomChart: "Custom geography", IntersectionChart: "Intersections",
+  Network: "Network", Plot: "Custom plot", GeoFrame: "GeoFrame", GeoCustomChart: "Custom geography", IntersectionChart: "Intersections",
   ParallelCoordinates: "Parallel coordinates", TrajectoryChart: "Trajectories",
   WeightedMatrix: "Weighted matrix", WeightedNetwork: "Weighted network", Table: "Table"
 }
@@ -201,7 +201,9 @@ const rubric = [
         c.record ? result(met, "Rules apply to aggregate readings by ID, index, label or value.") : ordinaryHost(c)),
     check("notes", "Annotations", "Can an author attach a mark-aware overlay to the browser chart?", "contracts/annotations.md", hostsOnly),
     check("geometry", "Custom geometry", "Can an author replace the geometry in the mounted chart while keeping interaction and source identity?", "contracts/geo-frame.md",
-      c => c.id === "geo-custom-chart" ? result(met, "The layout callback replaces projected marks while preserving the geographic source.") :
+      c => c.authored ? result(met, "Use a mark callback for one or more shapes per reading. A network layout can also replace node positions.") :
+        c.id === "scatter" ? result(limited, "customMark can return a named symbol or a polygon per point.") :
+        c.id === "geo-custom-chart" ? result(met, "The layout callback replaces projected marks while preserving the geographic source.") :
         c.mounted ? result(gap, "Colors, style rules and overlay labels alone do not replace data geometry.") : gap)
   ]),
   group("frames", "Frames", "semantic-frames", [
@@ -225,7 +227,8 @@ const rubric = [
         : ["line", "connected-scatterplot"].includes(c.id)
           ? result(met, "Supply observation IDs. Map aggregate windows separately when the source records are available.")
         : c.id === "difference" ? result(met, "Each span keeps the IDs of both endpoint rows, including spans divided at a crossing.")
-        : c.id === "dependency-forest" ? result(met, "A node retains incident edge IDs. Each edge retains its own ID.")
+        : c.id === "plot" ? result(met, "Each plotted reading retains its source row ID or declared member IDs.") :
+        ["dependency-forest", "network"].includes(c.id) ? result(met, "A node retains incident edge IDs. Each edge retains its own ID.")
         : ["boundary-loom", "resolution-atlas"].includes(c.id)
           ? result(met, "Thresholds preserve the underlying edge or member ID.")
         : ["geo-frame", "geo-custom-chart", "choropleth", "proportional-symbol-map", "flow-map", "distance-cartogram"].includes(c.id)
@@ -271,7 +274,7 @@ const rubric = [
   ]),
   group("render", "Rendering", "rendering", [
     check("canvas", "Canvas marks", "Can the browser mount draw data marks on Canvas?", render, ordinaryHost),
-    check("svg", "SVG marks", "Can the interactive mount draw the actual marks in SVG, beyond axes or overlays?", render, c => yes(c.record || c.dual)),
+    check("svg", "SVG marks", "Can the interactive mount draw the actual marks in SVG, beyond axes or overlays?", render, c => yes(c.authored || c.record || c.dual)),
     check("size", "Size limits", "Do browser tests check what fits in small plots, including explicit refusals or crowding?", "scripts/check-chart-sizes.mjs", ordinaryHost),
     check("server", "Server output", "Can a native command produce a standalone SVG without a browser?", render,
       c => c.nativeSvg ? result(met, (c.network ? "semiotic4-network" : c.id === "scatter" ? "semiotic4-scatter" : "semiotic4-static") + " svg") : gap),
@@ -300,7 +303,7 @@ const rubric = [
   group("change", "Updates", "chart-updates", [
     check("replace", "Live updates", "Can new data be presented without remounting the chart?", "contracts/chart-updates.md", hostsOnly),
     check("increment", "Incremental input", "Can the mount accept an arrival or patch without resending the full dataset?", "contracts/chart-updates.md",
-      c => yes(c.record || c.ordinary || c.count || c.id === "waterfall" || c.id === "geo-frame" || c.id === "geo-custom-chart" || (c.network && c.mounted))),
+      c => yes(c.authored || c.record || c.ordinary || c.count || c.id === "waterfall" || c.id === "geo-frame" || c.id === "geo-custom-chart" || (c.network && c.mounted))),
     check("retain", "Bounded window", "Does the mount offer a bounded window with defined eviction behavior?", "contracts/chart-updates.md",
       c => yes(c.record || c.ordinary || c.count || c.id === "waterfall")),
     check("displacement", "Landmarks", "Can an author measure movement of the same marks across revisions without providing a separate geometry mapping?", "contracts/temporal-stability.md",
@@ -345,6 +348,7 @@ function profile(entry, chartFrames, studiesByChart) {
   const record = records.has(component)
   const ranked = capabilities.charts.find(c => c.id === id)
   if (ranked?.source) assert.equal(ranked.source.component, component, "Intent and communication names disagree for " + id)
+  const authored = id === "plot" || id === "network"
   const network = owner === "network"
   const physics = owner === "physics"
   const count = ["histogram", "heatmap"].includes(id)
@@ -365,20 +369,22 @@ function profile(entry, chartFrames, studiesByChart) {
   if (host) assert(chartFeedRequest(host.kind)[0], "Missing mount fixture for " + component)
   const tasks = Object.keys(ranked?.tasks ?? {})
   const features = {
-    ...entry, id, network, physics, count, record, mounted, nativeMcp, nativeSvg, emitted, staticHost, tasks,
+    ...entry, id, authored, network, physics, count, record, mounted, nativeMcp, nativeSvg, emitted, staticHost, tasks,
     suggestion: suggested.get(component),
     registered: Boolean(entry.basis), ranked: Boolean(ranked), adapter: Boolean(host || staticHost || id === "scatter"),
     geo: ["geo-frame", "geo-custom-chart", "choropleth", "proportional-symbol-map", "tile-map", "flow-map", "distance-cartogram"].includes(id),
     layers, reading: chartFrames[route]?.reading, studies, roles, modules, relatedModel: physics || sharedModel,
     ordinary: Boolean(ordinaryMount), furnished: mounted && !record, mount, fixture,
     dual: Boolean(ordinaryMount || count || id === "waterfall" || id === "treemap"),
-    series: Boolean(host && (hasSeriesKey(host.kind) || host.kind === "radar"))
+    series: Boolean(host && (authored || hasSeriesKey(host.kind) || host.kind === "radar"))
   }
   const outcomes = {}
   for (const { checks } of rubric) for (const { id, assess } of checks) {
     const value = assess(features)
     outcomes[id] = typeof value === "string" ? { state: value } : value
   }
+  if (id === "scatter") outcomes.geometry.evidence = base + fixture
+  if (authored) for (const key of ["geometry", "series", "contributors", "increment", "svg"]) outcomes[key].evidence = base + "scripts/check-custom-charts.mjs"
   const title = titles[component] ?? page?.title
   assert(title, "Unmapped chart " + component)
   // The primary test for a standalone mount is its own fixture. The
@@ -404,7 +410,7 @@ function profile(entry, chartFrames, studiesByChart) {
   }
   return {
     id, title, component, family: page?.family ?? (record ? "Record views" : features.geo ? "Geographic" : "Reference"),
-    href: page?.path ?? (record ? "/v4/reference/record-views" : features.geo ? "/v4/reference/geo-frame" : "/v4/reference/chart-communication"),
+    href: page?.path ?? (authored ? "/v4/reference/custom-charts" : record ? "/v4/reference/record-views" : features.geo ? "/v4/reference/geo-frame" : "/v4/reference/chart-communication"),
     surface: mounted ? "Mounted" : entry.basis ? "Headless" : ranked ? "Suggestion" : "V3 only",
     owner, mount, adapterName: host?.component ?? (id === "connected-scatterplot" ? "ConnectedScatterplot" : undefined), fixture: mounted ? base + fixture : undefined, basis: entry.basis, unit: entry.unit,
     ...(nativeSvg && { nativeSource: nativeCharts[component], styledSource: nativeStyles.get(component) }),

@@ -5,6 +5,7 @@ const scatter = "packages/browser/src/types.ts"
 const staticChart = "contracts/static-chart.md"
 const chartUpdates = "contracts/chart-updates.md"
 const network = "contracts/network-families.md"
+const custom = { href: "/v4/reference/custom-charts", label: "Custom charts and network layouts" }
 const flows = "contracts/network-author.md"
 const physics = "crates/physics/src/lib.rs"
 const animationGuide = { href: "/v4/reference/animation", label: "V4 animation API" }
@@ -148,10 +149,10 @@ export const chartSupport = {
   "/charts/swimlane-chart": solverMount("mountSwimlane",
     "places subcategory bars in horizontal lanes"),
   "/charts/force-directed-graph": partial(
-    network,
-    "The force layout compares node positions and link routes and reports clearance. On graph updates, animation.highlight can mark arrivals and animation.stale can flag a quiet feed.",
-    "The mounted graph, radius and edge-width accessors, and controls for force strength and simulation iterations still use v3.",
-    animationGuide,
+    "contracts/custom-charts.md",
+    "mountNetwork uses the force solver by default. Set radius and edgeWidth with a number, field or function. Supply a nodeMark or edgeMark to change individual shapes. Enable zoomable to explore nodes and links." + shared,
+    "Interactive simulation forces, node dragging and iteration controls still use v3.",
+    custom,
   ),
   "/charts/chord-diagram": partial(
     network,
@@ -272,20 +273,22 @@ export const chartSupport = {
     "Value formatting, comparison deltas, target meters and threshold states require the v3 BigNumber component.",
   ),
   "/frames/xy-frame": partial(
-    "contracts/chart-updates.md",
-    "Mounted scatter, line, heatmap, histogram and waterfall charts accept initial rows and later pushes.",
-    "The configurable StreamXYFrame component, its family of XY scene builders and custom chart layers on this page still use v3.",
+    "contracts/custom-charts.md",
+    "Mounted scatter, line, heatmap, histogram and waterfall charts accept initial rows and later pushes. Use mountPlot to adjust their positions or draw custom geometry.",
+    "The full StreamXYFrame plugin lifecycle remains in v3.",
+    custom,
   ),
   "/frames/ordinal-frame": partial(
-    staticChart,
-    "A v4 bar chart can draw a signed value for each category, receive pushes and expose a navigable data table.",
-    "The general StreamOrdinalFrame component, stacked or radial projections, distribution summaries and custom pieces still use v3.",
+    "contracts/custom-charts.md",
+    "mountPlot accepts a categorical field on either axis. Draw custom marks with a band scale, table, legend and linked selection.",
+    "Use a dedicated solver for a stack, distribution or radial projection. The full StreamOrdinalFrame component remains in v3.",
+    custom,
   ),
   "/frames/network-frame": partial(
-    network,
-    "The network API compares layouts, scores goals and accepts node and edge updates. Its animation frames track nodes by ID, follow directed links with particles and can texture adjacency-matrix cells.",
-    "Applications supply the view. The mounted StreamNetworkFrame, custom layout plugins and pan, zoom and perspective controls on this page still use v3.",
-    animationGuide,
+    "contracts/custom-charts.md",
+    "mountNetwork accepts force, radial, arc, supplied positions and a layout function. Render composite marks on Canvas or SVG with pan, zoom and linked records.",
+    "The full StreamNetworkFrame plugin lifecycle, perspective and simulation controls remain in v3.",
+    custom,
   ),
   "/frames/geo-frame": partial("contracts/geo-frame.md",
     "GeoFrame projects areas, routes and symbols together. Use named endpoints, update records by ID, fit across the date line, and pan and zoom a Mercator or equirectangular map. XYZ tiles share the Mercator viewport." + shared,

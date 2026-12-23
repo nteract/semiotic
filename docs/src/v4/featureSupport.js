@@ -26,7 +26,14 @@ const archivedBridge = remaining => ({ ...legacy(remaining), related: communicat
 const interaction = "contracts/interaction.md"
 const nativeDelivery = "contracts/native-delivery.md"
 const feeds = "scripts/check-stream-families.mjs"
-const network = "crates/network/src/author.rs"
+const custom = {
+  ...partial(
+    "Use mountPlot with numeric or categorical axes, or mountNetwork with built-in or custom positions. Compose paths, shapes and text while the chart keeps the table, tooltips, selection and linked legend.",
+    "Arbitrary JSX, HTML controls and perspective overlays remain in v3.",
+    "contracts/custom-charts.md",
+  ),
+  related: { href: "/v4/reference/custom-charts", label: "Try custom charts and network layouts" },
+}
 const physics = "crates/physics/src/charts.rs"
 const snapshot = "crates/cli/src/compiler.rs"
 const delivery = "packages/source-emitter/cli.mjs"
@@ -83,7 +90,7 @@ const semanticChart = partial(
   semantics,
 )
 const server = partial(
-  "The current v4 checkout renders all 52 mounted chart types and two headless layouts from explicit sources. The report card offers a default and a styled request for each. The bounded Node renderer returns SVG, evidence and a semantic scene. Developer MCP also returns PNG and can select a chart or table from field bindings.",
+  "The native renderer covers 52 mounted chart types and two headless layouts from explicit sources. Custom plot and network callbacks run in JavaScript. The report card offers a default and a styled request for each. The bounded Node renderer returns SVG, evidence and a semantic scene. Developer MCP also returns PNG and can select a chart or table from field bindings.",
   "The v3 component registry and its server-rendered chart catalog still use the v3 renderer. The native Node entry point is available from the v4 checkout.",
   nativeDelivery,
 )
@@ -269,23 +276,13 @@ const entries = {
   "/api/charts": compatible,
   "/api/typedoc": compatible,
   "/dev/physics-frame": activities,
-  "/custom-charts": legacy(
-    "The custom chart wrappers, glyph authoring tools and decoration kit work with v3 frames.",
-  ),
-  "/custom-charts/overview": legacy(
-    "The custom chart wrappers, glyph authoring tools and decoration kit work with v3 frames.",
-  ),
+  "/custom-charts": custom,
+  "/custom-charts/overview": custom,
   "/custom-charts/intelligence": legacy(
     "Registering custom chart capabilities with the observation and suggestion engines is a v3 workflow.",
   ),
-  "/custom-charts/custom-layouts": partial(
-    "The network engine can compare supplied candidate layouts with declared quality measures.",
-    "The v3 custom layout callbacks, composite glyphs and scene decoration API on this page still require v3.",
-    network,
-  ),
-  "/custom-charts/glyph-marks": legacy(
-    "The v3 glyph-mark authoring and composition API still needs v4 support.",
-  ),
+  "/custom-charts/custom-layouts": custom,
+  "/custom-charts/glyph-marks": custom,
   "/custom-charts/recipe-kit": legacy(
     "The shared primitives from the v3 recipe decoration kit still need v4 equivalents.",
   ),

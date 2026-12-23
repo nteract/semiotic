@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { verifyDistributions, verifyLinkedOrders, verifySessionSheet, verifyTransactions } from "./lib/check-v4-transactions.mjs"
+import { verifyCustomCharts } from "./lib/check-v4-custom-charts.mjs"
 import { verifyRecords } from "./lib/check-v4-records.mjs"
 import { verifyReportCard } from "./lib/v4-docs-report-browser.mjs"
 import { verifyShifts } from "./lib/check-v4-shifts.mjs"
@@ -822,6 +823,7 @@ try {
   await verifyFerries(page)
   await verifyStacks(page)
   await verifyMetaphors(page)
+  await verifyCustomCharts(page)
   await verifyRecords(page)
   await verifyShifts(page)
   await verifyReportCard(page)

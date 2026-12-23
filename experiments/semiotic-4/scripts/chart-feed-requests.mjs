@@ -43,6 +43,9 @@ const own = {
   "scatterplot-matrix": [{ data: { series: ["height", "weight", "age"], rows: [{ id: "p", values: [1, 2, 3] }, { id: "q", values: [3, 1, 2] }, { id: "r", values: [2, 3, 1] }] } },
     { series: ["height", "weight", "age"], rows: [{ id: "p", values: [1, 2, 3] }, { id: "s", values: [2.5, 2.2, 2.8] }] }],
   tree: [{ nodes: tree }, grown], "circle-pack": [{ nodes: tree }, grown], orbit: [{ nodes: tree }, grown],
+  network: [{ data: net }, rewired],
+  plot: [{ data: [{ id: "a", x: 1, y: 8 }, { id: "b", x: 6, y: 4 }, { id: "c", x: 9, y: 12 }] },
+    [{ id: "a", x: 3, y: 5 }, { id: "d", x: 6, y: 1 }]],
   chord: [net, rewired], sankey: [net, rewired]
 }
 /** The request `kind` is mounted with, and the data a later `reset` gives it. */

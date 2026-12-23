@@ -60,3 +60,5 @@ export const ChordDiagram: FeedComponent<"chord"> = component("chord", "Semiotic
 export const SankeyDiagram: FeedComponent<"sankey"> = component("sankey", "SemioticSankeyDiagram")
 export const CirclePack: FeedComponent<"circle-pack"> = component("circle-pack", "SemioticCirclePack")
 export const OrbitDiagram: FeedComponent<"orbit"> = component("orbit", "SemioticOrbitDiagram")
+export const Network: FeedComponent<"network"> = component("network", "SemioticNetwork")
+export const Plot: FeedComponent<"plot"> = component("plot", "SemioticPlot")

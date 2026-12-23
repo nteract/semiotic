@@ -256,3 +256,13 @@ export class CirclePack extends OrdinaryChart<FeedChartInputs<"circle-pack">, Ch
 export class OrbitDiagram extends OrdinaryChart<FeedChartInputs<"orbit">, ChartHandles["orbit"]> {
   protected readonly attach: FeedAttachment<"orbit"> = feed("orbit")
 }
+
+@Component({ selector: "semiotic-network", standalone: true, template: '<div #host data-semiotic-chart="network"></div>' })
+export class Network extends OrdinaryChart<FeedChartInputs<"network">, ChartHandles["network"]> {
+  protected readonly attach: FeedAttachment<"network"> = feed("network")
+}
+
+@Component({ selector: "semiotic-plot", standalone: true, template: '<div #host data-semiotic-chart="plot"></div>' })
+export class Plot extends OrdinaryChart<FeedChartInputs<"plot">, ChartHandles["plot"]> {
+  protected readonly attach: FeedAttachment<"plot"> = feed("plot")
+}

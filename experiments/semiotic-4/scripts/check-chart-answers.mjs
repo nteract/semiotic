@@ -1,3 +1,4 @@
+import { checkCustomCharts } from "./check-custom-charts.mjs"
 import { checkLinkedFlow, checkLinkedRecords, checkLinkedRevisions, checkLiveHighlights, installCrossHighlightCheck } from "./check-cross-highlights.mjs"
 import { checkLinkedRecovery } from "./check-linked-recovery.mjs"
 import { checkLiveWindowReading } from "./live-window-reading.mjs"
@@ -270,6 +271,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
     }])
   await page.evaluate(checkLiveHighlights)
   await page.evaluate(checkLinkedRevisions)
+  await checkCustomCharts(page)
   await checkLinkedRecords(page, browserEngine)
   await checkLinkedFlow(page, nativeCharts.SankeyDiagram)
   await checkLinkedRecovery(page, nativeCharts.SankeyDiagram)

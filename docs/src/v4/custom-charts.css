@@ -1,0 +1,45 @@
+.custom-branches {
+  background: #f7f6ef;
+  border: 1px solid #cecec0;
+  color: #183333;
+  padding: clamp(12px, 2vw, 22px);
+  margin: 1.4rem 0 2rem;
+  border-radius: 10px;
+  container-type: inline-size;
+}
+.custom-branches :is(header, .custom-controls) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.custom-branches header span {
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: #156765;
+  font-size: .75rem;
+  font-weight: 700;
+}
+.custom-branches header h2 { margin: .25rem 0; font-size: 1.5rem; color: inherit; }
+.custom-branches :is(p, footer, summary) { font-size: .9rem; line-height: 1.45; color: inherit; }
+.custom-branches .custom-controls { justify-content: flex-start; margin-bottom: 1rem; }
+.custom-branches output { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 650; }
+.custom-branches :is(button, select) {
+  color: inherit;
+  background: #fffef9;
+  font: inherit;
+  border: 1px solid #849994;
+  border-radius: 5px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.custom-branches :focus-visible { outline: 3px solid #a44b1c; outline-offset: 2px; }
+.custom-views { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.custom-views > div { min-width: 0; padding: 10px; background: #fffef9; border-radius: 6px; }
+.custom-views > div > div { margin: 0 auto; width: fit-content; max-width: 100%; }
+.custom-views summary { text-decoration: underline; cursor: pointer; }
+.custom-branches footer { margin-top: 1rem; }
+@container (min-width: 745px) {
+  .custom-views { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+}

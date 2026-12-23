@@ -23,7 +23,7 @@ export function nativeName(component) {
   return ({ Line: "LineChart", StaticChart: "BarChart", Waterfall: "WaterfallChart" })[component] ?? component
 }
 
-export const liveKinds = ["line", "connected-scatterplot", "scatterplot", "waterfall", "histogram", "heatmap"]
+export const liveKinds = ["network", "plot", "line", "connected-scatterplot", "scatterplot", "waterfall", "histogram", "heatmap"]
 
 const path = source => ({ plot: source.plot, data: source.rows })
 const scatter = nativeCharts.Scatterplot

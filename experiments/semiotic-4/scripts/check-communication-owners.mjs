@@ -54,6 +54,7 @@ const openings = {
   mountScatterplotMatrix: ["ScatterplotMatrix"],
   ...Object.fromEntries(solverWitnesses.map(({ mount, component }) => [mount, [component]])),
   mountGeoFrame: ["GeoFrame"], createGeoFrame: ["GeoFrame"], mountGeoCustomChart: ["GeoCustomChart"],
+  mountPlot: ["Plot"], mountNetwork: ["Network"], renderPlot: ["Plot"], renderNetwork: ["Network"],
   mountRadar: ["RadarChart"],
   mountBubble: ["BubbleChart"],
   mountQuadrant: ["QuadrantChart"],
@@ -464,6 +465,23 @@ try {
     const next = await view("intersections")
     assert.throws(() => next.trace(pin), /generation/)
   } finally { for (const owner of charts.values()) owner.dispose() }
+  const options = { source: network, viewSource: rectView }
+  const { verifyDrawings } = await import("./check-drawings.mjs")
+  await verifyDrawings(feeds, options)
+  for (const [component, request, expected] of [
+    ["Network", { nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "e", source: "a", target: "b", value: 5 }] },
+      [["link:e", ["a → b", 5]], ["node:a", ["a", null]], ["node:b", ["b", null]]]],
+    ["Plot", { data: [{ id: "first", x: 2, y: 4 }, { id: "last", x: 1, y: 3 }] },
+      [["first", [2, 4]], ["last", [1, 3]]]]
+  ]) {
+    const view = await feeds["mount" + component](host, request, options)
+    try {
+      await checkPaging(view, byProfile("render", component.toLowerCase()), expected)
+      const rendered = await feeds["render" + component](request, options)
+      assert.deepEqual(rendered.scene, view.semanticScene())
+      assert.equal(rendered.svg, view.toSVG())
+    } finally { view.dispose() }
+  }
   const geo = { plot, data: { points: [{ id: "harbor", position: [170, 0], value: 4 },
     { id: "jetty", position: [-170, 0], value: 7 }] } }
   const mapOptions = { source: solverEngine, viewSource: rectView }

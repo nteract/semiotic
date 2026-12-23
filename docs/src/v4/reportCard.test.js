@@ -37,7 +37,7 @@ describe("chart report", () => {
   })
   it("counts browser destinations separately from migration work for each tool", () => {
     expect(report.migration).toEqual({
-      tools: 65, browserTools: 49, browserViews: 43, conversions: 5, wrappers: 2, requests: 44, layouts: 11, retained: 5
+      tools: 65, browserTools: 50, browserViews: 44, conversions: 5, wrappers: 2, requests: 45, layouts: 10, retained: 5
     })
     for (const c of charts) {
       expect(c.migrations.map(r => r.name)).toEqual(c.v3Names)
@@ -104,9 +104,9 @@ describe("chart report", () => {
     expect(group.checks).toHaveLength(group.runtimes.length * group.measures.length)
     const met = (check, runtime) => charts.filter(c => c.outcomes["consumer-" + check + "-" + runtime].state === "met")
     for (const name of ["javascript", "react", "vue", "angular"]) {
-      expect(met("read", name)).toHaveLength(52)
+      expect(met("read", name)).toHaveLength(54)
       expect(met("keys", name)).toEqual(met("read", name))
-      expect(met("push", name)).toHaveLength(6)
+      expect(met("push", name)).toHaveLength(8)
       expect(met("cue", name).map(c => c.id).sort()).toEqual(["connected-scatterplot", "line"])
       expect(met("match", name)).toHaveLength(52)
       expect(met("match", name).every(c => c.surface === "Mounted" && c.outcomes.server.state === "met")).toBe(true)
@@ -144,7 +144,7 @@ describe("chart report", () => {
   })
   it("counts retained samples, leaves and journeys independently of explicit application mappings", () => {
     const retained = charts.filter(c => c.outcomes.contributors.state === "met")
-    expect(retained).toHaveLength(51)
+    expect(retained).toHaveLength(53)
     expect(retained.map(c => c.id)).toEqual(charts.filter(c => c.mount && c.id !== "tile-map").map(c => c.id))
     expect(ratings("tile-map").contributors.state).toBe("limited")
     for (const id of ["scatter", "waterfall"]) expect(ratings(id).contributors.note).toContain("idField")
@@ -166,7 +166,13 @@ describe("chart report", () => {
   })
   it("covers every interactive mount while keeping the limits of each renderer visible", () => {
     const mounted = charts.filter(c => c.surface === "Mounted")
-    expect(mounted).toHaveLength(52)
+    expect(mounted).toHaveLength(54)
+    expect(ratings("scatter").geometry.state).toBe("limited")
+    expect(chart("network").migrations[0]).toMatchObject({ name: "ForceDirectedGraph", api: "mountNetwork" })
+    for (const id of ["network", "plot"]) {
+      for (const check of ["geometry", "increment", "series", "contributors", "svg"]) expect(ratings(id)[check].state).toBe("met")
+      expect(ratings(id).server.state).toBe("gap")
+    }
     for (const c of mounted) {
       for (const check of ["contrast", "audit", "receipt", "answer", "theme", "notes", "displacement", "react", "vue", "angular"]) {
         expect(c.outcomes[check].state, c.id + "/" + check).toBe("met")

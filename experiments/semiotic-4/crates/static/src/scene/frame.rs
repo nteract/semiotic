@@ -93,6 +93,10 @@ const CHARTS: &[Chart] = &[
     plain("trajectories", &[("trajectories", &[ORDER, GROUP, VALUE])]),
     plain("weighted-matrix", &[("weighted-matrix", &[VALUE, LINK])]),
     plain("weighted-network", &[("weighted-network", &[VALUE, LINK])]),
+    // A host layout chooses positions and shapes. Only its input columns
+    // establish facts, regardless of the geometry it returns.
+    plain("network", &[("edges", &[LINK, DIRECTED, VALUE])]),
+    plain("plot", &[("observations", &[VALUE])]),
     plain("bump", &[("ribbons", &[VALUE, GROUP, ORDER])]),
     plain("area", &[("area", &[VALUE, ORDER])]),
     plain("difference", &[("series", &[VALUE, GROUP, ORDER])]),
