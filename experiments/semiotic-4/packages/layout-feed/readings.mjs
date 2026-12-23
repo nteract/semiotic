@@ -62,7 +62,7 @@ export function readingPage({ component, frameType, title, basis, scope, columns
   offset = Math.min(offset, rows.length)
   const end = Math.min(rows.length, offset + limit)
   const page = rows.slice(offset, end).map((row, i) => {
-    const relation = relationships?.(row.id)
+    const relation = relationships && relationships(row.id)
     return { ...row, ...(relation && { details: { relationships: relation } }), rowIndex: offset + i,
       missing: row.missing ?? [], navigation: row.shape ? {} : null }
   })

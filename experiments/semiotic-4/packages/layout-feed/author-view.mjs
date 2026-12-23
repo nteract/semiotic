@@ -94,6 +94,7 @@ async function open(network, request, options, container) {
   const [shared, own] = splitFrameRequest(request)
   fields(own, [...common, ...network ? networkOptions : plotOptions], chart)
   const { title = component, description, legendInteraction, nodes, edges, data, zoomable = false } = own
+  if (options.onActivate !== undefined && typeof options.onActivate !== "function") throw TypeError("Expected an activation callback")
   if (options.embedded !== undefined && typeof options.embedded !== "boolean") throw TypeError("Expected a boolean embedded option")
   if (typeof zoomable !== "boolean") throw TypeError("Expected a boolean zoomable option")
   if (typeof title !== "string" || !title.trim() || description !== undefined && typeof description !== "string")
@@ -236,7 +237,8 @@ async function open(network, request, options, container) {
     const vector = options.renderer === "svg" ? svgPainter() : undefined
     view = networkCanvasView(container, { name: chart, title, description, ...plot, frame,
       drawSvg: vector && ((...args) => vector(current, ...args)),
-      embedded: options.embedded, nestedReadings: network, columns: () => current.columns, cells: words, tip: text,
+      embedded: options.embedded, nestedReadings: network, onActivate: options.onActivate,
+      columns: () => current.columns, cells: words, tip: text,
       semantics: semanticScene, legendInteraction,
       draw: (...args) => draw(current, ...args), emphasize: (...args) => emphasize(current, ...args),
       pick: (ctx, x, y) => pick(current, ctx, x, y, view.look) })

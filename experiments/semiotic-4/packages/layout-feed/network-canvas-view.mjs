@@ -34,7 +34,7 @@ const percent = share => (share * 100) + "%"
  * a keyboard and the chart is not a tab stop.
  */
 export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, emphasize, contains, pick,
-  palette, legendInteraction, drawSvg, embedded = false, nestedReadings = false,
+  palette, legendInteraction, drawSvg, onActivate, embedded = false, nestedReadings = false,
   columns = ["Node", "Value"], cells = mark => [mark.label, String(mark.value)],
   // A table can expose more fields than the two cells of the public reading.
   dataTable = { columns, cells },
@@ -96,7 +96,7 @@ export function networkCanvasView(container, { name, title, description, width, 
       rowAttribute: "data-source-id",
       onActivate(id) {
         const index = drawnIndex(id)
-        if (index >= 0) choose(index)
+        if (index >= 0) activate(index, "table")
       }
     })
     // A retained framework view can receive a new formatter while the
@@ -259,6 +259,14 @@ export function networkCanvasView(container, { name, title, description, width, 
     announce()
   }
 
+  // Activating the same mark twice is two user actions, even though the
+  // second clears selection. A programmatic select or redraw is neither.
+  function activate(index, input) {
+    const target = onActivate && observed(index)
+    choose(index)
+    onActivate?.(target, input)
+  }
+
   function choose(index) {
     const next = index === selected ? -1 : index
     if (next === selected && selectedId === undefined) return
@@ -286,11 +294,18 @@ export function networkCanvasView(container, { name, title, description, width, 
   }
   if (readable) {
     on(canvas, "pointermove", point)
-    on(canvas, "pointerdown", point)
+    let downType
+    on(canvas, "pointerdown", event => {
+      downType = event.pointerType
+      point(event)
+    })
+    on(canvas, "pointercancel", () => { downType = undefined })
     on(canvas, "pointerleave", () => { if (pointer) move(-1) })
     on(canvas, "click", event => {
       pointer = true
-      choose(hit(event))
+      const type = event.pointerType || downType
+      downType = undefined
+      activate(hit(event), type === "touch" ? "touch" : "pointer")
     })
     on(plot, "blur", () => { if (!pointer) move(-1) })
     on(plot, "keydown", keyed)
@@ -319,7 +334,7 @@ export function networkCanvasView(container, { name, title, description, width, 
         const child = nested.children.get(marks[cursor].id)?.[0]
         if (child !== undefined) return move(child)
       }
-      choose(cursor)
+      activate(cursor, "keyboard")
       return
     }
     const intent = navigationIntent(event)

@@ -91,30 +91,31 @@ export default React.forwardRef(function RecipeFrame(props, ref) {
     const element = host.current
     const { props, drawing, width, height } = live.current
     const { title, description, renderAs } = props
-    let last, selected
-    const onChange = state => {
-      const { drawing, props } = live.current
-      const id = (state.hovered ?? state.focused)?.id
-      const row = drawing.records.get(id)
+    let last
+    const hitFor = id => {
+      const row = live.current.drawing.records.get(id)
       const { item, edge, datum } = row ?? {}
       const x = item?.cx ?? item?.x + item?.w / 2
       const y = item?.cy ?? item?.y + item?.h / 2
       const point = live.current.pointer
       const position = edge && point ? point : { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 }
-      const hit = row ? buildHoverData(datum, position.x, position.y, { nodeOrEdge: edge ? "edge" : "node" }) : null
-      if (last !== id && props.enableHover !== false) {
-        last = id
-        hover.set(hit)
-        props.customHoverBehavior?.(hit)
-      }
-      if (selected !== state.selected?.id) {
-        selected = state.selected?.id
-        if (hit) props.customClickBehavior?.(hit)
-      }
+      return row ? buildHoverData(datum, position.x, position.y, { nodeOrEdge: edge ? "edge" : "node" }) : null
     }
+    const onChange = state => {
+      const { props } = live.current
+      const id = (state.hovered ?? state.focused)?.id
+      if (last === id || props.enableHover === false) return
+      last = id
+      const hit = hitFor(id)
+      hover.set(hit)
+      props.customHoverBehavior?.(hit, state.focused ? { type: "focus", inputType: "keyboard" } : undefined)
+    }
+    const onActivate = (reading, inputType) => live.current.props.customClickBehavior?.(
+      hitFor(reading?.id), { type: "activate", inputType }
+    )
     mountNetwork(element, { title: typeof title === "string" && title.trim() ? title : description || "Network",
       description, data: drawing.data, plot: { width, height }, layout: () => ({ marks: live.current.drawing.marks }) },
-    { embedded: true, tooltip: false, renderer: renderAs === "svg" ? "svg" : "canvas", onChange }).then(handle => {
+    { embedded: true, tooltip: false, renderer: renderAs === "svg" ? "svg" : "canvas", onChange, onActivate }).then(handle => {
       if (disposed) return handle.dispose()
       owner = handle
       previous.current = { drawing, width, height }
@@ -123,6 +124,14 @@ export default React.forwardRef(function RecipeFrame(props, ref) {
     return () => { disposed = true; owner?.dispose() }
   }, [hover])
   useLayoutEffect(() => chart ? bindCamera(chart, viewTransform, margin.left, margin.top) : undefined, [chart, viewTransform, margin.left, margin.top])
+  function locate(event) {
+    const box = host.current.getBoundingClientRect()
+    const { x, y, zoom } = chart?.view ?? { x: 0, y: 0, zoom: 0 }
+    live.current.pointer = {
+      x: ((event.clientX - box.left) * width / box.width - x) / 2 ** zoom,
+      y: ((event.clientY - box.top) * height / box.height - y) / 2 ** zoom,
+    }
+  }
   if (failure) throw failure
   return <div className={"stream-network-frame " + (props.className ?? "")}
     ref={responsiveRef} role="group" aria-label={props.description || props.title || "Network"}
@@ -136,11 +145,7 @@ export default React.forwardRef(function RecipeFrame(props, ref) {
     style={{ width: props.responsiveWidth ? "100%" : width, height, position: "relative", maxWidth: "100%", scrollMarginTop: "var(--examples-sticky-offset, 0px)" }}>
     {networkFrameAccessibility(props, layout.scene, tableId)}
     <div ref={host} style={{ position: "absolute", inset: 0, width }}
-      onPointerMoveCapture={event => {
-        const box = host.current.getBoundingClientRect()
-        const { x, y, zoom } = chart?.view ?? { x: 0, y: 0, zoom: 0 }
-        live.current.pointer = { x: (event.clientX - box.left - x) / 2 ** zoom, y: (event.clientY - box.top - y) / 2 ** zoom }
-      }} />
+      onPointerMoveCapture={locate} onPointerDownCapture={locate} />
     {chart && <Artwork chart={chart} props={props} drawing={drawing} layout={layout} />}
     {props.title && <svg width={width} height={margin.top} style={{ position: "absolute", top: 0, pointerEvents: "none" }}>
       <SVGChartTitle title={props.title} totalWidth={width} marginTop={margin.top} />

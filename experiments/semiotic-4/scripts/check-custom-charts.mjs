@@ -18,6 +18,7 @@ async function exerciseLayers(page, renderer) {
     root.style.width = "360px"
     document.body.prepend(root)
     const graph = document.createElement("div"), plot = document.createElement("div")
+    const activations = []
     root.append(graph, plot)
     const area = { shape: "outline", d: "M0 0h32v32h-32z", x: 40, y: 34 }
     const network = await mountNetwork(graph, {
@@ -33,7 +34,7 @@ async function exerciseLayers(page, renderer) {
         } },
         { id: "total", members: [17, 19], value: 2, mark: { drawing: { ...area, fill: "#abc" }, hitArea: false } },
       ] }),
-    }, { renderer })
+    }, { renderer, onActivate: (mark, input) => activations.push([mark?.id ?? null, input]) })
     const label = document.createElement("button")
     label.textContent = "Details"
     label.style.cssText = "position:absolute;left:40px;top:34px;pointer-events:auto"
@@ -44,7 +45,7 @@ async function exerciseLayers(page, renderer) {
       mark: (_, { base }) => ({ drawing: base, hitArea: area }),
     }, { renderer, embedded: true })
     other.layer().append("comparison")
-    window.layerTest = { root, network, other, label }
+    window.layerTest = { root, network, other, label, activations }
     return network.contributorFrame().marks
   }, renderer)
   assert.deepEqual(members.map(m => m.members), [[17, 18], [17, 18], [17, 18], [17, 19]])
@@ -57,12 +58,25 @@ async function exerciseLayers(page, renderer) {
     network.relayout()
     return network.state().hovered?.id
   }), "wire")
-  await graphic.click({ position: { x: 150, y: 57 } })
+  for (const x of [150, 150, 310, 310, 150, 310]) await graphic.click({ position: { x, y: 57 } })
+  await page.evaluate(() => window.layerTest.network.select("wire"))
+  assert.deepEqual(await page.evaluate(() => window.layerTest.activations),
+    ["wire", "wire", null, null, "wire", null].map(id => [id, "pointer"]))
+  await graphic.evaluate(element => {
+    const { left, top } = element.getBoundingClientRect()
+    for (const x of [150, 310, 310]) element.dispatchEvent(new PointerEvent("click",
+      { pointerType: "touch", clientX: left + x, clientY: top + 57, bubbles: true }))
+  })
+  assert.deepEqual(await page.evaluate(() => window.layerTest.activations.slice(-3)),
+    [["wire", "touch"], [null, "touch"], [null, "touch"]])
   await group.press("Home")
   const reading = root.locator("[data-network] [data-reading]")
   assert.match(await reading.textContent(), /Socket/)
   await group.press("Enter")
   assert.match(await reading.textContent(), /Nested/)
+  await group.press("Space")
+  assert.deepEqual(await page.evaluate(() => window.layerTest.activations.at(-1)), ["mirror", "keyboard"])
+  await page.evaluate(() => window.layerTest.network.select("wire"))
   await group.press("Escape")
   assert.match(await reading.textContent(), /Socket/)
   assert.deepEqual(await page.evaluate(() => {

@@ -1,4 +1,4 @@
-import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, ObservedMark } from "./chart-frame.mjs"
 import type { SemanticScene } from "./dist/semantic.js"
 import type { Accessor, AxisValue, Channels, Key, Plot, Position, Scale } from "./dist/author-data.js"
 import type { Drawing, Glyph, Bounds } from "./dist/author-geometry.js"
@@ -132,6 +132,8 @@ interface StaticDrawing<Data> {
 interface DrawingOptions extends ChartFrameOptions {
   /** The enclosing application supplies the summary and accessible table. Keyboard and live readings stay active. */
   embedded?: boolean
+  /** The activated reading, or null on a blank click. Programmatic selection never activates. */
+  onActivate?(reading: ObservedMark | null, input: "keyboard" | "pointer" | "touch" | "table"): void
   renderer?: "canvas" | "svg"
 }
 interface NetworkOptions extends DrawingOptions {
