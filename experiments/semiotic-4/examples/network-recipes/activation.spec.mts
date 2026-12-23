@@ -1,10 +1,24 @@
 import { test, expect } from "@playwright/test"
 import { fileURLToPath } from "node:url"
 
+const fixture = "/@fs" + fileURLToPath(new URL("./activation.jsx", import.meta.url))
+
+test("a graph replaced during initialization uses matching marks", async ({ page }) => {
+  const errors: string[] = []
+  page.on("pageerror", error => errors.push(error.message))
+  await page.goto("/")
+  await page.evaluate(async path => (await import(path)).replaceDuringMount(), fixture)
+  const frame = page.locator('[data-recipe="replacement"]')
+  await expect(frame.locator("[data-network]")).toBeVisible()
+  await frame.locator('[data-network] > [role="group"]').press("Home")
+  await expect(frame.locator("[data-reading]")).toContainText("Replacement")
+  await expect(frame.locator(".stream-network-tooltip")).toHaveText("Replacement")
+  expect(errors).toEqual([])
+})
+
 test("focus and activation use the edge geometry after a pointer reading", async ({ page }) => {
   await page.goto("/")
-  const module = fileURLToPath(new URL("./activation.jsx", import.meta.url))
-  await page.evaluate(async path => { await import(path) }, "/@fs" + module)
+  await page.evaluate(async path => (await import(path)).mountEdges(), fixture)
   const frame = page.locator('[data-recipe="layout"]').first()
   const host = frame.locator("..")
   const group = frame.locator('[data-network] > [role="group"]')

@@ -33,4 +33,21 @@ function Example() {
     <button onClick={() => setName("Updated")}>Correct edge</button>
   </>
 }
-createRoot(host).render(<Example />)
+function replacement({ config }) {
+  return { sceneNodes: [{ type: "circle", id: config.id, datum: config, cx: 60, cy: 40, r: 10,
+    label: config.id, style: { fill: "#162939" } }], sceneEdges: [] }
+}
+
+function EarlyUpdate() {
+  const [row, setRow] = React.useState({ id: "Original" })
+  // Commit the replacement after the child starts mounting, before any
+  // promises resolve. This catches mixing a graph with a newer layout.
+  React.useLayoutEffect(() => { setRow({ id: "Replacement" }) }, [])
+  return <RecipeFrame customNetworkLayout={replacement} layoutConfig={row} nodes={[row]} edges={[]}
+    size={[200, 100]} margin={{ top: 0, bottom: 0, left: 0, right: 0 }}
+    tooltipContent={hit => <span>{hit.data.id}</span>} />
+}
+
+const root = createRoot(host)
+export const mountEdges = () => root.render(<Example />)
+export const replaceDuringMount = () => root.render(<EarlyUpdate />)

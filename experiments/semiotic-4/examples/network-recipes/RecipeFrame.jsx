@@ -88,12 +88,13 @@ export default React.forwardRef(function RecipeFrame(props, ref) {
     live.current = { ...live.current, props, drawing, width, height }
     if (!chart) return
     const last = previous.current
-    if (last?.drawing !== drawing || last.width !== width || last.height !== height || last.result !== layout.result) {
-      if (last?.drawing?.data !== drawing.data) chart.reset(drawing.data)
+    if (last.drawing !== drawing || last.width !== width || last.height !== height || last.result !== layout.result) {
+      last.scene.marks = drawing.marks
+      if (last.drawing.data !== drawing.data) chart.reset(drawing.data)
       else if (last.drawing !== drawing) chart.relayout()
-      if (last?.width !== width || last?.height !== height) chart.resize({ width, height })
-      if (last?.result !== layout.result) networkCameraSource(viewTransform)?.layoutCommitted?.(layout.result, last?.result ?? null)
-      previous.current = { drawing, result: layout.result, width, height }
+      if (last.width !== width || last.height !== height) chart.resize({ width, height })
+      if (last.result !== layout.result) networkCameraSource(viewTransform)?.layoutCommitted?.(layout.result, last.result ?? null)
+      previous.current = { scene: last.scene, drawing, result: layout.result, width, height }
     }
   })
   useLayoutEffect(() => {
@@ -128,13 +129,16 @@ export default React.forwardRef(function RecipeFrame(props, ref) {
     const onActivate = (reading, inputType) => live.current.props.customClickBehavior?.(
       hitFor(reading?.id, inputType), { type: "activate", inputType }
     )
+    // Initialization is asynchronous. Only the committed update above
+    // advances the scene and its source together, after the handle exists.
+    const scene = { marks: drawing.marks }
     mountNetwork(element, { title: typeof title === "string" && title.trim() ? title : description || "Network",
-      description, data: drawing.data, plot: { width, height }, layout: () => ({ marks: live.current.drawing.marks }) },
+      description, data: drawing.data, plot: { width, height }, layout: () => scene },
     { embedded: true, tooltip: false, keyboardScope: networkCameraSource(props.viewTransform) ? "all" : "visible",
       renderer: renderAs === "svg" ? "svg" : "canvas", onChange, onActivate }).then(handle => {
       if (disposed) return handle.dispose()
       owner = handle
-      previous.current = { drawing, width, height }
+      previous.current = { scene, drawing, width, height }
       setChart(handle)
     }).catch(error => { if (!disposed) setFailure(error) })
     return () => { disposed = true; owner?.dispose() }
