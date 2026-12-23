@@ -148,6 +148,17 @@ export default React.forwardRef(function RecipeFrame(props, ref) {
       y: ((event.clientY - box.top) * height / box.height - y) / 2 ** zoom,
     }
   }
+  function followEdge() {
+    // After the native hit test, the observation only changes on entry or
+    // exit. A V3 edge tooltip follows every pointer move along the route.
+    const hit = hover.getSnapshot()
+    if (props.enableHover === false || hit?.nodeOrEdge !== "edge" || !chart?.state().hovered) return
+    const { x, y } = live.current.pointer
+    if (hit.x === x && hit.y === y) return
+    const next = { ...hit, x, y }
+    hover.set(next)
+    props.customHoverBehavior?.(next)
+  }
   if (failure) throw failure
   return <div className={"stream-network-frame " + (props.className ?? "")}
     ref={responsiveRef} role="group" aria-label={props.description || props.title || "Network"}
@@ -161,7 +172,8 @@ export default React.forwardRef(function RecipeFrame(props, ref) {
     style={{ width: props.responsiveWidth ? "100%" : width, height, position: "relative", maxWidth: "100%", scrollMarginTop: "var(--examples-sticky-offset, 0px)" }}>
     {networkFrameAccessibility(props, layout.scene, tableId)}
     <div ref={host} style={{ position: "absolute", inset: 0, width }}
-      onPointerMoveCapture={locate} onPointerDownCapture={locate} />
+      onPointerMoveCapture={locate} onPointerDownCapture={locate}
+      onPointerMove={followEdge} onPointerDown={followEdge} />
     {chart && <Artwork chart={chart} props={props} drawing={drawing} layout={layout} />}
     {props.title && <svg width={width} height={margin.top} style={{ position: "absolute", top: 0, pointerEvents: "none" }}>
       <SVGChartTitle title={props.title} totalWidth={width} marginTop={margin.top} />
