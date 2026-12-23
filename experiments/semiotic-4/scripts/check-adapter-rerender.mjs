@@ -33,6 +33,8 @@ export { createRoot }
 `)
 await esbuild.build({ entryPoints: [join(out, "vendor-entry.js")], outfile: join(out, "vendor.js"), bundle: true, format: "esm",
   nodePaths: (process.env.NODE_PATH ?? "").split(delimiter).filter(Boolean), define: { "process.env.NODE_ENV": '"development"' }, logLevel: "warning" })
+const converter = readFileSync(join(experiment, "packages/dashboard/migrate/v3-profile.ts"), "utf8")
+writeFileSync(join(out, "convert.js"), (await esbuild.transform(converter, { loader: "ts", format: "esm" })).code)
 const source = join(experiment, "packages/react/src")
 for (const file of readdirSync(source)) {
   if (file.endsWith(".d.mts")) continue
@@ -52,14 +54,14 @@ writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><ti
 <script type="module" src="/target/adapter-rerender/app.js"></script>`)
 writeFileSync(join(out, "app.js"), `import { createElement as h, useState, StrictMode, createRoot } from "react"
 import { StaticChart } from "./adapter/static.js"
-import { LineChart } from "./adapter/v3.js"
+import { fromV3Chart } from "./convert.js"
 import { Line } from "./adapter/line.js"
 import { Histogram, Waterfall, BumpChart, AreaChart, SankeyDiagram, Treemap, IntersectionChart } from "./adapter/charts.js"
 import { createRecordFrame } from "/packages/layout-feed/record-frame.mjs"
 const frames = [0, 1].map(() => createRecordFrame({ sets: ["Studio"], data: [{ id: "a", sets: ["Studio"] }] }))
 import { Scatterplot as Points } from "./adapter/scatterplot.js"
 import { Scatterplot } from "./adapter/index.js"
-const components = { static: StaticChart, v3line: LineChart, line: Line, histogram: Histogram, waterfall: Waterfall, points: Points, scatter: Scatterplot,
+const components = { static: StaticChart, line: Line, histogram: Histogram, waterfall: Waterfall, points: Points, scatter: Scatterplot,
   records: IntersectionChart, bump: BumpChart, area: AreaChart, sankey: SankeyDiagram, treemap: Treemap }
 const harness = window.harness = { log: [], chart: null, states: [], renders: 0 }
 function App() {
@@ -88,7 +90,10 @@ function App() {
     fresh.tooltip = reading => "Render " + render + " · " + reading.text
     events.onChartState = state => harness.states.push([render, state.hovered?.id ?? null, state.selected?.id ?? null, state.generation, state.focused?.id ?? null])
   }
-  if (view.kind === "v3line") return h(LineChart, { ...fresh, data, portable: { ...fresh.portable, onChartError: events.onChartError } })
+  if (view.kind === "v3line") return h(StaticChart, {
+    request: fromV3Chart("LineChart", { ...fresh, data }, { plot: { width: 420, height: 200 } }),
+    renderer: "svg", onChartError: events.onChartError
+  })
   return h(components[view.kind], { ...fresh, ...(data === undefined ? {} : { data }), ...events })
 }
 createRoot(document.getElementById("root")).render(h(StrictMode, null, h(App)))
@@ -181,7 +186,7 @@ try {
   assert.match((await report({})).log.find(entry => entry[0] === "error")[2], /HTTP 404/)
 
   // ---- The Semiotic 3 profile builds a new request on every render.
-  const v3 = { xAccessor: "hour", yAccessor: "degrees", title: "Profile line", portable: { renderer: "svg", plot: { width: 420, height: 200 } } }
+  const v3 = { xAccessor: "hour", yAccessor: "degrees", title: "Profile line" }
   const points = [{ id: "p1", hour: 1, degrees: 3 }, { id: "p2", hour: 2, degrees: 5 }, { id: "p3", hour: 3, degrees: 4 }]
   await show("v3line", { ...v3, data: points })
   await page.locator("[data-static-live] [data-source-id]").first().waitFor()

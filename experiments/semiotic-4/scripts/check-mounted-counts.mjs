@@ -366,7 +366,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   // what a fresh mount of the same rows draws, a refused theme mounts nothing,
   // and a chart without a theme keeps its built-in look.
   const themed = await page.evaluate(async () => {
-    const theme = { colors: { primary: "#3a5f9a", categorical: ["#1f7a5c", "#a8582a", "#6b4fa0"], sequential: ["#f4f6f8", "#20466e"] } }
+    const theme = { version: 1, colors: { primary: "#3a5f9a", categorical: ["#1f7a5c", "#a8582a", "#6b4fa0"], sequential: ["#f4f6f8", "#20466e"] } }
     const first = document.querySelector("main"), second = document.querySelector("aside")
     const read = root => ({
       marks: Array.from(root.querySelectorAll("rect[data-source-id]"), node =>

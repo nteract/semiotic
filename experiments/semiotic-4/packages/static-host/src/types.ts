@@ -51,7 +51,7 @@ interface StaticOptions {
   drawTitle?: boolean
   yExtent?: [number, number]
   labels?: Partial<StaticLabels>
-  /** A preset name, a version 1 theme, or a Semiotic 3 theme object. */
+  /** A preset name or a version 1 theme. */
   theme?: Theme
   /** Per-record style, evaluated by the engine against each row. */
   styleRules?: StyleRule[]

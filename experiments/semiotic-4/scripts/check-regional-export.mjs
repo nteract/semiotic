@@ -125,7 +125,7 @@ async function checkLive(page, renderer, index, scene) {
 export async function checkRegionalExport(browser, rebuild, binary) {
   let charts
   const app = await rebuild(async dir => {
-    const profile = join(dir, "node_modules/@semiotic-experiment/scatter-react/dist/v3-profile.js")
+    const profile = join(dir, "node_modules/@semiotic/migrate/dist/v3-profile.js")
     const { prepareV3Bars } = await import(pathToFileURL(profile))
     charts = totals.map((_, i) => snapshot(prepareV3Bars, binary, i))
     await writeFile(join(dir, "regional.json"), JSON.stringify(charts))

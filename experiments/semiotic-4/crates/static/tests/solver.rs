@@ -62,7 +62,7 @@ fn automatic_outlines_follow_the_resolved_fill_unless_a_stroke_is_set() {
         ("tile-map", "tile", json!({"zoom":1,"center":[0,0]})),
     ] {
         let mut request = input(chart, data);
-        request["theme"] = json!({"dataStates":{"pending":{"fill":{"fill":"none"}}}});
+        request["theme"] = json!({"version":1,"dataStates":{"pending":{"fill":{"fill":"none"}}}});
         for (style, fill, stroke) in [
             (json!({"fill":"#ac0055"}), "#ac0055", "#ac0055"),
             (

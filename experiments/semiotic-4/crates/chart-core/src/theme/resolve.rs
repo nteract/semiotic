@@ -5,7 +5,6 @@
 //! result names each value's `--semiotic-*` custom property, so a host that
 //! does have a cascade can let the page override it.
 use super::color::Color;
-use super::compat;
 use super::model::*;
 use super::presets;
 use super::texture::Texture;
@@ -575,7 +574,7 @@ fn variable(text: &str) -> Option<(&str, Option<&str>)> {
 
 /// A color as an author writes it: the closed grammar, or a design system's
 /// own custom property with the concrete color every other consumer uses.
-pub(super) fn authored(text: &str) -> Result<(Color, Option<String>), &'static str> {
+fn authored(text: &str) -> Result<(Color, Option<String>), &'static str> {
     const EXPECTED: &str = "expected a hex, rgb(), hsl() or named color, or var(--name, <color>)";
     match variable(text) {
         Some((name, fallback)) => {
@@ -595,7 +594,7 @@ pub(super) fn authored(text: &str) -> Result<(Color, Option<String>), &'static s
 }
 
 /// A font family list, or `var(--name, <list>)`.
-pub(super) fn family(text: &str) -> Result<(String, Option<String>), &'static str> {
+fn family(text: &str) -> Result<(String, Option<String>), &'static str> {
     let (list, external) = match variable(text) {
         Some((name, Some(fallback))) if custom_property(name) => (fallback, Some(name.to_owned())),
         Some(_) => return Err("a custom property needs a fallback list: var(--name, sans-serif)"),
@@ -614,7 +613,7 @@ pub(super) fn family(text: &str) -> Result<(String, Option<String>), &'static st
 }
 
 /// Free CSS text a host assigns to one property: a shadow, a padding.
-pub(super) fn safe_text(text: &str) -> bool {
+fn safe_text(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     !text.trim().is_empty()
         && text.len() <= 160
@@ -830,26 +829,24 @@ pub fn default_theme() -> &'static ResolvedTheme {
     })
 }
 
-/// Resolve a preset name, a version 1 theme, or a Semiotic 3 theme object.
+/// Resolve a preset name or a strict version 1 theme.
 pub fn resolve(input: &Value) -> Result<ResolvedTheme, ThemeError> {
-    let mut notes = Vec::new();
-    let (mut doc, lenient) = match input {
+    let mut doc = match input {
         Value::String(name) => {
             let mut doc = Map::new();
             doc.insert("extends".into(), Value::String(name.clone()));
-            (doc, false)
+            doc
         }
-        Value::Object(fields) => match fields.get("version") {
-            None => (compat::upgrade(fields, &mut notes), true),
-            Some(version) if version.as_u64() == Some(1) => (fields.clone(), false),
-            Some(_) => {
-                return Err(ThemeError::new(
-                    "unsupportedVersion",
-                    "version",
-                    "this engine reads theme version 1",
-                ))
-            }
-        },
+        Value::Object(fields) if fields.get("version").and_then(Value::as_u64) == Some(1) => {
+            fields.clone()
+        }
+        Value::Object(_) => {
+            return Err(ThemeError::new(
+                "unsupportedVersion",
+                "version",
+                "set version to 1 for a theme document or use a preset name",
+            ))
+        }
         _ => {
             return Err(ThemeError::new(
                 "invalidTheme",
@@ -864,8 +861,7 @@ pub fn resolve(input: &Value) -> Result<ResolvedTheme, ThemeError> {
             .map(|value| Read::read(&value, key))
             .transpose()
     };
-    let extends =
-        text("extends")?.unwrap_or_else(|| if lenient { "classic" } else { "semiotic" }.to_owned());
+    let extends = text("extends")?.unwrap_or_else(|| "semiotic".to_owned());
     let mode = text("mode")?;
     let (preset, implied) = presets::family(&extends).ok_or_else(|| {
         ThemeError::new(
@@ -928,7 +924,7 @@ pub fn resolve(input: &Value) -> Result<ResolvedTheme, ThemeError> {
             format!("the theme defines no mode named {mode}"),
         ));
     }
-    let build = |name: &str, fields: Option<Value>, notes: Vec<Diagnostic>| {
+    let build = |name: &str, fields: Option<Value>| {
         let mut tokens = tokens.clone();
         let path = join("modes", name);
         let mut fields = match fields {
@@ -961,21 +957,20 @@ pub fn resolve(input: &Value) -> Result<ResolvedTheme, ThemeError> {
         if let Some(over) = over {
             layer.overlay(over);
         }
-        finish(layer, scheme, name, paint, tokens, lenient, notes)
+        finish(layer, scheme, name, paint, tokens)
             .map_err(|error| in_mode(error, name, authored.as_ref()))
     };
     let active = modes.remove(&mode);
-    let theme = build(&mode, active, notes)?;
+    let theme = build(&mode, active)?;
     // A mode that is not in use is still part of the theme: check it now, so
     // switching modes later cannot be the first time it is read.
     for (name, fields) in modes {
-        build(&name, Some(fields), Vec::new())?;
+        build(&name, Some(fields))?;
     }
     Ok(theme)
 }
 
 struct Finisher {
-    lenient: bool,
     notes: Vec<Diagnostic>,
     backdrop: Color,
 }
@@ -1036,14 +1031,6 @@ impl Finisher {
         let value = value.ok_or_else(|| missing(path))?;
         if value >= lo && value <= hi {
             Ok(value)
-        } else if self.lenient && value.is_finite() {
-            self.note(
-                Level::Warning,
-                "clamped",
-                path,
-                format!("{value} is outside {lo} to {hi}"),
-            );
-            Ok(value.clamp(lo, hi))
         } else {
             Err(ThemeError::new(
                 "outOfRange",
@@ -1227,8 +1214,6 @@ fn finish(
     mode: &str,
     paint: PaintMode,
     tokens: Tokens,
-    lenient: bool,
-    notes: Vec<Diagnostic>,
 ) -> Result<ResolvedTheme, ThemeError> {
     let floor = match scheme {
         Scheme::Light => Color::WHITE,
@@ -1262,8 +1247,7 @@ fn finish(
         .as_ref()
         .map_or(surface.color, |paint| paint.color);
     let mut f = Finisher {
-        lenient,
-        notes,
+        notes: Vec::new(),
         backdrop,
     };
     macro_rules! role {

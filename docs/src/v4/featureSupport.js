@@ -37,7 +37,7 @@ const custom = {
 const physics = "crates/physics/src/charts.rs"
 const snapshot = "crates/cli/src/compiler.rs"
 const delivery = "packages/source-emitter/cli.mjs"
-const profile = "packages/react/src/v3-profile.ts"
+const profile = "packages/dashboard/migrate/v3-profile.ts"
 
 function annotationSupport(available, remaining) {
   return {
@@ -476,7 +476,7 @@ const entries = {
   ),
 
   "/theming": themeSupport(
-    "Every mounted chart's request takes a theme: a preset name, a version 1 document with tokens and modes, or a v3 theme object. The engine resolves it once for SVG, canvas, WASM and Python and reports the resolved theme with the scene. setTheme on the handle replaces it on a mounted chart.",
+    "Every mounted chart's request takes a preset name or a version 1 theme document with tokens and modes. The engine resolves it once for SVG, canvas, WASM and Python and reports the resolved theme with the scene. setTheme on the handle replaces it on a mounted chart.",
     "ThemeProvider is a v3 React API; a v4 theme travels with each request. The unmounted network and physics owners return geometry and carry no look.",
   ),
   "/theming/styling": themeSupport(

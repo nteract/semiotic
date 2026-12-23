@@ -255,7 +255,6 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
         include_bytes!("../../chart-core/src/lib.rs"),
         include_bytes!("../../chart-core/src/theme.rs"),
         include_bytes!("../../chart-core/src/theme/color.rs"),
-        include_bytes!("../../chart-core/src/theme/compat.rs"),
         include_bytes!("../../chart-core/src/theme/model.rs"),
         include_bytes!("../../chart-core/src/theme/named.rs"),
         include_bytes!("../../chart-core/src/theme/presets.rs"),

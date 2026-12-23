@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url"
 import { buildFrameworkConsumer, packPackage } from "./build-framework-consumer.mjs"
 import { hoverCanvasMark, hoverCanvasReading, paintedDisks } from "./canvas-mark-check.mjs"
 import { serve } from "./serve-consumer.mjs"
+import { packMigration } from "./dashboard-packages.mjs"
 import { checkProfileInstall } from "./check-profile-install.mjs"
 import { checkRegionalExport } from "./check-regional-export.mjs"
 
@@ -262,6 +263,7 @@ try {
   const emitterTarball = packPackage(join(experiment, "packages/source-emitter"), work)
   await writeFile(join(work, "package.json"), '{"name":"isolated-emitter","private":true}')
   execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false", emitterTarball, scatterTarball, staticTarball], { cwd: work })
+  const migrationTarball = await packMigration(work, join(work, "node_modules/@semiotic-experiment/static-host/dist"))
   await checkCLI()
   if (destination) {
     await lstat(destination).then(() => { throw Error("Output directory already exists: " + destination) },
@@ -273,7 +275,7 @@ try {
   await checkVanilla(browser)
   for (const kind of frameworks) {
     const { app, adapterTarball, rebuild } = await buildFrameworkConsumer(kind, experiment, work, scatterTarball,
-      { staticTarball, prepare, checkInstalled, title: "Generated Semiotic charts" })
+      { staticTarball, prepare, checkInstalled, migrationTarball: kind === "react" ? migrationTarball : undefined, title: "Generated Semiotic charts" })
     const source = join(work, kind + "-application")
     const expected = {}
     for (const chart of charts) {
@@ -289,7 +291,7 @@ try {
       await cp(adapterTarball, join(demo, "packages", basename(adapterTarball)))
     }
     if (kind === "react") {
-      await checkProfileInstall(work, adapterTarball, staticTarball, browser)
+      await checkProfileInstall(work, migrationTarball, staticTarball, browser)
       await checkRegionalExport(browser, rebuild, nativeFlags[1])
     }
     console.log(kind + " generated line, bar and scatter passed SSR, WASM failure, hydration, update, resize, tooltip and cleanup checks")

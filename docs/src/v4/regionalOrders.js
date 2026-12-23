@@ -1,7 +1,7 @@
 import { explainTotalChange } from "../../../experiments/semiotic-4/packages/communication/total-change.mjs"
 import { regionalOrders, regionalLead } from "../../../experiments/semiotic-4/examples/regional-orders.mjs"
 import { prepareBoxPlot } from "../../../experiments/semiotic-4/packages/layout-feed/box-plot.mjs"
-import { prepareV3Bars } from "../../../experiments/semiotic-4/packages/react/src/v3-profile.ts"
+import { ledgerTotals } from "../../../experiments/semiotic-4/examples/ledger-totals.mjs"
 
 export { regionalOrders }
 export const colors = { North: "#196783", South: "#b84919" }
@@ -15,11 +15,11 @@ export function report(corrected, selection, revision, distributions) {
   const { min: fromDay = 1, max: throughDay = 5 } = clauses.dates?.day ?? {}
   const data = regionalOrders(corrected, distributions)
   const ids = rows => rows.filter(matches).map(row => row.id)
-  const totals = (rows, includeIds, version, publishContributors = false) => prepareV3Bars("BarChart", {
-    data: rows, categoryAccessor: "region", valueAccessor: "amount",
-  }, { plot, aggregate: "sum", trace: { revision: version, unit: "USD", includeIds, publishContributors } })
+  const totals = (rows, includeIds, version, publishContributors = false) => ledgerTotals(
+    rows.map(({ id, region, amount }) => ({ id, category: region, value: amount })),
+    { revision: version, unit: "USD", includeIds, publishContributors })
   const included = ids(data)
-  const { trace, request } = totals(data, included, revision, true)
+  const { trace, barRows } = totals(data, included, revision, true)
   // Controls keep their alternatives visible. All chart marks use the full intersection.
   const inDates = predicateFor("regions")
   const inRegion = predicateFor("dates")
@@ -39,7 +39,7 @@ export function report(corrected, selection, revision, distributions) {
   const boxes = distributions && prepareBoxPlot({ data, categoryField: "region", valueField: "amount",
     includeIds: included, revision, unit: trace.unit, inset: 8 })
   return {
-    trace, barRows: request.rows, region, corrected, fromDay, throughDay, change,
+    trace, barRows, region, corrected, fromDay, throughDay, change,
     boxes: boxes && { ...boxes, labels: boxReadings(boxes.trace) },
     totals: alternatives.groups, dayCounts,
     points: data.filter(row => shown.has(row.id)).map(row => ({

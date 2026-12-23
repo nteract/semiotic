@@ -1,12 +1,11 @@
 //! One appearance model for every Semiotic 4 engine.
 //!
-//! A theme enters as JSON in one of three forms:
+//! A theme enters as JSON in one of two forms:
 //!
 //! - a preset name, such as `"semiotic"` or `"dark"`;
 //! - a version 1 document: `{ "version": 1, "extends", "mode", "tokens",
 //!   "colors", "typography", "axis", "legend", "marks", "selection",
-//!   "tooltip", "dataStates", "accessibility", "modes" }`, read strictly;
-//! - a Semiotic 3 theme object, which has no `version` and is read leniently.
+//!   "tooltip", "dataStates", "accessibility", "modes" }`, read strictly.
 //!
 //! [`resolve`] reduces any of them to a [`ResolvedTheme`]: opaque six-digit
 //! colors, pixel sizes and font lists that an SVG writer, a canvas painter or
@@ -19,11 +18,10 @@
 //! reads the fallback. A design system's own property can sit in the chain:
 //! a color authored as `var(--brand-blue, #1a5fb4)` keeps that reference.
 //!
-//! [`StyleRules`] and [`Painted`] cover per-record style: the Semiotic 3
+//! [`StyleRules`] and [`Painted`] cover per-record style with
 //! `{ when, style }` rules, and the theme's look for pending and projected
 //! data.
 mod color;
-mod compat;
 mod model;
 mod named;
 mod presets;

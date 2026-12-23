@@ -1,15 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Semiotic chart theme, version 1, and style rules",
-  "description": "The `theme` and `styleRules` members of a chart request. A theme is a preset name, a version 1 document, or a Semiotic 3 theme object.",
+  "description": "The `theme` and `styleRules` members of a chart request. A theme is a preset name or a version 1 document.",
   "$comment": "This is the authoring profile. The engine also checks the color grammar, font family lists, numeric ranges, token references, alias depth and every mode, and it refuses a duplicate key. A `{token}` reference may stand wherever a color, a length, a number, a weight or a dash pattern is expected; the engine substitutes it in any string.",
   "$ref": "#/$defs/theme",
   "$defs": {
     "theme": {
       "oneOf": [
         { "$ref": "#/$defs/preset" },
-        { "$ref": "#/$defs/themeV1" },
-        { "$ref": "#/$defs/semiotic3Theme" }
+        { "$ref": "#/$defs/themeV1" }
       ]
     },
     "preset": {
@@ -46,11 +45,6 @@
       "allOf": [{ "$ref": "#/$defs/layer" }],
       "properties": { "tokens": { "$ref": "#/$defs/tokens" } },
       "unevaluatedProperties": false
-    },
-    "semiotic3Theme": {
-      "type": "object",
-      "description": "A Semiotic 3 theme object. It carries no `version` and is read leniently: a member the engine cannot honor is dropped and listed in the resolved theme's diagnostics.",
-      "not": { "required": ["version"], "properties": { "version": {} } }
     },
     "tokens": {
       "type": "object",
@@ -309,7 +303,7 @@
     "gridFields": {
       "type": "object",
       "properties": {
-        "cell": { "enum": ["square", "dot", "circle"] },
+        "cell": { "enum": ["square", "dot"] },
         "pitch": { "$ref": "#/$defs/number" },
         "size": { "$ref": "#/$defs/number" },
         "color": { "$ref": "#/$defs/color" },
@@ -365,30 +359,15 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "fill": {
-          "description": "A color, a theme role such as `var(--semiotic-danger)`, or a hatch.",
-          "anyOf": [{ "$ref": "#/$defs/color" }, { "$ref": "#/$defs/hatch" }]
-        },
+        "fill": { "$ref": "#/$defs/color" },
         "fillOpacity": { "$ref": "#/$defs/unit" },
-        "fillPattern": {
-          "anyOf": [
-            { "enum": ["grid", "pulse", "none"] },
-            {
-              "type": "object",
-              "allOf": [{ "$ref": "#/$defs/gridFields" }],
-              "unevaluatedProperties": true
-            }
-          ]
-        },
+        "pattern": { "oneOf": [{ "$ref": "#/$defs/texture" }, { "const": "none" }] },
         "dataState": { "enum": ["settled", "pending", "projected"] },
         "stroke": { "$ref": "#/$defs/color" },
         "strokeWidth": { "$ref": "#/$defs/number" },
         "strokeDasharray": { "$ref": "#/$defs/dash" },
         "opacity": { "$ref": "#/$defs/unit" },
-        "radius": { "$ref": "#/$defs/number" },
-        "cursor": { "description": "Accepted for Semiotic 3 rule lists. A static chart does not draw it." },
-        "mark": { "description": "Accepted for Semiotic 3 rule lists. A static chart does not draw it." },
-        "glyph": { "description": "Accepted for Semiotic 3 rule lists. A static chart does not draw it." }
+        "radius": { "$ref": "#/$defs/number" }
       }
     }
   }

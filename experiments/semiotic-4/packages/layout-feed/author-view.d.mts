@@ -81,7 +81,7 @@ export type NetworkLayout<N, E> = (context: {
 }) => Placement | NetworkDrawing
 
 export interface NetworkRequest<N extends object = Row, E extends object = Row>
-  extends View<N>, NetworkData<N, E>, Layer<NetworkContext<N, E>> {
+  extends View<N>, Layer<NetworkContext<N, E>> {
   data?: NetworkData<N, E>
   source?: Accessor<E, Key>
   target?: Accessor<E, Key>

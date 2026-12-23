@@ -1,6 +1,6 @@
 # Developing Semiotic 4
 
-See the [migration and reader guarantees backlog](BURNDOWN.md) for the first dashboard milestone, remaining work and verification criteria.
+Start with [choosing a Semiotic 4 API](contracts/api-boundaries.md). See the [migration and reader guarantees backlog](BURNDOWN.md) for the first dashboard milestone, remaining work and verification criteria.
 
 Semiotic helps readers learn to see more of their data. Earn attention, make transformations legible, let an annotation become the chart and preserve what a reader has learned as the data changes. Start with the [design principles and review questions for each frame](contracts/visual-literacy.md).
 

@@ -36,7 +36,7 @@ const charts = [
   }),
   { kind: "line", from: "static", mount: "mountLine", family: "line",
     request: { labels: { title }, animation: false, data: points.map(([x, y]) => ({ x, y })) } },
-  { kind: "bar", from: "static", mount: "attachStaticChart", family: "line",
+  { kind: "bar", from: "static", mount: "mountChart", family: "line",
     request: { version: 3, chart: "bar", labels: { title }, data: ["North", "South", "East", "West"].map((category, i) =>
       ({ id: category, category, value: [40, 12, 25, 31][i] })) } },
   { kind: "connected-scatterplot", from: "static", mount: "mountConnectedScatterplot", family: "line",
@@ -169,7 +169,7 @@ const helpers = () => {
 // The members and the report as a TypeScript host sees them.
 const consumerSource = `
   import { mountHistogram, mountTree, mountDonut } from "${specifiers.feeds}"
-  import { attachStaticChart, mountLine } from "${specifiers.static}"
+  import { mountChart, mountLine } from "${specifiers.static}"
   import { mountScatterplot } from "${specifiers.scatter}"
   declare const host: HTMLElement
   const tree = await mountTree(host, { mode: "sparkline", plot: { width: 160, height: 32 }, nodes: [{ id: "root" }] })
@@ -183,7 +183,7 @@ const consumerSource = `
   const radius = counts.sizes.used.point.toFixed(1)
   const line = mountLine(host, { mode: "sparkline", axes: { y: true }, data: [{ x: 0, y: 1 }] })
   const stroke: number = line.sizes.used.stroke
-  const bar = attachStaticChart(host, { version: 3, chart: "bar", mode: "sparkline", legend: false, data: [{ id: "a", category: "a", value: 1 }] })
+  const bar = mountChart(host, { version: 3, chart: "bar", mode: "sparkline", legend: false, data: [{ id: "a", category: "a", value: 1 }] })
   const title: ("axes" | "legend" | "title" | "table" | "reading")[] = bar.sizes.leftOut
   const scatter = await mountScatterplot(host, { mode: "sparkline", inline: true, data: [{ x: 1, y: 2 }] })
   const ring: number = scatter.sizes.used.selection

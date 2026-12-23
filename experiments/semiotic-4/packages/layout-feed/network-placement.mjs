@@ -5,7 +5,7 @@ import { encode, loadEngine } from "./engine.mjs"
 import { networkFit } from "./network-fit.mjs"
 import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
 
-export const networkOptions = ["nodes", "edges", "source", "target", "value", "edgeId", "edgeLabel", "edgeMembers", "edgeWidth",
+export const networkOptions = ["source", "target", "value", "edgeId", "edgeLabel", "edgeMembers", "edgeWidth",
   "layout", "nodeMark", "edgeMark", "goals", "zoomable"]
 
 export function graph(batch = {}) {

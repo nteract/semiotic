@@ -79,6 +79,7 @@ check(request([command("append", {row:{id:1,x:4,y:2,category:"North"}})], {
   points: {radius:4.5, opacity:0.7, colors:{North:"#468abc"}, fill:"#333"}
 }), true, "ordinary scatterplot encodes a category at a time/value coordinate")
 check(request([], {points:{colors:{North:"url(external)"}}}), false, "solid category color")
+check(request([], { theme: { colors: { text: "#333" } } }), false, "unversioned themes have no implied preset")
 for (const { input } of read("../fixtures/theme-v1.json").scatter) check(input, true, "themed scatter fixture")
 check(request([], { theme: "semiotic-dark", points: { fill: "var(--semiotic-info)", colors: { North: "{palette.north}", South: "rebeccapurple" } } }), true, "theme colors for points")
 check(request([], { points: { fill: "rebeccapurple" } }), false, "a named color needs a theme")

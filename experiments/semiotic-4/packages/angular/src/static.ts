@@ -1,5 +1,5 @@
 import { Component, ElementRef, afterRenderEffect, computed, input, output, signal, untracked, viewChild, type InputSignal, type OnDestroy } from "@angular/core"
-import { attachStaticChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
+import { mountChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
 import { liveOptions, optionShape, valueKey, wasDisposed } from "./framework-data.js"
 import type { ChartState } from "./framework-types.js"
 
@@ -65,7 +65,7 @@ export class StaticChartComponent implements OnDestroy {
         this.detach?.()
         this.given = request
         this.failedWith = undefined
-        this.detach = attachStaticChart(live, request, { source, renderer, animation: this.animation(), animationSource: this.animationSource(), fallbackElement,
+        this.detach = mountChart(live, request, { source, renderer, animation: this.animation(), animationSource: this.animationSource(), fallbackElement,
           ...this.words(), ...liveOptions(this.words, state => this.chartState.emit(state)),
           onChartChange: chart => this.chartChange.emit(chart),
           onChartError: error => {

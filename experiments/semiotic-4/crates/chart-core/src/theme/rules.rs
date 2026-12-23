@@ -1,12 +1,11 @@
 //! Declarative style rules: `{ when, style }` pairs evaluated per record.
 //!
-//! The wire shape is the Semiotic 3 one. Every rule that matches a record
+//! Every rule that matches a record
 //! contributes its style in list order, so for any one property the last
 //! matching rule wins.
-use super::compat;
 use super::model::{object, unknown, wrong, Dash, DataState, Read, TextureInput};
 use super::resolve::{
-    join, substitute, Diagnostic, Level, Look, LookStroke, Paint, ResolvedTheme, ThemeError,
+    join, substitute, Diagnostic, Look, LookStroke, Paint, ResolvedTheme, ThemeError,
 };
 use super::texture::Texture;
 use serde_json::Value;
@@ -101,25 +100,17 @@ enum When {
     Threshold(Box<Threshold>),
 }
 
-enum FillInput {
-    Color(String),
-    Texture(TextureInput),
-}
-
 #[derive(Default)]
 struct StyleInput {
-    fill: Option<FillInput>,
+    fill: Option<String>,
     fill_opacity: Option<f64>,
-    fill_pattern: Option<Value>,
+    pattern: Option<Option<TextureInput>>,
     data_state: Option<DataState>,
     stroke: Option<String>,
     stroke_width: Option<f64>,
     stroke_dasharray: Option<Dash>,
     opacity: Option<f64>,
     radius: Option<f64>,
-    /// Semiotic 3 keys with no static drawing. Accepted so one rule list can
-    /// serve both versions, and reported so the difference is not silent.
-    undrawn: Vec<String>,
 }
 
 impl Read for StyleInput {
@@ -128,21 +119,21 @@ impl Read for StyleInput {
         for (key, value) in object(value, path)? {
             let at = join(path, key);
             match key.as_str() {
-                "fill" => {
-                    out.fill = Some(match value {
-                        Value::String(color) => FillInput::Color(color.clone()),
-                        _ => FillInput::Texture(Read::read(value, &at)?),
-                    })
-                }
+                "fill" => out.fill = Some(Read::read(value, &at)?),
                 "fillOpacity" => out.fill_opacity = Some(Read::read(value, &at)?),
-                "fillPattern" => out.fill_pattern = Some(value.clone()),
+                "pattern" => {
+                    out.pattern = Some(if value.as_str() == Some("none") {
+                        None
+                    } else {
+                        Some(Read::read(value, &at)?)
+                    });
+                }
                 "dataState" => out.data_state = Some(Read::read(value, &at)?),
                 "stroke" => out.stroke = Some(Read::read(value, &at)?),
                 "strokeWidth" => out.stroke_width = Some(Read::read(value, &at)?),
                 "strokeDasharray" => out.stroke_dasharray = Some(Read::read(value, &at)?),
                 "opacity" => out.opacity = Some(Read::read(value, &at)?),
                 "radius" => out.radius = Some(Read::read(value, &at)?),
-                "cursor" | "mark" | "glyph" => out.undrawn.push(at),
                 _ => return Err(unknown(path, key, RULE)),
             }
         }
@@ -371,14 +362,6 @@ impl StyleRules {
         theme: &ResolvedTheme,
     ) -> Result<Patch, ThemeError> {
         let paint = |at: &str, text: &str| theme.paint(at, text);
-        for path in style.undrawn {
-            self.diagnostics.push(Diagnostic {
-                level: Level::Info,
-                code: "unsupported",
-                path,
-                detail: "not drawn by the static engines".into(),
-            });
-        }
         let mut patch = Patch {
             fill_opacity: unit(path, "fillOpacity", style.fill_opacity, [0.0, 1.0])?,
             state: style.data_state,
@@ -393,32 +376,23 @@ impl StyleRules {
             Some("none") => Some(None),
             Some(text) => Some(Some(paint(&format!("{path}.stroke"), text)?)),
         };
-        let texture = |input: &TextureInput, at: &str, notes: &mut Vec<Diagnostic>| {
-            Texture::resolve(input, at, &mut |at, text| paint(at, text), notes)
-        };
-        match &style.fill {
-            None => {}
-            Some(FillInput::Texture(input)) => {
-                patch.texture = Some(Some(texture(
-                    input,
-                    &format!("{path}.fill"),
-                    &mut self.diagnostics,
-                )?));
-            }
-            Some(FillInput::Color(text)) => {
-                patch.fill = Some(paint(&format!("{path}.fill"), text)?)
-            }
+        if let Some(text) = style.fill {
+            patch.fill = Some(paint(&format!("{path}.fill"), &text)?);
         }
-        if let Some(value) = &style.fill_pattern {
-            let at = format!("{path}.fillPattern");
-            patch.texture = match compat::pattern(value, &at, &mut self.diagnostics) {
-                Some(Some(value)) => {
-                    let input = TextureInput::read(&value, &at)?;
-                    Some(Some(texture(&input, &at, &mut self.diagnostics)?))
-                }
-                Some(None) => Some(None),
-                None => patch.texture,
-            };
+        if let Some(pattern) = style.pattern {
+            patch.texture = Some(
+                pattern
+                    .as_ref()
+                    .map(|input| {
+                        Texture::resolve(
+                            input,
+                            &format!("{path}.pattern"),
+                            &mut |at, text| paint(at, text),
+                            &mut self.diagnostics,
+                        )
+                    })
+                    .transpose()?,
+            );
         }
         Ok(patch)
     }

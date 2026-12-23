@@ -15,7 +15,7 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
     "--omit=peer", "--package-lock=false", tarball], { cwd })
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict"
-    import { fromV3Chart, prepareV3Bars } from "@semiotic-experiment/scatter-react/v3-profile"
+    import { fromV3Chart, prepareV3Bars } from "@semiotic/migrate/v3"
     assert.throws(() => import.meta.resolve("react"), { code: "ERR_MODULE_NOT_FOUND" })
     const plot = { width: 137, height: 100 }
     const rows = [{ id: "north", x: 1, y: 7 }, { id: "south", x: 2, y: 4 }]
@@ -36,7 +36,7 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
     import { pathToFileURL } from "node:url"
     assert.throws(() => import.meta.resolve("react"), { code: "ERR_MODULE_NOT_FOUND" })
     const root = pathToFileURL(process.cwd() + "/").href
-    const entries = ["@semiotic-experiment/static-host", "@semiotic-experiment/scatter-react/v3-profile"]
+    const entries = ["@semiotic-experiment/static-host", "@semiotic/migrate/v3"]
     console.log(JSON.stringify(Object.fromEntries(entries.map(name => {
       const url = import.meta.resolve(name)
       assert.ok(url.startsWith(root + "node_modules/"))
@@ -46,7 +46,7 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
   await writeFile(join(cwd, "index.html"), `<!doctype html><title>Line migration</title>
     <script type="importmap">${JSON.stringify({ imports })}</script><main></main><aside></aside>`)
   await writeFile(join(cwd, "sales.mts"), `
-    import { fromV3Chart } from "@semiotic-experiment/scatter-react/v3-profile"
+    import { fromV3Chart } from "@semiotic/migrate/v3"
     import { mountChart, mountLine, createLineReplay } from "@semiotic-experiment/static-host"
     const request = fromV3Chart("LineChart", {
       data: [

@@ -1,15 +1,17 @@
 // The handbook and the offline evaluation use the same rows, scales and questions.
-import { prepareV3Bars } from "../packages/react/src/v3-profile.ts"
+import { ledgerTotals } from "./ledger-totals.mjs"
 import { explainTotalChange } from "../packages/communication/total-change.mjs"
 import { regionalOrders } from "./regional-orders.mjs"
 
 function ledger(id, left, right, unit, limit, rows) {
   function snapshot(stage, revision) {
-    const { trace, request } = prepareV3Bars("BarChart", {
-      data: rows(stage === "after"), categoryAccessor: "category", valueAccessor: "value",
-      orientation: "horizontal", valueExtent: [0, limit], valueLabel: "Total (" + unit + ")",
-      categoryLabel: id === "orders" ? "Region" : "Branch", title: stage === "before" ? "Before" : "After",
-    }, { plot: { width: 230, height: 112 }, aggregate: "sum", trace: { revision, unit } })
+    const { trace, barRows } = ledgerTotals(rows(stage === "after"), { revision, unit })
+    const request = {
+      version: 3, chart: "bar", plot: { width: 230, height: 112 }, rows: barRows,
+      orientation: "horizontal", xExtent: [0, limit],
+      labels: { title: stage === "before" ? "Before" : "After",
+        xLabel: "Total (" + unit + ")", yLabel: id === "orders" ? "Region" : "Branch" },
+    }
     const totals = request.rows.map(({ category, value }) => ({ category, value }))
     const records = trace.inputs.map(({ sourceId, category, value, omission }) =>
       ({ id: sourceId, category, value, ...(omission && { omission }) }))

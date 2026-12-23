@@ -24,17 +24,13 @@ async function bundle(entry, feature) {
     const name = path.match(/@semiotic-experiment\/([^/]+)\//)?.[1]
     return name ? [name] : []
   }))
-  const expected = [entry.split("/")[0], ...(feature ? [feature] : [])]
+  const expected = [entry.split("/")[0], feature]
   assert.deepEqual([...included].sort(), [...new Set(expected)].sort(), entry + " packed import graph")
   assert.equal(result.outputFiles.length, 1)
   const source = result.outputFiles[0].text
-  if (feature) {
-    const selected = feature === "scatter-host" ? "scatter" : "static"
-    assert.ok(source.includes("semiotic_" + selected + "_wasm.wasm"), entry + " loads its own asset")
-    assert.ok(!source.includes(selected === "static" ? "semiotic_scatter_wasm" : "semiotic_static_wasm"))
-  } else {
-    assert.ok(!/\.wasm\b|from ["']react["']/.test(source), "converter has no runtime framework or engine import")
-  }
+  const selected = feature === "scatter-host" ? "scatter" : "static"
+  assert.ok(source.includes("semiotic_" + selected + "_wasm.wasm"), entry + " loads its own asset")
+  assert.ok(!source.includes(selected === "static" ? "semiotic_scatter_wasm" : "semiotic_static_wasm"))
 }
 
 try {
@@ -49,6 +45,10 @@ try {
     assert.equal(manifest.name, scope + name)
     assert.equal(manifest.private, true)
     assert.deepEqual(manifest.dependencies ?? {}, {}, name + " runtime npm dependencies")
+    if (name === "scatter-react") {
+      assert.ok(!Object.keys(manifest.exports).some(entry => entry.startsWith("./v3")))
+      assert.ok(!paths.some(path => path.includes("/v3")), "React ships no conversion code")
+    }
     manifests.set(name, manifest)
     const files = paths.filter(path => path.endsWith(".wasm"))
     if (name.endsWith("-host")) {
@@ -80,8 +80,6 @@ try {
     await bundle(entry + "/line", "static-host")
     await bundle(entry + "/scatterplot", "scatter-host")
   }
-  await bundle("scatter-react/v3", "static-host")
-  await bundle("scatter-react/v3-profile")
   for (const [crate, absent] of [["semiotic-scatter-wasm", "semiotic4-static"], ["semiotic-static-wasm", "semiotic4-scatter"]]) {
     const tree = execFileSync("cargo", ["tree", "--locked", "--target", "wasm32-unknown-unknown", "-p", crate, "--prefix", "none"], { encoding: "utf8" })
     assert.ok(!tree.includes(absent), crate + " unexpectedly depends on " + absent)

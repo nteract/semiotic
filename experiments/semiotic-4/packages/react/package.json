@@ -16,14 +16,6 @@
       "types": "./dist/static.d.ts",
       "import": "./dist/static.js"
     },
-    "./v3": {
-      "types": "./dist/v3.d.ts",
-      "import": "./dist/v3.js"
-    },
-    "./v3-profile": {
-      "types": "./dist/v3-profile.d.ts",
-      "import": "./dist/v3-profile.js"
-    },
     "./charts": {
       "types": "./dist/charts.d.ts",
       "import": "./dist/charts.js"

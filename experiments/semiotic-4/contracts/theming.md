@@ -22,17 +22,18 @@ A chart request can carry a `theme` and, for line and bar charts and every chart
 }
 ```
 
-## The three theme forms
+## Choosing a theme
 
 | Form | Example | How it is read |
 | --- | --- | --- |
 | Preset name | `"semiotic-dark"` | One of `semiotic`, `semiotic-dark`, `classic`, `light`, `dark` and `high-contrast` |
 | Version 1 document | `{ "version": 1, "extends": "light", "colors": { … } }` | Strictly. An unknown or duplicate member, a wrong type or a value out of range refuses the request and names the member |
-| Semiotic 3 theme object | `{ "mode": "dark", "colors": { … }, "typography": { … } }` | Leniently. It has no `version`. What the engine cannot draw is dropped and listed in the resolved theme's `diagnostics` |
 
-`semiotic` is the built-in look and the default; naming it changes no pixel. `semiotic-dark` is its dark scheme and paints its own backdrop. `classic` carries the Semiotic 3 defaults, with `light` and `dark` naming its two schemes. `high-contrast` is black on white, or white on black in its dark scheme, with a color-blind-safe palette. Its light scheme keeps three palette colors that fall short of 3:1 against white and reports them; `"contrast": "enforce"` adjusts them. A version 1 document extends `semiotic` unless it says otherwise. A Semiotic 3 object extends `classic`, and its flat members (`colors.selection`, `typography.titleFontSize`, `tooltip.borderRadius`, `borderRadius` and the rest) map onto the version 1 fields below.
+`semiotic` is the built-in look and the default; naming it changes no pixel. `semiotic-dark` is its dark scheme and paints its own backdrop. `classic` carries the Semiotic 3 defaults, with `light` and `dark` naming its two schemes. `high-contrast` is black on white, or white on black in its dark scheme, with a color-blind-safe palette. Its light scheme keeps three palette colors that fall short of 3:1 against white and reports them; `"contrast": "enforce"` adjusts them. A version 1 document extends `semiotic` unless it says otherwise.
 
-A version 1 document accepts these members. Every one is optional.
+An object must state `version: 1`. A missing or unsupported version returns `unsupportedVersion` at `version`. Use `extends: "classic"` to choose the earlier palette explicitly. When moving a theme, put selection color and opacity under `selection`, use `typography.titleSize` and `titleWeight` for headings, and use `radius` on the theme or tooltip. Unknown keys and out-of-range values fail before the new theme replaces the active one.
+
+These theme settings are optional once the version is set.
 
 | Member | Fields |
 | --- | --- |
@@ -78,7 +79,7 @@ With `"paint": "cascade"`, each one is written as `var(--semiotic-<role>, <resol
 
 The fallback is mandatory. Scatter, line, bar and retained rectangle painters use concrete colors for Canvas fills and outlines.
 
-The custom property names are the Semiotic 3 names, so a stylesheet written for Semiotic 3 applies to both versions.
+These custom properties let a parent element change the palette without running a new layout.
 
 | Group | Properties |
 | --- | --- |
@@ -97,23 +98,20 @@ A scene reports the theme the engine resolved whenever the request named one: `s
 | --- | --- |
 | `lowContrast` | A color falls short of its contrast goal against the backdrop |
 | `contrastAdjusted` | The `enforce` policy moved a color to meet its goal |
-| `ignored` | A Semiotic 3 member the engine does not draw |
-| `unsupported` | A rule key with no static drawing: `cursor`, `mark` or `glyph` |
 | `angleSnapped` | A hatch angle was drawn at the nearest of 0, 45, 90 and 135 degrees |
-| `stillPattern` | An animated pattern was drawn still |
 | `fixedTypeScale` | The scatterplot kept its own type sizes |
 
 Contrast is measured in integer arithmetic against `colors.background`, or against `colors.surface` when the background is transparent. Text aims for 4.5:1 and marks, status colors and the focus color for 3:1. `"contrast": "report"` is the default. `"enforce"` adjusts a color's lightness until it meets the goal and reports the change. `"off"` skips the check. `highContrast` enforces 7:1 for text and 4.5:1 for marks. `colorBlindSafe` swaps the categorical palette for one that stays distinguishable under the common color vision deficiencies.
 
 ## Style rules
 
-A style rule pairs a condition with a style, in the Semiotic 3 shape. Rules apply to line and bar charts and to every chart-feeds mount, up to 64 per chart.
+A style rule pairs a condition with a style. The engine rejects unknown fields, including cursor and glyph callbacks. Rules apply to line and bar charts and to every chart-feeds mount, up to 64 per chart.
 
 ```json
 [
   { "when": { "axis": "y", "gte": 18 }, "style": { "fill": "var(--semiotic-danger)" } },
   { "when": { "axis": "x", "gte": 6 }, "style": { "dataState": "projected" } },
-  { "when": { "field": "id", "in": ["thu"] }, "style": { "fill": { "type": "hatch", "angle": 45 } } }
+  { "when": { "field": "id", "in": ["thu"] }, "style": { "pattern": { "type": "hatch", "angle": 45 } } }
 ]
 ```
 
@@ -123,9 +121,9 @@ Every matching rule applies, in order. For a single property the last matching r
 
 | Style | Effect |
 | --- | --- |
-| `fill` | The mark's color: a color, a theme role such as `"var(--semiotic-danger)"`, a token reference or a hatch |
+| `fill` | The mark's color: a color, a theme role such as `"var(--semiotic-danger)"`, or a token reference |
 | `fillOpacity`, `opacity` | 0 to 1 |
-| `fillPattern` | `"grid"`, `"none"`, the fields of a grid texture, or `"pulse"`, which is drawn still |
+| `pattern` | A hatch or grid texture as used for data states. Set `"none"` to clear an earlier pattern while retaining the fill color |
 | `dataState` | `"settled"`, `"pending"` or `"projected"` |
 | `stroke`, `strokeWidth`, `strokeDasharray` | The outline of a bar or a point, or the stroke of a line |
 | `radius` | A line point's radius in pixels |

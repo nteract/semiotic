@@ -4,7 +4,7 @@ import {
   loadScatterRuntime
 } from "../../packages/browser/dist/index.js"
 import {
-  attachStaticChart,
+  mountChart,
   loadStaticRenderer
 } from "../../packages/static-host/dist/index.js"
 import {
@@ -315,7 +315,7 @@ async function reset() {
     chart = await openLayout(request, module)
     output = chart.snapshot()
   } else {
-    chart = attachStaticChart(chartArea, request, { source: module, renderer: reviewRenderer })
+    chart = mountChart(chartArea, request, { source: module, renderer: reviewRenderer })
     await chart.ready
     staticRender = await loadStaticRenderer(module)
     output = await chart.push([])

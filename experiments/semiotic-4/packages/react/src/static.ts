@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useMemo, useRef, useState } from "react"
-import { attachStaticChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
+import { mountChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
 import { liveOptions, optionShape, valueKey, wasDisposed } from "./framework-data.js"
 
 export type { StaticChartInputs as StaticChartProps } from "@semiotic-experiment/static-host"
@@ -29,7 +29,7 @@ export function StaticChart({ request, fallback, source, renderer, animation, an
     if (!live.current || !server.current) return
     given.current = request
     failedWith.current = undefined
-    const chart = attachStaticChart(live.current, request, { source, renderer, animation, animationSource, fallbackElement: server.current,
+    const chart = mountChart(live.current, request, { source, renderer, animation, animationSource, fallbackElement: server.current,
       tooltip, ...liveOptions(() => callbacks.current, state => callbacks.current.onChartState?.(state)),
       onChartChange: chart => callbacks.current.onChartChange?.(chart),
       onChartError: error => {

@@ -1,6 +1,6 @@
 import type { AnimationSpec } from "@semiotic-experiment/static-host"
 import { toRaw, computed, defineComponent, h, onBeforeUnmount, onMounted, shallowRef, watch, type PropType } from "vue"
-import { attachStaticChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
+import { mountChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
 import { liveOptions, optionShape, valueKey, wasDisposed } from "./framework-data.js"
 import type { ChartState } from "./framework-types.js"
 
@@ -44,7 +44,7 @@ export const StaticChart = defineComponent({
         const request = toRaw(props.request)
         given = request
         failedWith = undefined
-        const mounted = attachStaticChart(live.value!, request, { source, renderer: props.renderer, animation: toRaw(props.animation), animationSource: props.animationSource, fallbackElement: server.value!,
+        const mounted = mountChart(live.value!, request, { source, renderer: props.renderer, animation: toRaw(props.animation), animationSource: props.animationSource, fallbackElement: server.value!,
           ...words(), ...liveOptions(words, state => emit("chartState", state)),
           onChartChange: chart => emit("chartChange", chart),
           onChartError: error => {

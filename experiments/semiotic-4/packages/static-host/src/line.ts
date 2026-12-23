@@ -1,4 +1,4 @@
-import { createStaticMount, type attachStaticChart } from "./host.js"
+import { createStaticMount, type mountChart } from "./host.js"
 import type { ChartRequest, LineIngestionOptions, MountedChart, StaticFrame, StaticRequest } from "./types.js"
 import { valueKey } from "./core/request-key.js"
 import { parseWindowDuration } from "./line-duration.js"
@@ -66,14 +66,14 @@ function numericWindow(window: NonNullable<LineRequest["aggregate"]>): NonNullab
 
 /** The same line accepts an initial series, pushed observations, or both. */
 export function mountLine(element: HTMLElement, request: LineRequest = {},
-    options: Parameters<typeof attachStaticChart>[2] = {}): MountedLine {
+    options: Parameters<typeof mountChart>[2] = {}): MountedLine {
   return mountPath(element, request, options)
 }
 
 // Both path charts use one queue. Validate against the fields of the last
 // *accepted* request, even for a push issued while a replacement is pending.
 export function mountPath(element: HTMLElement, request: LineRequest,
-    options: NonNullable<Parameters<typeof attachStaticChart>[2]>,
+    options: NonNullable<Parameters<typeof mountChart>[2]>,
     validate?: (row: LineObservation, orderField?: string) => void): MountedLine {
   function capture(input: readonly LineObservation[], fields: LineRequest, after = -Infinity) {
     if (!Array.isArray(input)) throw TypeError("Expected an array of line observations")

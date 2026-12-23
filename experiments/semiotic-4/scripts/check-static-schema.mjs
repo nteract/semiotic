@@ -164,10 +164,15 @@ for (const invalid of [
 const fill = (style, when = { field: "value", gt: 1 }) => ({ ...bar, styleRules: [{ when, style }] })
 for (const preset of ["semiotic", "semiotic-dark", "classic", "light", "dark", "high-contrast"]) check({ ...line, theme: preset }, true)
 for (const { input } of read("../fixtures/theme-v1.json").static) check(input, true)
-check({ ...line, theme: { colors: { primary: "#4e79a7", selection: "#111" }, typography: { titleFontSize: 20 }, anything: 1 } }, true)
+check({ ...line, theme: { colors: { primary: "#4e79a7", selection: "#111" }, typography: { titleFontSize: 20 }, anything: 1 } }, false)
 check({ ...bar, theme: { version: 1, tokens: { brand: { blue: { $value: "#2468ac", $type: "color" } } }, colors: { primary: "{brand.blue}" } } }, true)
-check(fill({ fill: { type: "hatch", angle: 45 }, dataState: "projected", strokeDasharray: [4, 2] }), true)
-check(fill({ fillPattern: { cell: "circle", pitch: 6, speed: 2 } }, true), true)
+check(fill({ pattern: { type: "hatch", angle: 45 }, dataState: "projected", strokeDasharray: [4, 2] }), true)
+check(fill({ pattern: { type: "grid", cell: "dot", pitch: 6 } }, true), true)
+check(fill({ pattern: "none" }), true)
+for (const style of [
+  { pattern: { type: "grid", cell: "circle" } }, { fill: { type: "hatch" } }, { fillPattern: "pulse" },
+  { pattern: { type: "grid", speed: 2 } }, { cursor: "pointer" }, { mark: "point" }, { glyph: "diamond" },
+]) check(fill(style), false)
 for (const invalid of [
   { ...line, theme: "midnight" }, { ...line, theme: null }, { ...line, theme: 1 },
   { ...line, theme: { version: 2 } }, { ...line, theme: { version: 1, colours: {} } },

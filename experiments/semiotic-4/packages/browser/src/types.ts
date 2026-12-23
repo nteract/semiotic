@@ -1,5 +1,5 @@
 import type { ResolvedTheme, Theme } from "./core/theme.js"
-export type { PresetName, ResolvedTheme, Semiotic3Theme, Theme, ThemeDiagnostic, ThemeLayer, ThemeV1 } from "./core/theme.js"
+export type { PresetName, ResolvedTheme, Theme, ThemeDiagnostic, ThemeLayer, ThemeV1 } from "./core/theme.js"
 export type * from "./core/intent.js"
 import type { Intent, IntentReceipt } from "./core/intent.js"
 
@@ -38,7 +38,7 @@ export interface ScatterRequest {
     | { radius?: number, size?: never }
     | { size: PointSizeScale, radius?: never }
   )
-  /** A preset name, a version 1 theme or a Semiotic 3 theme object. The
+  /** A preset name or a version 1 theme. The
    * engine resolves it and reports the result as `presentation.theme`. */
   theme?: Theme
   /** What the chart is for and which readings matter most. A scatterplot has

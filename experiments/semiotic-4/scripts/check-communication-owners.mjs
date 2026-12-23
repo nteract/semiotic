@@ -35,8 +35,8 @@ const rects = ["Histogram", "Heatmap", "WaterfallChart"]
 // A framework chart opens the profile its component is named for. The waterfall component kept its older name.
 const framed = frameworkCharts.map(([, , component]) => [component, [component === "Waterfall" ? "WaterfallChart" : component]])
 const openings = {
-  attachStaticChart: lineBar, mountChart: lineBar, StaticChart: lineBar, StaticChartComponent: lineBar,
-  mountLine: ["LineChart"], Line: ["LineChart"], LineChart: ["LineChart"], BarChart: ["BarChart"],
+  mountChart: lineBar, StaticChart: lineBar, StaticChartComponent: lineBar,
+  mountLine: ["LineChart"], Line: ["LineChart"],
   mountConnectedScatterplot: ["ConnectedScatterplot"], ConnectedScatterplot: ["ConnectedScatterplot"],
   Scatterplot: ["Scatterplot"], mountScatterplot: ["Scatterplot"], mountScatter: ["Scatterplot"],
   mountWorkerScatter: ["Scatterplot"], attachScatterplot: ["Scatterplot"],
@@ -469,7 +469,7 @@ try {
   const { verifyDrawings } = await import("./check-drawings.mjs")
   await verifyDrawings(feeds, options)
   for (const [component, request, expected] of [
-    ["Network", { nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "e", source: "a", target: "b", value: 5 }] },
+    ["Network", { data: { nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "e", source: "a", target: "b", value: 5 }] } },
       [["link:e", ["a → b", 5]], ["node:a", ["a", null]], ["node:b", ["b", null]]]],
     ["Plot", { data: [{ id: "first", x: 2, y: 4 }, { id: "last", x: 1, y: 3 }] },
       [["first", [2, 4]], ["last", [1, 3]]]]

@@ -68,7 +68,7 @@ function MigrationGuide({ report, link }) {
   return <details className="cr-study cr-migrations">
     <summary>Moving from v3 · {totals.browserTools} of {totals.tools} tools map to {totals.browserViews} browser views</summary>
     <p>Choose your v3 tool to see the entry point and what changes. A live feed can share a view with a fixed dataset.
-      Only {totals.conversions} tools have a <Link to="/v4/reference/v3-react-profile">prop converter</Link>, including {totals.wrappers} with a React wrapper.
+      Only {totals.conversions} tools have a <Link to="/v4/reference/v3-react-profile">prop converter</Link> for use with the same V4 renderers.
       Each accepts a subset of v3 props.</p>
     <dl>{paths.map(([action, count, label]) =>
       <div key={action}>
@@ -86,12 +86,11 @@ function MigrationGuide({ report, link }) {
 function MigrationNotes({ chart }) {
   if (!chart.migrations.length) return null
   return <section className="cr-study cr-migrations" aria-label="Moving from v3">
-    {chart.migrations.map(({ name, guidance, api, module, action, wrapper }) =>
+    {chart.migrations.map(({ name, guidance, api, module, action }) =>
       <div key={name}>
         <strong>{name}</strong>{" · "}
         {api ? <>Use <code>{api}</code> from <code>{module}</code>.</> : "Keep this workflow in v3."}
         {action === "convert" && <> See <Link to="/v4/reference/v3-react-profile">supported props</Link>.</>}
-        {wrapper && <> The React wrapper <code>{name}</code> from <code>{wrapper}</code> accepts optional <code>portable</code> settings.</>}
         {action === "layout" && <> Your application provides drawing and interaction. <a href={sourceUrl("experiments/semiotic-4/scripts/check-stream-families.mjs")}>Layout example</a></>}
         <p>{guidance}</p>
       </div>

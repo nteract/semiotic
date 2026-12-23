@@ -67,9 +67,9 @@ fn naming_the_built_in_theme_changes_no_pixel_and_reports_what_was_resolved() {
 }
 
 #[test]
-fn a_semiotic_3_theme_object_restyles_the_whole_chart() {
+fn a_versioned_theme_restyles_the_whole_chart() {
     let theme = json!({
-        "mode": "dark",
+        "version": 1, "extends": "classic", "mode": "dark",
         "colors": {
             "primary": "#7fb0ee", "background": "#14181d", "text": "#eef1f4",
             "textSecondary": "#b9c2cb", "border": "#87919b", "grid": "#2f363d",
@@ -215,7 +215,7 @@ fn style_rules_color_marks_and_split_a_line_where_its_state_changes() {
 fn a_bar_takes_a_semantic_fill_a_texture_and_a_state() {
     let rules = json!([
         { "when": { "field": "category", "eq": "South" },
-          "style": { "fill": { "type": "hatch", "background": "#fbe9e7", "stroke": "#b2433f", "angle": 45 } } },
+          "style": { "pattern": { "type": "hatch", "background": "#fbe9e7", "stroke": "#b2433f", "angle": 45 } } },
         { "when": { "field": "id", "eq": "c" }, "style": { "dataState": "pending" } }
     ]);
     let out = svg("bar", json!({ "styleRules": rules }));
