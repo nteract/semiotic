@@ -129,7 +129,7 @@ Use the mount option `onActivate(reading, input)` to handle direct actions. The 
 
 Use `chart.layer()` for a retained foreground element or `chart.layer("background")` behind the surface. These containers follow the plot origin, clipping, CSS size and network camera. Position children in plot pixels. Set `pointer-events: auto` on a control that should receive input. Keep application controls accessible and remove their event handlers or unmount portals when disposing. The chart removes both containers on disposal. Passing `embedded: true` in the mount options leaves the summary and accessible table to the surrounding component and retains keyboard navigation and live readings.
 
-A controlled network camera can call `setView({ zoom, x, y })`. Zoom is a base-two exponent from −3 to 6. Translation applies after scaling, in plot pixels. Reading `view` returns a copy. Panning a network leaves its layout and mounted controls intact.
+A controlled network camera can call `setView({ zoom, x, y })`. Zoom is a base-two exponent from −3 to 6. Translation applies after scaling, in plot pixels. Reading `view` returns a copy. Panning a network leaves its layout and mounted controls intact. When the application reveals the focused reading with its own camera, pass `keyboardScope: "all"` in the Network mount options. Home, End and sequential navigation then follow the complete reading order through camera changes. The default `"visible"` skips clipped targets. Pointer picking and programmatic selection still require a visible target.
 
 Use [linkCharts](interaction.md#cross-highlighting-by-source-record) to connect the two examples on separate elements. The shared order ID establishes membership even though the views use different fields.
 

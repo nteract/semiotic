@@ -126,7 +126,8 @@ export default React.forwardRef(function RecipeFrame(props, ref) {
     )
     mountNetwork(element, { title: typeof title === "string" && title.trim() ? title : description || "Network",
       description, data: drawing.data, plot: { width, height }, layout: () => ({ marks: live.current.drawing.marks }) },
-    { embedded: true, tooltip: false, renderer: renderAs === "svg" ? "svg" : "canvas", onChange, onActivate }).then(handle => {
+    { embedded: true, tooltip: false, keyboardScope: networkCameraSource(props.viewTransform) ? "all" : "visible",
+      renderer: renderAs === "svg" ? "svg" : "canvas", onChange, onActivate }).then(handle => {
       if (disposed) return handle.dispose()
       owner = handle
       previous.current = { drawing, width, height }

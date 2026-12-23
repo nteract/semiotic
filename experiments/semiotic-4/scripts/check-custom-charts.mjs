@@ -34,7 +34,7 @@ async function exerciseLayers(page, renderer) {
         } },
         { id: "total", members: [17, 19], value: 2, mark: { drawing: { ...area, fill: "#abc" }, hitArea: false } },
       ] }),
-    }, { renderer, onActivate: (mark, input) => activations.push([mark?.id ?? null, input]) })
+    }, { renderer, keyboardScope: "all", onActivate: (mark, input) => activations.push([mark?.id ?? null, input]) })
     const label = document.createElement("button")
     label.textContent = "Details"
     label.style.cssText = "position:absolute;left:40px;top:34px;pointer-events:auto"
@@ -72,8 +72,16 @@ async function exerciseLayers(page, renderer) {
   await group.press("Home")
   const reading = root.locator("[data-network] [data-reading]")
   assert.match(await reading.textContent(), /Socket/)
+  // During an animated camera fit, the owner and child can both fall
+  // outside the plot. Keep keyboard focus while the host reveals the child.
+  await page.evaluate(() => window.layerTest.network.pan(-500, 0))
+  await group.press("Home")
+  assert.equal(await page.evaluate(() => window.layerTest.network.state().focused?.id), "output")
   await group.press("Enter")
   assert.match(await reading.textContent(), /Nested/)
+  assert.equal(await page.evaluate(() => window.layerTest.network.select("mirror")), false)
+  await page.evaluate(() => window.layerTest.network.fit())
+  assert.equal(await page.evaluate(() => window.layerTest.network.state().focused?.id), "mirror")
   await group.press("Space")
   assert.deepEqual(await page.evaluate(() => window.layerTest.activations.at(-1)), ["mirror", "keyboard"])
   await page.evaluate(() => window.layerTest.network.select("wire"))

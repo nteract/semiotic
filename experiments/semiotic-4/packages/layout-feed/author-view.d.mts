@@ -137,6 +137,8 @@ interface DrawingOptions extends ChartFrameOptions {
   renderer?: "canvas" | "svg"
 }
 interface NetworkOptions extends DrawingOptions {
+  /** Use all for an external camera that reveals each focused reading. */
+  keyboardScope?: "visible" | "all"
   /** Network layout WASM. Custom callbacks and positioned data do not load it. */
   source?: WebAssembly.Module | BufferSource | string | URL
 }

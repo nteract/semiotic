@@ -34,7 +34,7 @@ const percent = share => (share * 100) + "%"
  * a keyboard and the chart is not a tab stop.
  */
 export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, emphasize, contains, pick,
-  palette, legendInteraction, drawSvg, onActivate, embedded = false, nestedReadings = false,
+  palette, legendInteraction, drawSvg, onActivate, embedded = false, nestedReadings = false, keyboardAll = false,
   columns = ["Node", "Value"], cells = mark => [mark.label, String(mark.value)],
   // A table can expose more fields than the two cells of the public reading.
   dataTable = { columns, cells },
@@ -113,6 +113,9 @@ export function networkCanvasView(container, { name, title, description, width, 
   const layer = frame.annotations?.(doc)
   let marks = []
   const drawnIndex = id => id == null ? -1 : marks.findIndex(mark => mark.id === id && mark.selectable !== false)
+  // A host with its own camera can reveal a clipped reading on focus.
+  // Pointer picking and programmatic selection still require visible ink.
+  const keyboardIndex = id => keyboardAll && id != null ? marks.findIndex(m => m.id === id) : drawnIndex(id)
   let cursor = -1
   let selected = -1
   let selectedId
@@ -234,7 +237,7 @@ export function networkCanvasView(container, { name, title, description, width, 
 
   function show() {
     const mark = marks[cursor]
-    if (mark && frame.tooltip !== false) tooltip.show(reading(mark), clientBox(mark), undefined, plot, mark.id)
+    if (mark && mark.selectable !== false && frame.tooltip !== false) tooltip.show(reading(mark), clientBox(mark), undefined, plot, mark.id)
     else tooltip.hide()
   }
 
@@ -315,15 +318,15 @@ export function networkCanvasView(container, { name, title, description, width, 
   let nested
   function groups(rows) {
     if (!nestedReadings || !rows.some(row => row.navParent !== undefined)) return
-    const visible = new Set(rows.filter(r => r.selectable !== false).map(r => r.id))
+    const reachable = new Set(rows.filter(r => keyboardAll || r.selectable !== false).map(r => r.id))
     const children = new Map()
     for (const [index, row] of rows.entries()) {
-      if (!visible.has(row.id)) continue
-      const parent = visible.has(row.navParent) ? row.navParent : undefined
+      if (!reachable.has(row.id)) continue
+      const parent = reachable.has(row.navParent) ? row.navParent : undefined
       if (!children.has(parent)) children.set(parent, [])
       children.get(parent).push(index)
     }
-    return { children, visible }
+    return { children, reachable }
   }
   function keyed(event) {
     if (event.target !== plot) return
@@ -341,7 +344,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     if (!intent) return
     event.preventDefault()
     if (intent.kind === "dismiss") {
-      const owner = nested ? drawnIndex(marks[cursor]?.navParent) : -1
+      const owner = nested ? keyboardIndex(marks[cursor]?.navParent) : -1
       // A first Escape steps out of a part. Let the document-level tooltip
       // dismissal handle only the Escape that leaves the chart.
       if (owner >= 0) event.stopPropagation()
@@ -356,7 +359,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     }
     if (nested) {
       const parent = marks[cursor]?.navParent
-      const top = intent.kind === "first" || intent.kind === "last" || !nested.visible.has(parent)
+      const top = intent.kind === "first" || intent.kind === "last" || !nested.reachable.has(parent)
       const siblings = nested.children.get(top ? undefined : parent) ?? []
       const next = cursorIndex(intent, siblings.indexOf(cursor), siblings.length)
       if (next !== null) move(siblings[next])
@@ -366,7 +369,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     if (index === null) return
     // An empty sector has a table reading but no ink for the cursor to highlight.
     const step = ["first", "next", "pageNext"].includes(intent.kind) ? 1 : -1
-    while (marks[index]?.selectable === false) index += step
+    while (!keyboardAll && marks[index]?.selectable === false) index += step
     if (marks[index]) move(index)
   }
 
@@ -473,7 +476,7 @@ export function networkCanvasView(container, { name, title, description, width, 
       furniture = palette
         ? { ...around, series: retainSeries(furniture.series ?? [], around.series, palette) }
         : around
-      cursor = drawnIndex(id)
+      cursor = pointer ? drawnIndex(id) : keyboardIndex(id)
       selected = drawnIndex(chosen)
       // Keep a selection outside the camera while its record is still in the table.
       if (selected < 0 && chosen !== undefined && !tableRows.some(r => r.id === chosen)) selectedId = undefined
@@ -493,7 +496,7 @@ export function networkCanvasView(container, { name, title, description, width, 
       }
       paint()
       annotate()
-      if (tooltip.visible) show()
+      if (tooltip.visible || keyboardAll && !pointer && cursor >= 0) show()
       announce(source)
     },
     refresh,
