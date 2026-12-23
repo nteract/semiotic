@@ -11,12 +11,22 @@ import { NetworkSVGOverlay } from "../../../../src/components/stream/NetworkSVGO
 import { NetworkFrameHover } from "../../../../src/components/stream/NetworkFrameHover"
 import { networkFrameAccessibility } from "../../../../src/components/stream/networkFrameAccessibility"
 import { createNetworkHoverStore } from "../../../../src/components/stream/networkHoverStore"
+import { svgPathBounds } from "../../../../src/components/geometry/svgPathBounds"
 import { buildHoverData } from "../../../../src/components/stream/hoverUtils"
 import { wrapWithCustomLayoutSelection } from "../../../../src/components/stream/customLayoutSelection"
 import { networkSceneEdgeToSVG } from "../../../../src/components/stream/SceneToSVGNetwork"
 import { withNetworkPerspective, useStableNetworkPerspective } from "../../../../src/components/stream/networkPerspectiveContext"
 import { networkCameraSource } from "../../../../src/components/stream/networkCameraCommit"
 import { drawRecipe, solve } from "./recipe.jsx"
+
+function anchor(item) {
+  if (item.type === "line") return { x: (item.x1 + item.x2) / 2, y: (item.y1 + item.y2) / 2 }
+  if (item.pathD) {
+    const box = svgPathBounds(item.pathD)
+    if (box) return { x: box.x + box.w / 2, y: box.y + box.h / 2 }
+  }
+  return { x: item.cx ?? item.x + item.w / 2, y: item.cy ?? item.y + item.h / 2 }
+}
 
 function bindCamera(chart, view, left, top) {
   const camera = networkCameraSource(view)
@@ -91,27 +101,28 @@ export default React.forwardRef(function RecipeFrame(props, ref) {
     const element = host.current
     const { props, drawing, width, height } = live.current
     const { title, description, renderAs } = props
-    let last
-    const hitFor = id => {
+    let last, lastInput
+    const hitFor = (id, input) => {
       const row = live.current.drawing.records.get(id)
-      const { item, edge, datum } = row ?? {}
-      const x = item?.cx ?? item?.x + item?.w / 2
-      const y = item?.cy ?? item?.y + item?.h / 2
-      const point = live.current.pointer
-      const position = edge && point ? point : { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 }
-      return row ? buildHoverData(datum, position.x, position.y, { nodeOrEdge: edge ? "edge" : "node" }) : null
+      if (!row) return null
+      const { item, edge, datum } = row
+      const point = edge && (input === "pointer" || input === "touch") && live.current.pointer
+      const { x, y } = point || anchor(item)
+      return buildHoverData(datum, x, y, { nodeOrEdge: edge ? "edge" : "node" })
     }
     const onChange = state => {
       const { props } = live.current
       const id = (state.hovered ?? state.focused)?.id
-      if (last === id || props.enableHover === false) return
+      const input = state.focused ? "keyboard" : state.hovered ? "pointer" : undefined
+      if (props.enableHover === false || (last === id && lastInput === input)) return
       last = id
-      const hit = hitFor(id)
+      lastInput = input
+      const hit = hitFor(id, input)
       hover.set(hit)
       props.customHoverBehavior?.(hit, state.focused ? { type: "focus", inputType: "keyboard" } : undefined)
     }
     const onActivate = (reading, inputType) => live.current.props.customClickBehavior?.(
-      hitFor(reading?.id), { type: "activate", inputType }
+      hitFor(reading?.id, inputType), { type: "activate", inputType }
     )
     mountNetwork(element, { title: typeof title === "string" && title.trim() ? title : description || "Network",
       description, data: drawing.data, plot: { width, height }, layout: () => ({ marks: live.current.drawing.marks }) },
