@@ -105,7 +105,10 @@ export function drawRecipe(layout, selection) {
       item._perspectivePart || typeof style.fill === "object" || style.fill && !color(style.fill) && style.fill !== "none"
     const jsx = () => edge ? networkSceneEdgeToSVG({ ...item, style }, index) :
       networkSceneNodeToSVG({ ...item, style }, index)
-    if (datum == null) {
+    // V3 keeps table-only edges in the accessible scene and paints them
+    // behind the nodes. They have no reading in the interactive plot.
+    const tableOnly = edge && (result.edgeHitTesting === false || item.interactive === false)
+    if (datum == null || tableOnly) {
       if (visible || complex) (edge ? under : art).push(jsx())
       return
     }
@@ -116,7 +119,6 @@ export function drawRecipe(layout, selection) {
     const coincident = type === "line" && item.x1 === item.x2 && item.y1 === item.y2
     const drawing = !coincident && visible && !complex ? { ...shape, fill, stroke, strokeWidth: width, dash } : []
     if (complex) (edge ? under : art).push(jsx())
-    const pointer = !edge || result.edgeHitTesting !== false && item.interactive !== false
     let hitArea = coincident ? { shape: "point", x: item.x1, y: item.y1, radius: Math.max(3, width / 2) } :
       line ? { ...shape, fill: "none", stroke: "edge", strokeWidth: Math.max(12, width) } :
       shape.shape === "point" ? { ...shape, radius: Math.max(12, shape.radius + 5) } : shape
@@ -134,7 +136,7 @@ export function drawRecipe(layout, selection) {
     const members = Array.isArray(raw?.edgeIds) ? raw.edgeIds : undefined
     const parent = item.navParentId == null ? undefined : "node:" + item.navParentId
     marks.push({ id, ...owner, members, parent, zIndex: edge ? -1 : parent ? 1 : 0, label: typeof label === "string" && label.trim() ? label : undefined,
-      mark: { drawing, hitArea: pointer ? hitArea : false } })
+      mark: { drawing, hitArea } })
     records.set(id, { datum, edge, item })
   }
   scene.sceneNodes.forEach((n, i) => add(n, i, false))

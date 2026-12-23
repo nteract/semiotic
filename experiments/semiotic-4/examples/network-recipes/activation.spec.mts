@@ -16,6 +16,29 @@ test("a graph replaced during initialization uses matching marks", async ({ page
   expect(errors).toEqual([])
 })
 
+for (const disabled of ["one", "all"]) {
+  test("keeps table rows and art when disabling " + (disabled === "all" ? "all edges" : "one edge"), async ({ page }) => {
+    const errors: string[] = []
+    page.on("pageerror", error => errors.push(error.message))
+    await page.goto("/")
+    await page.evaluate(async ({ path, disabled }) =>
+      (await import(path)).mountTableEdges(disabled), { path: fixture, disabled })
+    const frame = page.locator('[data-recipe="layout"]').first()
+    await expect(frame).toHaveAttribute("data-recipe-marks", disabled === "all" ? "0" : "1")
+    const surface = frame.locator('[data-network] > [role="group"] canvas')
+    const line = frame.locator('[data-plot-layer="background"] line')
+    expect(await line.evaluate((el: SVGLineElement) => el.getTotalLength())).toBe(180)
+    await surface.click({ position: { x: 110, y: 30 } })
+    await expect(frame.locator("..")).toHaveAttribute("data-event", "activate pointer empty")
+    await expect(frame.locator(".stream-network-tooltip")).toHaveCount(0)
+    await surface.hover({ position: { x: 120, y: 80 } })
+    await expect(frame.locator(".stream-network-tooltip")).toHaveCount(disabled === "all" ? 0 : 1)
+    await frame.getByRole("button", { name: /View data summary .*2 edges/ }).press("Enter")
+    await expect(frame.locator(".semiotic-accessible-data-table-edges tbody tr")).toHaveCount(2)
+    expect(errors).toEqual([])
+  })
+}
+
 test("the minimum V3 zoom keeps edge artwork and picking aligned", async ({ page }) => {
   const errors: string[] = []
   page.on("pageerror", error => errors.push(error.message))
