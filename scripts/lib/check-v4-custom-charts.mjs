@@ -25,7 +25,7 @@ export async function verifyCustomCharts(page) {
       await expect(tip(group)).toHaveText(label)
       await expect(total).toHaveText(amount)
       if (group === graph) {
-        const half = card ? [52 * sx, 31 * sy] : [0, 0]
+        const half = card ? [53 * sx, 32 * sy] : [0, 0]
         await assertBesideTooltip(surface, tip(group), at, {
           x: at.x - half[0], y: at.y - half[1], width: half[0] * 2, height: half[1] * 2,
         })

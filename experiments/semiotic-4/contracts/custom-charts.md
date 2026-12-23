@@ -35,7 +35,7 @@ Choose a placement that answers the reader's question.
 | --- | --- |
 | `"force"` (default), `"arc"`, `"radial"` | The [network engine](network-families.md) places nodes. Its limits include 64 nodes, 256 links and positive integer weights through 1,000,000. Use `goals` to trade off crossings, clearance or group separation where the layout supports them. |
 | `"positioned"` | Read `x` and `y` in plot pixels. Use fields or functions to consume coordinates from an external layout. |
-| A function | Receive `{ nodes, edges, plot }` once per layout. Return an array of `{ id, x, y }` in any order with one entry per node. The view joins by ID. Positions are relative to the top left of the plot. |
+| A function | Receive `{ nodes, edges, plot }` once per layout. Return an array of `{ id, x, y }` in any order with one entry per node. The view joins by ID and ignores extra fields on the result. Positions are relative to the top left of the plot. |
 
 Here is a two-column layout and a route with right-angle bends. Either function can be passed on its own. The layout receives endpoint IDs. The node callback receives `incident`, the placed edges touching that node, including each self-link once. The edge callback receives the placed nodes at those endpoints, including the original rows as `source.datum` and `target.datum`.
 
@@ -60,7 +60,7 @@ function elbow(shipment, { base, source, target }) {
 
 Use unique node IDs and reference them in each edge's `source` and `target`. Supply `edgeId` for parallel edges. A single edge without an ID uses the ordered endpoint pair. The default route separates parallel and opposing links and draws a loop for coincident endpoints. The reading IDs are `node:` and `link:` followed by the source ID. A node follows incident edge records, counting a self-link once. A link follows its own record. Explicit `members` and `edgeMembers` may instead name the source records behind a summary.
 
-Use the `zoomable` option to enable wheel zoom, pointer dragging, + and −, Alt with the arrow keys, and 0 to fit. The handle offers `pan(dx, dy)`, `zoomBy(delta, [x, y])` and `fit()`. One zoom step doubles the scale. Pan and zoom transform the solved paths without invoking the layout. Call `resize({ width, height })` to lay out at a different logical size.
+Use the `zoomable` option to enable wheel zoom, pointer dragging, + and −, Alt with the arrow keys, and 0 to fit. The handle offers `pan(dx, dy)`, `zoomBy(delta, [x, y])` and `fit()`. One zoom step doubles the scale. Pan and zoom transform the solved paths without invoking the layout. Offscreen records remain in the table. They return to keyboard navigation when a mark comes back into the plot. Call `resize({ width, height })` to lay out at a different logical size.
 
 ## Plot
 
@@ -94,7 +94,7 @@ The first argument of `mark`, `nodeMark` or `edgeMark` is the source row, even i
 | `path` | `points` as pairs of numbers. Set `closed` for a filled polygon. Choose `curve: "quadratic"` for start, control and end or `"cubic"` for two controls. |
 | `text` | `x`, `y` and `text`. Optional `fontSize` and `anchor` of `start`, `middle` or `end`. |
 
-Set `strokeWidth`, `dash`, `opacity`, `fill` or `stroke` on a shape. Use the roles `series`, `text`, `muted`, `surface`, `edge`, `rise` or `fall`, a hex color or `none`. Use `background` or `foreground` for a decorative layer. Each receives the placed rows or graph and the plot. A shape can describe a line or a card without reading the chart's theme. The [usual theme and style rules](chart-furniture.md) resolve at paint time. Selection, keyboard focus and legend changes repaint existing geometry.
+Set `strokeWidth`, `dash`, `opacity`, `fill` or `stroke` on a shape. Use the roles `series`, `text`, `muted`, `surface`, `edge`, `rise` or `fall`, a hex color or `none`. Use `background` or `foreground` for a decorative layer. Each receives the placed rows or graph and the plot. A shape can describe a line or a card without reading the chart's theme. The [usual theme and style rules](chart-furniture.md) resolve at paint time. A Plot rule on a numeric `x` or `y` compares the input value, even after a layout moves the mark. In a network, `value` is the link weight or the incident link count for a node. Selection, keyboard focus and legend changes repaint existing geometry.
 
 Use [linkCharts](interaction.md#cross-highlighting-by-source-record) to connect the two examples on separate elements. The shared order ID establishes membership even though the views use different fields.
 

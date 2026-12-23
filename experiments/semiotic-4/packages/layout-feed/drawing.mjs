@@ -68,7 +68,7 @@ export function pick(scene, ctx, x, y, look) {
   ctx.save()
   try {
     ctx.resetTransform()
-    return scene.rows.findLastIndex(row => row.items.some(part => {
+    return scene.rows.findLastIndex(row => row.selectable && row.items.some(part => {
       const { fill, stroke, width, dash } = paint(part, look, row)
       const { left, top, width: w, height: h } = part.box
       const half = stroke === "none" ? 0 : width / 2

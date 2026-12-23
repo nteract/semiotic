@@ -59,6 +59,11 @@ export async function networkPlacement(request, source) {
   if (!native && goals !== undefined) throw TypeError("Only a native network layout accepts goals")
   const radius = sizeReader(request.radius, "radius"), width = sizeReader(request.edgeWidth, "edgeWidth")
   const engine = native ? await loadEngine(source ?? new URL("./dist/network-author.wasm", import.meta.url)) : undefined
+  // Request numeric control points directly from the solver for arc layouts.
+  if (layout === "arc") {
+    try { engine.enableMotionRoutes() }
+    catch (error) { engine.dispose(); throw error }
+  }
   return {
     dispose() { engine?.dispose() },
     place(data, plot, sizes) {
@@ -78,8 +83,9 @@ export async function networkPlacement(request, source) {
         const fit = networkFit(scene, plot, "contain", sizes.point)
         points = (scene?.nodes ?? []).map(({ id, x, y }) => ({ id, x: fit.x(x), y: fit.y(y) }))
         if (layout === "arc") for (const edge of scene?.edges ?? []) {
-          const control = /Q([-\d.]+),([-\d.]+)/.exec(edge.path)
-          if (control) curves.set(edge.id, [fit.x(+control[1]), fit.y(+control[2])])
+          if (edge.motionCurve !== "quadratic") continue
+          const [cx, cy] = edge.motionPath[1]
+          curves.set(edge.id, [fit.x(cx), fit.y(cy)])
         }
       } else if (layout === "positioned") {
         const getX = reader(x, "x", "x"), getY = reader(y, "y", "y")

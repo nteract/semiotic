@@ -30,6 +30,11 @@ export async function verifyDrawings({ renderNetwork, renderPlot }, options) {
   assert.deepEqual(routes.map(r => r.curve), ["cubic", "quadratic", "quadratic"])
   assert.notDeepEqual(routes[1].points[1], routes[2].points[1])
   assert.deepEqual(chart.snapshot.data, { nodes: graph.nodes, edges: graph.edges })
+  const offscreen = await renderNetwork({ layout: "positioned", nodes: [{ id: "outside", x: -180, y: 40 }] })
+  assert.equal(offscreen.scene.table.rows[0].shape, null)
+  assert.equal(offscreen.scene.evidence.markCount, 0)
+  const arc = await renderNetwork({ ...graph, layout: "arc", edges: graph.edges.slice(1, 2) }, options)
+  assert.match(arc.svg, /Q[\d.]+,-?[\d.]+ /)
   const reject = (change, error) => assert.rejects(renderNetwork({ ...graph, ...change }), error)
   await reject({ nodes: null }, /nodes/)
   await reject({ nodeMark: () => [] }, /visible geometry/)
@@ -46,13 +51,26 @@ export async function verifyDrawings({ renderNetwork, renderPlot }, options) {
   const request = { data, id: "code.name", x: "type", y: "value" }
   const changed = await renderPlot({
     ...request, radius: 6,
-    layout: ({ rows }) => rows.map(({ id, y }, i) => ({ id, x: 25 + i * 100, y })).reverse(),
+    layout: ({ rows }) => rows.map((row, i) => ({ ...row, x: 25 + i * 100 })).reverse(),
     background: ({ rows }) => [{ shape: "path", points: rows.map(r => [r.x, r.y]), stroke: "muted" }],
     foreground: ({ scales }) => ({ shape: "text", x: scales.x("in"), y: 18, text: "Arrivals" })
   }, options)
   assert.deepEqual(changed.snapshot.marks.map(m => [m.id, m.box.left, m.cells[2]]), [["a", 19, 5], ["b", 119, 6]])
   assert.deepEqual(changed.scene.table.rows.map(r => r.cells), [["in", 5], ["out", 6]])
   assert.match(changed.svg, /Arrivals/)
+  const styled = await renderPlot({
+    data: [{ id: "first", x: 1, y: 6 }, { id: "last", x: 5, y: 2 }],
+    layout: ({ rows }) => rows.map(row => ({ ...row, x: 30, y: 40 })),
+    styleRules: [
+      { when: { axis: "x", gte: 4 }, style: { fill: "#ab12ef" } },
+      { when: { axis: "y", gte: 4 }, style: { fill: "#ae12bf" } }
+    ]
+  }, options)
+  assert.match(styled.svg, /data-source-id="first"><title>[^<]*<\/title><path[^>]*fill="#ae12bf"/)
+  assert.match(styled.svg, /data-source-id="last"><title>[^<]*<\/title><path[^>]*fill="#ab12ef"/)
+  const hidden = await renderPlot({ ...request, mark: (_, { base }) => [{ ...base, x: -25 }, { ...base, x: 720 }] }, options)
+  assert.equal(hidden.scene.evidence.markCount, 0)
+  assert.equal(hidden.scene.table.totalRows, 2)
   await assert.rejects(renderPlot({ ...request, radius: "type" }, options), /Invalid size/)
   await assert.rejects(renderPlot({ ...request, xExtent: [0, 2] }, options), /band axis/)
   await assert.rejects(renderPlot({ ...request, layout: () => [] }, options), /per record/)

@@ -4,7 +4,7 @@ import { retainSeries } from "./dist/series.js"
 import { chartMembers, framePlot, openChartFrame, openTogether, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { navigatePlot } from "./navigate-plot.mjs"
-import { home, cameraMove, magnify, project } from "./network-camera.mjs"
+import { home, cameraMove, magnify, project, footprint } from "./network-camera.mjs"
 import { seriesColor } from "./solver-geometry.mjs"
 import { indexedReadings } from "./readings.mjs"
 import { graph, networkOptions, networkPlacement } from "./network-placement.mjs"
@@ -13,18 +13,6 @@ import { draw, emphasize, pick, svg, svgPainter } from "./drawing.mjs"
 
 const common = ["data", "plot", "title", "description", "animation", "legendInteraction",
   "id", "label", "colorBy", "members", "radius", "x", "y", "background", "foreground"]
-
-function bounds(items, sizes) {
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
-  for (const { box, line, strokeWidth } of items) {
-    const pad = line ? (strokeWidth ?? sizes.stroke) / 2 : 0
-    left = Math.min(left, box.left - pad)
-    top = Math.min(top, box.top - pad)
-    right = Math.max(right, box.left + box.width + pad)
-    bottom = Math.max(bottom, box.top + box.height + pad)
-  }
-  return { left, top, width: right - left, height: bottom - top }
-}
 
 function prepare(placement, frame, data, plot, request, Path, previous) {
   const sizes = frame.sizes(plot)
@@ -38,15 +26,13 @@ function prepare(placement, frame, data, plot, request, Path, previous) {
     const items = parts.filter(part => part.d)
     if (!items.length || items.every(p => p.fill === "none" && (!p.stroke || p.stroke === "none") && !p.line))
       throw TypeError("Expected visible geometry for " + id)
-    const box = bounds(items, sizes)
-    const shape = { kind: "rect", x: box.left, y: box.top, width: box.width, height: box.height }
     const name = mark.group ?? "Series"
     if (!groups.has(name)) groups.set(name, groups.size)
     const series = groups.get(name)
     const words = cells.map((v, i) => v === null ? "" : kind === "node" ? String(v) :
       frame.word(kind === "link" ? "value" : i === 1 ? "x" : "y", v))
     const text = kind === "node" ? words[0] + " · " + value + (value === 1 ? " link" : " links") : words.filter(Boolean).join(" · ")
-    return { index, id, kind, value, cells, words, text, members: [...members], parts, items, box, shape,
+    return { index, id, kind, value, cells, words, text, members: [...members], parts, items, ...footprint(items, plot, sizes.stroke),
       series, colored: mark.group !== undefined, anchorAtPointer: kind === "link" }
   })
   const background = layer("background"), foreground = layer("foreground")
@@ -58,7 +44,7 @@ function prepare(placement, frame, data, plot, request, Path, previous) {
   }
   const series = retainSeries(previous ?? [], Array.from(groups.keys(), label => ({ label })), seriesColor)
   const furniture = { axes, series, swatch: "circle", legend: request.colorBy !== undefined && !request.legendInteraction }
-  return { data, plot, rows, columns, background, foreground, furniture, relationships }
+  return { data, plot, stroke: sizes.stroke, rows, columns, background, foreground, furniture, relationships }
 }
 
 function index(scene) {
@@ -73,6 +59,8 @@ function index(scene) {
 function around(scene, frame) {
   return { ...scene.furniture, records: ruledRecords(frame, () => scene.rows.map(row => ({
     id: row.id, value: row.value, category: scene.furniture.series[row.series].label,
+    ...(!row.kind && typeof row.cells[1] === "number" && { x: row.cells[1] }),
+    ...(!row.kind && typeof row.cells[2] === "number" && { y: row.cells[2] }),
     mark: row.items[0].line ? "line" : "fill"
   }))) }
 }

@@ -37,10 +37,19 @@ async function exercise(page, renderer) {
     const other = {
       data: edges, id: "order", x: d => d.units === 5 ? "First" : "Second", y: "units",
       yExtent: [0, 10], plot: request.plot, title: "Fulfilled",
+      styleRules: [{ when: { axis: "y", gte: 7 }, style: { fill: "#ab12ef" } }],
       mark: (row, { x, y, scales }) => ({ shape: "rect", x: x - 12, width: 24, y, height: scales.y(0) - y })
     }
     const network = await mountNetwork(root, request, { renderer })
     const chart = await mountPlot(root, other, { renderer })
+    const plotSurface = root.querySelector('[data-plot] [role="group"] > ' + renderer + ':not([data-furniture])')
+    if (renderer === "canvas") {
+      const ctx = plotSurface.getContext("2d")
+      const pixel = x => Array.from(ctx.getImageData(x * plotSurface.width / 400, plotSurface.height * .75, 1, 1).data).join()
+      if (pixel(300) !== "171,18,239,255" || pixel(100) === pixel(300)) throw Error("Plot axis rule")
+    } else if (plotSurface.querySelector('[data-source-id="second"] path').getAttribute("fill") !== "#ab12ef") {
+      throw Error("SVG axis rule")
+    }
     const published = await renderNetwork(request)
     const plot = await renderPlot(other)
     if (network.toSVG() !== published.svg || chart.toSVG() !== plot.svg) throw Error("Standalone paths changed")
@@ -96,6 +105,7 @@ async function exercise(page, renderer) {
     const { network, count } = window.custom
     network.pan(500, 0)
     const before = network.snapshot()
+    if (network.semanticScene().evidence.markCount !== 0 || network.select("node:1")) throw Error("Offscreen target")
     const after = network.relayout()
     const camera = network.view.x
     network.fit()
