@@ -2,7 +2,7 @@
 
 ## Dashboard package names
 
-These are the fixed import paths for the dashboard pilot. Install the local `4.0.0-preview.1` tarballs. They remain private and unpublished. The original `@semiotic-experiment` packages and generated examples still work.
+These are the fixed import paths for the dashboard pilot. Install the local `4.0.0-preview.1` tarballs. They remain private and unpublished. Use the converter only while translating old props. New charts start with V4 requests.
 
 | Import | What it provides | Install alongside it |
 | --- | --- | --- |
@@ -11,16 +11,16 @@ These are the fixed import paths for the dashboard pilot. Install the local `4.0
 | `@semiotic/scatter-host` | `mountScatterplot` and the scatter engine | None |
 | `@semiotic/react/static` | `StaticChart` for line and bar | React and `@semiotic/static-host` |
 | `@semiotic/react/scatter` | `Scatterplot` with a request and replaceable data | React and `@semiotic/scatter-host` |
-| `@semiotic/react/v3` | Compatibility wrappers for line and bar | React, `@semiotic/migrate` and `@semiotic/static-host` |
 
 The [manifest](../packages/dashboard/react/package.json) accepts React `^19.3.0` and preview peers in `>=4.0.0-preview.1 <4.0.0`. Each renderer is optional until its entry is imported. Keep its JavaScript and WASM together. The [plain JavaScript build](../examples/regional-upgrade/plain-server.mjs) resolves each package entry and copies its module tree intact. The [isolated import tests](../scripts/dashboard-imports.mjs) compile and load the converter alone and each React renderer with only its own host.
 
-## React wrappers
+## Convert at the data boundary
 
-The `@semiotic/react/v3` entry exports `LineChart` and `BarChart`. Each takes a subset of the v3 high-level chart props and an optional `portable` object. Identify each source record with a stable string. The native engine lays out its own margins, axes, ticks and labels around that plot.
+Translate existing props once per data or settings change. Pass the result to the same `StaticChart` that receives a native request. JavaScript callers can give it to `mountChart`. React has no migration entry or migration peer dependency. Applications using the earlier preview wrappers should replace `LineChart` and `BarChart` with this pattern.
 
 ```tsx
-import { BarChart } from "@semiotic/react/v3"
+import { fromV3Chart } from "@semiotic/migrate/v3"
+import { StaticChart } from "@semiotic/react/static"
 
 const data = [
   { account: "North", change: -3 },
@@ -28,12 +28,15 @@ const data = [
   { account: "East", change: 7 }
 ]
 
+const request = fromV3Chart("BarChart", {
+  data, title: "Regional change",
+  categoryAccessor: "account", valueAccessor: "change",
+  categoryLabel: "Region", valueLabel: "Change", valueExtent: [-5, 10],
+  orientation: "horizontal", sort: "desc"
+}, { idField: "account" })
+
 export function RegionalChange() {
-  return <BarChart data={data} title="Regional change"
-    categoryAccessor="account" valueAccessor="change"
-    categoryLabel="Region" valueLabel="Change" valueExtent={[-5, 10]}
-    orientation="horizontal" sort="desc"
-    portable={{ idField: "account", fitWidth: true }} />
+  return <StaticChart request={{ ...request, fitWidth: true }} />
 }
 ```
 
@@ -44,7 +47,8 @@ export function RegionalChange() {
 | BarChart | `categoryAccessor` and `valueAccessor` (defaults `category` and `value`), `categoryLabel`, `valueLabel`, `valueExtent`, `orientation` and `sort`. Supply one row per string category with a finite signed or zero value. |
 | Scatterplot | Use the converter for x/y fields and labels, categorical `colorBy`, field-based `symbolBy` with an optional named `symbolMap`, `pointOpacity` and either `pointRadius` or a numeric field named by `sizeBy` with optional `sizeRange`. Both coordinates must be present. Pass the released regression setting separately to [scatterAnnotations](live-scatter.md#symbols-and-fits) on the host. |
 | GroupedBarChart and StackedBarChart | Use the converter with category and value fields, `groupBy` or `stackBy`, orientation and optional stack normalization. |
-| Portable options | Optional `plot` in inner CSS pixels, optional `idField`, optional WASM `source` and server `fallback` frame. The React wrappers also take `fitWidth` and a `tooltip` callback here. Both stay on the host. |
+| Conversion settings | Optional `plot` in inner CSS pixels and `idField` for stable identity. |
+| Rendering settings | Put `fitWidth` on the request. Pass `tooltip`, WASM `source` and server `fallback` directly to `StaticChart`. |
 
 Lines default to a straight path with a break at a missing or null y. The [smooth curves, endpoint labels and area options](line-ingestion.md#smooth-curves-and-direct-labels) work on the converted request. The [step modes](line-ingestion.md#when-a-value-changes) control when the line changes height. The adapter applies the gap strategy before sorting or checking extents. With `interpolate`, it leaves missing rows out of the converted request and table, joining the remaining readings within each series. With `zero`, it keeps the ID and substitutes a numeric zero in the chart and table. Use that option only when a missing value means zero. Neither option changes the original data. For incremental pushes, apply the same conversion to incoming rows or convert the full snapshot again.
 
@@ -262,4 +266,4 @@ The profile follows the released server renderer. For new v4 charts, use `value-
 
 Unknown props, functional accessors, duplicate identities, unresolved repeated categories, non-numeric measures, conflicting dimensions and callbacks also raise explicit errors. V4's visual defaults, domain padding, zero marker, margins and tooltip presentation differ from v3. The compatibility test measures point radii, gaps, segment direction, ranked category order and signed baselines against the 3.15.0 server renderer. Run `node scripts/check-v3-profile.mjs --reference ../.. 3.15.2` from the experiment to compare a built v3.15.2 checkout too. [Executable comparison](../scripts/check-v3-profile.mjs)
 
-For server rendering, call `fromV3Chart("BarChart", props, { idField, plot })` from `@semiotic/migrate/v3`. This conversion entry runs independently of React and WASM. Pass the resulting JSON to `semiotic4-static frame` and supply the parsed result as `portable.fallback` with the matching data. The React adapter renders that SVG image and data table on the server, then attaches the interactive view after hydration. Supply a matching frame when replacing the data to keep the fallback current. [Static host and source examples](../README.md)
+For server rendering, call `fromV3Chart("BarChart", props, { idField, plot })` from `@semiotic/migrate/v3`. This conversion entry runs independently of React and WASM. Pass the resulting JSON to `semiotic4-static frame` and supply the parsed result as `fallback` on `StaticChart` with the matching data. The React adapter renders that SVG image and data table on the server, then attaches the interactive view after hydration. Supply a matching frame when replacing the data to keep the fallback current. [Static host and source examples](../README.md)

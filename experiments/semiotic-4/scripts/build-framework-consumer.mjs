@@ -125,6 +125,7 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   await writeJSON(join(app, "package.json"), { name: "scatter-" + kind + "-consumer", private: true, type: "module",
     dependencies: { [host]: "file:" + hostTarball, [manifest.name]: "file:" + adapterTarball,
       ...(options.staticTarball && { [staticHost]: "file:" + staticTarball }),
+      ...(options.migrationTarball && { "@semiotic/migrate": "file:" + options.migrationTarball }),
       ...(options.feedsTarball && { [feeds]: "file:" + options.feedsTarball }), typescript: "6.0.3", ...versions[kind] } })
   install(app)
   if (options.checkInstalled) await options.checkInstalled(app, kind)

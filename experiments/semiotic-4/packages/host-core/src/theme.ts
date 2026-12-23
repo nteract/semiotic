@@ -69,7 +69,7 @@ export interface ThemeMarks {
   point?: { radius?: Px; opacity?: number }
 }
 
-/** Parallel stripes. Field names match the Semiotic 3 `HatchFill`. */
+/** Parallel stripes. */
 export interface HatchTexture {
   type: "hatch"
   background?: string
@@ -142,19 +142,7 @@ export interface ThemeV1 extends ThemeLayer {
   modes?: Record<string, ThemeLayer & { tokens?: TokenTree }>
 }
 
-/** A Semiotic 3 theme object. It has no `version` and is read leniently:
- * what the engine cannot honor is dropped and listed in `diagnostics`. */
-export interface Semiotic3Theme {
-  version?: never
-  mode?: "light" | "dark"
-  colors?: ThemeColors & { selection?: string; selectionOpacity?: number }
-  typography?: ThemeTypography & { titleFontSize?: Px; titleFontWeight?: FontWeight; legendFontWeight?: FontWeight }
-  tooltip?: { background?: string; text?: string; borderRadius?: Px; fontSize?: Px; shadow?: string }
-  borderRadius?: Px
-  [key: string]: unknown
-}
-
-export type Theme = PresetName | ThemeV1 | Semiotic3Theme
+export type Theme = PresetName | ThemeV1
 
 export interface StyleThreshold {
   /** A resolved channel, whatever the record's field is called. */
@@ -173,10 +161,11 @@ export interface StyleThreshold {
 }
 
 export interface RuleStyle {
-  /** A color, a theme role such as `"var(--semiotic-danger)"`, or a hatch. */
-  fill?: string | HatchTexture
+  /** A color, a theme role such as `"var(--semiotic-danger)"`, or a token reference. */
+  fill?: string
   fillOpacity?: number
-  fillPattern?: "grid" | "pulse" | "none" | Omit<GridTexture, "type">
+  /** Use "none" to clear a pattern set by an earlier rule. */
+  pattern?: Texture | "none"
   dataState?: "settled" | "pending" | "projected"
   stroke?: string
   strokeWidth?: number
@@ -248,7 +237,7 @@ export function plainJson<T>(value: T): T {
 }
 
 /** Type a theme where it is written. The engine validates it when it is used. */
-export function defineTheme<const T extends ThemeV1 | Semiotic3Theme>(theme: T): T {
+export function defineTheme<const T extends ThemeV1>(theme: T): T {
   return plainJson(theme)
 }
 

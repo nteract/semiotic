@@ -89,7 +89,7 @@ impl Read for Vec<String> {
 
 /// Declares a closed set of words an author may write.
 macro_rules! choice {
-    ($(#[$meta:meta])* $name:ident { $($(#[$note:meta])* $variant:ident = $text:literal $(| $alias:literal)*),* $(,)? }) => {
+    ($(#[$meta:meta])* $name:ident { $($(#[$note:meta])* $variant:ident = $text:literal),* $(,)? }) => {
         $(#[$meta])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum $name {
@@ -105,7 +105,7 @@ macro_rules! choice {
         impl Read for $name {
             fn read(value: &Value, path: &str) -> Result<Self, ThemeError> {
                 match value.as_str() {
-                    $(Some($text $(| $alias)*) => Ok(Self::$variant),)*
+                    $(Some($text) => Ok(Self::$variant),)*
                     _ => wrong(path, concat!("expected ", stringify!($($text)|*))),
                 }
             }
@@ -151,7 +151,7 @@ choice!(Swatch {
 
 choice!(Cell {
     Square = "square",
-    Dot = "dot" | "circle",
+    Dot = "dot",
 });
 
 choice!(DataState {
@@ -432,7 +432,7 @@ group!(MarksLayer {
 /// geometry, so a themed chart never needs a document-global paint server.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TextureInput {
-    /// Parallel stripes. Field names match the Semiotic 3 `HatchFill`.
+    /// Parallel stripes.
     Hatch {
         background: Option<String>,
         stroke: Option<String>,

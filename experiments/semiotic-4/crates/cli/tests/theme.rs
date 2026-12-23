@@ -138,7 +138,7 @@ fn a_refused_theme_says_where_and_a_fixed_type_scale_is_reported() {
     )
     .unwrap_err();
     assert_eq!(legacy, json!({ "error": "invalidPointStyle" }));
-    let large = scene(json!({ "theme": { "typography": { "tickSize": 14 } } }));
+    let large = scene(json!({ "theme": { "version": 1, "typography": { "tickSize": 14 } } }));
     let notes = large["presentation"]["theme"]["diagnostics"]
         .as_array()
         .unwrap();

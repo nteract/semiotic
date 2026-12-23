@@ -243,11 +243,12 @@ if (process.argv[2] === "--reference") {
   const { createElement } = await import("react")
   const { renderToString } = await import("react-dom/server")
   const dashboard = process.argv[2] === "--dashboard"
-  const { BarChart, LineChart, fromV3Chart, V3ProfileError } = await import(
-    dashboard ? "@semiotic/react/v3" : "@semiotic-experiment/scatter-react/v3")
-  const profile = await import(dashboard ? "@semiotic/migrate/v3" : "@semiotic-experiment/scatter-react/v3-profile")
+  const { StaticChart } = await import(dashboard ? "@semiotic/react/static" : "@semiotic-experiment/scatter-react/static")
+  const profile = await import("@semiotic/migrate/v3")
+  const { fromV3Chart, V3ProfileError } = profile
   const options = { plot: { width: 360, height: 180 }, idField: "key" }
-  assert.equal(profile.fromV3Chart, fromV3Chart)
+  assert.throws(() => import.meta.resolve(dashboard ? "@semiotic/react/v3" : "@semiotic-experiment/scatter-react/v3"),
+    { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" })
   const measured = fromV3Chart("LineChart", { ...line, pointIdAccessor: "key" })
   assert.equal(measured.rows[0].id, "mon")
   assert.deepEqual(measured.plot, { width: 490, height: 290 })
@@ -257,10 +258,11 @@ if (process.argv[2] === "--reference") {
     assert.equal(result.legend, props.showLegend ?? false)
     return result.plot
   })
-  assert.doesNotThrow(() => renderToString(createElement(LineChart, { ...line, pointIdAccessor: "key" })))
-  assert.doesNotThrow(() => renderToString(createElement(BarChart, { data: [{ id: "a", category: "A", value: 4 }] })))
-  assert.doesNotThrow(() => renderToString(createElement(LineChart, { ...line,
-    portable: { idField: "key", fitWidth: true, tooltip: reading => reading.text } })))
+  assert.doesNotThrow(() => renderToString(createElement(StaticChart, { request: measured })))
+  assert.doesNotThrow(() => renderToString(createElement(StaticChart, {
+    request: fromV3Chart("BarChart", { data: [{ id: "a", category: "A", value: 4 }] }) })))
+  assert.doesNotThrow(() => renderToString(createElement(StaticChart, {
+    request: { ...measured, fitWidth: true }, tooltip: reading => reading.text })))
   assert.throws(() => fromV3Chart("LineChart", { ...line, margin: { left: -1 } }), /margin.left/)
   assert.deepEqual(fromV3Chart("LineChart", { ...line, height: 90, pointIdAccessor: "key" }).plot, { width: 490, height: 1 })
   assert.throws(() => fromV3Chart("LineChart", { ...line, height: 0 }), /height/)
@@ -269,10 +271,10 @@ if (process.argv[2] === "--reference") {
     assert.throws(() => fromV3Chart("LineChart", { ...line, margin }, options),
       error => error.field === "margin" && error.message.includes("evidence.plot"))
   }
-  function render(component, props, Component, skipped = []) {
+  function render(component, props, skipped = []) {
     const request = fromV3Chart(component, props, options)
     const fallback = JSON.parse(execFileSync(process.env.SEMIOTIC4_STATIC_BIN, ["frame"], { input: JSON.stringify(request) }))
-    const markup = renderToString(createElement(Component, { ...props, portable: { ...options, fallback } }))
+    const markup = renderToString(createElement(StaticChart, { request, fallback }))
     assert.match(markup, /<img\b[^>]*src="data:image\/svg\+xml/)
     assert.match(markup, /<table\b/)
     assert.ok(markup.includes(props.title))
@@ -286,7 +288,7 @@ if (process.argv[2] === "--reference") {
   const note = { type: "label", pointId: "tue", label: "By identifier", dx: 12, dy: 14 }
   const labeled = render("LineChart", { ...line, pointIdAccessor: "key", annotations: [
     note, { ...note, pointId: "mon", x: 1, y: 4, label: "By coordinate" }, { ...note, pointId: "unknown" }
-  ] }, LineChart)
+  ] })
   assert.deepEqual(labeled.annotations.map(({ label, pointId, x, y }) => [label, pointId, x, y]),
     [["By identifier", "tue", 90, 45], ["By coordinate", undefined, 90, 45]])
   for (const [props, field, fix] of [
@@ -296,20 +298,20 @@ if (process.argv[2] === "--reference") {
     [{ pointIdAccessor: "other" }, "pointIdAccessor", /options.idField/],
   ]) assert.throws(() => fromV3Chart("LineChart", { ...line, ...props }, options),
     e => e instanceof V3ProfileError && e.field === field && fix.test(e.message))
-  const fixed = render("LineChart", fixedLine, LineChart)
-  checkScales(fixed, render("BarChart", fixedBar, BarChart))
+  const fixed = render("LineChart", fixedLine)
+  checkScales(fixed, render("BarChart", fixedBar))
   assert.deepEqual(fixed.segments[0][0], { id: "mon", x: 60, y: 144 })
   const selective = { ...sales, data: sales.data.filter(row => row.region === "North" || row.y === 6)
     .map(row => row.region === "South" ? { ...row, y: null } : row), yExtent: [1, 7] }
   const unfilled = fromV3Chart("LineChart", { ...selective, fillArea: ["South"] }, options)
   assert.deepEqual(unfilled.yExtent, [1, 7])
   assert.throws(() => fromV3Chart("LineChart", { ...selective, fillArea: ["North"] }, options), /yExtent.*zero/)
-  const lineScene = render("LineChart", line, LineChart)
+  const lineScene = render("LineChart", line)
   assert.deepEqual(lineScene.segments.map(segment => segment.map(point => point.id)), [["mon", "tue"], ["thu", "fri"]])
   assert.deepEqual(lineScene.omissions, [{ id: "wed", fields: ["y"] }])
   assert.deepEqual([lineScene.labels.xLabel, lineScene.labels.yLabel], ["Day", "Sales"])
   for (const curve of ["step", "stepBefore", "stepAfter"]) {
-    const stepped = render("LineChart", { ...line, curve }, LineChart)
+    const stepped = render("LineChart", { ...line, curve })
     assert.equal(stepped.curve, curve)
     assert.deepEqual(stepped.segments, lineScene.segments)
   }
@@ -318,24 +320,24 @@ if (process.argv[2] === "--reference") {
     const sample = JSON.parse(execFileSync(process.env.SEMIOTIC4_STATIC_BIN, ["scene"], { input: JSON.stringify(request) }))
     assert.deepEqual(sample.segments[0][1].spline.slice(0,2).map(v => +v.toFixed(3)), handles[curve])
     const styled = render("LineChart", { ...sales, curve, directLabel: { position: "start", fontSize: 13 },
-      fillArea: ["North"], areaOpacity: 0.2, gapStrategy: "interpolate" }, LineChart, ["nb"])
+      fillArea: ["North"], areaOpacity: 0.2, gapStrategy: "interpolate" }, ["nb"])
     assert.deepEqual(styled.areaSegments, [0])
     assert.equal(styled.segments[0][1].spline.length, 6)
     assert.deepEqual(styled.directLabels.map(l => l.pointId), ["na", "sa"])
     assert.ok(styled.directLabels.every(l => l.textX < 0 && l.fontSize === 13))
   }
-  const joined = render("LineChart", { ...sales, curve: "stepAfter", gapStrategy: "interpolate" }, LineChart, ["nb"])
+  const joined = render("LineChart", { ...sales, curve: "stepAfter", gapStrategy: "interpolate" }, ["nb"])
   assert.deepEqual(joined.series, ["North", "South"])
   assert.deepEqual(joined.segments.map(run => run.map(p => p.id)), [["na", "nc", "nd"], ["sa", "sb"]])
-  const zeroLine = render("LineChart", { ...line, curve: "stepBefore", gapStrategy: "zero" }, LineChart)
+  const zeroLine = render("LineChart", { ...line, curve: "stepBefore", gapStrategy: "zero" })
   assert.deepEqual(zeroLine.rows.map(row => row.y), [2, 4, 0, 1, 5])
   assert.deepEqual(zeroLine.segments[0].map(p => p.id), ["mon", "tue", "wed", "thu", "fri"])
   assert.equal(line.data[2].sales, null)
-  const sorted = render("LineChart", unordered, LineChart)
+  const sorted = render("LineChart", unordered)
   assert.deepEqual(sorted.segments.map(segment => segment.map(point => point.id)), [["mon", "tue"], ["thu", "fri"]])
   assert.deepEqual(unordered.data.map(d => d.key), ["tue", "mon", "wed", "fri", "thu"])
   for (const [sort, expected] of ranking) {
-    const scene = render("BarChart", { ...ranked, sort }, BarChart)
+    const scene = render("BarChart", { ...ranked, sort })
     assert.deepEqual(scene.categories, expected)
     assert.match(scene.sortDescription, /absolute value/)
     assert.deepEqual(scene.xDomain, ranked.valueExtent)
@@ -348,7 +350,7 @@ if (process.argv[2] === "--reference") {
     }
   }
   assert.deepEqual(ranked.data.map(d => d.key), ["loss", "flat", "gain", "big-loss"])
-  const barScene = render("BarChart", bar, BarChart)
+  const barScene = render("BarChart", bar)
   assert.deepEqual(barScene.categories, ["West", "East", "North"])
   assert.deepEqual([barScene.labels.xLabel, barScene.labels.yLabel], ["Region", "Change"])
   const [negative, zero, positive] = barScene.bars
@@ -357,9 +359,9 @@ if (process.argv[2] === "--reference") {
   assert.equal(negative.y, barScene.baseline)
   assert.equal(zero.y, barScene.baseline)
   assert.equal(positive.y + positive.height, barScene.baseline)
-  const split = render("LineChart", { ...colorOnly, lineBy: "region" }, LineChart)
+  const split = render("LineChart", { ...colorOnly, lineBy: "region" })
   assert.deepEqual(split.segments.map(run => run.map(row => row.id)), [["na", "nd"], ["sa"]])
-  const regional = render("LineChart", sales, LineChart)
+  const regional = render("LineChart", sales)
   assert.deepEqual(regional.series, ["North", "South"])
   assert.deepEqual(regional.segments.map(run => run.map(row => row.id)), [["na"], ["nc", "nd"], ["sa", "sb"]])
   const fixedSeries = { ...options, series: regional.series }
@@ -594,5 +596,5 @@ if (process.argv[2] === "--reference") {
     assert.throws(() => fromV3Chart(component, props, options),
       err => err instanceof V3ProfileError && err.field === field)
   }
-  console.log("Packed v3 React profile passed native geometry, SSR and unsupported-prop diagnostics")
+  console.log("Standalone v3 converter and V4 React renderer passed native geometry, SSR and unsupported-prop diagnostics")
 }

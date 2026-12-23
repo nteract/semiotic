@@ -93,7 +93,7 @@ async function open(network, request, options, container) {
   const chart = network ? "network" : "plot", component = network ? "Network" : "Plot"
   const [shared, own] = splitFrameRequest(request)
   fields(own, [...common, ...network ? networkOptions : plotOptions], chart)
-  const { title = component, description, legendInteraction, nodes, edges, data, zoomable = false } = own
+  const { title = component, description, legendInteraction, data, zoomable = false } = own
   if (options.keyboardScope !== undefined && (!network || !["visible", "all"].includes(options.keyboardScope)))
     throw TypeError("Expected a network keyboardScope of visible or all")
   if (options.onActivate !== undefined && typeof options.onActivate !== "function") throw TypeError("Expected an activation callback")
@@ -108,9 +108,7 @@ async function open(network, request, options, container) {
   }
   if (!["canvas", "svg"].includes(options.renderer ?? "canvas") || (options.animation ?? own.animation ?? false) !== false)
     throw TypeError("Expected an SVG or Canvas renderer with immediate updates")
-  if (network && data !== undefined && (nodes !== undefined || edges !== undefined))
-    throw TypeError("Use data or nodes and edges once")
-  const initial = structuredClone(network ? graph(data === undefined ? { nodes, edges } : data) : rows(data === undefined ? [] : data, "data"))
+  const initial = structuredClone(network ? graph(data) : rows(data === undefined ? [] : data, "data"))
   const plot = framePlot(shared, own.plot, { width: 600, height: 400 })
   const owner = network ? networkPlacement(own, options.source) : plotPlacement(own)
   const [frame, placement] = await openTogether(openChartFrame(chart, shared, options,

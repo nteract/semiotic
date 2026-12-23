@@ -37,6 +37,7 @@ export const sections = [
 ]
 
 const contracts = {
+  "api-boundaries": "Choosing a Semiotic 4 API",
   "custom-charts": "Custom charts and network layouts",
   "geo-frame": "GeoFrame and geographic charts",
   insights: "Recommending an insight for a reader",
@@ -72,7 +73,7 @@ const contracts = {
   "network-author": "Network layout controls",
   "physics-frame": "Physics layouts",
   "axis-labels": "Axis tick labels",
-  "v3-react-profile": "V3 React compatibility",
+  "v3-react-profile": "Migrating V3 props to JavaScript or React",
   "compiled-snapshot": "Compile a scatter snapshot",
   "snapshot-player": "Play a compiled snapshot",
   "snapshot-body": "Snapshot contents",
@@ -95,6 +96,8 @@ const contracts = {
   "treemap-optimality": "Treemap optimization",
 }
 const guideDescriptions = {
+  "api-boundaries": "Choose where to put data, appearance and interaction. Move a preview chart to the current API.",
+  "v3-react-profile": "Translate existing line, bar and scatter props, then render a V4 request.",
   "custom-charts": "Place a graph, draw custom nodes and edges and link each shipment to a second view. Use the same accessors with numeric and categorical plots.",
   "treemap-adaptive": "Compare binary, strip and windmill treemaps under two priorities. See why the smallest leaf changes shape.",
   "geo-frame": "Project GeoJSON, points and routes together. Pan and zoom a live map, join area data, add XYZ tiles or compare radial travel costs.",

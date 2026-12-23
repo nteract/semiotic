@@ -143,7 +143,7 @@ fn patches_match_a_fresh_open(source: &Value, view: &Value, pushes: &[Value]) ->
 }
 
 fn theme() -> Value {
-    json!({ "colors": {
+    json!({ "version": 1, "colors": {
         "primary": "#3a5f9a", "categorical": ["#1f7a5c", "#a8582a", "#6b4fa0"],
         "sequential": ["#f4f6f8", "#20466e"], "diverging": ["#8a3b1f", "#f4f4f4", "#1f5f8a"],
         "success": "#2d7d46", "danger": "#b03a2e"
@@ -787,7 +787,7 @@ fn a_refusal_says_which_field_and_why() {
     assert_eq!(theme["path"], "colors.text");
     assert!(theme["code"].is_string() && theme["detail"].is_string());
     // A heatmap samples its ramp, so it needs the stops of a named one.
-    let scheme = refuse(json!({ "theme": { "colors": { "sequential": "plaid" } } }));
+    let scheme = refuse(json!({ "theme": { "version": 1, "colors": { "sequential": "plaid" } } }));
     assert_eq!(
         [&scheme["error"], &scheme["code"], &scheme["path"]],
         ["invalidTheme", "unknownScheme", "colors.sequential"]
@@ -806,7 +806,7 @@ fn a_refusal_says_which_field_and_why() {
     );
     // A histogram never samples a ramp, so the same theme opens it.
     let (source, mut view) = histogram();
-    view["theme"] = json!({ "colors": { "sequential": "plaid" } });
+    view["theme"] = json!({ "version": 1, "colors": { "sequential": "plaid" } });
     open(&view, &Owner::open(&source).unwrap().snapshot());
 }
 

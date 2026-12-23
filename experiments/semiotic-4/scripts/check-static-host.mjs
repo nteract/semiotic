@@ -31,7 +31,7 @@ async function checkFrame(page, request) {
   assert.deepEqual(await page.evaluate(request => window.render(request), request), frame, request.chart + " WASM/native frame parity")
   await page.evaluate(request => {
     window.detach?.()
-    window.detach = window.api.attachStaticChart(document.querySelector("#first"), request)
+    window.detach = window.api.mountChart(document.querySelector("#first"), request)
   }, request)
   assert.deepEqual(await page.evaluate(() => window.detach.semanticScene()), presentedScene(request, 0))
   await checkMountedLayout(page, "detach", request.chart)
@@ -191,7 +191,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     const api = await import(pkg)
     // This suite compares the mounted SVG tree with the complete native document.
     const mountSvg = (host, request, options) => api.mountChart(host, request, { ...options, renderer: "svg" })
-    window.api = { ...api, attachStaticChart: mountSvg, mountChart: mountSvg }
+    window.api = { ...api, mountChart: mountSvg }
     window.render = await window.api.loadStaticRenderer()
     window.interaction = await window.api.loadInteraction()
   }, pkg)
@@ -258,7 +258,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
       }
     }
     try {
-      window.detach = window.api.attachStaticChart(document.querySelector("#first"), request)
+      window.detach = window.api.mountChart(document.querySelector("#first"), request)
       await window.detach.ready
       await window.detach.push({ id: "replace-boundary", x: 107, y: 1 })
     } finally { WebAssembly.Instance = NativeInstance }
@@ -328,7 +328,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
       const rows = Array.from({ length: 60 }, (_, i) => chart === "bar"
         ? { id: "d" + i, category: String(i), value: 5 }
         : { id: "d" + i, x: i, y: i === 0 ? 0 : i === 59 ? 10 : 5 })
-      window.detach = window.api.attachStaticChart(document.querySelector("#first"), {
+      window.detach = window.api.mountChart(document.querySelector("#first"), {
         version: 3, chart, plot: { width: 260, height: 156 }, rows
       }, { renderer: "svg" })
       return window.detach.ready
@@ -386,7 +386,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     const fallback = document.createElement("p")
     mount.append(fallback)
     const notices = []
-    const chart = window.api.attachStaticChart(mount, bar, {
+    const chart = window.api.mountChart(mount, bar, {
       fallbackElement: fallback, onChartChange(owner) {
         notices.push(owner ? "mounted" : "cleared")
         if (!owner && notices.length === 2) chart.dispose()
@@ -403,7 +403,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     try { chart.dispose() } catch (error) { failure = error.message }
     finally { ResizeObserver.prototype.disconnect = disconnect }
     const restored = !fallback.hidden && mount.childElementCount === 1
-    const replacement = window.api.attachStaticChart(mount, bar, { fallbackElement: fallback })
+    const replacement = window.api.mountChart(mount, bar, { fallbackElement: fallback })
     await replacement.ready
     chart.dispose()
     const retained = fallback.hidden && mount.querySelectorAll("table").length === 1
@@ -453,7 +453,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     image.src = data.image
     image.alt = data.title
     document.querySelector("#second").append(image)
-    window.detach = window.api.attachStaticChart(document.querySelector("#first"), bar, {
+    window.detach = window.api.mountChart(document.querySelector("#first"), bar, {
       source: "./unavailable.wasm", fallbackElement: image
     })
   }, { bar, fallback })
@@ -475,7 +475,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   })
   try {
     await page.evaluate(bar => {
-      window.detach = window.api.attachStaticChart(document.querySelector("#first"), bar, { source: "./delayed.wasm" })
+      window.detach = window.api.mountChart(document.querySelector("#first"), bar, { source: "./delayed.wasm" })
     }, bar)
     await pending
     await checkFrame(page, line)
@@ -491,7 +491,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   for (const request of [line, bar]) {
     const result = await page.evaluate(async request => {
       const mount = document.querySelector("#first")
-      const chart = window.api.attachStaticChart(mount, request)
+      const chart = window.api.mountChart(mount, request)
       await chart.ready
       const button = mount.querySelector("tbody button")
       button.click()
@@ -513,7 +513,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   const inPlace = await page.evaluate(async line => {
     const mount = document.querySelector("#first")
     const errors = []
-    const chart = window.api.attachStaticChart(mount, line, { onChartError: error => errors.push(error.message) })
+    const chart = window.api.mountChart(mount, line, { onChartError: error => errors.push(error.message) })
     await chart.ready
     const plot = mount.querySelector(":scope > div"), table = mount.querySelector("table")
     const svg = () => mount.querySelector("svg")
@@ -598,13 +598,13 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   // A chart that cannot be mounted says so once, to the caller's callback as well as on the page.
   const failure = await page.evaluate(async bar => {
     const errors = []
-    const chart = window.api.attachStaticChart(document.querySelector("#first"), bar, { source: "./unavailable.wasm",
+    const chart = window.api.mountChart(document.querySelector("#first"), bar, { source: "./unavailable.wasm",
       onChartError: error => errors.push([error.name, error.code, error.diagnostic?.status, error.message]) })
     const ready = await chart.ready.then(() => "ready", error => error.code)
     const later = await chart.setRequest({ ...bar, rows: [] }).then(() => "accepted", error => error.code)
     chart.dispose()
     // Disposal during a load is the caller's own doing and is not reported.
-    const gone = window.api.attachStaticChart(document.querySelector("#first"), bar, { source: "./unavailable.wasm",
+    const gone = window.api.mountChart(document.querySelector("#first"), bar, { source: "./unavailable.wasm",
       onChartError: error => errors.push(["after disposal", error.name]) })
     gone.dispose()
     return { errors, ready, later, aborted: await gone.ready.then(() => "ready", error => error.name) }

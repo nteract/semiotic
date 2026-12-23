@@ -3,8 +3,8 @@
 import assert from "node:assert/strict"
 
 const conversions = [
-  ["LineChart", "line", "The converter produces a static line request for mountChart. Use lineBy to separate series and break the path at missing values.", true],
-  ["BarChart", "bar", "Pass one row per category. For repeated categories choose the reduction with prepareV3Bars first.", true],
+  ["LineChart", "line", "The converter produces a static line request for mountChart. Use lineBy to separate series and break the path at missing values."],
+  ["BarChart", "bar", "Pass one row per category. For repeated categories choose the reduction with prepareV3Bars first."],
   ["Scatterplot", "scatter", "Use field names for position and size. Pass the result to Scatterplot from @semiotic/react/scatter. Check radius versus area scaling."],
   ["GroupedBarChart", "grouped-bar", "Map groupBy to series. Pass the converted data and plot to the grouped view and preserve series order across filters."],
   ["StackedBarChart", "stacked-bar", "Map stackBy to series. Pass the converted data and plot to the stacked view. Keep the denominator when showing shares."]
@@ -109,7 +109,7 @@ export function reviewMigrations(charts, tools) {
   const byId = new Map(charts.map(chart => [chart.id, chart]))
   const reviewed = new Map()
   for (const [action, rows] of Object.entries({ convert: conversions, request: requests, layout: layouts, retain: retained })) {
-    for (const [name, id, guidance, wrapper] of rows) {
+    for (const [name, id, guidance] of rows) {
       const chart = byId.get(id)
       assert(chart, "Unknown migration destination " + id)
       assert(!reviewed.has(name), "Duplicate migration decision for " + name)
@@ -117,7 +117,6 @@ export function reviewMigrations(charts, tools) {
         assert.equal(chart.outcomes["consumer-push-javascript"].state, "met", "Missing live consumer test for " + name)
       }
       const route = { name, action, guidance, ...entryPoint(action, chart) }
-      if (wrapper) route.wrapper = "@semiotic/react/v3"
       reviewed.set(name, { chart, route })
     }
   }
@@ -142,7 +141,6 @@ export function reviewMigrations(charts, tools) {
     browserTools: conversions.length + requests.length,
     browserViews: views.size,
     conversions: conversions.length,
-    wrappers: conversions.filter(row => row[3]).length,
     requests: requests.length,
     layouts: layouts.length,
     retained: retained.length

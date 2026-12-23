@@ -10,7 +10,7 @@ export { loadContinuity, loadInteraction, type InteractionMark, type NetworkFoot
 export { applyThemeVariables, categoryColors, defineTheme, themeValue, tooltipStyle, ThemeError } from "./core/theme.js"
 export { HostError } from "./core/errors.js"
 export { staticFallback } from "./presentation.js"
-export { attachStaticChart, attachStaticChart as mountChart, type StaticReading } from "./host.js"
+export { mountChart, type StaticReading } from "./host.js"
 export type { AnimationSpec, AnimationSource, AnimationController, AnimationFrame, AnimationMark } from "./animation.js"
 export { createLineReplay, type LineCheckpoint, type LineDelivery, type LineSnapshot } from "./line-replay.js"
 export { zonedTime } from "./zoned-time.js"

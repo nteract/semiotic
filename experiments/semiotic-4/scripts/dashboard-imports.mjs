@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process"
-import { mkdir, writeFile } from "node:fs/promises"
+import assert from "node:assert/strict"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { reactToolchain } from "./build-framework-consumer.mjs"
 
@@ -14,6 +15,18 @@ export async function checkDashboardImports(work, packs) {
       "react@" + reactToolchain.react, "@types/react@" + reactToolchain["@types/react"]]
     execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--omit=peer",
       "--package-lock=false", ...inputs], { cwd })
+    const pkg = join(cwd, "node_modules/@semiotic", convert ? "migrate" : "react")
+    const manifest = JSON.parse(await readFile(join(pkg, "package.json")))
+    if (convert) {
+      assert.deepEqual(manifest.dependencies ?? {}, {})
+      assert.deepEqual(manifest.peerDependencies ?? {}, {})
+      const source = await readFile(join(pkg, manifest.exports["./v3"].import), "utf8")
+      assert.doesNotMatch(source, /\.wasm\b|from ["']react["']/)
+    } else {
+      assert.equal(manifest.exports["./v3"], undefined)
+      assert.equal(manifest.peerDependencies["@semiotic/migrate"], undefined)
+      assert.equal(manifest.peerDependenciesMeta?.["@semiotic/migrate"], undefined)
+    }
     const specifier = convert ? "@semiotic/migrate/v3" : "@semiotic/react/" + entry
     const member = convert ? "fromV3Chart" : entry === "static" ? "StaticChart" : "Scatterplot"
     await writeFile(join(cwd, "entry.mts"), 'import { ' + member + ' } from "' + specifier + '"\nexport { ' + member + ' }\n')

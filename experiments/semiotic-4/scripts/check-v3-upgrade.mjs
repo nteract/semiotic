@@ -31,7 +31,7 @@ const env = { ...process.env, SEMIOTIC4_STATIC_BIN: process.env.SEMIOTIC4_STATIC
 // can be dropped during resolution, so check the actual installed tree.
 async function checkSkew(cwd, adapter) {
   const skew = join(work, "skew")
-  const peers = names.slice(1).map(name => "@semiotic/" + name)
+  const peers = ["static-host", "scatter-host"].map(name => "@semiotic/" + name)
   const mismatches = []
   for (const name of peers) {
     const source = join(work, name)

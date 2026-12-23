@@ -4,14 +4,18 @@ Start with the data you already have. A field name reads that exact property. A 
 
 ## Network
 
+Supply the graph as `data: { nodes, edges }`. The same object works for the initial request, a framework data prop, `reset` and a `push` batch. Omit either collection when it is empty. Top-level graph fields are rejected.
+
 You can replace the layout, a node, an edge or any combination. For example, reuse the force solver and change just the warehouses.
 
 ```js
 import { mountNetwork } from "@semiotic-experiment/chart-feeds"
 
 const graph = await mountNetwork(element, {
-  nodes: [{ code: "M", name: "Mill" }, { code: "S", name: "Shop" }],
-  edges: [{ order: "a", from: "M", to: "S", units: 25 }],
+  data: {
+    nodes: [{ code: "M", name: "Mill" }, { code: "S", name: "Shop" }],
+    edges: [{ order: "a", from: "M", to: "S", units: 25 }],
+  },
   id: "code", label: "name",
   edgeId: "order", source: "from", target: "to", value: "units",
   edgeWidth: shipment => Math.sqrt(shipment.units),

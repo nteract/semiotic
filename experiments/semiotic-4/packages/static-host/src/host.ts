@@ -809,9 +809,9 @@ type MountOptions = {
   /** Called with `state()` after the hovered, focused or selected mark, or the data, changed. */
   onChange?: (state: ChartState) => void
 }
-export function attachStaticChart(element: HTMLElement, request: Extract<ChartRequest, { chart: "line" }>, options?: MountOptions): MountedChart & { flush(): Promise<StaticFrame>; clear(): Promise<StaticFrame> }
-export function attachStaticChart(element: HTMLElement, request: ChartRequest, options?: MountOptions): MountedChart
-export function attachStaticChart(element: HTMLElement, request: ChartRequest, options: MountOptions = {}): MountedChart {
+export function mountChart(element: HTMLElement, request: Extract<ChartRequest, { chart: "line" }>, options?: MountOptions): MountedChart & { flush(): Promise<StaticFrame>; clear(): Promise<StaticFrame> }
+export function mountChart(element: HTMLElement, request: ChartRequest, options?: MountOptions): MountedChart
+export function mountChart(element: HTMLElement, request: ChartRequest, options: MountOptions = {}): MountedChart {
   return createStaticMount(element, request, options).handle
 }
 
@@ -869,7 +869,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   }
   function fitRequest(feed: Awaited<ReturnType<typeof loadRowFeed>>, input: ChartRequest, initial: StaticRequest) {
     if (input.fitWidth && !feed.canResize) throw new TypeError("fitWidth requires a responsive static host WASM build")
-    const frame = openMounted(feed, initial)
+    const frame = feed.open(initial)
     stopFit?.()
     stopFit = undefined
     measuredText = undefined
@@ -990,14 +990,6 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     return { initial, annotations, direction, setting }
   }
 
-  function openMounted(feed: Awaited<ReturnType<typeof loadRowFeed>>, initial: StaticRequest) {
-    try { return feed.open(initial) } catch (error) {
-      // Callers can supply a previous WASM build which predates the wire flag.
-      if (!options.source || !initial.direction || !(error instanceof HostError) || error.code !== "invalidInput") throw error
-      const { direction: _hostOnly, ...legacy } = initial
-      return feed.open(legacy)
-    }
-  }
   const ready = (async () => {
     const first = prepare(request)
     const { annotations, direction } = first

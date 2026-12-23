@@ -1,4 +1,4 @@
-import { attachStaticChart } from "@semiotic-experiment/static-host"
+import { mountChart } from "@semiotic-experiment/static-host"
 import motion from "./animation.json" with { type: "json" }
 import request from "./request.json" with { type: "json" }
 
@@ -10,7 +10,7 @@ export function mount(element, { onChange, animation, renderer } = {}) {
     current = input
     detach?.()
     fallback.hidden = input !== request
-    detach = attachStaticChart(live, input, { renderer, animation: animation ?? input.animation ?? motion, fallbackElement: fallback, onChartChange: onChange })
+    detach = mountChart(live, input, { renderer, animation: animation ?? input.animation ?? motion, fallbackElement: fallback, onChartChange: onChange })
   }
   update(request)
   return {

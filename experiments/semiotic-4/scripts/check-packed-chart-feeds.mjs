@@ -164,7 +164,7 @@ await withPackedBrowser(process.argv[2], async ({ page, wasmRequests }) => {
   // draw what a fresh mount of the same rows draws, and a reader's revision
   // never goes back.
   const themed = await page.evaluate(async () => {
-    const theme = { colors: { success: "#2d7d46", danger: "#b03a2e" } }
+    const theme = { version: 1, colors: { success: "#2d7d46", danger: "#b03a2e" } }
     const first = document.getElementById("first"), second = document.getElementById("second")
     const read = root => ({
       marks: Array.from(root.querySelectorAll("rect[data-source-id]"), node =>

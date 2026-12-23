@@ -92,7 +92,7 @@ export default function CustomChartsExample() {
     setFailure("")
     async function draw() {
       const network = await mountNetwork(graph.current, {
-        title: "Branch transfers", plot, theme, nodes: branches, edges: transfers,
+        title: "Branch transfers", plot, theme, data: { nodes: branches, edges: transfers },
         id: "name", source: "from", target: "to", value: "books", colorBy: "side",
         ...(layout !== "ports" && { edgeWidth: edge => edge.books / 2 }), zoomable: true, legendInteraction: "highlight", ...controls,
       }, { renderer })

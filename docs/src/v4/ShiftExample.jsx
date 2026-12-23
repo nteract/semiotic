@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react"
 import { mountGroupedBar, mountStackedBar } from "../../../experiments/semiotic-4/packages/layout-feed/charts.mjs"
 import { linkCharts } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
-import { prepareV3Bars } from "../../../experiments/semiotic-4/packages/react/src/v3-profile.ts"
 
 const weeks = [
   { series: ["Day", "Night"], rows: [
@@ -17,17 +16,17 @@ const plot = { width: 288, height: 184 }
 // Give each synthetic visit its own identity, shared by the two views.
 function shiftData(week, stacked) {
   const { series, rows } = weeks[week]
-  const data = rows.flatMap(({ id: clinic, values }) => values.flatMap((count, column) =>
-    Array.from({ length: count }, (_, i) => ({
-      id: [week, clinic, series[column], i].join("-"), clinic, shift: series[column]
-    }))))
-  const options = { plot, aggregate: "count", series,
-    trace: { revision: week, unit: "visits", publishContributors: true } }
-  const props = { data, categoryAccessor: "clinic" }
-  const bars = stacked
-    ? prepareV3Bars("StackedBarChart", { ...props, stackBy: "shift", normalize: true }, options)
-    : prepareV3Bars("GroupedBarChart", { ...props, groupBy: "shift" }, options)
-  return bars.request.data
+  const barTraces = rows.flatMap(({ id: category, values }) => {
+    const denominator = values.reduce((sum, n) => sum + n, 0)
+    return values.map((count, column) => ({
+      category, series: series[column], revision: week, unit: "visits", aggregate: "count",
+      ...(stacked && { denominator }),
+      inputs: Array.from({ length: count }, (_, i) => ({
+        sourceId: [week, category, series[column], i].join("-"), value: 1
+      }))
+    }))
+  })
+  return { series, rows, barTraces, ...(stacked && { normalize: true }) }
 }
 
 function nightShare(data, row) {

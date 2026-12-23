@@ -24,7 +24,7 @@ async function exerciseLayers(page, renderer) {
     const area = { shape: "outline", d: "M0 0h32v32h-32z", x: 40, y: 34 }
     const network = await mountNetwork(graph, {
       title: "Switch", plot: { width: 360, height: 150 }, zoomable: true,
-      nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "line", source: "a", target: "b" }],
+      data: { nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "line", source: "a", target: "b" }] },
       edgeMembers: () => [17, 18],
       layout: () => ({ marks: [
         { id: "output", node: "a", label: "Socket", mark: { hitArea: area } },
@@ -144,8 +144,8 @@ async function scaledRoute(page, renderer) {
     document.body.prepend(root)
     const graph = await mountNetwork(root, { title: "Scaled route", layout: "positioned",
       plot: { width: 400, height: 200 }, edgeWidth: 20,
-      nodes: [{ id: "a", x: 60, y: 100 }, { id: "b", x: 300, y: 100 }],
-      edges: [{ id: "order", source: "a", target: "b" }] }, { renderer })
+      data: { nodes: [{ id: "a", x: 60, y: 100 }, { id: "b", x: 300, y: 100 }],
+        edges: [{ id: "order", source: "a", target: "b" }] } }, { renderer })
     window.scaledRoute = { root, graph }
     root.scrollIntoView()
   }, renderer)
@@ -185,7 +185,7 @@ async function narrowingStroke(page, renderer) {
       const style = { stroke: "#ab12ef", strokeWidth: 20 }
       const request = { title: "Station", plot: { width: 240, height: 140 }, radius: 4 }
       const chart = kind === "network"
-        ? await mountNetwork(root, { ...request, layout: "positioned", nodes: [{ id: "stop", x: 60, y: 60 }],
+        ? await mountNetwork(root, { ...request, layout: "positioned", data: { nodes: [{ id: "stop", x: 60, y: 60 }] },
           styleRules: [{ when: true, style }] }, { renderer })
         : await mountPlot(root, { ...request, axes: false, data: [{ id: "stop", x: 1, y: 10 }],
           mark: (_, { base }) => ({ ...base, x: 60, y: 60 }),
@@ -223,7 +223,7 @@ async function clippedStroke(page, renderer) {
     const root = document.createElement("section")
     document.body.prepend(root)
     const chart = await mountNetwork(root, { title: "Outline", plot: { width: 280, height: 160 },
-      layout: "positioned", nodes: [{ id: "rim", x: -5, y: 60 }], radius: 4,
+      layout: "positioned", data: { nodes: [{ id: "rim", x: -5, y: 60 }] }, radius: 4,
       nodeMark(_, { base }) { draws++; return base }
     }, { renderer })
     window.outline = { chart, root, draws: () => draws }
@@ -437,9 +437,10 @@ async function exercise(page, renderer) {
     chart.dispose()
     if (root.children.length) throw Error("Leaked drawing")
     for (const layout of ["force", "radial", "arc", "positioned"]) {
-      const view = await mountNetwork(root, { layout,
+      const view = await mountNetwork(root, { layout, radius: 9, data: {
         nodes: [{ id: "a", x: 80, y: 90 }, { id: "b", x: 200, y: 90 }],
-        edges: [{ id: "x", source: "a", target: "b" }], radius: 9 })
+        edges: [{ id: "x", source: "a", target: "b" }]
+      } })
       if (!view.select("link:x") || !view.select("node:a")) throw Error(layout)
       view.dispose()
     }

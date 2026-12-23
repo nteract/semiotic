@@ -3,7 +3,7 @@ import networkFamilies from "../../../experiments/semiotic-4/fixtures/network-au
 import networkFlows from "../../../experiments/semiotic-4/fixtures/network-author/flows.json"
 import physicsCases from "../../../experiments/semiotic-4/fixtures/physics/review.json"
 import { nativeCharts, styledNativeCharts } from "../../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
-import { fromV3Chart } from "../../../experiments/semiotic-4/packages/react/src/v3-profile.ts"
+import { fromV3Chart } from "../../../experiments/semiotic-4/packages/dashboard/migrate/v3-profile.ts"
 import { reviewMigrations } from "../../../scripts/lib/v4-docs-migrations.mjs"
 import { buildReportCard } from "../../../scripts/lib/v4-docs-report-card.mjs"
 import { handbookRoute, publishedHref } from "./pagesPaths.js"
@@ -37,7 +37,7 @@ describe("chart report", () => {
   })
   it("counts browser destinations separately from migration work for each tool", () => {
     expect(report.migration).toEqual({
-      tools: 65, browserTools: 50, browserViews: 44, conversions: 5, wrappers: 2, requests: 45, layouts: 10, retained: 5
+      tools: 65, browserTools: 50, browserViews: 44, conversions: 5, requests: 45, layouts: 10, retained: 5
     })
     for (const c of charts) {
       expect(c.migrations.map(r => r.name)).toEqual(c.v3Names)
@@ -77,10 +77,9 @@ describe("chart report", () => {
     const options = { plot: { width: 360, height: 180 } }
     const data = [{ id: "a", x: 1, y: 2, value: 2, category: "East", series: "A" }]
     const routes = charts.flatMap(c => c.migrations)
-    expect(routes.filter(r => r.wrapper).map(r => r.name).sort()).toEqual(["BarChart", "LineChart"])
-    for (const { name, action, module, wrapper } of routes) {
+    expect(routes.some(route => "wrapper" in route)).toBe(false)
+    for (const { name, action, module } of routes) {
       if (action === "convert") expect(module).toBe("@semiotic/migrate/v3")
-      if (wrapper) expect(wrapper).toBe("@semiotic/react/v3")
       const props = { data }
       if (name === "GroupedBarChart") props.groupBy = "series"
       if (name === "StackedBarChart") props.stackBy = "series"

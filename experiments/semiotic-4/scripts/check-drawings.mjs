@@ -9,7 +9,7 @@ async function verifyNetworkDrawing(renderNetwork, graph) {
     { id: "wire", edge: "out", zIndex: -1, mark: { drawing: route, hitArea: { ...route, strokeWidth: 14 } } },
     { id: "band", members: ["out", "back"], value: 2, mark: { drawing: arc, hitArea: false } },
   ]
-  const request = { nodes: graph.nodes, edges: graph.edges, layout: () => ({ marks }) }
+  const request = { data: graph.data, layout: () => ({ marks }) }
   const { scene, svg } = await renderNetwork(request)
   const [card, port, wire, band] = scene.table.rows
   assert.deepEqual(card.shape, { kind: "rect", x: 50, y: 25, width: 10, height: 10 })
@@ -42,12 +42,15 @@ async function verifyNetworkDrawing(renderNetwork, graph) {
 // Exercise the public functions under Node, with no DOM, Canvas or Path2D.
 export async function verifyDrawings({ renderNetwork, renderPlot }, options) {
   const graph = {
-    layout: "positioned", nodes: [{ id: "a", x: 70, y: 80 }, { id: "b", x: 260, y: 80 }],
-    edges: [
-      { id: "self", source: "a", target: "a" },
-      { id: "out", source: "a", target: "b" },
-      { id: "back", source: "b", target: "a" }
-    ]
+    layout: "positioned",
+    data: {
+      nodes: [{ id: "a", x: 70, y: 80 }, { id: "b", x: 260, y: 80 }],
+      edges: [
+        { id: "self", source: "a", target: "a" },
+        { id: "out", source: "a", target: "b" },
+        { id: "back", source: "b", target: "a" }
+      ]
+    }
   }
   const routes = []
   const chart = await renderNetwork({
@@ -68,12 +71,12 @@ export async function verifyDrawings({ renderNetwork, renderPlot }, options) {
   assert.match(chart.svg, /a → b · 1 units/)
   assert.deepEqual(routes.map(r => r.curve), ["cubic", "quadratic", "quadratic"])
   assert.notDeepEqual(routes[1].points[1], routes[2].points[1])
-  assert.deepEqual(chart.snapshot.data, { nodes: graph.nodes, edges: graph.edges })
+  assert.deepEqual(chart.snapshot.data, graph.data)
   await verifyNetworkDrawing(renderNetwork, graph)
-  const offscreen = await renderNetwork({ layout: "positioned", nodes: [{ id: "outside", x: -180, y: 40 }] })
+  const offscreen = await renderNetwork({ layout: "positioned", data: { nodes: [{ id: "outside", x: -180, y: 40 }] } })
   assert.equal(offscreen.scene.table.rows[0].shape, null)
   assert.equal(offscreen.scene.evidence.markCount, 0)
-  const stroked = { layout: "positioned", nodes: [{ id: "rim", x: -5, y: 40 }], radius: 4 }
+  const stroked = { layout: "positioned", data: { nodes: [{ id: "rim", x: -5, y: 40 }] }, radius: 4 }
   const outline = { stroke: "#ab12ef", strokeWidth: 20 }
   const visible = await renderNetwork({ ...stroked, styleRules: [{ when: true, style: outline }] }, options)
   assert.deepEqual(visible.scene.table.rows[0].shape, { kind: "rect", x: 0, y: 26, width: 9, height: 28 })
@@ -81,20 +84,23 @@ export async function verifyDrawings({ renderNetwork, renderPlot }, options) {
   assert.equal(clear.scene.evidence.markCount, 0)
   for (const color of ["#abc0", "#11223300"]) {
     const invisible = await renderNetwork({ ...graph, nodeMark: (_, { base }) => ({ ...base, fill: color }) })
-    assert.equal(invisible.scene.evidence.markCount, graph.edges.length)
+    assert.equal(invisible.scene.evidence.markCount, graph.data.edges.length)
   }
-  const arc = await renderNetwork({ ...graph, layout: "arc", edges: graph.edges.slice(1, 2) }, options)
+  const arc = await renderNetwork({ ...graph, layout: "arc", data: { ...graph.data, edges: graph.data.edges.slice(1, 2) } }, options)
   assert.match(arc.svg, /Q[\d.]+,-?[\d.]+ /)
   const reject = (change, error) => assert.rejects(renderNetwork({ ...graph, ...change }), error)
-  await reject({ nodes: null }, /nodes/)
+  await reject({ data: { nodes: null } }, /nodes/)
+  await reject({ nodes: graph.data.nodes }, /Unknown network.nodes/)
+  await reject({ edges: graph.data.edges }, /Unknown network.edges/)
+  await assert.rejects(renderNetwork(graph.data), /Unknown network.nodes/)
   await reject({ nodeMark: () => [] }, /visible geometry/)
   await reject({ edgeMark: () => ({ shape: "path", points: [[0, 0], [0, 0]] }) }, /Empty path/)
   await reject({ edgeMark: (_, { base }) => ({ ...base, stroke: "url(#style)" }) }, /color/)
   await reject({ nodeMark: (_, { base }) => ({ ...base, dash: [0] }) }, /size/)
   await reject({ nodeMark: (_, { base }) => ({ ...base, onclick: "event" }) }, /onclick/)
   await reject({ layout: () => [] }, /one .* per record/)
-  await reject({ layout: () => [graph.nodes[0], graph.nodes[0]] }, /Duplicate position/)
-  await reject({ layout: () => [graph.nodes[0], { id: "unknown", x: 0, y: 0 }] }, /Missing position/)
+  await reject({ layout: () => [graph.data.nodes[0], graph.data.nodes[0]] }, /Duplicate position/)
+  await reject({ layout: () => [graph.data.nodes[0], { id: "unknown", x: 0, y: 0 }] }, /Missing position/)
   await reject({ id: "constructor" }, /Missing own field/)
   await reject({ id: "code.name" }, /Missing own field/)
   const data = [{ "code.name": "a", value: 5, type: "in" }, { "code.name": "b", value: 6, type: "out" }]

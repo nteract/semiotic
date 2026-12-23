@@ -200,7 +200,7 @@
       "diagnostics": []
     },
     {
-      "name": "a Semiotic 3 theme object is read as written",
+      "name": "a versioned theme with an explicit classic base",
       "input": {
         "version": 3,
         "chart": "line",
@@ -215,6 +215,8 @@
           "seriesLabel": "Outdoor sensor"
         },
         "theme": {
+          "version": 1,
+          "extends": "classic",
           "mode": "dark",
           "colors": {
             "primary": "#7cc4fa",
@@ -223,8 +225,6 @@
             "textSecondary": "#b9c2cb",
             "grid": "#2e3640",
             "border": "#55606c",
-            "selection": "#ffffff",
-            "selectionOpacity": 0.3,
             "categorical": [
               "#7cc4fa",
               "#f2a65a",
@@ -234,17 +234,18 @@
           },
           "typography": {
             "fontFamily": "'Source Sans 3', sans-serif",
-            "titleFontSize": 20,
+            "titleSize": 20,
             "tickSize": 12
           },
           "tooltip": {
             "background": "#eef1f4",
             "text": "#14181d",
-            "borderRadius": "2px"
+            "radius": "2px"
           },
-          "borderRadius": "0px",
-          "shadows": {
-            "tooltip": "none"
+          "radius": "0px",
+          "selection": {
+            "color": "#ffffff",
+            "opacity": 0.3
           }
         },
         "rows": [
@@ -299,7 +300,6 @@
         "theme.radius": 0.0
       },
       "diagnostics": [
-        "ignored",
         "lowContrast",
         "lowContrast",
         "lowContrast"
@@ -443,7 +443,7 @@
               ]
             },
             "style": {
-              "fill": {
+              "pattern": {
                 "type": "hatch",
                 "angle": 45,
                 "spacing": 5
@@ -848,7 +848,7 @@
       "diagnostics": []
     },
     {
-      "name": "a Semiotic 3 theme object",
+      "name": "a versioned theme with an explicit classic base",
       "input": {
         "version": 2,
         "capacity": 8,
@@ -864,6 +864,8 @@
           "seriesLabel": "Recorded trips"
         },
         "theme": {
+          "version": 1,
+          "extends": "classic",
           "mode": "dark",
           "colors": {
             "primary": "#7cc4fa",
@@ -872,8 +874,6 @@
             "textSecondary": "#b9c2cb",
             "grid": "#2e3640",
             "border": "#55606c",
-            "selection": "#ffffff",
-            "selectionOpacity": 0.3,
             "categorical": [
               "#7cc4fa",
               "#f2a65a",
@@ -883,17 +883,18 @@
           },
           "typography": {
             "fontFamily": "'Source Sans 3', sans-serif",
-            "titleFontSize": 20,
+            "titleSize": 20,
             "tickSize": 12
           },
           "tooltip": {
             "background": "#eef1f4",
             "text": "#14181d",
-            "borderRadius": "2px"
+            "radius": "2px"
           },
-          "borderRadius": "0px",
-          "shadows": {
-            "tooltip": "none"
+          "radius": "0px",
+          "selection": {
+            "color": "#ffffff",
+            "opacity": 0.3
           }
         },
         "commands": [
@@ -949,7 +950,6 @@
         "presentation.theme.selection.color": "#ffffff"
       },
       "diagnostics": [
-        "ignored",
         "lowContrast",
         "lowContrast",
         "lowContrast",

@@ -113,9 +113,9 @@ fn custom_properties_keep_their_semiotic_3_names() {
 }
 
 #[test]
-fn a_semiotic_3_theme_object_is_accepted_as_it_is() {
+fn a_versioned_theme_can_request_the_classic_palette_explicitly() {
     let theme = ok(json!({
-        "mode": "dark",
+        "version": 1, "extends": "classic", "mode": "dark",
         "colors": {
             "primary": "#1a5fb4",
             "categorical": ["#6a3fb8", "#2a8fd6", "#0b6b62"],
@@ -124,21 +124,17 @@ fn a_semiotic_3_theme_object_is_accepted_as_it_is() {
             "text": "#eef1f4",
             "textSecondary": "#b9c2cb",
             "grid": "#2f363d",
-            "border": "#66707a",
-            "selection": "#ffffff",
-            "selectionOpacity": 0.3,
-            "notAColor": "#fff"
+            "border": "#66707a"
         },
+        "selection": { "color": "#ffffff", "opacity": 0.3 },
         "typography": {
             "fontFamily": "'Source Sans 3', sans-serif",
-            "titleSize": 14,
-            "titleFontSize": "16px",
-            "titleFontWeight": "bold",
+            "titleSize": "16px",
+            "titleWeight": "bold",
             "tickSize": 12
         },
-        "tooltip": { "background": "#2f363d", "text": "#eef1f4", "borderRadius": "2px", "fontSize": 12 },
-        "borderRadius": "2px",
-        "name": "house"
+        "tooltip": { "background": "#2f363d", "text": "#eef1f4", "radius": "2px", "fontSize": 12 },
+        "radius": "2px"
     }));
     assert_eq!(theme.scheme, Scheme::Dark);
     assert_eq!(theme.colors.primary.color.hex(), "#1a5fb4");
@@ -150,7 +146,6 @@ fn a_semiotic_3_theme_object_is_accepted_as_it_is() {
         theme.typography.font_family.list,
         "'Source Sans 3', sans-serif"
     );
-    // The alias Semiotic 3 preferred wins, and pixel strings are numbers.
     assert_eq!(theme.typography.title_size, 16.0);
     assert_eq!(theme.typography.title_weight, 700);
     assert_eq!(theme.tooltip.radius, 2.0);
@@ -158,25 +153,38 @@ fn a_semiotic_3_theme_object_is_accepted_as_it_is() {
     // Axis strokes follow the theme's border unless it sets them.
     assert_eq!(theme.axis.line.color.color.hex(), "#66707a");
     assert_eq!(theme.axis.baseline.color.color.hex(), "#66707a");
-    let notes = codes(&theme);
-    assert!(notes.contains(&("ignored", "colors.notAColor")));
-    assert!(notes.contains(&("ignored", "name")));
 }
 
 #[test]
-fn a_bad_value_costs_a_semiotic_3_theme_one_field_not_the_theme() {
-    let theme = ok(json!({
-        "colors": { "text": "var(--text-primary)", "primary": "not a color", "border": "rebeccapurple" },
-        "typography": { "titleSize": 400 }
-    }));
-    assert_eq!(theme.colors.text.color.hex(), "#333333");
-    assert_eq!(theme.colors.primary.color.hex(), "#00a2ce");
-    assert_eq!(theme.colors.border.color.hex(), "#663399");
-    assert_eq!(theme.typography.title_size, 96.0);
-    let notes = codes(&theme);
-    assert!(notes.contains(&("unresolvedVariable", "colors.text")));
-    assert!(notes.contains(&("ignored", "colors.primary")));
-    assert!(notes.contains(&("clamped", "typography.titleSize")));
+fn an_unversioned_theme_cannot_silently_change_defaults_or_drop_fields() {
+    for theme in [
+        json!({}),
+        json!({"colors":{"primary":"#fff"}}),
+        json!({"mode":"dark","name":"house"}),
+    ] {
+        let error = refused(theme);
+        assert_eq!(
+            (error.code, error.path.as_str()),
+            ("unsupportedVersion", "version")
+        );
+    }
+    for (input, field) in [
+        (
+            json!({"version":1,"colors":{"primary":"not a color"}}),
+            "colors.primary",
+        ),
+        (
+            json!({"version":1,"colors":{"selection":"white"}}),
+            "colors.selection",
+        ),
+        (
+            json!({"version":1,"typography":{"titleSize":400}}),
+            "typography.titleSize",
+        ),
+        (json!({"version":1,"name":"house"}), "name"),
+    ] {
+        assert_eq!(refused(input).path, field);
+    }
 }
 
 #[test]
@@ -572,9 +580,9 @@ fn rules_are_refused_with_a_path_and_report_what_they_cannot_draw() {
             "styleRules[0].style.opacity",
         ),
         (
-            json!([{ "when": true, "style": { "fill": { "type": "hatch", "spacing": 0 } } }]),
+            json!([{ "when": true, "style": { "pattern": { "type": "hatch", "spacing": 0 } } }]),
             "outOfRange",
-            "styleRules[0].style.fill.spacing",
+            "styleRules[0].style.pattern.spacing",
         ),
     ];
     for (input, code, path) in cases {
@@ -582,13 +590,40 @@ fn rules_are_refused_with_a_path_and_report_what_they_cannot_draw() {
         assert_eq!((error.code, error.path.as_str()), (code, path), "{input}");
     }
     let compiled = StyleRules::compile(
-        &json!([{ "when": true, "style": { "cursor": "pointer", "fillPattern": "pulse", "fill": { "type": "hatch", "angle": 30 } } }]),
+        &json!([{ "when": true, "style": { "pattern": { "type": "hatch", "angle": 30 } } }]),
         theme,
         &[],
     )
     .unwrap();
     let noted: Vec<_> = compiled.diagnostics.iter().map(|d| d.code).collect();
-    assert_eq!(noted, ["unsupported", "angleSnapped", "stillPattern"]);
+    assert_eq!(noted, ["angleSnapped"]);
+    for key in ["cursor", "mark", "glyph", "fillPattern"] {
+        let error = refuse(json!([{ "when": true, "style": { (key): "pulse" } }]));
+        assert_eq!(error.code, "unknownField");
+        assert_eq!(error.path, format!("styleRules[0].style.{key}"));
+    }
+    let error = refuse(
+        json!([{ "when": true, "style": { "pattern": { "type": "grid", "cell": "circle" } } }]),
+    );
+    assert_eq!(error.path, "styleRules[0].style.pattern.cell");
+}
+
+#[test]
+fn a_later_rule_can_clear_a_texture_without_losing_the_color() {
+    let theme = default_theme();
+    let rules = StyleRules::compile(
+        &json!([
+            {"when":true,"style":{"fill":"#aabbcc","pattern":{"type":"grid"}}},
+            {"when":true,"style":{"pattern":"none"}}
+        ]),
+        theme,
+        &[],
+    )
+    .unwrap();
+    let patch = rules.style(&Datum::default());
+    let painted = Painted::resolve(MarkKind::Fill, patch.as_ref(), theme, 3.0);
+    assert!(painted.texture.is_none());
+    assert_eq!(painted.color, "#aabbcc");
 }
 
 fn texture(input: Value, area: Area) -> String {
@@ -609,7 +644,7 @@ fn texture(input: Value, area: Area) -> String {
 #[test]
 fn a_texture_is_clipped_geometry_with_no_paint_server() {
     let hatch = texture(
-        json!({ "fill": { "type": "hatch", "background": "#ffffff", "stroke": "#b2433f", "spacing": 4, "angle": 90 } }),
+        json!({ "pattern": { "type": "hatch", "background": "#ffffff", "stroke": "#b2433f", "spacing": 4, "angle": 90 } }),
         Area {
             x: 10.0,
             y: 20.0,
@@ -631,7 +666,7 @@ fn a_texture_is_clipped_geometry_with_no_paint_server() {
     }
     // Whole cells only: two 4px cells at a 6px pitch fit in 11px, centered.
     let grid = texture(
-        json!({ "fillPattern": { "cell": "square", "pitch": 6, "size": 4, "opacity": 0.5 } }),
+        json!({ "pattern": { "type": "grid", "cell": "square", "pitch": 6, "size": 4, "opacity": 0.5 } }),
         Area {
             x: 0.0,
             y: 0.0,
@@ -648,7 +683,7 @@ fn a_texture_is_clipped_geometry_with_no_paint_server() {
     );
     // A dot is a round cap on a dash too short to see.
     let dots = texture(
-        json!({ "fillPattern": { "cell": "dot", "pitch": 6, "size": 2 } }),
+        json!({ "pattern": { "type": "grid", "cell": "dot", "pitch": 6, "size": 2 } }),
         Area {
             x: 0.0,
             y: 0.0,
@@ -664,7 +699,7 @@ fn a_texture_is_clipped_geometry_with_no_paint_server() {
     );
     // Diagonals are exact, and an enormous mark gets a coarser lattice.
     let wide = texture(
-        json!({ "fill": { "type": "hatch", "spacing": 2 } }),
+        json!({ "pattern": { "type": "hatch", "spacing": 2 } }),
         Area {
             x: 0.0,
             y: 0.0,
