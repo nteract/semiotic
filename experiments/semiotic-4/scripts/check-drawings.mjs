@@ -33,6 +33,12 @@ export async function verifyDrawings({ renderNetwork, renderPlot }, options) {
   const offscreen = await renderNetwork({ layout: "positioned", nodes: [{ id: "outside", x: -180, y: 40 }] })
   assert.equal(offscreen.scene.table.rows[0].shape, null)
   assert.equal(offscreen.scene.evidence.markCount, 0)
+  const stroked = { layout: "positioned", nodes: [{ id: "rim", x: -5, y: 40 }], radius: 4 }
+  const outline = { stroke: "#ab12ef", strokeWidth: 20 }
+  const visible = await renderNetwork({ ...stroked, styleRules: [{ when: true, style: outline }] }, options)
+  assert.deepEqual(visible.scene.table.rows[0].shape, { kind: "rect", x: 0, y: 26, width: 9, height: 28 })
+  const clear = await renderNetwork({ ...stroked, styleRules: [{ when: true, style: { ...outline, opacity: 0 } }] }, options)
+  assert.equal(clear.scene.evidence.markCount, 0)
   const arc = await renderNetwork({ ...graph, layout: "arc", edges: graph.edges.slice(1, 2) }, options)
   assert.match(arc.svg, /Q[\d.]+,-?[\d.]+ /)
   const reject = (change, error) => assert.rejects(renderNetwork({ ...graph, ...change }), error)

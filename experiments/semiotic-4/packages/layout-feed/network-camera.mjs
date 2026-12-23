@@ -16,28 +16,6 @@ export function magnify(camera, delta, anchor) {
   return cameraMove({ ...camera, zoom }, (anchor[0] - camera.x) * (1 - by), (anchor[1] - camera.y) * (1 - by))
 }
 
-// A stroke keeps its width in plot pixels as the camera moves. Clip each
-// component before taking the union so disjoint offscreen pieces stay hidden.
-export function footprint(items, plot, stroke) {
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
-  for (const part of items) {
-    const { box, line, strokeWidth } = part
-    if (!line && part.fill === "none" && (!part.stroke || part.stroke === "none")) continue
-    const pad = line || part.stroke && part.stroke !== "none" ? (strokeWidth ?? stroke) / 2 : 0
-    const x = Math.max(0, box.left - pad), y = Math.max(0, box.top - pad)
-    const x2 = Math.min(plot.width, box.left + box.width + pad)
-    const y2 = Math.min(plot.height, box.top + box.height + pad)
-    if (x2 <= x || y2 <= y) continue
-    left = Math.min(left, x)
-    top = Math.min(top, y)
-    right = Math.max(right, x2)
-    bottom = Math.max(bottom, y2)
-  }
-  if (left === Infinity) return { box: { left: 0, top: 0, width: 0, height: 0 }, selectable: false, shape: null }
-  const width = right - left, height = bottom - top
-  return { box: { left, top, width, height }, selectable: true, shape: { kind: "rect", x: left, y: top, width, height } }
-}
-
 export function project(scene, camera, Path) {
   const { zoom, x, y } = camera
   if (!zoom && !x && !y) return scene
@@ -56,7 +34,7 @@ export function project(scene, camera, Path) {
   const rows = scene.rows.map(row => {
     const parts = row.parts.map(place)
     const items = parts.filter(part => part.d)
-    return { ...row, parts, items, ...footprint(items, scene.plot, scene.stroke) }
+    return { ...row, parts, items }
   })
   return { ...scene, rows, background: scene.background.map(place), foreground: scene.foreground.map(place) }
 }

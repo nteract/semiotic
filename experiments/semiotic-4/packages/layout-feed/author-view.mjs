@@ -4,12 +4,12 @@ import { retainSeries } from "./dist/series.js"
 import { chartMembers, framePlot, openChartFrame, openTogether, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { navigatePlot } from "./navigate-plot.mjs"
-import { home, cameraMove, magnify, project, footprint } from "./network-camera.mjs"
+import { home, cameraMove, magnify, project } from "./network-camera.mjs"
 import { seriesColor } from "./solver-geometry.mjs"
 import { indexedReadings } from "./readings.mjs"
 import { graph, networkOptions, networkPlacement } from "./network-placement.mjs"
 import { plotOptions, plotPlacement } from "./plot-placement.mjs"
-import { draw, emphasize, pick, svg, svgPainter } from "./drawing.mjs"
+import { draw, emphasize, footprint, pick, svg, svgPainter } from "./drawing.mjs"
 
 const common = ["data", "plot", "title", "description", "animation", "legendInteraction",
   "id", "label", "colorBy", "members", "radius", "x", "y", "background", "foreground"]
@@ -29,7 +29,7 @@ function prepare(placement, frame, data, plot, request, Path, previous) {
     const name = mark.group ?? "Series"
     if (!groups.has(name)) groups.set(name, groups.size)
     const series = groups.get(name)
-    return { index, id, kind, value, cells, members: [...members], parts, items, ...footprint(items, plot, sizes.stroke),
+    return { index, id, kind, value, cells, members: [...members], parts, items,
       series, colored: mark.group !== undefined, anchorAtPointer: kind === "link" }
   })
   const background = layer("background"), foreground = layer("foreground")
@@ -41,16 +41,17 @@ function prepare(placement, frame, data, plot, request, Path, previous) {
   }
   const series = retainSeries(previous ?? [], Array.from(groups.keys(), label => ({ label })), seriesColor)
   const furniture = { axes, series, swatch: "circle", legend: request.colorBy !== undefined && !request.legendInteraction }
-  return { data, plot, stroke: sizes.stroke, rows, columns, background, foreground, furniture, relationships }
+  return { data, plot, rows, columns, background, foreground, furniture, relationships }
 }
 
-function index(scene) {
+function index(scene, look) {
+  const rows = scene.rows.map(row => ({ ...row, ...footprint(row, scene.plot, look) }))
   // The semantic protocol is a pair. Keep additional labels and degree
   // counts in the accessible table without comparing degrees with weights.
-  const read = indexedReadings(scene.rows.map(({ id, kind, cells, shape }) => ({
+  const read = indexedReadings(rows.map(({ id, kind, cells, shape }) => ({
     id, cells: kind ? cells.slice(0, 2) : cells.slice(1), shape
   })))
-  return { ...scene, read }
+  return { ...scene, rows, read }
 }
 
 function around(scene, frame) {
@@ -130,16 +131,16 @@ async function open(network, request, options, container) {
   }
   function stage(data, plot) {
     const proposed = prepare(placement, frame, data, Object.freeze(plot), own, Path, current?.furniture.series)
-    // Validate the frame and axis formatters before committing the source.
-    place(proposed)
-    return proposed
+    // Resolve the style rules before clipping, and before committing the source.
+    const { look } = place(proposed)
+    return { proposed, projected: index(project(proposed, camera, Path), look) }
   }
   function move(next) {
     active()
     if (busy) throw Error("Cannot navigate during layout")
     busy = true
     try {
-      const projected = index(project(solved, next, Path))
+      const projected = index(project(solved, next, Path), view.look)
       view.dismissPointer()
       camera = next
       current = projected
@@ -171,11 +172,10 @@ async function open(network, request, options, container) {
           data = data.concat(batch)
         }
       }
-      const next = stage(data, plot)
+      const { proposed, projected } = stage(data, plot)
       active()
-      const projected = index(project(next, camera, Path))
       view.dismissPointer()
-      solved = next
+      solved = proposed
       current = projected
       if (operation === "resize") view.resize(plot.width, plot.height)
       else {
@@ -188,8 +188,9 @@ async function open(network, request, options, container) {
     } finally { busy = false }
   }
   try {
-    solved = stage(initial, plot)
-    current = index(solved)
+    const first = stage(initial, plot)
+    solved = first.proposed
+    current = first.projected
     if (!container) {
       try { return { svg: render(), scene: semanticScene(), snapshot: snapshot() } }
       finally { dispose() }
@@ -202,7 +203,11 @@ async function open(network, request, options, container) {
       semantics: semanticScene, legendInteraction,
       draw: (...args) => draw(current, ...args), emphasize: (...args) => emphasize(current, ...args),
       pick: (ctx, x, y) => pick(current, ctx, x, y, view.look) })
-    members = chartMembers(frame, view, () => revision, present)
+    members = chartMembers(frame, view, () => revision, () => {
+      // Restyling can expose a clipped stroke without changing the layout.
+      current = index(current, place(current).look)
+      present()
+    })
     present()
     if (zoomable && frame.reading) stop = navigatePlot(view.canvas, navigation, () => current.plot, "nodes")
     const handle = members.handle({

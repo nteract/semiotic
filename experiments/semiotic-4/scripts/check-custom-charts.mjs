@@ -2,7 +2,48 @@ import assert from "node:assert/strict"
 import { assertBesideTooltip } from "./packed-browser-consumer.mjs"
 
 export async function checkCustomCharts(page) {
-  for (const renderer of ["canvas", "svg"]) await exercise(page, renderer)
+  for (const renderer of ["canvas", "svg"]) {
+    await exercise(page, renderer)
+    await clippedStroke(page, renderer)
+  }
+}
+
+async function clippedStroke(page, renderer) {
+  await page.evaluate(async renderer => {
+    const { mountNetwork } = await import("@semiotic-experiment/chart-feeds")
+    let draws = 0
+    const root = document.createElement("section")
+    document.body.prepend(root)
+    const chart = await mountNetwork(root, { title: "Outline", plot: { width: 280, height: 160 },
+      layout: "positioned", nodes: [{ id: "rim", x: -5, y: 60 }], radius: 4,
+      nodeMark(_, { base }) { draws++; return base }
+    }, { renderer })
+    window.outline = { chart, root, draws: () => draws }
+    root.scrollIntoView()
+  }, renderer)
+  const group = page.getByRole("group", { name: "Outline" })
+  const graphic = group.locator(":scope > " + renderer + ":not([data-furniture])").first()
+  const tip = group.locator('[role="tooltip"]')
+  const visible = () => page.evaluate(() => window.outline.chart.semanticScene().evidence.markCount)
+  assert.equal(await visible(), 0)
+  await page.evaluate(() => window.outline.chart.setTheme(undefined, [{ when: true, style: { stroke: "#ab12ef", strokeWidth: 20 } }]))
+  assert.equal(await visible(), 1)
+  await graphic.hover({ position: { x: 4, y: 60 } })
+  assert.match(await tip.innerText(), /rim · 0 links/)
+  await page.evaluate(() => window.outline.chart.pan(-4, 0))
+  assert.equal(await visible(), 1)
+  await graphic.hover({ position: { x: 2, y: 60 } })
+  assert.match(await tip.innerText(), /rim · 0 links/)
+  await page.evaluate(() => window.outline.chart.setTheme())
+  assert.equal(await visible(), 0)
+  assert.equal(await tip.isVisible(), false)
+  assert.equal(await page.evaluate(() => {
+    const { chart, draws, root } = window.outline
+    chart.dispose()
+    root.remove()
+    delete window.outline
+    return draws()
+  }), 1)
 }
 
 async function exercise(page, renderer) {

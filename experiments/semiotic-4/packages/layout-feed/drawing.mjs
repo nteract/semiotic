@@ -14,14 +14,40 @@ function paint(part, look, row) {
   }
   const fill = part.line ? "none" : ink(part.fill ?? (part.text ? "text" : "series"))
   const stroke = ink(part.stroke ?? (part.line ? row?.colored ? "series" : "edge" : "none"))
+  const opacity = (part.opacity ?? 1) * (style?.opacity ?? 1)
+  const fillOpacity = style?.fillOpacity ?? 1, strokeOpacity = style?.strokeOpacity ?? 1
+  const resolvedFill = !part.line && style?.fill ? (look.forced ? ink("series") : style.fill) : fill
+  const resolvedStroke = style?.stroke ? (look.forced ? ink("text") : style.stroke) : stroke
   return {
-    fill: !look.forced && !part.line && style?.fill || fill,
-    stroke: !look.forced && style?.stroke || stroke,
+    fill: opacity * fillOpacity ? resolvedFill : "none",
+    stroke: opacity * strokeOpacity ? resolvedStroke : "none",
     width: style?.strokeWidth ?? part.strokeWidth ?? look.sizes.stroke,
     dash: style?.dash ?? part.dash ?? [],
-    opacity: (part.opacity ?? 1) * (style?.opacity ?? 1),
-    strokeOpacity: style?.strokeOpacity ?? 1, fillOpacity: style?.fillOpacity ?? 1
+    opacity, strokeOpacity, fillOpacity
   }
+}
+
+// A stroke keeps its width in plot pixels as the camera moves. Clip each
+// component before taking the union so disjoint offscreen pieces stay hidden.
+export function footprint(row, plot, look) {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
+  for (const part of row.items) {
+    const { box } = part
+    const { fill, stroke, width } = paint(part, look, row)
+    if (fill === "none" && stroke === "none") continue
+    const pad = stroke === "none" ? 0 : width / 2
+    const x = Math.max(0, box.left - pad), y = Math.max(0, box.top - pad)
+    const x2 = Math.min(plot.width, box.left + box.width + pad)
+    const y2 = Math.min(plot.height, box.top + box.height + pad)
+    if (x2 <= x || y2 <= y) continue
+    left = Math.min(left, x)
+    top = Math.min(top, y)
+    right = Math.max(right, x2)
+    bottom = Math.max(bottom, y2)
+  }
+  if (left === Infinity) return { box: { left: 0, top: 0, width: 0, height: 0 }, selectable: false, shape: null }
+  const width = right - left, height = bottom - top
+  return { box: { left, top, width, height }, selectable: true, shape: { kind: "rect", x: left, y: top, width, height } }
 }
 
 function trace(ctx, part, look, row, factor = 1, emphasis) {
