@@ -38,7 +38,10 @@ async function exerciseLayers(page, renderer) {
     }, { renderer, keyboardScope: "all", onActivate: (mark, input) => activations.push([mark?.id ?? null, input]) })
     const label = document.createElement("button")
     label.textContent = "Details"
-    label.style.cssText = "position:absolute;left:40px;top:34px;pointer-events:auto"
+    // Leave the bottom 12px of the 32px socket exposed for a real mark
+    // hover. Native button minimum heights vary between WebKit platforms.
+    label.style.cssText = "position:absolute;left:40px;top:34px;pointer-events:auto;" +
+      "appearance:none;box-sizing:border-box;min-height:0;height:20px;padding:0 4px;font:12px/16px sans-serif"
     network.layer().append(label)
     network.layer("background").append("diagram")
     const other = await mountPlot(plot, {
@@ -109,6 +112,10 @@ async function exerciseLayers(page, renderer) {
     const b = label.getBoundingClientRect()
     return Math.abs(b.x - box.x - 50) < 1 && Math.abs(b.y - box.y - 29) < 1
   })
+  // Confirm both hit regions after the camera change and CSS resize.
+  const control = root.getByRole("button", { name: "Details" })
+  await control.hover()
+  assert.equal(await page.evaluate(() => window.layerTest.network.state().hovered), null)
   await graphic.hover({ position: { x: 53, y: 57 } })
   assert.equal(await page.evaluate(() => window.layerTest.network.state().hovered?.id), "output")
   assert.equal(await root.locator("[data-plot] details").count(), 0)
