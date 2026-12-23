@@ -82,7 +82,7 @@ Pass these charts directly to `linkCharts` or `reader.read`. Use one namespace f
 
 For single, grouped and stacked bars, [publish the contributors](v3-react-profile.md#publishing-a-filtered-total) and call `source.read(chart)` directly. A pin follows the original source records if a correction moves them between categories or series. A legend lock follows the named series when the records change.
 
-For an individual-observation line with the same explicit source IDs, read the existing semantic scene. Supply the relation yourself for a hierarchy, journey or custom layout.
+For an individual-observation line with the same explicit source IDs, read the existing semantic scene. For [Network and Plot](custom-charts.md), the view retains incident links and observation IDs. Use explicit membership to link summaries over other records.
 
 ```js
 const detail = await loadContinuity("support-tickets")

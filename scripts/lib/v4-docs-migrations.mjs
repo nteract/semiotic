@@ -13,6 +13,7 @@ const conversions = [
 // Reuse the owner when only the delivery of observations or the field binding
 // changes. Keep ordering, aggregation, geometry and interaction limits explicit.
 const requests = [
+  ["ForceDirectedGraph", "network", "Use mountNetwork with the force layout. Keep IDs stable for custom node marks, parallel edges and linked views. Check clearance after graph changes."],
   ["RealtimeLineChart", "line", "Push observations to the line. Declare series and seriesField for separate paths. Event-time ordering is limited to a single series."],
   ["RealtimeSwarmChart", "scatter", "Plot time on x and value on y. Coincident readings can overlap. For packed points within categories use SwarmPlot."],
   ["Histogram", "histogram", "Bin a measurement with xField. Count raw rows or sum pre-counted rows with valueField."],
@@ -62,7 +63,6 @@ const requests = [
 ]
 
 const layouts = [
-  ["ForceDirectedGraph", "force", "Use the force layout for node positions and link routes. Check clearance after graph changes."],
   ["ProcessSankey", "process", "Use the timed process layout for lanes and constant-width transfers. A forward Sankey would lose the time axis."],
   ["GaltonBoardChart", "GaltonBoardChart", "Assign measurements to bins before replay. Keep simulated turns separate from observed values."],
   ["EventDropChart", "EventDropChart", "Place events by window and use the watermark at arrival to identify late readings."],

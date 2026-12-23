@@ -6,7 +6,8 @@ export type { SemanticScene } from "./dist/semantic.js"
 export type { ChartAnswerLayer, ChartReading, ChartState, ObservedMark } from "./chart-frame.mjs"
 
 /** The mount that draws each kind. `frameworkCharts` lists the same rows, with each component's name. */
-interface ChartMounts {
+type Row = Record<string, unknown>
+interface ChartMounts<D extends object = Row, E extends object = Row> {
   histogram: typeof charts.mountHistogram
   heatmap: typeof charts.mountHeatmap
   waterfall: typeof charts.mountWaterfall
@@ -55,13 +56,15 @@ interface ChartMounts {
   sankey: typeof charts.mountSankey
   "circle-pack": typeof charts.mountCirclePack
   orbit: typeof charts.mountOrbit
+  network: typeof charts.mountNetwork<D, E>
+  plot: typeof charts.mountPlot<D>
 }
 
 export type ChartKind = keyof ChartMounts
 /** The request each kind's mount reads. */
-export type ChartRequests = { [K in ChartKind]: NonNullable<Parameters<ChartMounts[K]>[1]> }
+export type ChartRequests<D extends object = Row, E extends object = Row> = { [K in ChartKind]: NonNullable<Parameters<ChartMounts<D, E>[K]>[1]> }
 /** The handle each kind's mount resolves with. */
-export type ChartHandles = { [K in ChartKind]: Awaited<ReturnType<ChartMounts[K]>> }
+export type ChartHandles<D extends object = Row, E extends object = Row> = { [K in ChartKind]: Awaited<ReturnType<ChartMounts<D, E>[K]>> }
 
 /** The mount options an adapter may be given as inputs. */
 type Told = "renderer" | "source" | "viewSource" | "animation" | "animationSource" | "tooltip" | "format" | "annotations"
@@ -74,9 +77,9 @@ type Loose<R> = R extends { data: infer D } ? Omit<R, "data"> & { data?: D } : R
  * What a chart is attached with: its request, its data when that travels
  * beside the request, and the mount options its kind takes.
  */
-export type FeedChartInputs<K extends ChartKind> = Pick<Options<K>, Extract<keyof Options<K>, Told>> & {
-  request?: Loose<ChartRequests[K]>
-  data?: DataOf<ChartRequests[K]>
+export type FeedChartInputs<K extends ChartKind, D extends object = Row, E extends object = Row> = Pick<Options<K>, Extract<keyof Options<K>, Told>> & {
+  request?: Loose<ChartRequests<D, E>[K]>
+  data?: DataOf<ChartRequests<D, E>[K]>
 }
 
 /** `[kind, mount, component]` for every chart an adapter offers. */
@@ -88,10 +91,10 @@ export const frameworkCharts: readonly (readonly [kind: ChartKind, mount: `mount
  * a refused mount. `onChange` hears `state()` after each change of it.
  * Returns the function that detaches the chart.
  */
-export function attachFeedChart<K extends ChartKind>(
+export function attachFeedChart<K extends ChartKind, D extends object = Row, E extends object = Row>(
   element: HTMLElement,
   kind: K,
-  inputs: FeedChartInputs<K> & { onChange?(state: ChartState): void },
-  changed?: (chart: ChartHandles[K] | null) => void,
+  inputs: FeedChartInputs<K, D, E> & { onChange?(state: ChartState): void },
+  changed?: (chart: ChartHandles<D, E>[K] | null) => void,
   failed?: (error: unknown) => void
 ): () => void

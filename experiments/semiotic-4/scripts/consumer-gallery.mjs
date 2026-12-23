@@ -7,7 +7,7 @@ import { gallery, liveKinds, nativeName } from "./gallery-requests.mjs"
 import { serve } from "./serve-consumer.mjs"
 
 // Generate real template bindings so a missing export, selector or event breaks
-// the consumer. Only the requests cross the wire as untyped JSON.
+// the consumer. The two custom charts also compile real accessor callbacks.
 export async function writeGallery(app, framework) {
   const angular = framework === "angular"
   const names = gallery.map(c => angular && c.entry === "static" ? "StaticChartComponent" : c.component)
@@ -15,6 +15,21 @@ export async function writeGallery(app, framework) {
     'import { ' + names.filter((_, i) => gallery[i].entry === entry).join(", ") +
     ' } from "@semiotic-experiment/scatter-' + framework + '/' + entry + '"').join("\n") + `
 const requests = JSON.parse(${JSON.stringify(JSON.stringify(gallery.map(c => c.request)))})
+import type { FeedChartInputs } from "@semiotic-experiment/chart-feeds/framework"
+interface Branch { id: string }
+interface Route { id: string; source: string; target: string; value: number }
+interface Sale { id: string; x: number; y: number }
+const networkRequest = {
+  data: requests[${gallery.findIndex(c => c.kind === "network")}].data as { nodes: Branch[]; edges: Route[] },
+  id: node => node.id, source: route => route.source, target: route => route.target, value: route => route.value,
+} satisfies NonNullable<FeedChartInputs<"network", Branch, Route>["request"]>
+const plotRequest = {
+  data: requests[${gallery.findIndex(c => c.kind === "plot")}].data as Sale[],
+  x: row => row.x, y: row => row.y,
+} satisfies NonNullable<FeedChartInputs<"plot", Sale>["request"]>
+const units = (count: number) => count + " units"
+const books = (count: number) => count + " books"
+const formats = [{ y: units, value: units }, { y: books, value: books }]
 function changed(index: number, chart: unknown) {
   const charts = (window as Window & { charts?: Map<number, unknown> }).charts ??= new Map()
   if (chart) charts.set(index, chart)
@@ -22,6 +37,12 @@ function changed(index: number, chart: unknown) {
 }
 `
   const tags = gallery.map(({ kind, component }, i) => {
+    if (kind === "plot" || kind === "network") {
+      const request = kind + "Request"
+      if (angular) return `<semiotic-${kind} renderer="svg" [request]="${request}" [format]="formats[unit()]" (chartChange)="changed(${i}, $event)" />`
+      if (framework === "vue") return `<${component} renderer="svg" :request="${request}" :format="formats[unit]" @chart-change="changed(${i}, $event)" />`
+      return `<${component} renderer="svg" request={${request}} format={formats[unit]} onChartChange={chart => changed(${i}, chart)} />`
+    }
     if (angular) return `<semiotic-${kind} [request]="requests[${i}]" (chartChange)="changed(${i}, $event)" />`
     if (framework === "vue") return `<${component} :request="requests[${i}]" @chart-change="changed(${i}, $event)" />`
     return `<${component} request={requests[${i}]} onChartChange={chart => changed(${i}, chart)} />`
@@ -31,8 +52,12 @@ import { Component, signal } from "@angular/core"
 import { provideClientHydration } from "@angular/platform-browser"
 export const appConfig = { providers: [provideClientHydration()] }
 @Component({ selector: "trips-app", standalone: true, imports: [${names.join(", ")}],
-  template: \`<button (click)="visible.set(false)">Remove</button>@if (visible()) { ${tags} }\` })
+  template: \`<button (click)="unit.set(1)">Books</button><button (click)="visible.set(false)">Remove</button>@if (visible()) { ${tags} }\` })
 export class App {
+  readonly networkRequest = networkRequest
+  readonly plotRequest = plotRequest
+  readonly unit = signal(0)
+  readonly formats = formats
   readonly visible = signal(true)
   readonly requests = requests
   readonly changed = changed
@@ -40,14 +65,16 @@ export class App {
   if (framework === "vue") return writeFile(join(app, "App.vue"), `<script setup lang="ts">
 ${common}
 import { ref } from "vue"
+const unit = ref(0)
 const visible = ref(true)
 </script>
-<template><button @click="visible = false">Remove</button><main v-if="visible">${tags}</main></template>`)
+<template><button @click="unit = 1">Books</button><button @click="visible = false">Remove</button><main v-if="visible">${tags}</main></template>`)
   return writeFile(join(app, "App.tsx"), `${common}
 import { useState } from "react"
 export function App() {
+  const [unit, setUnit] = useState(0)
   const [visible, show] = useState(true)
-  return <><button onClick={() => show(false)}>Remove</button>{visible && <main>${tags}</main>}</>
+  return <><button onClick={() => setUnit(1)}>Books</button><button onClick={() => show(false)}>Remove</button>{visible && <main>${tags}</main>}</>
 }`)
 }
 
@@ -100,6 +127,29 @@ export async function checkGallery(browser, directory, framework, experiment) {
   try {
     await page.goto(server.url)
     await page.waitForFunction(n => window.charts?.size === n, gallery.length)
+    const custom = gallery.flatMap(({ kind }, i) => ["network", "plot"].includes(kind) ? [i] : [])
+    for (const suffix of ["units", "books"]) {
+      if (suffix === "books") {
+        await page.getByRole("button", { name: "Books" }).click()
+        // Allow Angular's scheduled change detection to deliver the inputs before the next reading.
+        await page.waitForFunction(indices => indices.every(i => window.charts.get(i)?.toSVG().includes("books</title>")), custom, { timeout: 4000 })
+      }
+      for (const i of custom) {
+        const section = page.locator('[data-case="' + i + '"]')
+        const unchanged = await section.evaluate((element, index) => {
+          if (!element.querySelector("svg [data-source-id]")) return false
+          element.original ??= window.charts.get(index)
+          return element.original === window.charts.get(index)
+        }, i)
+        assert.ok(unchanged, framework + " retained the SVG " + gallery[i].kind)
+        await section.locator('[role="group"][tabindex="0"]').focus()
+        await page.keyboard.press("Home")
+        const reading = await section.getByRole("tooltip").innerText()
+        assert.ok(reading.endsWith(suffix), framework + " " + gallery[i].kind + " expected " + suffix + " in " + reading)
+        assert.ok(await page.evaluate(({ i, suffix }) => window.charts.get(i).toSVG().includes(suffix + "</title>"), { i, suffix }))
+        await page.keyboard.press("Escape")
+      }
+    }
     const native = new Map(consumerCases.filter(c => c.component === c.name).map(c => [c.component, c]))
     let matched = 0
     // Keep one direct control beside the loaded gallery. A second full gallery
@@ -148,7 +198,8 @@ export async function checkGallery(browser, directory, framework, experiment) {
       }
       if (liveKinds.includes(kind)) {
         const [wrapped, vanilla] = await page.evaluate(async ({ i, kind, request }) => {
-          const row = kind === "waterfall" ? { id: "D", time: 2, value: 7 } : { id: "D", x: 2, y: 3 }
+          const row = kind === "network" ? { nodes: [{ id: "New" }], edges: [{ id: "nx", source: "North", target: "New", value: 1 }] } :
+            kind === "plot" ? [{ id: "D", x: 2, y: 3 }] : kind === "waterfall" ? { id: "D", time: 2, value: 7 } : { id: "D", x: 2, y: 3 }
           return Promise.all(["case", "direct"].map(async key => {
             const owner = (key === "case" ? window.charts.get(i) : window.direct)
             const root = document.querySelector('[data-' + key + '="' + i + '"]')

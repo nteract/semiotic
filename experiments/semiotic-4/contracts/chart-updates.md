@@ -1,5 +1,7 @@
 # Ordinary charts with initial data and push updates
 
+[Network and Plot](custom-charts.md) accept append batches and whole replacements with the same layout and mark callbacks. Pass `{ nodes, edges }` to a graph and an array of rows to a plot. Both retain all arrivals until reset.
+
 Static rows and pushes share the same `animation` option. Marks use stable source identities across updates. [Animation and streaming encodings](animation.md)
 
 A dashboard can adopt the bounded identity window and rollback owner independently, share a source selection across charts, place a tooltip beside the current mark and measure how much the layout moved after a push. [Streaming primitives](stream-primitives.md) · [Interaction](interaction.md) · [Tooltip placement](tooltip.md) · [Temporal stability](temporal-stability.md)

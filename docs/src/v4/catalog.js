@@ -37,6 +37,7 @@ export const sections = [
 ]
 
 const contracts = {
+  "custom-charts": "Custom charts and network layouts",
   "geo-frame": "GeoFrame and geographic charts",
   insights: "Recommending an insight for a reader",
   "visual-literacy": "Helping readers learn to see more",
@@ -94,6 +95,7 @@ const contracts = {
   "treemap-optimality": "Treemap optimization",
 }
 const guideDescriptions = {
+  "custom-charts": "Place a graph, draw custom nodes and edges and link each shipment to a second view. Use the same accessors with numeric and categorical plots.",
   "treemap-adaptive": "Compare binary, strip and windmill treemaps under two priorities. See why the smallest leaf changes shape.",
   "geo-frame": "Project GeoJSON, points and routes together. Pan and zoom a live map, join area data, add XYZ tiles or compare radial travel costs.",
   insights: "Try a network puzzle, find the smallest set of views that preserves an answer and discover rate reversals in long or wide tables.",

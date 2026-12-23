@@ -34,7 +34,7 @@ const percent = share => (share * 100) + "%"
  * a keyboard and the chart is not a tab stop.
  */
 export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, emphasize, contains, pick,
-  palette, legendInteraction,
+  palette, legendInteraction, drawSvg,
   columns = ["Node", "Value"], cells = mark => [mark.label, String(mark.value)],
   // A table can expose more fields than the two cells of the public reading.
   dataTable = { columns, cells },
@@ -53,9 +53,12 @@ export function networkCanvasView(container, { name, title, description, width, 
   plot.setAttribute("aria-label", title)
   if (description) plot.setAttribute("aria-description", description)
   plot.style.cssText = (inline ? "display:block;" : "") + "position:relative;width:fit-content;max-width:100%"
-  const canvas = doc.createElement("canvas")
+  // SVG views use the same logical-pixel path tests on an unmounted
+  // context, so decorative text can never take the reading under it.
+  const bitmap = doc.createElement("canvas")
+  const canvas = drawSvg ? doc.createElementNS(svgNS, "svg") : bitmap
   canvas.setAttribute("aria-hidden", "true")
-  const context = canvas.getContext("2d")
+  const context = bitmap.getContext("2d")
   if (!context) throw new Error("A Canvas 2D context is required")
   // A chart nobody can point at has no tooltip to build.
   const tooltip = readable ? createTooltip(plot, {
@@ -66,7 +69,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
   plot.append(canvas)
   if (tooltip.element) plot.append(tooltip.element)
-  const legend = palette && legendInteraction === "highlight" && frame.legend && !inline
+  const legend = legendInteraction === "highlight" && frame.legend && !inline
     ? seriesLegend(plot, title, paint) : undefined
   if (legend) root.append(legend.element)
   root.append(plot)
@@ -80,7 +83,9 @@ export function networkCanvasView(container, { name, title, description, width, 
     status.style.cssText = unseen
     root.append(status)
   }
-  let summary, table
+  const listeners = new win.AbortController()
+  const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal })
+  let summary, table, tableSource
   if (!inline) {
     summary = doc.createElement("p")
     const details = doc.createElement("details")
@@ -94,11 +99,17 @@ export function networkCanvasView(container, { name, title, description, width, 
         if (index >= 0) choose(index)
       }
     })
+    // A retained framework view can receive a new formatter while the
+    // disclosure is closed. Read the current page again when it opens.
+    if (Object.keys(frame.format).length) on(details, "toggle", () => {
+      if (details.open && tableSource) table.prepare(tableSource)()
+    })
     details.append(toggle, table.element)
     root.append(summary, details)
   }
-  const listeners = new win.AbortController()
-  const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal })
+  // A camera can hide the selected mark. Only a change in the chosen
+  // record should replace or clear a pin in a linked view.
+  const selections = new win.EventTarget()
   const layer = frame.annotations?.(doc)
   let marks = []
   const drawnIndex = id => id == null ? -1 : marks.findIndex(mark => mark.id === id && mark.selectable !== false)
@@ -173,6 +184,12 @@ export function networkCanvasView(container, { name, title, description, width, 
   }
 
   function paint() {
+    if (drawSvg) {
+      canvas.setAttribute("width", String(plotWidth))
+      canvas.setAttribute("height", String(plotHeight))
+      canvas.setAttribute("viewBox", "0 0 " + plotWidth + " " + plotHeight)
+      return drawSvg(canvas, cursor, { selected, look, highlighted: legend?.indices() })
+    }
     const ratio = Math.min(win.devicePixelRatio || 1, bitmapLimits.dimension / Math.max(plotWidth, plotHeight),
       Math.sqrt(bitmapLimits.pixels / (plotWidth * plotHeight)))
     const w = Math.max(1, Math.floor(plotWidth * ratio)), h = Math.max(1, Math.floor(plotHeight * ratio))
@@ -244,9 +261,10 @@ export function networkCanvasView(container, { name, title, description, width, 
 
   function choose(index) {
     const next = index === selected ? -1 : index
-    if (next === selected) return
+    if (next === selected && selectedId === undefined) return
     selected = next
     selectedId = marks[next]?.id
+    selections.dispatchEvent(new win.CustomEvent("change", { detail: selectedId ?? null }))
     paint()
     say(marks[selected] ? reading(marks[selected]) + ", selected" : "Selection cleared")
     announce()
@@ -354,7 +372,7 @@ export function networkCanvasView(container, { name, title, description, width, 
           if (mark?.id !== row.id) throw Error("Legend reading changed during projection")
           // Every solver reading retains its painted item's series. Radar
           // uses one polygon per row. Both follow the current palette order.
-          return furniture.series[mark.item?.series ?? row.rowIndex]?.label
+          return furniture.series[mark.series ?? mark.item?.series ?? row.rowIndex]?.label
         }
       }
       function focusMark(id) {
@@ -363,7 +381,12 @@ export function networkCanvasView(container, { name, title, description, width, 
         plot.focus({ preventScroll: true })
         move(index)
       }
-      return { element: plot, legend: key, focusMark, tableFocus: table?.focus, highlightRows: table?.highlightRows, paths(id) {
+      function subscribeSelection(listener) {
+        const changed = event => listener(event.detail)
+        on(selections, "change", changed)
+        return () => selections.removeEventListener("change", changed)
+      }
+      return { element: plot, legend: key, focusMark, subscribeSelection, tableFocus: table?.focus, highlightRows: table?.highlightRows, paths(id) {
         byId ??= new Map(marks.map(mark => [mark.id, mark]))
         const mark = byId.get(id)
         if (!mark || mark.point) return
@@ -399,8 +422,8 @@ export function networkCanvasView(container, { name, title, description, width, 
         : around
       cursor = drawnIndex(id)
       selected = drawnIndex(chosen)
-      // Only a separate camera table can remember a selection beyond the visible extent.
-      if (selected < 0 && chosen !== undefined && (tableRows === next || !tableRows.some(r => r.id === chosen))) selectedId = undefined
+      // Keep a selection outside the camera while its record is still in the table.
+      if (selected < 0 && chosen !== undefined && !tableRows.some(r => r.id === chosen)) selectedId = undefined
       place()
       if (inline) {
         // The one line under a chart is part of the name of a chart that has no room for it.
@@ -408,11 +431,12 @@ export function networkCanvasView(container, { name, title, description, width, 
         if (plot.getAttribute("aria-label") !== named) plot.setAttribute("aria-label", named)
       } else {
         if (summary.textContent !== text) summary.textContent = text
-        table.prepare({ caption: title + " data", columns: dataTable.columns, total: tableRows.length,
+        tableSource = { caption: title + " data", columns: dataTable.columns, total: tableRows.length,
           rows: (offset, limit) => tableRows.slice(offset, offset + limit).map(mark => ({
             id: mark.id, cells: dataTable.cells(mark).map(String),
             selectable: mark.selectable !== false && (tableRows === next || Boolean(mark.shape))
-          })) })()
+          })) }
+        table.prepare(tableSource)()
       }
       paint()
       annotate()
@@ -424,8 +448,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     select(id) {
       const index = drawnIndex(id)
       if (id != null && index < 0) return false
-      if (id == null) selectedId = undefined
-      if (index !== selected) choose(index)
+      if (index !== selected || id == null) choose(index)
       return true
     },
     resize(nextWidth, nextHeight) {
@@ -440,6 +463,7 @@ export function networkCanvasView(container, { name, title, description, width, 
       listeners.abort()
       layer?.dispose()
       legend?.dispose()
+      tableSource = undefined
       table?.dispose()
       tooltip.dispose()
       root.remove()

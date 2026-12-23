@@ -33,8 +33,9 @@ test("every mount the chart feeds export has one row, and every row names an exp
 
 test("the framework types describe the same kinds and mounts, in the same order", () => {
   const types = read("packages/layout-feed/framework.d.mts")
-  const body = types.slice(types.indexOf("interface ChartMounts {"), types.indexOf("export type ChartKind"))
-  assert.deepEqual(all(body, /^ {2}"?([a-z-]+)"?: typeof charts\.(mount\w+)$/gm), frameworkCharts.map(([kind, mount]) => [kind, mount]))
+  const body = types.slice(types.indexOf("interface ChartMounts<"), types.indexOf("export type ChartKind"))
+  assert.deepEqual(all(body, /^ {2}"?([a-z-]+)"?: typeof charts\.(mount\w+)(.*)$/gm),
+    frameworkCharts.map(([kind, mount]) => [kind, mount, kind === "network" ? "<D, E>" : kind === "plot" ? "<D>" : ""]))
 })
 
 test("a chart is named as the communication package names it", () => {
@@ -48,13 +49,27 @@ test("a chart is named as the communication package names it", () => {
 })
 
 test("each adapter has one component for each row", () => {
+  const drawings = new Set(["network", "plot"])
+  const ordinary = frameworkCharts.filter(([kind]) => !drawings.has(kind))
+  const authored = frameworkCharts.filter(([kind]) => drawings.has(kind))
   const quoted = (kind: string) => JSON.stringify(kind)
   assert.deepEqual(all(read("packages/react/src/charts.ts"), /^export const (\w+): FeedComponent<("[^"]+")> = component\(("[^"]+")\)$/gm),
-    frameworkCharts.map(([kind, , component]) => [component, quoted(kind), quoted(kind)]), "React")
+    ordinary.map(([kind, , component]) => [component, quoted(kind), quoted(kind)]), "React")
   assert.deepEqual(all(read("packages/vue/src/charts.ts"), /^export const (\w+): FeedComponent<("[^"]+")> = component\(("[^"]+"), "(\w+)"\)$/gm),
-    frameworkCharts.map(([kind, , component]) => [component, quoted(kind), quoted(kind), "Semiotic" + component]), "Vue")
+    ordinary.map(([kind, , component]) => [component, quoted(kind), quoted(kind), "Semiotic" + component]), "Vue")
   const angular = all(read("packages/angular/src/charts.ts"),
     /^@Component\(\{ selector: "semiotic-([a-z-]+)", standalone: true, template: '<div #host data-semiotic-chart="([a-z-]+)"><\/div>' \}\)\nexport class (\w+) extends OrdinaryChart<FeedChartInputs<("[^"]+")>, ChartHandles\[("[^"]+")\]> \{\n(?: {2}override readonly renderer = input<"canvas" \| "svg">\(\)\n)? {2}protected readonly attach: FeedAttachment<("[^"]+")> = feed\(("[^"]+")\)\n\}$/gm)
-  assert.deepEqual(angular, frameworkCharts.map(([kind, , component]) =>
+  assert.deepEqual(angular, ordinary.map(([kind, , component]) =>
     [kind, kind, component, quoted(kind), quoted(kind), quoted(kind), quoted(kind)]), "Angular")
+
+  // The generic components keep row types through their props and handles.
+  // The packed consumer compiles actual callbacks in all three templates.
+  const pairs = authored.map(([kind, , name]) => [name, quoted(kind), quoted(kind)])
+  assert.deepEqual(all(read("packages/react/src/charts.ts"),
+    /^export const (\w+) = component\(("[^"]+")\) as [^\n]+\n  props: Props<("[^"]+"),/gm), pairs, "React generics")
+  assert.deepEqual(all(read("packages/vue/src/charts.ts"),
+    /^export const (\w+) = component\(("[^"]+"), "Semiotic\1"\) as [^\n]+\n  .+props: DrawingProps<("[^"]+"),/gm), pairs, "Vue generics")
+  assert.deepEqual(all(read("packages/angular/src/charts.ts"),
+    /^@Component\(\{ selector: "semiotic-([a-z-]+)", standalone: true, template: '<div #host data-semiotic-chart="\1"><\/div>' \}\)\nexport class (\w+)<.+> extends OrdinaryChart<FeedChartInputs<("\1"), .+>, ChartHandles<.+>\[\3\]> \{\n  override readonly renderer = input<"canvas" \| "svg">\(\)\n  protected readonly attach: FeedAttachment<\3, .+> = feed<\3, .+>\(\3\)\n\}$/gm),
+    authored.map(([kind, , name]) => [kind, name, quoted(kind)]), "Angular generics")
 })

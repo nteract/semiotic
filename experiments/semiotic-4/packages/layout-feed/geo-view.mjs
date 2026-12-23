@@ -1,7 +1,8 @@
 import { openGeo, geoColumns } from "./geo-frame.mjs"
 import { customLayout } from "./geo-layout.mjs"
 import { crossesBox } from "./geo-camera.mjs"
-import { navigateMap, tileImages } from "./geo-interaction.mjs"
+import { tileImages } from "./geo-interaction.mjs"
+import { navigatePlot } from "./navigate-plot.mjs"
 import { chartMembers, framePlot, openChartFrame, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
 import { solverGeometry, paintSolverMark, inside } from "./solver-geometry.mjs"
 import { regionColor, solverFurniture } from "./solver-furniture.mjs"
@@ -274,9 +275,9 @@ export async function mountGeography(container, request, options, component, cus
       semanticScene: (offset, limit) => owner.semanticScene(offset, limit, members.place, component),
       dispose
     })
-    if (zoomable && frame.reading) stop = navigateMap(view.canvas, {
+    if (zoomable && frame.reading) stop = navigatePlot(view.canvas, {
       pan: (x, y) => update("pan", x, y), zoomBy: (d, p) => update("zoomBy", d, p), fit: () => update("fit")
-    }, () => scene)
+    }, () => scene, "places")
     return chart
   } catch (error) { dispose(); throw error }
 }

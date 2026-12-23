@@ -17,6 +17,13 @@ test("a request compares live frames by identity and the rest of the request by 
   assert.equal(valueKey(invalid), invalid)
 })
 
+test("authored views retain callback identity independently of request field order", () => {
+  const mark = () => ({ shape: "point" })
+  const request = { nodeMark: mark, id: "key" }
+  assert.equal(valueKey(request), valueKey({ id: "key", nodeMark: mark }))
+  assert.notEqual(valueKey(request), valueKey({ ...request, nodeMark: () => mark() }))
+})
+
 test("all memberships partition records, unordered edges repeat weight only across distinct pairs", () => {
   const frame = createRecordFrame({ sets: ["A", "B", "C", "D"], data: [
     { id: 1, sets: ["C", "A", "B"], weight: 7 }, { id: "1", sets: ["B", "A"] }, { id: 0, sets: [] }

@@ -1,0 +1,140 @@
+import { contributors, distinct, fields, key, reader, records, rows, sizeReader } from "./dist/author-data.js"
+import { positions } from "./positions.mjs"
+import { encode, loadEngine } from "./engine.mjs"
+import { networkFit } from "./network-fit.mjs"
+import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
+
+export const networkOptions = ["nodes", "edges", "source", "target", "value", "edgeId", "edgeLabel", "edgeMembers", "edgeWidth",
+  "layout", "nodeMark", "edgeMark", "goals", "zoomable"]
+
+export function graph(batch = {}) {
+  fields(batch, ["nodes", "edges"], "data")
+  return { nodes: rows(batch.nodes === undefined ? [] : batch.nodes, "nodes"), edges: rows(batch.edges === undefined ? [] : batch.edges, "edges") }
+}
+
+function graphRows(data, request) {
+  const nodes = records(data.nodes, request)
+  const byId = new Map(nodes.map(n => [n.id, n]))
+  const incident = new Map(nodes.map(n => [n.id, new Set()]))
+  const source = reader(request.source, "source", "source")
+  const target = reader(request.target, "target", "target")
+  const read = name => request[name] === undefined ? undefined : reader(request[name], name)
+  const edgeId = read("edgeId"), amount = read("value"), label = read("edgeLabel"), members = read("edgeMembers")
+  const seen = new Set()
+  const edges = data.edges.map((datum, index) => {
+    const from = key(source(datum, index), "source at edge " + index)
+    const to = key(target(datum, index), "target at edge " + index)
+    const id = edgeId ? edgeId(datum, index) : Object.hasOwn(datum, "id") ? datum.id : JSON.stringify([from, to])
+    const name = key(id, "edgeId at edge " + index)
+    distinct(seen, name, "edgeId (supply unique IDs for parallel links)")
+    for (const endpoint of [from, to]) {
+      if (!byId.has(endpoint)) throw RangeError("Unknown endpoint " + endpoint + " on edge " + name)
+    }
+    const value = amount ? amount(datum, index) : Object.hasOwn(datum, "value") ? datum.value : 1
+    if (!Number.isFinite(value)) throw RangeError("Invalid value on edge " + name)
+    const ids = members ? contributors(members(datum, index), "edgeMembers") : [id]
+    for (const record of ids) {
+      incident.get(from).add(record)
+      incident.get(to).add(record)
+    }
+    const text = label ? key(label(datum, index), "edgeLabel") :
+      Object.hasOwn(datum, "label") ? key(datum.label, "edgeLabel") : undefined
+    return { index, id: name, source: from, target: to, value, datum, members: ids,
+      label: (text ? text + " · " : "") + byId.get(from).label + " → " + byId.get(to).label }
+  })
+  for (const node of nodes) {
+    if (request.members === undefined) node.members = [...incident.get(node.id)]
+  }
+  return { nodes, edges }
+}
+
+// An author's callback only chooses positions. The same record join, routing,
+// drawing and reading pipeline runs for a native, supplied or computed layout.
+export async function networkPlacement(request, source) {
+  const { layout = "force", x, y, goals } = request
+  const native = ["force", "radial", "arc"].includes(layout)
+  if (!native && layout !== "positioned" && typeof layout !== "function")
+    throw TypeError("Expected force, radial, arc, positioned or a layout function")
+  if (layout !== "positioned" && (x !== undefined || y !== undefined)) throw TypeError("x and y require layout: positioned")
+  if (!native && goals !== undefined) throw TypeError("Only a native network layout accepts goals")
+  const radius = sizeReader(request.radius, "radius"), width = sizeReader(request.edgeWidth, "edgeWidth")
+  const engine = native ? await loadEngine(source ?? new URL("./dist/network-author.wasm", import.meta.url)) : undefined
+  // Request numeric control points directly from the solver for arc layouts.
+  if (layout === "arc") {
+    try { engine.enableMotionRoutes() }
+    catch (error) { engine.dispose(); throw error }
+  }
+  return {
+    dispose() { engine?.dispose() },
+    place(data, plot, sizes) {
+      const graph = graphRows(data, request)
+      const curves = new Map()
+      let points
+      if (engine) {
+        const nodes = graph.nodes.map(({ id, group, datum }) => {
+          const cluster = group ?? (Object.hasOwn(datum, "group") ? key(datum.group, "group") : undefined)
+          return cluster === undefined ? { id } : { id, group: cluster }
+        })
+        const edges = graph.edges.map(({ id, source, target, value }) => ({ id, source, target, value }))
+        const input = encode({ kind: layout, nodes, edges, ...(goals !== undefined && { goals }) })
+        // Reopening on a proposed source isolates failed geometry from the
+        // last accepted batch. No mutable solver state is used for appends.
+        const scene = selectedNetworkScene(JSON.parse(engine.call("feed_open", input)))
+        const fit = networkFit(scene, plot, "contain", sizes.point)
+        points = (scene?.nodes ?? []).map(({ id, x, y }) => ({ id, x: fit.x(x), y: fit.y(y) }))
+        if (layout === "arc") for (const edge of scene?.edges ?? []) {
+          if (edge.motionCurve !== "quadratic") continue
+          const [cx, cy] = edge.motionPath[1]
+          curves.set(edge.id, [fit.x(cx), fit.y(cy)])
+        }
+      } else if (layout === "positioned") {
+        const getX = reader(x, "x", "x"), getY = reader(y, "y", "y")
+        points = graph.nodes.map(({ datum, index, id }) => ({ id, x: getX(datum, index), y: getY(datum, index) }))
+      } else points = layout({ ...structuredClone(graph), plot: { ...plot } })
+      const nodes = positions(points, graph.nodes)
+      const lookup = new Map(nodes.map(n => [n.id, n]))
+      const relationships = relationshipReader(graph, "network", true)
+      const edges = graph.edges.map(edge => Object.freeze({ ...edge, source: lookup.get(edge.source), target: lookup.get(edge.target) }))
+      const context = { nodes: Object.freeze(nodes), edges: Object.freeze(edges), plot }
+      const byId = new Map(edges.map(e => [e.id, e]))
+      const counts = new Map()
+      for (const edge of edges) {
+        const pair = JSON.stringify([edge.source.id, edge.target.id].sort())
+        if (!counts.has(pair)) counts.set(pair, [])
+        counts.get(pair).push(edge)
+      }
+      const routes = new Map()
+      for (const group of counts.values()) group.forEach((edge, i) => {
+        const { source: a, target: b } = edge
+        const start = [a.x, a.y], end = [b.x, b.y]
+        const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy)
+        const strokeWidth = width?.(edge.datum, edge.index) ?? Math.min(sizes.mark, Math.max(sizes.edge, Math.sqrt(Math.abs(edge.value))))
+        const route = { shape: "path", points: [start, end], strokeWidth }
+        if (!length) {
+          const r = (a.y > plot.height / 2 ? -1 : 1) * sizes.mark * (2 + i)
+          route.curve = "cubic"
+          route.points = [start, [a.x + r, a.y + r * 2], [a.x - r, a.y + r * 2], end]
+        } else if (curves.has(edge.id) || group.length > 1) {
+          const [cx, cy] = curves.get(edge.id) ?? [(a.x + b.x) / 2, (a.y + b.y) / 2]
+          const bend = (a.id < b.id ? 1 : -1) * (i - (group.length - 1) / 2) * sizes.mark * 2
+          route.curve = "quadratic"
+          route.points = [start, [cx - dy / length * bend, cy + dx / length * bend], end]
+        }
+        routes.set(edge.id, route)
+      })
+      const links = edges.map(e => {
+        const base = routes.get(e.id)
+        return { ...e, id: "link:" + e.id, group: e.source.group, kind: "link", cells: [e.label, e.value, null],
+          drawing: request.edgeMark ? request.edgeMark(e.datum, { ...context, ...e, base }) : base }
+      })
+      const vertices = nodes.map(n => {
+        const base = { shape: "point", x: n.x, y: n.y, radius: radius?.(n.datum, n.index) ?? sizes.mark * .6 }
+        const incident = relationships("node:" + n.id).links.map(link => byId.get(link.id))
+        const value = incident.length
+        return { ...n, id: "node:" + n.id, kind: "node", value, cells: [n.label, null, value],
+          drawing: request.nodeMark ? request.nodeMark(n.datum, { ...context, ...n, incident, base }) : base }
+      })
+      return { context, relationships, marks: [...links, ...vertices], axes: [], columns: ["Reading", "Weight", "Incident links"] }
+    }
+  }
+}

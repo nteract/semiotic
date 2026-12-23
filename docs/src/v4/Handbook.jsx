@@ -61,6 +61,7 @@ const groups = [
     [
       ["/catalog/reference", "API & contracts", "code"],
       ["/v4/reference/chart-updates", "Data and push updates", "guide"],
+      ["/v4/reference/custom-charts", "Custom charts", "layers"],
       ["/v4/reference/geo-frame", "GeoFrame and maps", "compass"],
       ["/v4/reference/intent", "Chart suggestion", "chart"],
       ["/v4/reference/chart-metaphors", "Chart metaphors", "layers"],

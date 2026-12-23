@@ -5,10 +5,11 @@ import type { ChartAttachment } from "./framework-types.js"
 
 export type { ChartState, ObservedMark } from "./ordinary.js"
 
-type FeedAttachment<K extends ChartKind> = ChartAttachment<FeedChartInputs<K>, ChartHandles[K]>
+type Row = Record<string, unknown>
+type FeedAttachment<K extends ChartKind, D extends object = Row, E extends object = Row> = ChartAttachment<FeedChartInputs<K, D, E>, ChartHandles<D, E>[K]>
 
-function feed<K extends ChartKind>(kind: K): FeedAttachment<K> {
-  return (element, inputs, changed, failed) => attachFeedChart(element, kind, inputs, changed, failed)
+function feed<K extends ChartKind, D extends object = Row, E extends object = Row>(kind: K): FeedAttachment<K, D, E> {
+  return (element, inputs, changed, failed) => attachFeedChart<K, D, E>(element, kind, inputs, changed, failed)
 }
 
 // One component for each row of the chart feeds' `frameworkCharts`. A chart
@@ -255,4 +256,16 @@ export class CirclePack extends OrdinaryChart<FeedChartInputs<"circle-pack">, Ch
 @Component({ selector: "semiotic-orbit", standalone: true, template: '<div #host data-semiotic-chart="orbit"></div>' })
 export class OrbitDiagram extends OrdinaryChart<FeedChartInputs<"orbit">, ChartHandles["orbit"]> {
   protected readonly attach: FeedAttachment<"orbit"> = feed("orbit")
+}
+
+@Component({ selector: "semiotic-network", standalone: true, template: '<div #host data-semiotic-chart="network"></div>' })
+export class Network<N extends object = Row, E extends object = Row> extends OrdinaryChart<FeedChartInputs<"network", N, E>, ChartHandles<N, E>["network"]> {
+  override readonly renderer = input<"canvas" | "svg">()
+  protected readonly attach: FeedAttachment<"network", N, E> = feed<"network", N, E>("network")
+}
+
+@Component({ selector: "semiotic-plot", standalone: true, template: '<div #host data-semiotic-chart="plot"></div>' })
+export class Plot<D extends object = Row> extends OrdinaryChart<FeedChartInputs<"plot", D>, ChartHandles<D>["plot"]> {
+  override readonly renderer = input<"canvas" | "svg">()
+  protected readonly attach: FeedAttachment<"plot", D> = feed<"plot", D>("plot")
 }

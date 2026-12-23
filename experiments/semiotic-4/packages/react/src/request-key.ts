@@ -4,6 +4,11 @@
 const frameIds = new WeakMap<object, number>()
 let nextFrameId = 0
 
+// Stable functions should keep a chart mounted when a framework recreates
+// the request object. Replacing the function changes the request.
+const callbacks = new Set(["id", "label", "x", "y", "colorBy", "radius", "members", "layout", "mark", "background",
+  "foreground", "source", "target", "value", "edgeId", "edgeMembers", "edgeLabel", "edgeWidth", "nodeMark", "edgeMark"])
+
 function frameKey(owner: object) {
   let id = frameIds.get(owner)
   if (id === undefined) {
@@ -36,7 +41,8 @@ export function valueKey(value: unknown): unknown {
         const field = record[key]
         const shared = item === value && key === "frame" && field !== null && typeof field === "object" &&
           "marks" in field && typeof field.marks === "function" && "subscribe" in field && typeof field.subscribe === "function"
-        return JSON.stringify(key) + ":" + (shared ? frameKey(field) : encode(field))
+        const callback = item === value && callbacks.has(key) && typeof field === "function"
+        return JSON.stringify(key) + ":" + (callback || shared ? frameKey(field as object) : encode(field))
       })
       result = "{" + fields.join(",") + "}"
     }

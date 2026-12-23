@@ -4,8 +4,34 @@ import { createLinkedDashboard, createLineReplay, type LineSnapshot, linkCharts,
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
 import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
 import { mountScatterplot, mountWorkerScatter } from "@semiotic-experiment/scatter-host"
+import { mountNetwork, mountPlot, renderNetwork, type NetworkRequest } from "@semiotic-experiment/chart-feeds"
 import { mountIntersections, mountGroupedBar, mountHeatmap, mountHistogram, mountSankey, mountChord, mountTree, mountTreemap, mountWaterfall, type LayoutChart, type NetworkChart } from "@semiotic-experiment/chart-feeds"
 import type { SnapshotSession } from "@semiotic-experiment/snapshot"
+
+export async function customViews(el: HTMLElement) {
+  const nodes = [{ code: 4, size: 8 }, { code: 7, size: 5 }]
+  const edges = [{ from: 4, to: 7, cost: 6 }]
+  const request = {
+    nodes, edges, id: "code", source: "from", target: row => row.to, value: "cost",
+    layout: ({ nodes, plot }) => nodes.map((node, i) => ({ id: node.id, x: 60 + i * 90, y: plot.height / 2 })),
+    nodeMark: (row, { base, incident }) => [base, { ...base, radius: row.size + incident.length, fill: "surface" }],
+    edgeMark: (row, { base, target }) => ({ ...base, strokeWidth: row.cost / target.datum.size })
+  } satisfies NetworkRequest<typeof nodes[number], typeof edges[number]>
+  const graph = await mountNetwork(el, request)
+  const summary = await mountPlot(el, { data: edges, id: row => row.from, x: "from", y: row => row.cost,
+    mark: (row, { base, scales }) => ({ ...base, x: scales.x(row.from) }) })
+  await linkCharts("items", { graph: { chart: graph }, summary: { chart: summary } })
+  graph.zoomBy(1)
+  graph.fit()
+  graph.relayout()
+  await renderNetwork(request)
+  // @ts-expect-error an endpoint is read from the edge
+  await mountNetwork(el, { nodes, edges, source: "code" })
+  // @ts-expect-error a radius field must contain numbers
+  await mountPlot(el, { data: [{ id: "row", x: 1, y: 2 }], radius: "id" })
+  // @ts-expect-error return geometry, never raw SVG
+  await mountPlot(el, { data: edges, mark: () => "<path/>" })
+}
 
 export function compareTotals(before: TotalTrace, after: TotalTrace) {
   const answer = explainTotalChange({ before, after, left: "North", right: "South" })
