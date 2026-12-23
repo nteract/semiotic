@@ -5,6 +5,7 @@ export async function checkCustomCharts(page) {
   for (const renderer of ["canvas", "svg"]) {
     await exercise(page, renderer)
     await clippedStroke(page, renderer)
+    await narrowingStroke(page, renderer)
     await scaledRoute(page, renderer)
     await exerciseLayers(page, renderer)
   }
@@ -161,6 +162,47 @@ async function scaledRoute(page, renderer) {
     window.scaledRoute.root.remove()
     delete window.scaledRoute
   })
+}
+
+async function narrowingStroke(page, renderer) {
+  for (const kind of ["network", "plot"]) {
+    await page.evaluate(async ({ kind, renderer }) => {
+      const { mountNetwork, mountPlot } = await import("@semiotic-experiment/chart-feeds")
+      const root = document.createElement("section")
+      root.id = "narrowing-stroke"
+      document.body.prepend(root)
+      const style = { stroke: "#ab12ef", strokeWidth: 20 }
+      const request = { title: "Station", plot: { width: 240, height: 140 }, radius: 4 }
+      const chart = kind === "network"
+        ? await mountNetwork(root, { ...request, layout: "positioned", nodes: [{ id: "stop", x: 60, y: 60 }],
+          styleRules: [{ when: true, style }] }, { renderer })
+        : await mountPlot(root, { ...request, axes: false, data: [{ id: "stop", x: 1, y: 10 }],
+          mark: (_, { base }) => ({ ...base, x: 60, y: 60 }),
+          styleRules: [{ when: { axis: "y", gte: 7 }, style }] }, { renderer })
+      window.station = { root, chart }
+    }, { kind, renderer })
+    const group = page.locator('#narrowing-stroke [role="group"]')
+    const graphic = group.locator(":scope > " + renderer + ":not([data-furniture])")
+    const tip = group.locator('[role="tooltip"]')
+    await graphic.hover({ position: { x: 71, y: 60 } })
+    assert.match(await tip.innerText(), /stop/)
+    // Keep this reading and its center, but remove the wide outline under the pointer.
+    await page.evaluate(async kind => {
+      const { chart } = window.station
+      if (kind === "network") await chart.setTheme()
+      else chart.reset([{ id: "stop", x: 1, y: 2 }])
+    }, kind)
+    assert.equal(await tip.isVisible(), false, kind + " kept a stale stroke tooltip")
+    assert.equal(await page.evaluate(() => window.station.chart.state().hovered), null)
+    await graphic.hover({ position: { x: 60, y: 60 } })
+    assert.match(await tip.innerText(), /stop/)
+    await page.evaluate(() => {
+      const { chart, root } = window.station
+      chart.dispose()
+      root.remove()
+      delete window.station
+    })
+  }
 }
 
 async function clippedStroke(page, renderer) {

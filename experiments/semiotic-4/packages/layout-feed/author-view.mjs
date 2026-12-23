@@ -165,7 +165,14 @@ async function open(network, request, options, container) {
     const proposed = prepare(placement, frame, data, Object.freeze(plot), own, Path, current?.furniture.series)
     // Resolve the style rules before clipping, and before committing the source.
     const { look } = place(proposed)
-    return { proposed, projected: index(project(proposed, camera, Path), look, !container) }
+    return { proposed, look, projected: index(project(proposed, camera, Path), look, !container) }
+  }
+  function replace(projected, look, resized = false) {
+    // Corrections and theme changes can narrow a stroke without moving the
+    // mark. Test the pointer with the same rules used to clip the new frame.
+    view.dismissPointer(resized ? undefined : (ctx, x, y, id) =>
+      projected.rows[pick(projected, ctx, x, y, look)]?.id === id)
+    current = projected
   }
   function move(next) {
     active()
@@ -209,15 +216,11 @@ async function open(network, request, options, container) {
           data = data.concat(batch)
         }
       }
-      const { proposed, projected } = stage(data, plot)
+      const { proposed, projected, look } = stage(data, plot)
       active()
-      // A restyle can replace a drawing during hover. Only keep the cursor
-      // if the same reading still wins the hit test at that point.
       const resized = plot.width !== current.plot.width || plot.height !== current.plot.height
-      view.dismissPointer(resized ? undefined : (ctx, x, y, id) =>
-        projected.rows[pick(projected, ctx, x, y, view.look)]?.id === id)
+      replace(projected, look, resized)
       solved = proposed
-      current = projected
       if (resized) view.resize(plot.width, plot.height)
       if (operation !== "resize") {
         revision++
@@ -246,7 +249,8 @@ async function open(network, request, options, container) {
       pick: (ctx, x, y) => pick(current, ctx, x, y, view.look) })
     members = chartMembers(frame, view, () => revision, () => {
       // Restyling can expose a clipped stroke without changing the layout.
-      current = index(current, place(current).look)
+      const { look } = place(current)
+      replace(index(current, look), look)
       present()
     })
     present()
