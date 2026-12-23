@@ -189,7 +189,7 @@ A histogram, heatmap or waterfall does not take `format`. Its ticks are worded w
 
 ## Framework components
 
-The React, Vue and Angular adapters export one component for each of the 50 chart-feeds mounts, including [Network and Plot](custom-charts.md) from their `./charts` entry, including the familiar Semiotic 3 names `BumpChart`, `GroupedBarChart`, `SankeyDiagram`, `Treemap` and the rest. `frameworkCharts` from `@semiotic-experiment/chart-feeds/framework` lists each kind with its mount and component.
+The React, Vue and Angular adapters export all 50 chart-feeds components from `./charts`. These include [Network and Plot](custom-charts.md) alongside familiar Semiotic 3 names such as `BumpChart`, `GroupedBarChart`, `SankeyDiagram` and `Treemap`. `frameworkCharts` from `@semiotic-experiment/chart-feeds/framework` lists each kind with its mount and component.
 
 A component takes `request`, `data`, `tooltip`, `format` and `annotations` as inputs, beside the sources it took before. It reports the chart's state through `onChartState` in React, the `chart-state` event in Vue and the `chartState` output in Angular. A `tooltip`, `format` or state function written inline is a new function on every render. The chart is not mounted again for it: the mounted chart calls whichever function the latest render gave. Changing between a function, `false` and nothing does mount the chart again, as does another `annotations` layer. New `data` goes to the mounted chart's `reset`.
 

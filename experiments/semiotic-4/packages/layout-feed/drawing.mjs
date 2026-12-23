@@ -147,7 +147,7 @@ export function svgPainter() {
   }
 }
 
-export function svg(scene, placed, title, description) {
+export function svg(scene, placed, title, description, text) {
   const { look, viewport, chrome } = placed
   const { width, height, plot } = viewport
   function element(part, row) {
@@ -158,7 +158,7 @@ export function svg(scene, placed, title, description) {
   }
   const layer = pieces => pieces.map(part => element(part)).join("")
   const body = scene.rows.map(row => '<g data-source-id="' + escape(row.id) + '"><title>' +
-    escape(row.text) + '</title>' + row.parts.map(part => element(part, row)).join("") + '</g>').join("")
+    escape(text(row)) + '</title>' + row.parts.map(part => element(part, row)).join("") + '</g>').join("")
   return '<svg xmlns="http://www.w3.org/2000/svg" role="img" width="' + width + '" height="' + height +
     '" viewBox="' + [-plot.x, -plot.y, width, height].join(" ") + '" font-family="' + escape(look.font("system-ui")) +
     '"><title>' + escape(title) + '</title>' + (description ? '<desc>' + escape(description) + '</desc>' : "") +

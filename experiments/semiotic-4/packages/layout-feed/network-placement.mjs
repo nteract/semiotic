@@ -43,7 +43,7 @@ function graphRows(data, request) {
       label: (text ? text + " · " : "") + byId.get(from).label + " → " + byId.get(to).label }
   })
   for (const node of nodes) {
-    if (!request.members && incident.get(node.id).size) node.members = [...incident.get(node.id)]
+    if (request.members === undefined) node.members = [...incident.get(node.id)]
   }
   return { nodes, edges }
 }

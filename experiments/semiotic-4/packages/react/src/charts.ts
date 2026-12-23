@@ -1,5 +1,5 @@
 import { attachFeedChart, type ChartHandles, type ChartKind, type FeedChartInputs } from "@semiotic-experiment/chart-feeds/framework"
-import { ordinaryComponent } from "./ordinary.js"
+import { ordinaryComponent, type ChartProps } from "./ordinary.js"
 
 export type { ChartState, ObservedMark } from "./ordinary.js"
 
@@ -59,5 +59,11 @@ export const ChordDiagram: FeedComponent<"chord"> = component("chord")
 export const SankeyDiagram: FeedComponent<"sankey"> = component("sankey")
 export const CirclePack: FeedComponent<"circle-pack"> = component("circle-pack")
 export const OrbitDiagram: FeedComponent<"orbit"> = component("orbit")
-export const Network: FeedComponent<"network"> = component("network")
-export const Plot: FeedComponent<"plot"> = component("plot")
+
+// The same component accepts a different row type at each JSX call site.
+type Props<K extends "network" | "plot", D extends object, E extends object = Record<string, unknown>> =
+  ChartProps<FeedChartInputs<K, D, E>, ChartHandles<D, E>[K]>
+export const Network = component("network") as <N extends object, E extends object>(
+  props: Props<"network", N, E>) => ReturnType<FeedComponent<"network">>
+export const Plot = component("plot") as <D extends object>(
+  props: Props<"plot", D>) => ReturnType<FeedComponent<"plot">>

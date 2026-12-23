@@ -154,6 +154,14 @@ async function exercise(page, renderer) {
   })
   assert.ok(pinned.some(r => r.id === "link:third" && r.relation === "shared"))
   assert.ok(pinned.some(r => r.id === "node:1" && r.relation === "part-of"))
+  assert.deepEqual(await page.evaluate(async () => {
+    const { network, linked } = window.custom
+    network.push({ nodes: [{ code: "third", team: "West", data: { title: "Isolated" } }] })
+    await linked.refresh()
+    const mark = network.contributorFrame().marks.find(row => row.id === "node:third")
+    const matches = linked.state().matches
+    return [mark.members, matches.some(m => m.id === mark.id), matches.some(m => m.id === "link:third")]
+  }), [[], false, true])
   await page.evaluate(async () => {
     const { network, chart, linked, root, mountNetwork } = window.custom
     linked.dispose()

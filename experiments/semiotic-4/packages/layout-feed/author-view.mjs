@@ -29,10 +29,7 @@ function prepare(placement, frame, data, plot, request, Path, previous) {
     const name = mark.group ?? "Series"
     if (!groups.has(name)) groups.set(name, groups.size)
     const series = groups.get(name)
-    const words = cells.map((v, i) => v === null ? "" : kind === "node" ? String(v) :
-      frame.word(kind === "link" ? "value" : i === 1 ? "x" : "y", v))
-    const text = kind === "node" ? words[0] + " · " + value + (value === 1 ? " link" : " links") : words.filter(Boolean).join(" · ")
-    return { index, id, kind, value, cells, words, text, members: [...members], parts, items, ...footprint(items, plot, sizes.stroke),
+    return { index, id, kind, value, cells, members: [...members], parts, items, ...footprint(items, plot, sizes.stroke),
       series, colored: mark.group !== undefined, anchorAtPointer: kind === "link" }
   })
   const background = layer("background"), foreground = layer("foreground")
@@ -114,16 +111,26 @@ async function open(network, request, options, container) {
       scope: network ? "nodes and directed links" : "observations", columns: network ? columns.slice(0, 2) : columns.slice(1), ...plot, relationships, revision,
       origin: [viewport.plot.x, viewport.plot.y], outer: [viewport.width, viewport.height] }, offset, limit))
   }
+  // Frameworks retain both the chart and geometry when formatters change.
+  // Read the current wording for tooltips, observed state and exported titles.
+  function words({ kind, cells }) {
+    return cells.map((v, i) => v === null ? "" : kind === "node" ? String(v) :
+      frame.word(kind === "link" ? "value" : i === 1 ? "x" : "y", v))
+  }
+  function text(row) {
+    if (row.kind === "node") return row.cells[0] + " · " + row.value + (row.value === 1 ? " link" : " links")
+    return words(row).filter(Boolean).join(" · ")
+  }
   function render() {
     active()
-    return svg(current, place(current), title, description)
+    return svg(current, place(current), title, description, text)
   }
   function present() {
     view.present(current.rows, current.rows.length + " readings", around(current, frame), members.source)
   }
   function stage(data, plot) {
     const proposed = prepare(placement, frame, data, Object.freeze(plot), own, Path, current?.furniture.series)
-    // Validate the frame and user formatters before committing the source.
+    // Validate the frame and axis formatters before committing the source.
     place(proposed)
     return proposed
   }
@@ -190,7 +197,7 @@ async function open(network, request, options, container) {
     const vector = options.renderer === "svg" ? svgPainter() : undefined
     view = networkCanvasView(container, { name: chart, title, description, ...plot, frame,
       drawSvg: vector && ((...args) => vector(current, ...args)),
-      columns: current.columns, cells: row => row.words, tip: row => row.text,
+      columns: current.columns, cells: words, tip: text,
       dataTable: { columns: current.columns, cells: row => row.cells.map(value => value ?? "") },
       semantics: semanticScene, legendInteraction,
       draw: (...args) => draw(current, ...args), emphasize: (...args) => emphasize(current, ...args),

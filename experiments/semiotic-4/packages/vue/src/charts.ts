@@ -1,5 +1,6 @@
 import { attachFeedChart, type ChartHandles, type ChartKind, type FeedChartInputs } from "@semiotic-experiment/chart-feeds/framework"
-import { ordinaryComponent } from "./ordinary.js"
+import { ordinaryComponent, type ChartState } from "./ordinary.js"
+import type { VNode } from "vue"
 
 export type { ChartState, ObservedMark } from "./ordinary.js"
 
@@ -60,5 +61,16 @@ export const ChordDiagram: FeedComponent<"chord"> = component("chord", "Semiotic
 export const SankeyDiagram: FeedComponent<"sankey"> = component("sankey", "SemioticSankeyDiagram")
 export const CirclePack: FeedComponent<"circle-pack"> = component("circle-pack", "SemioticCirclePack")
 export const OrbitDiagram: FeedComponent<"orbit"> = component("orbit", "SemioticOrbitDiagram")
-export const Network: FeedComponent<"network"> = component("network", "SemioticNetwork")
-export const Plot: FeedComponent<"plot"> = component("plot", "SemioticPlot")
+
+// Vue checks a generic component through its props call signature. A
+// zero-argument constructor loses the row types inferred from the template.
+type DrawingProps<K extends "network" | "plot", D extends object, E extends object = Record<string, unknown>> =
+  FeedChartInputs<K, D, E> & {
+    onChartChange?(chart: ChartHandles<D, E>[K] | null): void
+    onChartState?(state: ChartState): void
+    onChartError?(error: unknown): void
+  }
+export const Network = component("network", "SemioticNetwork") as unknown as
+  <N extends object, E extends object>(props: DrawingProps<"network", N, E>) => VNode
+export const Plot = component("plot", "SemioticPlot") as unknown as
+  <D extends object>(props: DrawingProps<"plot", D>) => VNode
