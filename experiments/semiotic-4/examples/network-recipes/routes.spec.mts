@@ -103,6 +103,21 @@ for (const [path, layouts] of Object.entries(routes)) {
       const target = path.endsWith("how-a-hit-travels") && occurrence
         ? page.locator(".hat-explorer__chart").locator(layout) : page.locator(layout).nth(occurrence)
       await checkChart(target, path.endsWith("#python"))
+      if (name === "flextreeLayout") {
+        const wires = target.locator('[data-plot-layer="background"] path[stroke^="var(--semiotic-border"]')
+        await expect(wires).toHaveCount(14)
+        await target.evaluate(frame => frame.style.setProperty("--semiotic-border", "#283c66"))
+        await expect(wires.first()).toHaveCSS("stroke", "rgb(40, 60, 102)")
+        const point = await wires.first().evaluate((wire: SVGPathElement) => {
+          const { x, y } = wire.getPointAtLength(wire.getTotalLength() / 2).matrixTransform(wire.getScreenCTM()!)
+          return { x, y }
+        })
+        await page.mouse.move(point.x, point.y)
+        const tip = target.locator(".stream-network-tooltip")
+        await expect(tip).toContainText("root → tutorials")
+        await page.keyboard.press("Escape")
+        await expect(tip).toHaveCount(0)
+      }
     }
     if (path.endsWith("static-layouts")) {
       await page.getByRole("tab", { name: /Adjacency matrix/ }).click()

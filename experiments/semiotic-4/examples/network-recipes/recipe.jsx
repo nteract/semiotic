@@ -54,8 +54,12 @@ export function solve(props, theme, plot) {
 }
 
 function ink(value, opacity = 1) {
-  const parsed = color(value)
-  if (!parsed || !opacity || !parsed.opacity) return "none"
+  if (!value || value === "none" || !opacity) return "none"
+  // Leave CSS variables, gradients and patterns to SVG. Unresolved paint
+  // differs from transparent ink and can change with the host theme.
+  const parsed = typeof value === "string" && color(value)
+  if (!parsed) return undefined
+  if (!parsed.opacity) return "none"
   parsed.opacity *= opacity
   return parsed.formatHex8()
 }
@@ -102,7 +106,7 @@ export function drawRecipe(layout, selection) {
     const visible = fill !== "none" || stroke !== "none"
     const width = style.strokeWidth || 1
     const complex = type === "glyph" || type === "symbol" || item.faces?.length || item._gradient ||
-      item._perspectivePart || typeof style.fill === "object" || style.fill && !color(style.fill) && style.fill !== "none"
+      item._perspectivePart || fill === undefined || stroke === undefined
     const jsx = () => edge ? networkSceneEdgeToSVG({ ...item, style }, index) :
       networkSceneNodeToSVG({ ...item, style }, index)
     // V3 keeps table-only edges in the accessible scene and paints them
