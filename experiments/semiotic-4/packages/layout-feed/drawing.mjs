@@ -38,7 +38,7 @@ export function footprint(row, plot, look) {
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
   for (const part of row.items) {
     const { box } = part
-    const { fill, stroke, width } = paint(part, look, row)
+    const { fill, stroke, width } = paint(part, look, row.separate ? undefined : row)
     if (fill === "none" && stroke === "none") continue
     const pad = stroke === "none" ? 0 : width / 2
     const x = Math.max(0, box.left - pad), y = Math.max(0, box.top - pad)
@@ -55,7 +55,7 @@ export function footprint(row, plot, look) {
   return { box: { left, top, width, height }, selectable: true, shape: { kind: "rect", x: left, y: top, width, height } }
 }
 
-function trace(ctx, part, look, row, factor = 1, emphasis) {
+function trace(ctx, part, look, row, factor = 1, emphasis, outlineOnly = false) {
   const { fill, stroke, opacity, dash, width, fillOpacity, strokeOpacity } = paint(part, look, row)
   ctx.save()
   const text = part.text
@@ -64,7 +64,7 @@ function trace(ctx, part, look, row, factor = 1, emphasis) {
     ctx.textAlign = text.anchor === "middle" ? "center" : text.anchor
     ctx.textBaseline = "middle"
   }
-  if (fill !== "none") {
+  if (!outlineOnly && fill !== "none") {
     ctx.globalAlpha = opacity * fillOpacity * factor
     ctx.fillStyle = fill
     if (text) ctx.fillText(text.text, text.x, text.y)
@@ -84,13 +84,15 @@ function trace(ctx, part, look, row, factor = 1, emphasis) {
 export function emphasize(scene, ctx, index, kind, look) {
   const row = scene.rows[index]
   for (const part of row.parts) trace(ctx, part, look, row, 1, kind)
+  if (row.proxy) for (const part of row.items) trace(ctx, part, look, undefined, 1, kind, true)
 }
 
 export function draw(scene, ctx, cursor, { look, highlighted }) {
   for (const part of scene.background) trace(ctx, part, look)
-  for (const row of scene.rows) {
+  for (const row of scene.paintOrder) {
     const factor = highlighted && !highlighted.has(row.series) ? look.selection.opacity : 1
-    for (const part of row.parts) trace(ctx, part, look, row, factor, row.index === cursor && "cursor")
+    if (row.index === cursor) emphasize(scene, ctx, cursor, "cursor", look)
+    else for (const part of row.parts) trace(ctx, part, look, row, factor)
   }
   for (const part of scene.foreground) trace(ctx, part, look)
 }
@@ -99,8 +101,8 @@ export function pick(scene, ctx, x, y, look) {
   ctx.save()
   try {
     ctx.resetTransform()
-    return scene.rows.findLastIndex(row => row.selectable && row.items.some(part => {
-      const { fill, stroke, width, dash } = paint(part, look, row)
+    return scene.paintOrder.findLast(row => row.pointer && row.selectable && row.items.some(part => {
+      const { fill, stroke, width, dash } = paint(part, look, row.separate ? undefined : row)
       const { left, top, width: w, height: h } = part.box
       const half = stroke === "none" ? 0 : width / 2
       if (x < left - half || x > left + w + half || y < top - half || y > top + h + half) return false
@@ -109,7 +111,7 @@ export function pick(scene, ctx, x, y, look) {
       ctx.lineWidth = width
       ctx.setLineDash(dash)
       return ctx.isPointInStroke(part.path, x, y)
-    }))
+    }))?.index ?? -1
   } finally { ctx.restore() }
 }
 
@@ -162,22 +164,26 @@ export function svgPainter() {
       })
       graphic.replaceChildren()
       decorations = layer(graphic, scene.background)
-      groups = scene.rows.map(row => {
+      groups = []
+      for (const row of scene.paintOrder) {
         const group = append(graphic, "g")
         group.dataset.sourceId = row.id
-        return { group, items: layer(group, row.parts) }
-      })
+        groups[row.index] = { group, items: layer(group, row.parts), proxy: row.proxy && layer(group, row.items) }
+      }
       decorations.push(...layer(graphic, scene.foreground))
       prior = scene
     }
     set(graphic, { "font-family": look.font("system-ui") })
     for (const { element, part } of decorations) set(element, attributes(part, look))
     for (const row of scene.rows) {
-      const { group, items } = groups[row.index]
+      const { group, items, proxy } = groups[row.index]
       const kind = row.index === selected ? "selected" : row.index === cursor ? "cursor" : undefined
       const dim = !kind && (selected >= 0 || highlighted && !highlighted.has(row.series))
       set(group, { opacity: dim ? look.selection.opacity : 1, "data-selected": row.index === selected })
       for (const { element, part } of items) set(element, attributes(part, look, row, 1, kind))
+      if (proxy) for (const { element, part } of proxy) set(element, kind
+        ? { ...attributes(part, look, undefined, 1, kind), fill: "none", visibility: "visible" }
+        : { visibility: "hidden" })
     }
   }
 }
@@ -192,7 +198,7 @@ export function svg(scene, placed, title, description, text) {
     return "<path" + content + "/>"
   }
   const layer = pieces => pieces.map(part => element(part)).join("")
-  const body = scene.rows.map(row => '<g data-source-id="' + escape(row.id) + '"><title>' +
+  const body = scene.paintOrder.map(row => '<g data-source-id="' + escape(row.id) + '"><title>' +
     escape(text(row)) + '</title>' + row.parts.map(part => element(part, row)).join("") + '</g>').join("")
   return '<svg xmlns="http://www.w3.org/2000/svg" role="img" width="' + width + '" height="' + height +
     '" viewBox="' + [-plot.x, -plot.y, width, height].join(" ") + '" font-family="' + escape(look.font("system-ui")) +

@@ -49,7 +49,7 @@ export function navigatePlot(canvas, chart, size, subject) {
   const help = "Use plus and minus to zoom, Alt and arrow keys to move, and 0 to fit all " + subject + "."
   plot.setAttribute("aria-description", [plot.getAttribute("aria-description"), help].filter(Boolean).join(" "))
   listen(plot, "keydown", event => {
-    if (event.ctrlKey || event.metaKey) return
+    if (event.target !== plot || event.ctrlKey || event.metaKey) return
     const delta = { ArrowRight: [-48, 0], ArrowLeft: [48, 0], ArrowUp: [0, 48], ArrowDown: [0, -48] }[event.key]
     if (event.altKey && delta) chart.pan(...delta)
     else if (event.key === "0") chart.fit()

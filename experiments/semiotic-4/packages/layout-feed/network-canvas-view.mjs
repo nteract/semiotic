@@ -34,7 +34,7 @@ const percent = share => (share * 100) + "%"
  * a keyboard and the chart is not a tab stop.
  */
 export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, emphasize, contains, pick,
-  palette, legendInteraction, drawSvg,
+  palette, legendInteraction, drawSvg, onActivate, embedded = false, nestedReadings = false, keyboardAll = false,
   columns = ["Node", "Value"], cells = mark => [mark.label, String(mark.value)],
   // A table can expose more fields than the two cells of the public reading.
   dataTable = { columns, cells },
@@ -60,7 +60,8 @@ export function networkCanvasView(container, { name, title, description, width, 
   canvas.setAttribute("aria-hidden", "true")
   const context = bitmap.getContext("2d")
   if (!context) throw new Error("A Canvas 2D context is required")
-  // A chart nobody can point at has no tooltip to build.
+  // Even with host-rendered tooltips, the shared controller listens for
+  // Escape during hover so linked previews can close with focus elsewhere.
   const tooltip = readable ? createTooltip(plot, {
     observations: frame.observations,
     idPrefix: "semiotic-" + name + "-tip-",
@@ -68,7 +69,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     onDismiss() { move(-1) }
   }) : { visible: false, show() {}, hide() {}, reposition() {}, setTheme() {}, dispose() {} }
   plot.append(canvas)
-  if (tooltip.element) plot.append(tooltip.element)
+  if (tooltip.element && frame.tooltip !== false) plot.append(tooltip.element)
   const legend = legendInteraction === "highlight" && frame.legend && !inline
     ? seriesLegend(plot, title, paint) : undefined
   if (legend) root.append(legend.element)
@@ -77,7 +78,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   let status
   if (readable) {
     status = doc.createElement(inline ? "span" : "div")
-    status.setAttribute("role", "status")
+    if (!embedded) status.setAttribute("role", "status")
     status.setAttribute("aria-live", "polite")
     status.dataset.reading = ""
     status.style.cssText = unseen
@@ -86,7 +87,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   const listeners = new win.AbortController()
   const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal })
   let summary, table, tableSource
-  if (!inline) {
+  if (!inline && !embedded) {
     summary = doc.createElement("p")
     const details = doc.createElement("details")
     details.style.overflowX = "auto"
@@ -96,7 +97,7 @@ export function networkCanvasView(container, { name, title, description, width, 
       rowAttribute: "data-source-id",
       onActivate(id) {
         const index = drawnIndex(id)
-        if (index >= 0) choose(index)
+        if (index >= 0) activate(index, "table")
       }
     })
     // A retained framework view can receive a new formatter while the
@@ -113,6 +114,9 @@ export function networkCanvasView(container, { name, title, description, width, 
   const layer = frame.annotations?.(doc)
   let marks = []
   const drawnIndex = id => id == null ? -1 : marks.findIndex(mark => mark.id === id && mark.selectable !== false)
+  // A host with its own camera can reveal a clipped reading on focus.
+  // Pointer picking and programmatic selection still require visible ink.
+  const keyboardIndex = id => keyboardAll && id != null ? marks.findIndex(m => m.id === id) : drawnIndex(id)
   let cursor = -1
   let selected = -1
   let selectedId
@@ -229,12 +233,12 @@ export function networkCanvasView(container, { name, title, description, width, 
   function reading(mark) {
     const text = tip(mark)
     if (typeof frame.tooltip !== "function") return text
-    return String(frame.tooltip({ id: mark.id, cells: strings(mark), columns: [...columns], text }))
+    return String(frame.tooltip({ id: mark.id, cells: strings(mark), columns: [...(typeof columns === "function" ? columns() : columns)], text }))
   }
 
   function show() {
     const mark = marks[cursor]
-    if (mark && frame.tooltip !== false) tooltip.show(reading(mark), clientBox(mark), undefined, plot, mark.id)
+    if (mark && mark.selectable !== false && frame.tooltip !== false) tooltip.show(reading(mark), clientBox(mark), undefined, plot, mark.id)
     else tooltip.hide()
   }
 
@@ -257,6 +261,14 @@ export function networkCanvasView(container, { name, title, description, width, 
     // A pointer reads the tooltip it is over; a keyboard is told.
     say(!pointer && marks[cursor] ? reading(marks[cursor]) : "")
     announce()
+  }
+
+  // Activating the same mark twice is two user actions, even though the
+  // second clears selection. A programmatic select or redraw is neither.
+  function activate(index, input) {
+    const target = onActivate && observed(index)
+    choose(index)
+    onActivate?.(target, input)
   }
 
   function choose(index) {
@@ -286,26 +298,59 @@ export function networkCanvasView(container, { name, title, description, width, 
   }
   if (readable) {
     on(canvas, "pointermove", point)
-    on(canvas, "pointerdown", point)
+    let downType
+    on(canvas, "pointerdown", event => {
+      downType = event.pointerType
+      point(event)
+    })
+    on(canvas, "pointercancel", () => { downType = undefined })
     on(canvas, "pointerleave", () => { if (pointer) move(-1) })
     on(canvas, "click", event => {
       pointer = true
-      choose(hit(event))
+      const type = event.pointerType || downType
+      downType = undefined
+      activate(hit(event), type === "touch" ? "touch" : "pointer")
     })
     on(plot, "blur", () => { if (!pointer) move(-1) })
     on(plot, "keydown", keyed)
   }
+  // Only multi-reading network scenes can declare a keyboard hierarchy.
+  // Promote visible children when the camera clips their owner.
+  let nested
+  function groups(rows) {
+    if (!nestedReadings || !rows.some(row => row.navParent !== undefined)) return
+    const reachable = new Set(rows.filter(r => keyboardAll || r.selectable !== false).map(r => r.id))
+    const children = new Map()
+    for (const [index, row] of rows.entries()) {
+      if (!reachable.has(row.id)) continue
+      const parent = reachable.has(row.navParent) ? row.navParent : undefined
+      if (!children.has(parent)) children.set(parent, [])
+      children.get(parent).push(index)
+    }
+    return { children, reachable }
+  }
   function keyed(event) {
+    if (event.target !== plot) return
     if ((event.key === "Enter" || event.key === " ") && !event.altKey && !event.ctrlKey && !event.metaKey) {
       if (cursor < 0) return
       event.preventDefault()
-      choose(cursor)
+      if (event.key === "Enter" && nested) {
+        const child = nested.children.get(marks[cursor].id)?.[0]
+        if (child !== undefined) return move(child)
+      }
+      activate(cursor, "keyboard")
       return
     }
     const intent = navigationIntent(event)
     if (!intent) return
     event.preventDefault()
-    if (intent.kind === "dismiss") return move(-1)
+    if (intent.kind === "dismiss") {
+      const owner = nested ? keyboardIndex(marks[cursor]?.navParent) : -1
+      // A first Escape steps out of a part. Let the document-level tooltip
+      // dismissal handle only the Escape that leaves the chart.
+      if (owner >= 0) event.stopPropagation()
+      return move(owner)
+    }
     if (intent.kind === "axis") {
       const page = semantics(Math.max(cursor, 0), 1)
       const row = cursor < 0 ? undefined : page.table.rows[0]
@@ -313,11 +358,19 @@ export function networkCanvasView(container, { name, title, description, width, 
       if (index != null) move(index)
       return
     }
+    if (nested) {
+      const parent = marks[cursor]?.navParent
+      const top = intent.kind === "first" || intent.kind === "last" || !nested.reachable.has(parent)
+      const siblings = nested.children.get(top ? undefined : parent) ?? []
+      const next = cursorIndex(intent, siblings.indexOf(cursor), siblings.length)
+      if (next !== null) move(siblings[next])
+      return
+    }
     let index = cursorIndex(intent, cursor, marks.length)
     if (index === null) return
     // An empty sector has a table reading but no ink for the cursor to highlight.
     const step = ["first", "next", "pageNext"].includes(intent.kind) ? 1 : -1
-    while (marks[index]?.selectable === false) index += step
+    while (!keyboardAll && marks[index]?.selectable === false) index += step
     if (marks[index]) move(index)
   }
 
@@ -356,7 +409,10 @@ export function networkCanvasView(container, { name, title, description, width, 
     annotations: layer,
     canvas,
     /** A camera move can put a different place under a stationary pointer. */
-    dismissPointer() { if (pointer) move(-1) },
+    dismissPointer(stillOver) {
+      if (pointer && !(pointerPosition && marks[cursor] &&
+        stillOver?.(context, pointerPosition.left, pointerPosition.top, marks[cursor].id))) move(-1)
+    },
     /** Paint the answer layer again, after its callouts changed. */
     annotate,
     /** The outer size the chart is drawn at, and the plot's rectangle within it. */
@@ -417,21 +473,22 @@ export function networkCanvasView(container, { name, title, description, width, 
     present(next, text, around = {}, source, tableRows = next) {
       const id = marks[cursor]?.id, chosen = selectedId
       marks = next
+      nested = groups(next)
       furniture = palette
         ? { ...around, series: retainSeries(furniture.series ?? [], around.series, palette) }
         : around
-      cursor = drawnIndex(id)
+      cursor = pointer ? drawnIndex(id) : keyboardIndex(id)
       selected = drawnIndex(chosen)
       // Keep a selection outside the camera while its record is still in the table.
       if (selected < 0 && chosen !== undefined && !tableRows.some(r => r.id === chosen)) selectedId = undefined
       place()
-      if (inline) {
+      if (inline || embedded) {
         // The one line under a chart is part of the name of a chart that has no room for it.
         const named = text ? title + ". " + text : title
         if (plot.getAttribute("aria-label") !== named) plot.setAttribute("aria-label", named)
       } else {
         if (summary.textContent !== text) summary.textContent = text
-        tableSource = { caption: title + " data", columns: dataTable.columns, total: tableRows.length,
+        tableSource = { caption: title + " data", columns: typeof dataTable.columns === "function" ? dataTable.columns() : dataTable.columns, total: tableRows.length,
           rows: (offset, limit) => tableRows.slice(offset, offset + limit).map(mark => ({
             id: mark.id, cells: dataTable.cells(mark).map(String),
             selectable: mark.selectable !== false && (tableRows === next || Boolean(mark.shape))
@@ -440,7 +497,7 @@ export function networkCanvasView(container, { name, title, description, width, 
       }
       paint()
       annotate()
-      if (tooltip.visible) show()
+      if (tooltip.visible || keyboardAll && !pointer && cursor >= 0) show()
       announce(source)
     },
     refresh,

@@ -5,8 +5,128 @@ export async function checkCustomCharts(page) {
   for (const renderer of ["canvas", "svg"]) {
     await exercise(page, renderer)
     await clippedStroke(page, renderer)
+    await narrowingStroke(page, renderer)
     await scaledRoute(page, renderer)
+    await exerciseLayers(page, renderer)
   }
+}
+
+async function exerciseLayers(page, renderer) {
+  const members = await page.evaluate(async renderer => {
+    const { mountNetwork, mountPlot } = await import("@semiotic-experiment/chart-feeds")
+    const root = document.createElement("section")
+    root.id = "drawing-layers"
+    root.style.width = "360px"
+    document.body.prepend(root)
+    const graph = document.createElement("div"), plot = document.createElement("div")
+    const activations = []
+    root.append(graph, plot)
+    const area = { shape: "outline", d: "M0 0h32v32h-32z", x: 40, y: 34 }
+    const network = await mountNetwork(graph, {
+      title: "Switch", plot: { width: 360, height: 150 }, zoomable: true,
+      nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "line", source: "a", target: "b" }],
+      edgeMembers: () => [17, 18],
+      layout: () => ({ marks: [
+        { id: "output", node: "a", label: "Socket", mark: { hitArea: area } },
+        { id: "mirror", node: "a", parent: "output", label: "Nested", mark: { ...area, x: 240 } },
+        { id: "wire", edge: "line", zIndex: -1, mark: {
+          drawing: { shape: "outline", d: "M50,50 H250", fill: "none", strokeWidth: 1 },
+          hitArea: { shape: "path", points: [[50, 50], [250, 50]], strokeWidth: 18 },
+        } },
+        { id: "total", members: [17, 19], value: 2, mark: { drawing: { ...area, fill: "#abc" }, hitArea: false } },
+      ] }),
+    }, { renderer, keyboardScope: "all", onActivate: (mark, input) => activations.push([mark?.id ?? null, input]) })
+    const label = document.createElement("button")
+    label.textContent = "Details"
+    label.style.cssText = "position:absolute;left:40px;top:34px;pointer-events:auto"
+    network.layer().append(label)
+    network.layer("background").append("diagram")
+    const other = await mountPlot(plot, {
+      plot: { width: 360, height: 150 }, data: [{ id: "reading", x: 1, y: 2 }], axes: false,
+      mark: (_, { base }) => ({ drawing: base, hitArea: area }),
+    }, { renderer, embedded: true, tooltip: false })
+    other.layer().append("comparison")
+    window.layerTest = { root, network, other, label, activations }
+    return network.contributorFrame().marks
+  }, renderer)
+  assert.deepEqual(members.map(m => m.members), [[17, 18], [17, 18], [17, 18], [17, 19]])
+  const root = page.locator("#drawing-layers")
+  const group = root.locator('[data-network] > [role="group"]')
+  const graphic = group.locator(":scope > " + renderer)
+  // Passing control from a host camera at 10% to the wheel must not jump.
+  assert.deepEqual(await page.evaluate(() => {
+    const { network } = window.layerTest
+    network.setView({ x: 12, y: 8, zoom: Math.log2(0.1) })
+    network.zoomBy(-1)
+    return network.view
+  }), { x: 12, y: 8, zoom: Math.log2(0.1) })
+  await page.evaluate(() => window.layerTest.network.fit())
+  await graphic.hover({ position: { x: 150, y: 57 } })
+  assert.equal(await page.evaluate(() => {
+    const { network } = window.layerTest
+    network.relayout()
+    return network.state().hovered?.id
+  }), "wire")
+  for (const x of [150, 150, 310, 310, 150, 310]) await graphic.click({ position: { x, y: 57 } })
+  await page.evaluate(() => window.layerTest.network.select("wire"))
+  assert.deepEqual(await page.evaluate(() => window.layerTest.activations),
+    ["wire", "wire", null, null, "wire", null].map(id => [id, "pointer"]))
+  await graphic.evaluate(element => {
+    const { left, top } = element.getBoundingClientRect()
+    for (const x of [150, 310, 310]) element.dispatchEvent(new PointerEvent("click",
+      { pointerType: "touch", clientX: left + x, clientY: top + 57, bubbles: true }))
+  })
+  assert.deepEqual(await page.evaluate(() => window.layerTest.activations.slice(-3)),
+    [["wire", "touch"], [null, "touch"], [null, "touch"]])
+  await group.press("Home")
+  const reading = root.locator("[data-network] [data-reading]")
+  assert.match(await reading.textContent(), /Socket/)
+  // During an animated camera fit, the owner and child can both fall
+  // outside the plot. Keep keyboard focus while the host reveals the child.
+  await page.evaluate(() => window.layerTest.network.pan(-500, 0))
+  await group.press("Home")
+  assert.equal(await page.evaluate(() => window.layerTest.network.state().focused?.id), "output")
+  await group.press("Enter")
+  assert.match(await reading.textContent(), /Nested/)
+  assert.equal(await page.evaluate(() => window.layerTest.network.select("mirror")), false)
+  await page.evaluate(() => window.layerTest.network.fit())
+  assert.equal(await page.evaluate(() => window.layerTest.network.state().focused?.id), "mirror")
+  await group.press("Space")
+  assert.deepEqual(await page.evaluate(() => window.layerTest.activations.at(-1)), ["mirror", "keyboard"])
+  await page.evaluate(() => window.layerTest.network.select("wire"))
+  await group.press("Escape")
+  assert.match(await reading.textContent(), /Socket/)
+  assert.deepEqual(await page.evaluate(() => {
+    const { network, label, root } = window.layerTest
+    label.focus()
+    network.setView({ x: 20, y: -10, zoom: 1 })
+    root.style.width = "180px"
+    return [document.activeElement === label, network.state().selected?.id, network.layer() === label.parentElement]
+  }), [true, "wire", true])
+  await page.waitForFunction(() => {
+    const { root, label } = window.layerTest
+    const box = root.querySelector('[data-network] > [role="group"]').getBoundingClientRect()
+    const b = label.getBoundingClientRect()
+    return Math.abs(b.x - box.x - 50) < 1 && Math.abs(b.y - box.y - 29) < 1
+  })
+  await graphic.hover({ position: { x: 53, y: 57 } })
+  assert.equal(await page.evaluate(() => window.layerTest.network.state().hovered?.id), "output")
+  assert.equal(await root.locator("[data-plot] details").count(), 0)
+  await root.locator('[data-plot] > [role="group"] > ' + renderer + ':not([data-furniture])')
+    .hover({ position: { x: 26, y: 25 } })
+  assert.equal(await page.evaluate(() => window.layerTest.other.state().hovered?.id), "reading")
+  assert.equal(await root.locator('[data-plot] [role="tooltip"]').count(), 0)
+  // The Network button still has focus. Escape also clears the Plot preview.
+  await page.keyboard.press("Escape")
+  assert.equal(await page.evaluate(() => window.layerTest.other.state().hovered), null)
+  assert.equal(await page.evaluate(() => {
+    const { root, network, other } = window.layerTest
+    other.dispose()
+    network.dispose()
+    root.remove()
+    delete window.layerTest
+    return root.querySelectorAll("[data-plot-layer]").length
+  }), 0)
 }
 
 async function scaledRoute(page, renderer) {
@@ -46,6 +166,47 @@ async function scaledRoute(page, renderer) {
     window.scaledRoute.root.remove()
     delete window.scaledRoute
   })
+}
+
+async function narrowingStroke(page, renderer) {
+  for (const kind of ["network", "plot"]) {
+    await page.evaluate(async ({ kind, renderer }) => {
+      const { mountNetwork, mountPlot } = await import("@semiotic-experiment/chart-feeds")
+      const root = document.createElement("section")
+      root.id = "narrowing-stroke"
+      document.body.prepend(root)
+      const style = { stroke: "#ab12ef", strokeWidth: 20 }
+      const request = { title: "Station", plot: { width: 240, height: 140 }, radius: 4 }
+      const chart = kind === "network"
+        ? await mountNetwork(root, { ...request, layout: "positioned", nodes: [{ id: "stop", x: 60, y: 60 }],
+          styleRules: [{ when: true, style }] }, { renderer })
+        : await mountPlot(root, { ...request, axes: false, data: [{ id: "stop", x: 1, y: 10 }],
+          mark: (_, { base }) => ({ ...base, x: 60, y: 60 }),
+          styleRules: [{ when: { axis: "y", gte: 7 }, style }] }, { renderer })
+      window.station = { root, chart }
+    }, { kind, renderer })
+    const group = page.locator('#narrowing-stroke [role="group"]')
+    const graphic = group.locator(":scope > " + renderer + ":not([data-furniture])")
+    const tip = group.locator('[role="tooltip"]')
+    await graphic.hover({ position: { x: 71, y: 60 } })
+    assert.match(await tip.innerText(), /stop/)
+    // Keep this reading and its center, but remove the wide outline under the pointer.
+    await page.evaluate(async kind => {
+      const { chart } = window.station
+      if (kind === "network") await chart.setTheme()
+      else chart.reset([{ id: "stop", x: 1, y: 2 }])
+    }, kind)
+    assert.equal(await tip.isVisible(), false, kind + " kept a stale stroke tooltip")
+    assert.equal(await page.evaluate(() => window.station.chart.state().hovered), null)
+    await graphic.hover({ position: { x: 60, y: 60 } })
+    assert.match(await tip.innerText(), /stop/)
+    await page.evaluate(() => {
+      const { chart, root } = window.station
+      chart.dispose()
+      root.remove()
+      delete window.station
+    })
+  }
 }
 
 async function clippedStroke(page, renderer) {

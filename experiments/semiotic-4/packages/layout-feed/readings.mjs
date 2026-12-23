@@ -61,9 +61,11 @@ export function readingPage({ component, frameType, title, basis, scope, columns
       !Number.isInteger(limit) || limit < 1 || limit > 512) throw RangeError("Invalid semantic page")
   offset = Math.min(offset, rows.length)
   const end = Math.min(rows.length, offset + limit)
-  const page = rows.slice(offset, end).map((row, i) => ({
-    ...row, ...(relationships && { details: { relationships: relationships(row.id) } }), rowIndex: offset + i, missing: row.missing ?? [], navigation: row.shape ? {} : null
-  }))
+  const page = rows.slice(offset, end).map((row, i) => {
+    const relation = relationships && relationships(row.id)
+    return { ...row, ...(relation && { details: { relationships: relation } }), rowIndex: offset + i,
+      missing: row.missing ?? [], navigation: row.shape ? {} : null }
+  })
   const { firstMarkRow, lastMarkRow, markCount, markCountByType } = index?.facts ?? scanReadings(rows, (order, pair) => {
     order.forEach((row, i) => {
       const nav = page[row - offset]?.navigation

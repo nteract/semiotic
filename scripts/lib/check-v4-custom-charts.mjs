@@ -44,11 +44,20 @@ export async function verifyCustomCharts(page) {
     await demo.getByRole("button", { name: "Reset zoom" }).click()
     await read(plot, 102, 21.5, "OU · 34 · Oak → Union", "34 books on 1 route")
     await sending.click()
-    for (const next of ["force", "arc", "radial", "columns"]) {
+    for (const next of ["force", "arc", "radial", "ports", "columns"]) {
       const previous = await graphic(graph).elementHandle()
       await layout.selectOption(next)
       await previous.waitForElementState("hidden")
       await expect(sending).toHaveAttribute("aria-pressed", "true")
+      if (next === "ports") {
+        await sending.click()
+        await expect(sending).toHaveAttribute("aria-pressed", "false")
+        await read(graph, 124, 49, "Oak dispatch to Union · 34", "34 books on 1 route")
+        await route(49)
+        await page.mouse.move(0, 0)
+        await expect(tip(graph)).toBeHidden()
+        await sending.click()
+      }
       await expect(demo.getByRole("alert")).toHaveCount(0)
     }
     await sending.click()

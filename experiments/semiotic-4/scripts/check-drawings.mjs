@@ -1,5 +1,44 @@
 import assert from "node:assert/strict"
 
+async function verifyNetworkDrawing(renderNetwork, graph) {
+  const arc = { shape: "outline", d: "M0 10 a10 10 0 0110 -10 v10z", x: 50, y: 25 }
+  const route = { shape: "outline", d: "M20,70 Q50,10 80,70 M80,70 h4 v4", fill: "none", strokeWidth: 2 }
+  const marks = [
+    { id: "card", node: "a", mark: arc },
+    { id: "port", node: "a", label: "Output", mark: { hitArea: arc } },
+    { id: "wire", edge: "out", zIndex: -1, mark: { drawing: route, hitArea: { ...route, strokeWidth: 14 } } },
+    { id: "band", members: ["out", "back"], value: 2, mark: { drawing: arc, hitArea: false } },
+  ]
+  const request = { nodes: graph.nodes, edges: graph.edges, layout: () => ({ marks }) }
+  const { scene, svg } = await renderNetwork(request)
+  const [card, port, wire, band] = scene.table.rows
+  assert.deepEqual(card.shape, { kind: "rect", x: 50, y: 25, width: 10, height: 10 })
+  assert.equal(card.details.relationships.links.length, 3)
+  assert.deepEqual(port.details, card.details)
+  assert.equal(port.shape, null)
+  assert.equal(scene.evidence.markCount, 3)
+  assert.deepEqual(wire.shape, { kind: "rect", x: 19, y: 39, width: 66, height: 36 })
+  assert.equal(wire.details.relationships.link.id, "out")
+  assert.equal(band.details, undefined)
+  assert.deepEqual(band.cells, ["band", 2])
+  assert.ok(svg.indexOf('data-source-id="wire"') < svg.indexOf('data-source-id="card"'))
+  assert.match(svg, /transform="translate\(50 25\)"/)
+  assert.doesNotMatch(svg, /stroke-width="14"/)
+  const change = (mark, extra) => renderNetwork({ ...request, layout: () => ({ marks: [{ ...marks[0], ...mark }] }), ...extra })
+  for (const d of ["L1,2", "M0 0 Z", "M0 0L1,1,", "M0 0 A5 4 0 2 0 1 1", "M0 0 Q1 1", 'M0 0h4" onload="alert(1)']) {
+    await assert.rejects(change({ mark: { ...arc, d } }), /outline/)
+  }
+  await change({ mark: { ...arc, d: "m10,11 8,3 c5 4 1 2 3 0s5 4 6 3q4 5 6 7t5 0z" } })
+  await assert.rejects(change({ parent: "card" }), /Cyclic/)
+  await assert.rejects(change({ parent: "missing" }), /Unknown mark parent/)
+  await assert.rejects(change({ node: "unknown" }), /Unknown source/)
+  await assert.rejects(change({ edge: "out" }), /node or edge/)
+  await assert.rejects(change({ zIndex: NaN }), /zIndex/)
+  await assert.rejects(change({}, { edgeMark: () => arc }), /owns edgeMark/)
+  await assert.rejects(change({ mark: { hitArea: [], drawing: arc } }), /geometry/)
+  await assert.rejects(renderNetwork({ ...request, layout: () => ({ marks: [...marks, marks[0]] }) }), /Duplicate/)
+}
+
 // Exercise the public functions under Node, with no DOM, Canvas or Path2D.
 export async function verifyDrawings({ renderNetwork, renderPlot }, options) {
   const graph = {
@@ -30,6 +69,7 @@ export async function verifyDrawings({ renderNetwork, renderPlot }, options) {
   assert.deepEqual(routes.map(r => r.curve), ["cubic", "quadratic", "quadratic"])
   assert.notDeepEqual(routes[1].points[1], routes[2].points[1])
   assert.deepEqual(chart.snapshot.data, { nodes: graph.nodes, edges: graph.edges })
+  await verifyNetworkDrawing(renderNetwork, graph)
   const offscreen = await renderNetwork({ layout: "positioned", nodes: [{ id: "outside", x: -180, y: 40 }] })
   assert.equal(offscreen.scene.table.rows[0].shape, null)
   assert.equal(offscreen.scene.evidence.markCount, 0)
