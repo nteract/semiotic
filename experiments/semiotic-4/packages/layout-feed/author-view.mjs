@@ -5,7 +5,7 @@ import { retainSeries } from "./dist/series.js"
 import { chartMembers, framePlot, openChartFrame, openTogether, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { navigatePlot } from "./navigate-plot.mjs"
-import { home, cameraMove, magnify, project } from "./network-camera.mjs"
+import { home, cameraMove, magnify, project, minZoom, maxZoom } from "./network-camera.mjs"
 import { seriesColor } from "./solver-geometry.mjs"
 import { indexedReadings } from "./readings.mjs"
 import { graph, networkOptions, networkPlacement } from "./network-placement.mjs"
@@ -185,7 +185,7 @@ async function open(network, request, options, container) {
     pan: (x, y) => move(cameraMove(camera, x, y)),
     zoomBy: (delta, anchor = [current.plot.width / 2, current.plot.height / 2]) => move(magnify(camera, delta, anchor)),
     setView({ zoom, x, y }) {
-      if (!Number.isFinite(zoom) || zoom < -3 || zoom > 6) throw RangeError("Expected zoom from -3 to 6")
+      if (!Number.isFinite(zoom) || zoom < minZoom || zoom > maxZoom) throw RangeError("Expected zoom from Math.log2(0.1) to 6")
       active()
       if (zoom !== camera.zoom || x !== camera.x || y !== camera.y) move(cameraMove({ ...home, zoom }, x, y))
     },

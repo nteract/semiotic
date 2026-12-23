@@ -147,6 +147,7 @@ export interface NetworkNavigation {
   readonly view: { zoom: number; x: number; y: number }
   pan(dx: number, dy: number): void
   zoomBy(delta: number, anchor?: readonly [number, number]): void
+  /** Zoom is the base-two logarithm of the scale, which ranges from 0.1 to 64. */
   setView(view: { zoom: number; x: number; y: number }): void
   fit(): void
 }

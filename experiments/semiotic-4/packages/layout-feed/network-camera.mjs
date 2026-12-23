@@ -1,5 +1,7 @@
 // Keep a solved graph in plot coordinates. Navigation only projects its
 // cached paths, so it never re-runs a force solve or a user's layout.
+// Both controlled and interactive cameras accept scales from 10% to 64×.
+export const minZoom = Math.log2(0.1), maxZoom = 6
 export const home = Object.freeze({ zoom: 0, x: 0, y: 0 })
 
 export function cameraMove(camera, dx, dy) {
@@ -11,7 +13,7 @@ export function cameraMove(camera, dx, dy) {
 export function magnify(camera, delta, anchor) {
   if (!Number.isFinite(delta) || !Array.isArray(anchor) || anchor.length !== 2 || !anchor.every(Number.isFinite))
     throw RangeError("Expected a finite zoom delta and [x, y] anchor")
-  const zoom = Math.min(6, Math.max(-3, camera.zoom + delta))
+  const zoom = Math.min(maxZoom, Math.max(minZoom, camera.zoom + delta))
   const by = 2 ** (zoom - camera.zoom)
   return cameraMove({ ...camera, zoom }, (anchor[0] - camera.x) * (1 - by), (anchor[1] - camera.y) * (1 - by))
 }

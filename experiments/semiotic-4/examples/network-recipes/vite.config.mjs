@@ -5,12 +5,12 @@ import docs from "../../../../vite.docs.config.mjs"
 // Only the frame import of the V3 custom network component changes. Built-in
 // charts and the ordinary documentation build keep their normal runtime.
 export default env => {
-  const config = docs(env)
   const here = name => fileURLToPath(new URL(name, import.meta.url))
+  // Public assets and task packets capture the output path at construction.
+  const config = docs({ ...env, docsOutDir: here("../../target/recipe-site") })
   // Lazy SVG downloads should never force a dependency reload mid-session.
   config.optimizeDeps = { ...config.optimizeDeps, include: ["react-dom/server", "react-dom/server.browser"] }
   config.cacheDir = here("../../target/network-recipe-cache")
-  config.build.outDir = here("../../target/recipe-site")
   config.plugins.unshift({
     name: "custom-network-migration",
     enforce: "pre",

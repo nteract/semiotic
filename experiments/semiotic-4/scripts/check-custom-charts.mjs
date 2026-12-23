@@ -52,6 +52,14 @@ async function exerciseLayers(page, renderer) {
   const root = page.locator("#drawing-layers")
   const group = root.locator('[data-network] > [role="group"]')
   const graphic = group.locator(":scope > " + renderer)
+  // Passing control from a host camera at 10% to the wheel must not jump.
+  assert.deepEqual(await page.evaluate(() => {
+    const { network } = window.layerTest
+    network.setView({ x: 12, y: 8, zoom: Math.log2(0.1) })
+    network.zoomBy(-1)
+    return network.view
+  }), { x: 12, y: 8, zoom: Math.log2(0.1) })
+  await page.evaluate(() => window.layerTest.network.fit())
   await graphic.hover({ position: { x: 150, y: 57 } })
   assert.equal(await page.evaluate(() => {
     const { network } = window.layerTest

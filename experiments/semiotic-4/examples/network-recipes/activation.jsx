@@ -23,10 +23,10 @@ function record(hit, context) {
   host.dataset.event = [context?.type ?? "hover", context?.inputType ?? "pointer",
     hit ? hit.x + "," + hit.y : "empty"].join(" ")
 }
-function Example() {
+function Example({ viewTransform }) {
   const [name, setName] = React.useState("Original")
   return <>
-    <RecipeFrame customNetworkLayout={layout} layoutConfig={{ name }} nodes={[]} edges={[]}
+    <RecipeFrame viewTransform={viewTransform} customNetworkLayout={layout} layoutConfig={{ name }} nodes={[]} edges={[]}
       size={[260, 160]} margin={{ top: 0, bottom: 0, left: 0, right: 0 }}
       tooltipContent={hit => <span>{hit.data.label} At {hit.x},{hit.y}</span>}
       customHoverBehavior={record} customClickBehavior={record} />
@@ -50,4 +50,5 @@ function EarlyUpdate() {
 
 const root = createRoot(host)
 export const mountEdges = () => root.render(<Example />)
+export const mountZoomed = () => root.render(<Example viewTransform={{ k: 0.1, x: 40, y: 20 }} />)
 export const replaceDuringMount = () => root.render(<EarlyUpdate />)

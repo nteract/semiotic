@@ -16,6 +16,31 @@ test("a graph replaced during initialization uses matching marks", async ({ page
   expect(errors).toEqual([])
 })
 
+test("the minimum V3 zoom keeps edge artwork and picking aligned", async ({ page }) => {
+  const errors: string[] = []
+  page.on("pageerror", error => errors.push(error.message))
+  await page.goto("/")
+  await page.evaluate(async path => (await import(path)).mountZoomed(), fixture)
+  const frame = page.locator('[data-recipe="layout"]').first()
+  const surface = frame.locator('[data-network] > [role="group"] canvas')
+  const line = frame.locator('[data-plot-layer="background"] line')
+  const origin = await surface.boundingBox()
+  const [start, end] = await line.evaluate((element: SVGLineElement) =>
+    [0, element.getTotalLength()].map(at => {
+      const { x, y } = element.getPointAtLength(at).matrixTransform(element.getScreenCTM()!)
+      return { x, y }
+    }))
+  expect(start.x - origin!.x).toBeCloseTo(42)
+  expect(start.y - origin!.y).toBeCloseTo(23)
+  expect(end.x - start.x).toBeCloseTo(18)
+  // Near the start of the line, outside the other wire's 12px hit area.
+  await surface.hover({ position: { x: 43, y: 23 } })
+  await expect(frame.locator(".stream-network-tooltip")).toContainText("Original At 30,30")
+  await surface.hover({ position: { x: 100, y: 30 } })
+  await expect(frame.locator(".stream-network-tooltip")).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test("focus and activation use the edge geometry after a pointer reading", async ({ page }) => {
   await page.goto("/")
   await page.evaluate(async path => (await import(path)).mountEdges(), fixture)

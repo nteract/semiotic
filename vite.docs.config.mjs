@@ -125,10 +125,10 @@ function docsDevEntrypoint(docsEntryPath, handbook, pages) {
   }
 }
 
-export default defineConfig(({ mode, command }) => {
+export default defineConfig(({ mode, command, docsOutDir }) => {
   const pages = mode === "v4-pages"
   const handbook = pages || mode === "v4"
-  const outDir = resolve(
+  const outDir = docsOutDir ?? resolve(
     repoRoot,
     pages ? "experiments/semiotic-4/target/pages/v4" : handbook ? "experiments/semiotic-4/target/docs" : "docs/build"
   )
