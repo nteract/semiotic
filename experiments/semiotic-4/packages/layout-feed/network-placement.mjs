@@ -1,4 +1,5 @@
 import { contributors, distinct, fields, key, reader, records, rows, sizeReader } from "./dist/author-data.js"
+import { networkScene } from "./network-scene.mjs"
 import { positions } from "./positions.mjs"
 import { encode, loadEngine } from "./engine.mjs"
 import { networkFit } from "./network-fit.mjs"
@@ -48,8 +49,8 @@ function graphRows(data, request) {
   return { nodes, edges }
 }
 
-// An author's callback only chooses positions. The same record join, routing,
-// drawing and reading pipeline runs for a native, supplied or computed layout.
+// The ordinary path takes positions. A recipe that owns all geometry
+// can supply its own readings after the same accessor and membership pass.
 export async function networkPlacement(request, source) {
   const { layout = "force", x, y, goals } = request
   const native = ["force", "radial", "arc"].includes(layout)
@@ -91,6 +92,7 @@ export async function networkPlacement(request, source) {
         const getX = reader(x, "x", "x"), getY = reader(y, "y", "y")
         points = graph.nodes.map(({ datum, index, id }) => ({ id, x: getX(datum, index), y: getY(datum, index) }))
       } else points = layout({ ...structuredClone(graph), plot: { ...plot } })
+      if (points && !Array.isArray(points) && Object.hasOwn(points, "marks")) return networkScene(points, graph, request)
       const nodes = positions(points, graph.nodes)
       const lookup = new Map(nodes.map(n => [n.id, n]))
       const relationships = relationshipReader(graph, "network", true)

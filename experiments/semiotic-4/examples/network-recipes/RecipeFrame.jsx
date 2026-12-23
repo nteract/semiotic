@@ -1,0 +1,155 @@
+import React, { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { createPortal } from "react-dom"
+import { mountNetwork } from "../../packages/layout-feed/charts.mjs"
+import { useResponsiveSize } from "../../../../src/components/stream/useResponsiveSize"
+import { networkFrameDefaultMargin } from "../../../../src/components/stream/frameDefaultMargins"
+import { reserveTitleMargin } from "../../../../src/components/stream/titleLayout"
+import { SVGChartTitle } from "../../../../src/components/stream/SVGChartTitle"
+import { useThemeSelector } from "../../../../src/components/store/ThemeStore"
+import { NetworkHtmlMarksLayer } from "../../../../src/components/stream/NetworkHtmlMarksLayer"
+import { NetworkSVGOverlay } from "../../../../src/components/stream/NetworkSVGOverlay"
+import { NetworkFrameHover } from "../../../../src/components/stream/NetworkFrameHover"
+import { networkFrameAccessibility } from "../../../../src/components/stream/networkFrameAccessibility"
+import { createNetworkHoverStore } from "../../../../src/components/stream/networkHoverStore"
+import { buildHoverData } from "../../../../src/components/stream/hoverUtils"
+import { wrapWithCustomLayoutSelection } from "../../../../src/components/stream/customLayoutSelection"
+import { networkSceneEdgeToSVG } from "../../../../src/components/stream/SceneToSVGNetwork"
+import { withNetworkPerspective, useStableNetworkPerspective } from "../../../../src/components/stream/networkPerspectiveContext"
+import { networkCameraSource } from "../../../../src/components/stream/networkCameraCommit"
+import { drawRecipe, solve } from "./recipe.jsx"
+
+function bindCamera(chart, view, left, top) {
+  const camera = networkCameraSource(view)
+  const update = () => {
+    const { k = 1, x = 0, y = 0 } = camera?.getSnapshot() ?? view ?? {}
+    chart.setView({ zoom: Math.log2(k), x: x + left, y: y + top })
+  }
+  update()
+  return camera?.subscribe(update)
+}
+
+// Keep arbitrary React objects out of structured data. The scene only carries
+// reading IDs, checked geometry and source membership. React owns its portals.
+function Artwork({ chart, layout, drawing, props }) {
+  const { scene, result, plot } = layout
+  const project = art => withNetworkPerspective(art, scene.frame, result.perspective)
+  const margin = { left: 0, top: 0, right: 0, bottom: 0 }
+  return <>
+    {createPortal(<svg {...plot} style={{ overflow: "visible" }} aria-hidden="true">
+      {project(result.backgrounds)}
+      {scene.underlay?.map((e, i) => networkSceneEdgeToSVG(e, i))}
+      {drawing.under}
+    </svg>, chart.layer("background"))}
+    {createPortal(<NetworkSVGOverlay decorative {...plot} totalWidth={plot.width} totalHeight={plot.height}
+      margin={margin} labels={scene.labels} sceneNodes={scene.sceneNodes} annotations={props.annotations}
+      autoPlaceAnnotations={props.autoPlaceAnnotations} svgAnnotationRules={props.svgAnnotationRules}
+      foregroundGraphics={<>{drawing.art}
+        {project(wrapWithCustomLayoutSelection(result.overlays, props.layoutSelection ?? null))}
+      </>} />, chart.layer())}
+  </>
+}
+
+export default React.forwardRef(function RecipeFrame(props, ref) {
+  const host = useRef(null), live = useRef(null), previous = useRef(null)
+  const tableId = React.useId()
+  const [chart, setChart] = useState(null)
+  const [failure, setFailure] = useState(null)
+  const [hover] = useState(createNetworkHoverStore)
+  const theme = useThemeSelector(s => s.theme)
+  const perspective = useStableNetworkPerspective(props.perspective)
+  const margin = reserveTitleMargin({ ...networkFrameDefaultMargin("force"), ...props.margin }, props.title)
+  const [responsiveRef, size] = useResponsiveSize(props.size, props.responsiveWidth, props.responsiveHeight)
+  const [width, height] = size
+  const w = Math.max(1, width - margin.left - margin.right)
+  const h = Math.max(1, height - margin.top - margin.bottom)
+  const { customNetworkLayout, layoutConfig, nodes, edges, nodeIDAccessor, sourceAccessor, targetAccessor,
+    edgeIdAccessor, edgeIdentity, valueAccessor, colorScheme, layoutSelection, viewTransform, onLayoutError } = props
+  const geometry = useMemo(() => ({ customNetworkLayout, layoutConfig, nodes, edges, nodeIDAccessor,
+    sourceAccessor, targetAccessor, edgeIdAccessor, edgeIdentity, valueAccessor, colorScheme, perspective,
+    onLayoutError }), [customNetworkLayout, layoutConfig, nodes, edges, nodeIDAccessor, sourceAccessor,
+    targetAccessor, edgeIdAccessor, edgeIdentity, valueAccessor, colorScheme, perspective, onLayoutError])
+  const base = useMemo(() => solve(geometry, theme, { width: w, height: h }), [geometry, theme, w, h])
+  const layout = useMemo(() => !layoutSelection || base.result.restyle || base.result.restyleEdge ? base :
+    solve({ ...geometry, layoutSelection }, theme, base.plot), [geometry, base, theme, layoutSelection])
+  const drawing = useMemo(() => drawRecipe(layout, layoutSelection), [layout, layoutSelection])
+  useImperativeHandle(ref, () => ({ getCustomLayout: () => layout.result, getLayoutFailure: () => null,
+    getTopology: () => drawing.data, relayout: () => chart?.relayout() }), [chart, layout, drawing])
+  useLayoutEffect(() => {
+    live.current = { ...live.current, props, drawing, width, height }
+    if (!chart) return
+    const last = previous.current
+    if (last?.drawing !== drawing || last.width !== width || last.height !== height || last.result !== layout.result) {
+      if (last?.drawing?.data !== drawing.data) chart.reset(drawing.data)
+      else if (last.drawing !== drawing) chart.relayout()
+      if (last?.width !== width || last?.height !== height) chart.resize({ width, height })
+      if (last?.result !== layout.result) networkCameraSource(viewTransform)?.layoutCommitted?.(layout.result, last?.result ?? null)
+      previous.current = { drawing, result: layout.result, width, height }
+    }
+  })
+  useLayoutEffect(() => {
+    let disposed = false, owner
+    const element = host.current
+    const { props, drawing, width, height } = live.current
+    const { title, description, renderAs } = props
+    let last, selected
+    const onChange = state => {
+      const { drawing, props } = live.current
+      const id = (state.hovered ?? state.focused)?.id
+      const row = drawing.records.get(id)
+      const { item, edge, datum } = row ?? {}
+      const x = item?.cx ?? item?.x + item?.w / 2
+      const y = item?.cy ?? item?.y + item?.h / 2
+      const point = live.current.pointer
+      const position = edge && point ? point : { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 }
+      const hit = row ? buildHoverData(datum, position.x, position.y, { nodeOrEdge: edge ? "edge" : "node" }) : null
+      if (last !== id && props.enableHover !== false) {
+        last = id
+        hover.set(hit)
+        props.customHoverBehavior?.(hit)
+      }
+      if (selected !== state.selected?.id) {
+        selected = state.selected?.id
+        if (hit) props.customClickBehavior?.(hit)
+      }
+    }
+    mountNetwork(element, { title: typeof title === "string" && title.trim() ? title : description || "Network",
+      description, data: drawing.data, plot: { width, height }, layout: () => ({ marks: live.current.drawing.marks }) },
+    { embedded: true, tooltip: false, renderer: renderAs === "svg" ? "svg" : "canvas", onChange }).then(handle => {
+      if (disposed) return handle.dispose()
+      owner = handle
+      previous.current = { drawing, width, height }
+      setChart(handle)
+    }).catch(error => { if (!disposed) setFailure(error) })
+    return () => { disposed = true; owner?.dispose() }
+  }, [hover])
+  useLayoutEffect(() => chart ? bindCamera(chart, viewTransform, margin.left, margin.top) : undefined, [chart, viewTransform, margin.left, margin.top])
+  if (failure) throw failure
+  return <div className={"stream-network-frame " + (props.className ?? "")}
+    ref={responsiveRef} role="group" aria-label={props.description || props.title || "Network"}
+    tabIndex={-1} onKeyDown={event => {
+      // V3 also exposes the outer frame for programmatic keyboard focus.
+      if (event.target !== event.currentTarget) return
+      const plot = host.current.querySelector('[role="group"]')
+      if (plot && !plot.dispatchEvent(new KeyboardEvent("keydown", event.nativeEvent))) event.preventDefault()
+    }}
+    data-recipe={customNetworkLayout.name || "anonymous"} data-recipe-marks={chart ? drawing.marks.length : undefined}
+    style={{ width: props.responsiveWidth ? "100%" : width, height, position: "relative", maxWidth: "100%", scrollMarginTop: "var(--examples-sticky-offset, 0px)" }}>
+    {networkFrameAccessibility(props, layout.scene, tableId)}
+    <div ref={host} style={{ position: "absolute", inset: 0, width }}
+      onPointerMoveCapture={event => {
+        const box = host.current.getBoundingClientRect()
+        const { x, y, zoom } = chart?.view ?? { x: 0, y: 0, zoom: 0 }
+        live.current.pointer = { x: (event.clientX - box.left - x) / 2 ** zoom, y: (event.clientY - box.top - y) / 2 ** zoom }
+      }} />
+    {chart && <Artwork chart={chart} props={props} drawing={drawing} layout={layout} />}
+    {props.title && <svg width={width} height={margin.top} style={{ position: "absolute", top: 0, pointerEvents: "none" }}>
+      <SVGChartTitle title={props.title} totalWidth={width} marginTop={margin.top} />
+    </svg>}
+    <NetworkHtmlMarksLayer {...layout.plot} margin={margin} selection={layoutSelection} marks={layout.scene.htmlMarks}
+      viewport={props.viewport} htmlMarkCulling={props.htmlMarkCulling} viewTransform={viewTransform}
+      onViewportChange={props.onViewportChange} />
+    <NetworkFrameHover viewTransform={viewTransform} hoverStore={hover} kbFocusIndexRef={{ current: -1 }}
+      focusedNavPointRef={{ current: null }} enableHover={props.enableHover !== false} tooltipContent={props.tooltipContent}
+      margin={margin} size={size} adjustedWidth={w} adjustedHeight={h} />
+  </div>
+})

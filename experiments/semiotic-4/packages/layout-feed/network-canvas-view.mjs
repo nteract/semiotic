@@ -34,7 +34,7 @@ const percent = share => (share * 100) + "%"
  * a keyboard and the chart is not a tab stop.
  */
 export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, emphasize, contains, pick,
-  palette, legendInteraction, drawSvg,
+  palette, legendInteraction, drawSvg, embedded = false, nestedReadings = false,
   columns = ["Node", "Value"], cells = mark => [mark.label, String(mark.value)],
   // A table can expose more fields than the two cells of the public reading.
   dataTable = { columns, cells },
@@ -61,7 +61,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   const context = bitmap.getContext("2d")
   if (!context) throw new Error("A Canvas 2D context is required")
   // A chart nobody can point at has no tooltip to build.
-  const tooltip = readable ? createTooltip(plot, {
+  const tooltip = readable && frame.tooltip !== false ? createTooltip(plot, {
     observations: frame.observations,
     idPrefix: "semiotic-" + name + "-tip-",
     plain: "padding:4px 8px;background:white;color:#16323d;border:1px solid #829da1",
@@ -77,7 +77,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   let status
   if (readable) {
     status = doc.createElement(inline ? "span" : "div")
-    status.setAttribute("role", "status")
+    if (!embedded) status.setAttribute("role", "status")
     status.setAttribute("aria-live", "polite")
     status.dataset.reading = ""
     status.style.cssText = unseen
@@ -86,7 +86,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   const listeners = new win.AbortController()
   const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal })
   let summary, table, tableSource
-  if (!inline) {
+  if (!inline && !embedded) {
     summary = doc.createElement("p")
     const details = doc.createElement("details")
     details.style.overflowX = "auto"
@@ -229,7 +229,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   function reading(mark) {
     const text = tip(mark)
     if (typeof frame.tooltip !== "function") return text
-    return String(frame.tooltip({ id: mark.id, cells: strings(mark), columns: [...columns], text }))
+    return String(frame.tooltip({ id: mark.id, cells: strings(mark), columns: [...(typeof columns === "function" ? columns() : columns)], text }))
   }
 
   function show() {
@@ -295,22 +295,56 @@ export function networkCanvasView(container, { name, title, description, width, 
     on(plot, "blur", () => { if (!pointer) move(-1) })
     on(plot, "keydown", keyed)
   }
+  // Only multi-reading network scenes can declare a keyboard hierarchy.
+  // Promote visible children when the camera clips their owner.
+  let nested
+  function groups(rows) {
+    if (!nestedReadings || !rows.some(row => row.navParent !== undefined)) return
+    const visible = new Set(rows.filter(r => r.selectable !== false).map(r => r.id))
+    const children = new Map()
+    for (const [index, row] of rows.entries()) {
+      if (!visible.has(row.id)) continue
+      const parent = visible.has(row.navParent) ? row.navParent : undefined
+      if (!children.has(parent)) children.set(parent, [])
+      children.get(parent).push(index)
+    }
+    return { children, visible }
+  }
   function keyed(event) {
+    if (event.target !== plot) return
     if ((event.key === "Enter" || event.key === " ") && !event.altKey && !event.ctrlKey && !event.metaKey) {
       if (cursor < 0) return
       event.preventDefault()
+      if (event.key === "Enter" && nested) {
+        const child = nested.children.get(marks[cursor].id)?.[0]
+        if (child !== undefined) return move(child)
+      }
       choose(cursor)
       return
     }
     const intent = navigationIntent(event)
     if (!intent) return
     event.preventDefault()
-    if (intent.kind === "dismiss") return move(-1)
+    if (intent.kind === "dismiss") {
+      const owner = nested ? drawnIndex(marks[cursor]?.navParent) : -1
+      // A first Escape steps out of a part. Let the document-level tooltip
+      // dismissal handle only the Escape that leaves the chart.
+      if (owner >= 0) event.stopPropagation()
+      return move(owner)
+    }
     if (intent.kind === "axis") {
       const page = semantics(Math.max(cursor, 0), 1)
       const row = cursor < 0 ? undefined : page.table.rows[0]
       const index = keyboardTarget(intent.key, true, page, row)
       if (index != null) move(index)
+      return
+    }
+    if (nested) {
+      const parent = marks[cursor]?.navParent
+      const top = intent.kind === "first" || intent.kind === "last" || !nested.visible.has(parent)
+      const siblings = nested.children.get(top ? undefined : parent) ?? []
+      const next = cursorIndex(intent, siblings.indexOf(cursor), siblings.length)
+      if (next !== null) move(siblings[next])
       return
     }
     let index = cursorIndex(intent, cursor, marks.length)
@@ -356,7 +390,10 @@ export function networkCanvasView(container, { name, title, description, width, 
     annotations: layer,
     canvas,
     /** A camera move can put a different place under a stationary pointer. */
-    dismissPointer() { if (pointer) move(-1) },
+    dismissPointer(stillOver) {
+      if (pointer && !(pointerPosition && marks[cursor] &&
+        stillOver?.(context, pointerPosition.left, pointerPosition.top, marks[cursor].id))) move(-1)
+    },
     /** Paint the answer layer again, after its callouts changed. */
     annotate,
     /** The outer size the chart is drawn at, and the plot's rectangle within it. */
@@ -417,6 +454,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     present(next, text, around = {}, source, tableRows = next) {
       const id = marks[cursor]?.id, chosen = selectedId
       marks = next
+      nested = groups(next)
       furniture = palette
         ? { ...around, series: retainSeries(furniture.series ?? [], around.series, palette) }
         : around
@@ -425,13 +463,13 @@ export function networkCanvasView(container, { name, title, description, width, 
       // Keep a selection outside the camera while its record is still in the table.
       if (selected < 0 && chosen !== undefined && !tableRows.some(r => r.id === chosen)) selectedId = undefined
       place()
-      if (inline) {
+      if (inline || embedded) {
         // The one line under a chart is part of the name of a chart that has no room for it.
         const named = text ? title + ". " + text : title
         if (plot.getAttribute("aria-label") !== named) plot.setAttribute("aria-label", named)
       } else {
         if (summary.textContent !== text) summary.textContent = text
-        tableSource = { caption: title + " data", columns: dataTable.columns, total: tableRows.length,
+        tableSource = { caption: title + " data", columns: typeof dataTable.columns === "function" ? dataTable.columns() : dataTable.columns, total: tableRows.length,
           rows: (offset, limit) => tableRows.slice(offset, offset + limit).map(mark => ({
             id: mark.id, cells: dataTable.cells(mark).map(String),
             selectable: mark.selectable !== false && (tableRows === next || Boolean(mark.shape))

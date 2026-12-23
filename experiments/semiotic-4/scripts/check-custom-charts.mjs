@@ -6,7 +6,92 @@ export async function checkCustomCharts(page) {
     await exercise(page, renderer)
     await clippedStroke(page, renderer)
     await scaledRoute(page, renderer)
+    await exerciseLayers(page, renderer)
   }
+}
+
+async function exerciseLayers(page, renderer) {
+  const members = await page.evaluate(async renderer => {
+    const { mountNetwork, mountPlot } = await import("@semiotic-experiment/chart-feeds")
+    const root = document.createElement("section")
+    root.id = "drawing-layers"
+    root.style.width = "360px"
+    document.body.prepend(root)
+    const graph = document.createElement("div"), plot = document.createElement("div")
+    root.append(graph, plot)
+    const area = { shape: "outline", d: "M0 0h32v32h-32z", x: 40, y: 34 }
+    const network = await mountNetwork(graph, {
+      title: "Switch", plot: { width: 360, height: 150 }, zoomable: true,
+      nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "line", source: "a", target: "b" }],
+      edgeMembers: () => [17, 18],
+      layout: () => ({ marks: [
+        { id: "output", node: "a", label: "Socket", mark: { hitArea: area } },
+        { id: "mirror", node: "a", parent: "output", label: "Nested", mark: { ...area, x: 240 } },
+        { id: "wire", edge: "line", zIndex: -1, mark: {
+          drawing: { shape: "outline", d: "M50,50 H250", fill: "none", strokeWidth: 1 },
+          hitArea: { shape: "path", points: [[50, 50], [250, 50]], strokeWidth: 18 },
+        } },
+        { id: "total", members: [17, 19], value: 2, mark: { drawing: { ...area, fill: "#abc" }, hitArea: false } },
+      ] }),
+    }, { renderer })
+    const label = document.createElement("button")
+    label.textContent = "Details"
+    label.style.cssText = "position:absolute;left:40px;top:34px;pointer-events:auto"
+    network.layer().append(label)
+    network.layer("background").append("diagram")
+    const other = await mountPlot(plot, {
+      plot: { width: 360, height: 150 }, data: [{ id: "reading", x: 1, y: 2 }], axes: false,
+      mark: (_, { base }) => ({ drawing: base, hitArea: area }),
+    }, { renderer, embedded: true })
+    other.layer().append("comparison")
+    window.layerTest = { root, network, other, label }
+    return network.contributorFrame().marks
+  }, renderer)
+  assert.deepEqual(members.map(m => m.members), [[17, 18], [17, 18], [17, 18], [17, 19]])
+  const root = page.locator("#drawing-layers")
+  const group = root.locator('[data-network] > [role="group"]')
+  const graphic = group.locator(":scope > " + renderer)
+  await graphic.hover({ position: { x: 150, y: 57 } })
+  assert.equal(await page.evaluate(() => {
+    const { network } = window.layerTest
+    network.relayout()
+    return network.state().hovered?.id
+  }), "wire")
+  await graphic.click({ position: { x: 150, y: 57 } })
+  await group.press("Home")
+  const reading = root.locator("[data-network] [data-reading]")
+  assert.match(await reading.textContent(), /Socket/)
+  await group.press("Enter")
+  assert.match(await reading.textContent(), /Nested/)
+  await group.press("Escape")
+  assert.match(await reading.textContent(), /Socket/)
+  assert.deepEqual(await page.evaluate(() => {
+    const { network, label, root } = window.layerTest
+    label.focus()
+    network.setView({ x: 20, y: -10, zoom: 1 })
+    root.style.width = "180px"
+    return [document.activeElement === label, network.state().selected?.id, network.layer() === label.parentElement]
+  }), [true, "wire", true])
+  await page.waitForFunction(() => {
+    const { root, label } = window.layerTest
+    const box = root.querySelector('[data-network] > [role="group"]').getBoundingClientRect()
+    const b = label.getBoundingClientRect()
+    return Math.abs(b.x - box.x - 50) < 1 && Math.abs(b.y - box.y - 29) < 1
+  })
+  await graphic.hover({ position: { x: 53, y: 57 } })
+  assert.equal(await page.evaluate(() => window.layerTest.network.state().hovered?.id), "output")
+  assert.equal(await root.locator("[data-plot] details").count(), 0)
+  await root.locator('[data-plot] > [role="group"] > ' + renderer + ':not([data-furniture])')
+    .hover({ position: { x: 26, y: 25 } })
+  assert.equal(await page.evaluate(() => window.layerTest.other.state().hovered?.id), "reading")
+  assert.equal(await page.evaluate(() => {
+    const { root, network, other } = window.layerTest
+    other.dispose()
+    network.dispose()
+    root.remove()
+    delete window.layerTest
+    return root.querySelectorAll("[data-plot-layer]").length
+  }), 0)
 }
 
 async function scaledRoute(page, renderer) {

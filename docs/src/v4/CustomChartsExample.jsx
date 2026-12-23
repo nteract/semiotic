@@ -38,6 +38,29 @@ function ribbon(_, { source, target, base }) {
   ] }
 }
 
+// Keep the branch as a single reading, and read each shipment twice, at
+// its output socket and along its route. Both inherit the shipment's ID.
+function ports({ nodes, edges, plot }) {
+  const positions = new Map(columns({ nodes, plot }).map(p => [p.id, p]))
+  const marks = nodes.map(({ id, label }) => ({
+    id: "node:" + id, node: id,
+    mark: card(null, { ...positions.get(id), label, incident: edges.filter(e => e.source === id || e.target === id) }),
+  }))
+  for (const { id, source, target, value } of edges) {
+    const from = positions.get(source), to = positions.get(target)
+    const x = from.x + 56, y = from.y + (to.y < plot.height / 2 ? -14 : 14)
+    const mid = (from.x + to.x) / 2, end = to.x - 52, row = to.y + (from.y < plot.height / 2 ? -14 : 14)
+    const path = { shape: "outline", d: `M${x},${y} C${mid},${y} ${mid},${row} ${end},${row}`, stroke: "series" }
+    marks.push({ id: "port:" + id, parent: "node:" + source, edge: id, label: source + " dispatch to " + target,
+      mark: { shape: "point", x, y, radius: 8, stroke: "surface", strokeWidth: 2 } })
+    marks.push({ id: "link:" + id, edge: id, zIndex: -1, mark: {
+      drawing: { ...path, strokeWidth: value / 2, opacity: .76 },
+      hitArea: { ...path, strokeWidth: Math.max(16, value / 2) },
+    } })
+  }
+  return { marks }
+}
+
 function transferMark(_, { x, y, scales, base }) {
   const left = scales.x(0)
   return [
@@ -62,7 +85,7 @@ export default function CustomChartsExample() {
   useEffect(() => {
     let active = true
     const release = []
-    const controls = layout === "columns" ? { layout: columns, nodeMark: card, edgeMark: ribbon } : {
+    const controls = layout === "ports" ? { layout: ports } : layout === "columns" ? { layout: columns, nodeMark: card, edgeMark: ribbon } : {
       layout, radius: 10,
       nodeMark: (_, { base, x, y, label }) => [base, { shape: "text", text: label, x, y: y < 45 ? y + 23 : y - 22 }],
     }
@@ -71,7 +94,7 @@ export default function CustomChartsExample() {
       const network = await mountNetwork(graph.current, {
         title: "Branch transfers", plot, theme, nodes: branches, edges: transfers,
         id: "name", source: "from", target: "to", value: "books", colorBy: "side",
-        edgeWidth: edge => edge.books / 2, zoomable: true, legendInteraction: "highlight", ...controls,
+        ...(layout !== "ports" && { edgeWidth: edge => edge.books / 2 }), zoomable: true, legendInteraction: "highlight", ...controls,
       }, { renderer })
       if (!active) return network.dispose()
       owner.current = network
@@ -122,6 +145,7 @@ export default function CustomChartsExample() {
       <div className="custom-controls">
         <label>Layout <select value={layout} onChange={event => setLayout(event.target.value)}>
           <option value="columns">Branch cards</option>
+          <option value="ports">Dispatch ports</option>
           <option value="force">Force</option>
           <option value="arc">Arc</option>
           <option value="radial">Radial</option>
@@ -134,7 +158,7 @@ export default function CustomChartsExample() {
         <div ref={graph} />
         <div ref={amounts} />
       </div>
-      <footer>Line width shows books sent. Choose a legend item to lock a group. Drag to pan, use + or − to zoom, and press 0 to fit.</footer>
+      <footer>{layout === "ports" && "Press Enter on a sending branch to inspect its ports. Escape returns to the branch. "}Line width shows books sent. Choose a legend item to lock a group. Drag to pan, use + or − to zoom, and press 0 to fit.</footer>
     </section>
   )
 }

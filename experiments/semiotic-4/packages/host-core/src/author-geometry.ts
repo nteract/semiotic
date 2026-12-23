@@ -1,3 +1,4 @@
+import { outline } from "./outline.js"
 import { fields, size } from "./author-data.js"
 import type { Position } from "./author-data.js"
 
@@ -12,6 +13,7 @@ export interface Stroke {
 export type Glyph = Stroke & { fill?: Paint } & (
   | ({ shape: "point"; radius: number } & Position)
   | ({ shape: "rect"; width: number; height: number } & Position)
+  | { shape: "outline"; d: string; x?: number; y?: number }
   | { shape: "path"; points: readonly Vertex[]; closed?: boolean; curve?: "linear" | "quadratic" | "cubic" }
   | ({ shape: "text"; text: string; anchor?: "start" | "middle" | "end"; fontSize?: number } & Position)
 )
@@ -21,6 +23,7 @@ const channels = ["shape", "fill", "stroke", "strokeWidth", "opacity", "dash"]
 const shapes = {
   point: ["x", "y", "radius"],
   rect: ["x", "y", "width", "height"],
+  outline: ["d", "x", "y"],
   path: ["points", "closed", "curve"],
   text: ["x", "y", "text", "fontSize", "anchor"]
 }
@@ -67,13 +70,15 @@ export interface Part extends Stroke {
   fill?: Paint
   line: boolean
   d?: string
+  offset?: Vertex
+  transform?: string
   text?: { x: number; y: number; text: string; anchor: string; size: number }
   box?: Bounds
 }
 
 /** One budget for the complete scene. Compile once per layout, before a frame can change. */
 export function drawingCompiler() {
-  let pieces = 0, vertices = 0
+  let pieces = 0, vertices = 0, pathBytes = 0
   function part(g: Glyph, path: string): Part {
     if (!g || !Object.hasOwn(shapes, g.shape)) throw TypeError("Unknown shape in " + path)
     fields(g, [...channels, ...shapes[g.shape]], path)
@@ -87,6 +92,19 @@ export function drawingCompiler() {
       for (const n of dash) size(n, path)
     }
     const style = { opacity, fill, stroke, strokeWidth, dash: dash && [...dash] }
+    if (g.shape === "outline") {
+      if (typeof g.d !== "string" || (pathBytes += g.d.length) > 8_388_608) throw RangeError("Invalid outline in " + path)
+      const result = outline(g.d, path, span, 262144 - vertices)
+      vertices += result.vertices
+      const line = fill === "none" || fill === undefined && stroke !== undefined
+      if (line && stroke === "none") throw TypeError("Expected outline ink in " + path)
+      const { x = 0, y = 0 } = g
+      const box = result.box
+      if (x === 0 && y === 0) return { ...style, d: g.d, box, line }
+      box.left = coordinate(box.left + coordinate(x, path), path)
+      box.top = coordinate(box.top + coordinate(y, path), path)
+      return { ...style, d: g.d, box, line, offset: [x, y], transform: "translate(" + x + " " + y + ")" }
+    }
     if (g.shape === "path") {
       const { points, curve = "linear", closed = false } = g
       if (!Array.isArray(points) || points.length < (closed ? 3 : 2) || (vertices += points.length) > 262144 ||

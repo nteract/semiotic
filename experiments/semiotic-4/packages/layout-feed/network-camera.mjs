@@ -29,11 +29,11 @@ export function project(scene, camera, Path) {
     }
     const path = new Path()
     path.addPath(item.path, matrix)
-    return { ...item, path, box: transform(item.box), scale: k, transform: "translate(" + x + " " + y + ") scale(" + k + ")" }
+    return { ...item, path, box: transform(item.box), scale: k, transform: "translate(" + x + " " + y + ") scale(" + k + ")" + (item.transform ?? "") }
   }
   const rows = scene.rows.map(row => {
     const parts = row.parts.map(place)
-    const items = parts.filter(part => part.d)
+    const items = row.separate ? row.items.map(place) : parts.filter(part => part.d)
     return { ...row, parts, items }
   })
   return { ...scene, rows, background: scene.background.map(place), foreground: scene.foreground.map(place) }

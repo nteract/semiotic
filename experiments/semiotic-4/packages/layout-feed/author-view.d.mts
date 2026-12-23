@@ -6,6 +6,8 @@ import type { Drawing, Glyph, Bounds } from "./dist/author-geometry.js"
 export type { Accessor, AxisValue, Scale } from "./dist/author-data.js"
 export type { Drawing, Glyph, Paint, Vertex } from "./dist/author-geometry.js"
 
+/** Separate the reading target from the drawing, or opt out of pointer picking. */
+export type CustomMark = Drawing | { drawing: Drawing; hitArea: false } | { drawing?: Drawing; hitArea: Drawing }
 type Row = Record<string, unknown>
 interface Observation<D> {
   readonly datum: D
@@ -45,7 +47,7 @@ export interface PlotRequest<D extends object = Row> extends View<D>, Layer<Plot
   yExtent?: readonly [number, number]
   /** Optionally adjust scaled positions before drawing. */
   layout?(context: PlotContext<D>): Placement
-  mark?(datum: D, context: PlotContext<D> & PlotRow<D> & { base: Point }): Drawing
+  mark?(datum: D, context: PlotContext<D> & PlotRow<D> & { base: Point }): CustomMark
 }
 
 export interface NetworkData<N, E> { nodes?: readonly N[]; edges?: readonly E[] }
@@ -56,11 +58,27 @@ export interface NetworkContext<N, E> {
   nodes: readonly NetworkNode<N>[]
   edges: readonly NetworkEdge<N, E>[]
 }
+export interface NetworkDrawing {
+  /** In reading order. Reference a source node or edge to inherit its label, series and contributors. */
+  marks: readonly ({
+    id: Key
+    label?: Key
+    value?: number
+    members?: readonly Key[]
+    /** Enclosing reading. Enter visits its parts and Escape returns to it. */
+    parent?: Key
+    /** Higher numbers paint above lower ones. Equal levels keep reading order. */
+    zIndex?: number
+    mark: CustomMark
+  } & ({ node?: Key; edge?: never } | { edge: Key; node?: never }))[]
+  background?: Drawing
+  foreground?: Drawing
+}
 export type NetworkLayout<N, E> = (context: {
   plot: Readonly<Plot>
   nodes: readonly Observation<N>[]
   edges: readonly (Observation<E> & { source: string; target: string; value: number })[]
-}) => Placement
+}) => Placement | NetworkDrawing
 
 export interface NetworkRequest<N extends object = Row, E extends object = Row>
   extends View<N>, NetworkData<N, E>, Layer<NetworkContext<N, E>> {
@@ -81,8 +99,8 @@ export interface NetworkRequest<N extends object = Row, E extends object = Row>
   nodeMark?(datum: N, context: NetworkContext<N, E> & NetworkNode<N> & {
     base: Point
     incident: readonly NetworkEdge<N, E>[]
-  }): Drawing
-  edgeMark?(datum: E, context: NetworkContext<N, E> & NetworkEdge<N, E> & { base: Route }): Drawing
+  }): CustomMark
+  edgeMark?(datum: E, context: NetworkContext<N, E> & NetworkEdge<N, E> & { base: Route }): CustomMark
 }
 
 export interface DrawingSnapshot<Data> {
@@ -101,6 +119,8 @@ export interface DrawingHandle<Data> extends ChartFrameHandle<Data> {
   relayout(): DrawingSnapshot<Data>
   push(input: Data): DrawingSnapshot<Data>
   reset(input: Data): DrawingSnapshot<Data>
+  /** A retained, clipped DOM container in plot coordinates, removed on dispose. */
+  layer(side?: "foreground" | "background"): HTMLDivElement
   toSVG(): string
   dispose(): void
 }
@@ -110,6 +130,8 @@ interface StaticDrawing<Data> {
   snapshot: DrawingSnapshot<Data>
 }
 interface DrawingOptions extends ChartFrameOptions {
+  /** The enclosing application supplies the summary and accessible table. Keyboard and live readings stay active. */
+  embedded?: boolean
   renderer?: "canvas" | "svg"
 }
 interface NetworkOptions extends DrawingOptions {
@@ -121,6 +143,7 @@ export interface NetworkNavigation {
   readonly view: { zoom: number; x: number; y: number }
   pan(dx: number, dy: number): void
   zoomBy(delta: number, anchor?: readonly [number, number]): void
+  setView(view: { zoom: number; x: number; y: number }): void
   fit(): void
 }
 export function mountNetwork<N extends object = Row, E extends object = Row>(container: HTMLElement,

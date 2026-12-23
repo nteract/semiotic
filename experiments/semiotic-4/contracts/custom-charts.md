@@ -62,6 +62,30 @@ Use unique node IDs and reference them in each edge's `source` and `target`. Sup
 
 Use the `zoomable` option to enable wheel zoom, pointer dragging, + and −, Alt with the arrow keys, and 0 to fit. The handle offers `pan(dx, dy)`, `zoomBy(delta, [x, y])` and `fit()`. One zoom step doubles the scale. Pan and zoom transform the solved paths without invoking the layout. Offscreen records remain in the table. They return to keyboard navigation when a mark comes back into the plot. A linked pin stays on the original contributors while the node is out of view. Call `select(null)` to clear it, even while it is hidden. Call `resize({ width, height })` to lay out at a different logical size.
 
+## Multiple readings per record
+
+Return positions for a conventional graph. Use `layout({ nodes, edges, plot })` returning `{ marks, background?, foreground? }` when the geometry changes what a reader can select. A branch can have a card and two dispatch ports. A region can summarize several records. The same ID, endpoint, value and contributor accessors run before either layout.
+
+```js
+function dispatch({ edges }) {
+  const marks = edges.flatMap(({ id }, i) => {
+    const y = 20 + 28 * i
+    const wire = { shape: "outline", d: `M40 ${y} h100 q16 0 20 8 h80`, stroke: "series" }
+    return [
+      { id: "socket:" + id, edge: id, label: "Dispatch " + id,
+        mark: { shape: "point", x: 40, y, radius: 7 } },
+      { id: "wire:" + id, edge: id, zIndex: -1,
+        mark: { drawing: wire, hitArea: { ...wire, strokeWidth: 14 } } },
+    ]
+  })
+  return { marks }
+}
+```
+
+Give each reading a stable unique `id`. Use `node` or `edge` to inherit its label, value, series, relationships and contributors. Set `label`, `value` or `members` to override those fields. For a summary without one source, omit both and supply its contributors. The array controls reading order. Set `parent` to another reading ID to group parts. Press Enter on a card to visit its first part, use arrows to move between siblings, Space to select, and Escape to return to the card. Visible parts remain reachable if the camera hides the card. Larger integer `zIndex` values paint later and take pointer precedence. Equal values follow array order. A complete drawing owns its layers and sizes, so omit the separate mark callbacks, `radius`, `edgeWidth`, `background` and `foreground` options.
+
+Try **Dispatch ports** in [the linked example](../../../docs/src/v4/CustomChartsExample.jsx). The socket, wire and matching Plot reading all identify one shipment. The card covers every shipment at the branch. See the [V3 migration exercise](../examples/network-recipes/README.md) for whole-page examples with HTML cards and projected graphics.
+
 ## Plot
 
 Numbers form a continuous axis. Strings form equal bands in first-seen order. Put categories on y for a horizontal chart, or on x for a vertical one. Keep at least one numeric axis. Use `xExtent` or `yExtent` for a fixed numeric domain.
@@ -92,9 +116,18 @@ The first argument of `mark`, `nodeMark` or `edgeMark` is the source row, even i
 | `point` | Center `x`, `y` and `radius` |
 | `rect` | Top left `x`, `y`, `width` and `height` |
 | `path` | `points` as pairs of numbers. Set `closed` for a filled polygon. Choose `curve: "quadratic"` for start, control and end or `"cubic"` for two controls. |
+| `outline` | SVG path data in `d`. Optional `x` and `y` translate local coordinates. Set `fill: "none"` for a stroked route. |
 | `text` | `x`, `y` and `text`. Optional `fontSize` and `anchor` of `start`, `middle` or `end`. |
 
 Set `strokeWidth`, `dash`, `opacity`, `fill` or `stroke` on a shape. Use the roles `series`, `text`, `muted`, `surface`, `edge`, `rise` or `fall`, a hex color or `none`. Use `background` or `foreground` for a decorative layer. Each receives the placed rows or graph and the plot. A shape can describe a line or a card without reading the chart's theme. The [usual theme and style rules](chart-furniture.md) resolve at paint time. A Plot rule on a numeric `x` or `y` compares the input value, even after a layout moves the mark. In a network, `value` is the link weight or the incident link count for a node. Selection, keyboard focus and legend changes repaint existing geometry.
+
+### Targets and host artwork
+
+Network and Plot accept `{ drawing, hitArea }` wherever a mark callback returns a drawing. Supply another drawing for a larger or differently shaped target. Use `hitArea: false` for a drawing that lets the pointer reach a mark below it. It remains keyboard accessible. A target alone can describe a control drawn by the application. Interactive focus outlines that region. A standalone SVG contains only drawn shapes. The compiler checks path commands, numbers, arc flags and lengths before replacing the chart. It accepts up to 1,048,576 characters per outline and 8,388,608 total, within the vertex budget.
+
+Use `chart.layer()` for a retained foreground element or `chart.layer("background")` behind the surface. These containers follow the plot origin, clipping, CSS size and network camera. Position children in plot pixels. Set `pointer-events: auto` on a control that should receive input. Keep application controls accessible and remove their event handlers or unmount portals when disposing. The chart removes both containers on disposal. Passing `embedded: true` in the mount options leaves the summary and accessible table to the surrounding component and retains keyboard navigation and live readings.
+
+A controlled network camera can call `setView({ zoom, x, y })`. Zoom is a base-two exponent from −3 to 6. Translation applies after scaling, in plot pixels. Reading `view` returns a copy. Panning a network leaves its layout and mounted controls intact.
 
 Use [linkCharts](interaction.md#cross-highlighting-by-source-record) to connect the two examples on separate elements. The shared order ID establishes membership even though the views use different fields.
 
@@ -117,7 +150,7 @@ Set `colorBy` and `legendInteraction: "highlight"` to preview a series or lock m
 | XYCustomChart or OrdinalCustomChart | `mountPlot` or `Plot`. Map the horizontal field to `x` and the vertical field to `y`. | Use the dedicated distribution mounts for summaries or radial projection. |
 | GeoCustomChart | [Projected geographic marks](geo-frame.md#custom-geography) | Projection, clipping and repeated worlds stay with the map. |
 | PhysicsCustomChart | [Headless physics](chart-updates.md) | The application still owns the simulation view. |
-| Layout configuration, overlays and restyling | Close over typed options in a function. Use a decorative layer or the chart's annotations, styles and linked selections. | Arbitrary React elements, HTML controls, perspective and transition controllers still require the V3 integration. |
+| Layout configuration, overlays and restyling | Close over typed options in a function. Use a decorative layer or the chart's annotations, styles and linked selections. | Mount HTML controls and React portals in `layer()`. Keep V3 perspective and transition controllers in the application. |
 
 In React, Vue or Angular use the usual `/charts` entry. Put the chart settings in `request`. Keep layout and accessor functions stable and pass changing rows separately as `data`. Use `NetworkRequest<Branch, Route>` or `PlotRequest<Sale>` from chart-feeds to type your callbacks. The `/framework` entry also exports `FeedChartInputs<"network", Branch, Route>` and `FeedChartInputs<"plot", Sale>` for the full set of component inputs. Use `format.x` and `format.y` for numeric plot coordinates and `format.value` for link weights. You can replace a number formatter without running your layout again. The next reading, newly opened table and exported SVG use the current formatter. Semantic cells and snapshots retain the original values. In JavaScript, `push` appends an array or a graph batch. Use `reset` to correct or remove existing records. Call `relayout()` when a layout or mark depends on an external setting. It preserves the data revision, selection and camera. These views retain all rows and update immediately. They support up to 65,536 rows per collection, 131,072 shapes and 262,144 path vertices. The native layouts have the smaller limits above. A malformed layout or mark rejects the proposed frame before replacing the table or selection.
 

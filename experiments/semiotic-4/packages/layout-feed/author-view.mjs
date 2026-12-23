@@ -1,3 +1,4 @@
+import { plotLayers } from "./plot-layers.mjs"
 import { fields, rows } from "./dist/author-data.js"
 import { drawingCompiler } from "./dist/author-geometry.js"
 import { retainSeries } from "./dist/series.js"
@@ -16,26 +17,45 @@ const common = ["data", "plot", "title", "description", "animation", "legendInte
 
 function prepare(placement, frame, data, plot, request, Path, previous) {
   const sizes = frame.sizes(plot)
-  const { marks, columns, context, axes, relationships } = placement.place(structuredClone(data), plot, sizes)
+  const { marks, columns, context, axes, relationships, layers } = placement.place(structuredClone(data), plot, sizes)
   const compile = drawingCompiler()
-  const layer = key => request[key] ? compile(request[key](context), key) : []
+  const layer = key => layers?.[key] !== undefined ? compile(layers[key], key) :
+    request[key] ? compile(request[key](context), key) : []
   const groups = new Map()
   const rows = marks.map((mark, index) => {
     const { id, cells, members, kind, value } = mark
-    const parts = compile(mark.drawing, id)
-    const items = parts.filter(part => part.d)
+    const custom = mark.drawing && Object.hasOwn(mark.drawing, "hitArea")
+    if (custom) fields(mark.drawing, ["drawing", "hitArea"], id)
+    const { drawing = [], hitArea } = custom ? mark.drawing : mark
+    if (custom && hitArea === undefined) throw TypeError("Missing hitArea for " + id)
+    const parts = compile(drawing, id)
+    const separate = custom && hitArea !== false
+    const items = (separate ? compile(hitArea, id + ".hitArea") : parts).filter(part => part.d)
+    if (separate && items.some(p => !p.line && p.fill === "none" && !p.stroke))
+      throw TypeError("Expected geometric targets for " + id)
     if (!items.length || items.every(p => p.fill === "none" && (!p.stroke || p.stroke === "none") && !p.line))
       throw TypeError("Expected visible geometry for " + id)
     const name = mark.group ?? "Series"
     if (!groups.has(name)) groups.set(name, groups.size)
     const series = groups.get(name)
-    return { index, id, kind, value, cells, members: [...members], parts, items,
+    return { index, id, kind, value, cells, navParent: mark.parent, zIndex: mark.zIndex, members: [...members], parts, items, separate,
+      proxy: separate && !parts.some(p => p.d), pointer: hitArea !== false,
       series, colored: mark.group !== undefined, anchorAtPointer: kind === "link" }
   })
   const background = layer("background"), foreground = layer("foreground")
   if (Path) {
-    function bind(part) { if (part.d) part.path = new Path(part.d) }
-    for (const row of rows) row.items.forEach(bind)
+    function bind(part) {
+      if (!part.d) return
+      const path = new Path(part.d)
+      if (part.offset) {
+        part.path = new Path()
+        part.path.addPath(path, { e: part.offset[0], f: part.offset[1] })
+      } else part.path = path
+    }
+    for (const row of rows) {
+      row.parts.forEach(bind)
+      if (row.separate) row.items.forEach(bind)
+    }
     background.forEach(bind)
     foreground.forEach(bind)
   }
@@ -44,14 +64,20 @@ function prepare(placement, frame, data, plot, request, Path, previous) {
   return { data, plot, rows, columns, background, foreground, furniture, relationships }
 }
 
-function index(scene, look) {
-  const rows = scene.rows.map(row => ({ ...row, ...footprint(row, scene.plot, look) }))
+function index(scene, look, standalone = false) {
+  const rows = scene.rows.map(row => {
+    // Standalone evidence describes the actual ink. A DOM overlay is absent.
+    const target = standalone && row.separate ?
+      { ...row, items: row.parts.filter(p => p.d), separate: false } : row
+    return { ...row, ...footprint(target, scene.plot, look) }
+  })
   // The semantic protocol is a pair. Keep additional labels and degree
   // counts in the accessible table without comparing degrees with weights.
   const read = indexedReadings(rows.map(({ id, kind, cells, shape }) => ({
     id, cells: kind ? cells.slice(0, 2) : cells.slice(1), shape
   })))
-  return { ...scene, rows, read }
+  const paintOrder = rows.some(row => row.zIndex) ? [...rows].sort((a, b) => a.zIndex - b.zIndex) : rows
+  return { ...scene, rows, read, paintOrder }
 }
 
 function around(scene, frame) {
@@ -59,7 +85,7 @@ function around(scene, frame) {
     id: row.id, value: row.value, category: scene.furniture.series[row.series].label,
     ...(!row.kind && typeof row.cells[1] === "number" && { x: row.cells[1] }),
     ...(!row.kind && typeof row.cells[2] === "number" && { y: row.cells[2] }),
-    mark: row.items[0].line ? "line" : "fill"
+    mark: (row.parts.find(p => p.d) ?? row.items[0]).line ? "line" : "fill"
   }))) }
 }
 
@@ -68,6 +94,7 @@ async function open(network, request, options, container) {
   const [shared, own] = splitFrameRequest(request)
   fields(own, [...common, ...network ? networkOptions : plotOptions], chart)
   const { title = component, description, legendInteraction, nodes, edges, data, zoomable = false } = own
+  if (options.embedded !== undefined && typeof options.embedded !== "boolean") throw TypeError("Expected a boolean embedded option")
   if (typeof zoomable !== "boolean") throw TypeError("Expected a boolean zoomable option")
   if (typeof title !== "string" || !title.trim() || description !== undefined && typeof description !== "string")
     throw TypeError("Expected a title and optional description as text")
@@ -85,7 +112,7 @@ async function open(network, request, options, container) {
   const owner = network ? networkPlacement(own, options.source) : plotPlacement(own)
   const [frame, placement] = await openTogether(openChartFrame(chart, shared, options,
     { furnished: !network || own.colorBy !== undefined, plot }), owner)
-  let solved, camera = home, stop
+  let solved, camera = home, stop, layers
   let current, view, members, disposed = false, revision = 0, busy = false
   const Path = container?.ownerDocument.defaultView.Path2D
   function active() { if (disposed) throw Error("Chart is disposed") }
@@ -93,6 +120,7 @@ async function open(network, request, options, container) {
     if (disposed) return
     disposed = true
     stop?.()
+    layers?.dispose()
     view?.dispose()
     placement.dispose()
     frame.dispose()
@@ -115,11 +143,11 @@ async function open(network, request, options, container) {
   // Frameworks retain both the chart and geometry when formatters change.
   // Read the current wording for tooltips, observed state and exported titles.
   function words({ kind, cells }) {
-    return cells.map((v, i) => v === null ? "" : kind === "node" ? String(v) :
-      frame.word(kind === "link" ? "value" : i === 1 ? "x" : "y", v))
+    return cells.map((v, i) => v === null ? "" : kind && (i !== 1 || typeof v !== "number") ? String(v) :
+      frame.word(kind ? "value" : i === 1 ? "x" : "y", v))
   }
   function text(row) {
-    if (row.kind === "node") return row.cells[0] + " · " + row.value + (row.value === 1 ? " link" : " links")
+    if (row.kind === "node" && row.cells[1] === null) return row.cells[0] + " · " + row.value + (row.value === 1 ? " link" : " links")
     return words(row).filter(Boolean).join(" · ")
   }
   function render() {
@@ -128,12 +156,13 @@ async function open(network, request, options, container) {
   }
   function present() {
     view.present(current.rows, current.rows.length + " readings", around(current, frame), members.source)
+    layers?.update(current.plot, camera)
   }
   function stage(data, plot) {
     const proposed = prepare(placement, frame, data, Object.freeze(plot), own, Path, current?.furniture.series)
     // Resolve the style rules before clipping, and before committing the source.
     const { look } = place(proposed)
-    return { proposed, projected: index(project(proposed, camera, Path), look) }
+    return { proposed, projected: index(project(proposed, camera, Path), look, !container) }
   }
   function move(next) {
     active()
@@ -152,6 +181,11 @@ async function open(network, request, options, container) {
     get view() { active(); return { ...camera } },
     pan: (x, y) => move(cameraMove(camera, x, y)),
     zoomBy: (delta, anchor = [current.plot.width / 2, current.plot.height / 2]) => move(magnify(camera, delta, anchor)),
+    setView({ zoom, x, y }) {
+      if (!Number.isFinite(zoom) || zoom < -3 || zoom > 6) throw RangeError("Expected zoom from -3 to 6")
+      active()
+      if (zoom !== camera.zoom || x !== camera.x || y !== camera.y) move(cameraMove({ ...home, zoom }, x, y))
+    },
     fit: () => move(home)
   }
   function update(input, operation) {
@@ -174,11 +208,15 @@ async function open(network, request, options, container) {
       }
       const { proposed, projected } = stage(data, plot)
       active()
-      view.dismissPointer()
+      // A restyle can replace a drawing during hover. Only keep the cursor
+      // if the same reading still wins the hit test at that point.
+      const resized = plot.width !== current.plot.width || plot.height !== current.plot.height
+      view.dismissPointer(resized ? undefined : (ctx, x, y, id) =>
+        projected.rows[pick(projected, ctx, x, y, view.look)]?.id === id)
       solved = proposed
       current = projected
-      if (operation === "resize") view.resize(plot.width, plot.height)
-      else {
+      if (resized) view.resize(plot.width, plot.height)
+      if (operation !== "resize") {
         revision++
         members.changed(operation === "reset")
       }
@@ -198,7 +236,7 @@ async function open(network, request, options, container) {
     const vector = options.renderer === "svg" ? svgPainter() : undefined
     view = networkCanvasView(container, { name: chart, title, description, ...plot, frame,
       drawSvg: vector && ((...args) => vector(current, ...args)),
-      columns: current.columns, cells: words, tip: text,
+      embedded: options.embedded, nestedReadings: network, columns: () => current.columns, cells: words, tip: text,
       semantics: semanticScene, legendInteraction,
       draw: (...args) => draw(current, ...args), emphasize: (...args) => emphasize(current, ...args),
       pick: (ctx, x, y) => pick(current, ctx, x, y, view.look) })
@@ -211,6 +249,14 @@ async function open(network, request, options, container) {
     if (zoomable && frame.reading) stop = navigatePlot(view.canvas, navigation, () => current.plot, "nodes")
     const handle = members.handle({
       snapshot, semanticScene, dispose, toSVG: render,
+      layer(side = "foreground") {
+        active()
+        if (!layers) {
+          layers = plotLayers(view.canvas)
+          layers.update(current.plot, camera)
+        }
+        return layers.get(side)
+      },
       contributorFrame() {
         active()
         return { sourceRevision: revision, marks: current.rows.map(({ id, members }) => ({ id, members: [...members] })) }
