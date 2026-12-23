@@ -164,6 +164,10 @@ if (tarball) await withPackedBrowser(tarball, async ({ page }) => {
   await hover([-170, 7], /7 · 0/)
   await page.mouse.move(...await at([170, 5]))
   assert.equal(await text(), "", "An area hole is unpainted")
+  await page.evaluate(() => {
+    window.choices = []
+    window.stopChoices = window.map.highlightSurface().subscribeSelection(id => window.choices.push(id))
+  })
   await page.mouse.click(...await at([170, 0]))
   assert.equal(await page.evaluate(() => window.map.state().selected.id), "W")
   const west = page.locator('main tbody tr[data-source-id="W"] button')
@@ -178,6 +182,10 @@ if (tarball) await withPackedBrowser(tarball, async ({ page }) => {
   assert.equal(await page.evaluate(() => window.map.state().selected.id), "W")
   assert.equal(await west.getAttribute("aria-pressed"), "true")
   assert.equal(await west.getAttribute("aria-disabled"), null)
+  assert.deepEqual(await page.evaluate(() => {
+    window.stopChoices()
+    return window.choices
+  }), ["W"], "Moving a selected point out of view and back must not clear or recapture a linked pin")
   await page.mouse.move(...await at([178, 2]))
   const startZoom = await page.evaluate(() => window.map.snapshot().view.zoom)
   await page.mouse.wheel(0, -82)

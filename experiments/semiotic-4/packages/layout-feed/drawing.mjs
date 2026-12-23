@@ -4,10 +4,15 @@ import { seriesColor } from "./solver-geometry.mjs"
 const defaults = { text: "#18323c", muted: "#566b73", surface: "#ffffff", edge: "#637c88",
   rise: "#24724b", fall: "#ba4128" }
 
+function transparent(color) {
+  return color?.startsWith("#") && ((color.length === 5 && color.endsWith("0")) ||
+    (color.length === 9 && color.endsWith("00")))
+}
+
 function paint(part, look, row) {
   const style = row && !part.text && look.style(row.index)
   function ink(value) {
-    if (value === "none") return value
+    if (value === "none" || transparent(value)) return "none"
     if (look.forced) return look.ink(value === "surface" ? "surface" : "text", "#000000")
     if (value === "series") return look.series(row?.series ?? 0, seriesColor(row?.series ?? 0))
     return value.startsWith("#") ? value : look.ink(value, defaults[value])
@@ -19,8 +24,8 @@ function paint(part, look, row) {
   const resolvedFill = !part.line && style?.fill ? (look.forced ? ink("series") : style.fill) : fill
   const resolvedStroke = style?.stroke ? (look.forced ? ink("text") : style.stroke) : stroke
   return {
-    fill: opacity * fillOpacity ? resolvedFill : "none",
-    stroke: opacity * strokeOpacity ? resolvedStroke : "none",
+    fill: opacity * fillOpacity && !transparent(resolvedFill) ? resolvedFill : "none",
+    stroke: opacity * strokeOpacity && !transparent(resolvedStroke) ? resolvedStroke : "none",
     width: style?.strokeWidth ?? part.strokeWidth ?? look.sizes.stroke,
     dash: style?.dash ?? part.dash ?? [],
     opacity, strokeOpacity, fillOpacity
@@ -117,17 +122,21 @@ function escape(value) {
 function attributes(part, look, row, factor = 1, emphasis) {
   const { fill, stroke, opacity, width, dash, fillOpacity, strokeOpacity } = paint(part, look, row)
   const focus = emphasis && !part.text
+  // Offset only the camera transform. The SVG viewBox still scales pen
+  // widths and dashes with its container, as Canvas and picking do.
+  const scale = part.scale ?? 1
+  const pen = focus ? (part.line ? width : 0) + (emphasis === "selected" ? look.selection.strokeWidth : look.sizes.cursor) : width
   return { fill, stroke: focus ? look.ink(emphasis === "selected" ? "selection" : "cursor", "#162939") : stroke,
-    "stroke-width": focus ? (part.line ? width : 0) + (emphasis === "selected" ? look.selection.strokeWidth : look.sizes.cursor) : width,
+    "stroke-width": pen / scale,
     opacity: factor, "fill-opacity": opacity * fillOpacity, "stroke-opacity": focus ? 1 : opacity * strokeOpacity,
-    "stroke-dasharray": dash.length ? dash.join(" ") : "none" }
+    "stroke-dasharray": dash.length ? dash.map(n => n / scale).join(" ") : "none" }
 }
 
 function geometry(part) {
   const t = part.text
   if (t) return { x: t.x, y: t.y, "font-size": t.size, "text-anchor": t.anchor, "dominant-baseline": "central" }
   return { d: part.d, "fill-rule": "evenodd",
-    ...(part.transform && { transform: part.transform, "vector-effect": "non-scaling-stroke" }) }
+    ...(part.transform && { transform: part.transform }) }
 }
 
 function set(element, values) {

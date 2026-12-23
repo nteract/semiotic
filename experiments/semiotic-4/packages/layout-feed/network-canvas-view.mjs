@@ -102,6 +102,9 @@ export function networkCanvasView(container, { name, title, description, width, 
   }
   const listeners = new win.AbortController()
   const on = (target, event, handler) => target.addEventListener(event, handler, { signal: listeners.signal })
+  // A camera can hide the selected mark. Only a change in the chosen
+  // record should replace or clear a pin in a linked view.
+  const selections = new win.EventTarget()
   const layer = frame.annotations?.(doc)
   let marks = []
   const drawnIndex = id => id == null ? -1 : marks.findIndex(mark => mark.id === id && mark.selectable !== false)
@@ -253,9 +256,10 @@ export function networkCanvasView(container, { name, title, description, width, 
 
   function choose(index) {
     const next = index === selected ? -1 : index
-    if (next === selected) return
+    if (next === selected && selectedId === undefined) return
     selected = next
     selectedId = marks[next]?.id
+    selections.dispatchEvent(new win.CustomEvent("change", { detail: selectedId ?? null }))
     paint()
     say(marks[selected] ? reading(marks[selected]) + ", selected" : "Selection cleared")
     announce()
@@ -372,7 +376,12 @@ export function networkCanvasView(container, { name, title, description, width, 
         plot.focus({ preventScroll: true })
         move(index)
       }
-      return { element: plot, legend: key, focusMark, tableFocus: table?.focus, highlightRows: table?.highlightRows, paths(id) {
+      function subscribeSelection(listener) {
+        const changed = event => listener(event.detail)
+        on(selections, "change", changed)
+        return () => selections.removeEventListener("change", changed)
+      }
+      return { element: plot, legend: key, focusMark, subscribeSelection, tableFocus: table?.focus, highlightRows: table?.highlightRows, paths(id) {
         byId ??= new Map(marks.map(mark => [mark.id, mark]))
         const mark = byId.get(id)
         if (!mark || mark.point) return
@@ -433,8 +442,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     select(id) {
       const index = drawnIndex(id)
       if (id != null && index < 0) return false
-      if (id == null) selectedId = undefined
-      if (index !== selected) choose(index)
+      if (index !== selected || id == null) choose(index)
       return true
     },
     resize(nextWidth, nextHeight) {

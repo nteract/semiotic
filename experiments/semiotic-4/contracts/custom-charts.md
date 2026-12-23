@@ -60,7 +60,7 @@ function elbow(shipment, { base, source, target }) {
 
 Use unique node IDs and reference them in each edge's `source` and `target`. Supply `edgeId` for parallel edges. A single edge without an ID uses the ordered endpoint pair. The default route separates parallel and opposing links and draws a loop for coincident endpoints. The reading IDs are `node:` and `link:` followed by the source ID. A node follows incident edge records, counting a self-link once. An isolated node has no contributors unless you supply `members`. A link follows its own record. Explicit `members` and `edgeMembers` may instead name the source records behind a summary.
 
-Use the `zoomable` option to enable wheel zoom, pointer dragging, + and −, Alt with the arrow keys, and 0 to fit. The handle offers `pan(dx, dy)`, `zoomBy(delta, [x, y])` and `fit()`. One zoom step doubles the scale. Pan and zoom transform the solved paths without invoking the layout. Offscreen records remain in the table. They return to keyboard navigation when a mark comes back into the plot. Call `resize({ width, height })` to lay out at a different logical size.
+Use the `zoomable` option to enable wheel zoom, pointer dragging, + and −, Alt with the arrow keys, and 0 to fit. The handle offers `pan(dx, dy)`, `zoomBy(delta, [x, y])` and `fit()`. One zoom step doubles the scale. Pan and zoom transform the solved paths without invoking the layout. Offscreen records remain in the table. They return to keyboard navigation when a mark comes back into the plot. A linked pin stays on the original contributors while the node is out of view. Call `select(null)` to clear it, even while it is hidden. Call `resize({ width, height })` to lay out at a different logical size.
 
 ## Plot
 

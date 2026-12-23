@@ -29,7 +29,7 @@ export function project(scene, camera, Path) {
     }
     const path = new Path()
     path.addPath(item.path, matrix)
-    return { ...item, path, box: transform(item.box), transform: "translate(" + x + " " + y + ") scale(" + k + ")" }
+    return { ...item, path, box: transform(item.box), scale: k, transform: "translate(" + x + " " + y + ") scale(" + k + ")" }
   }
   const rows = scene.rows.map(row => {
     const parts = row.parts.map(place)

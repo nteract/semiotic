@@ -39,6 +39,10 @@ export async function verifyDrawings({ renderNetwork, renderPlot }, options) {
   assert.deepEqual(visible.scene.table.rows[0].shape, { kind: "rect", x: 0, y: 26, width: 9, height: 28 })
   const clear = await renderNetwork({ ...stroked, styleRules: [{ when: true, style: { ...outline, opacity: 0 } }] }, options)
   assert.equal(clear.scene.evidence.markCount, 0)
+  for (const color of ["#abc0", "#11223300"]) {
+    const invisible = await renderNetwork({ ...graph, nodeMark: (_, { base }) => ({ ...base, fill: color }) })
+    assert.equal(invisible.scene.evidence.markCount, graph.edges.length)
+  }
   const arc = await renderNetwork({ ...graph, layout: "arc", edges: graph.edges.slice(1, 2) }, options)
   assert.match(arc.svg, /Q[\d.]+,-?[\d.]+ /)
   const reject = (change, error) => assert.rejects(renderNetwork({ ...graph, ...change }), error)

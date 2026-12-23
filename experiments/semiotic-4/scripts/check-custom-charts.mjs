@@ -5,7 +5,47 @@ export async function checkCustomCharts(page) {
   for (const renderer of ["canvas", "svg"]) {
     await exercise(page, renderer)
     await clippedStroke(page, renderer)
+    await scaledRoute(page, renderer)
   }
+}
+
+async function scaledRoute(page, renderer) {
+  await page.evaluate(async renderer => {
+    const { mountNetwork } = await import("@semiotic-experiment/chart-feeds")
+    const root = document.createElement("section")
+    root.style.width = "200px"
+    document.body.prepend(root)
+    const graph = await mountNetwork(root, { title: "Scaled route", layout: "positioned",
+      plot: { width: 400, height: 200 }, edgeWidth: 20,
+      nodes: [{ id: "a", x: 60, y: 100 }, { id: "b", x: 300, y: 100 }],
+      edges: [{ id: "order", source: "a", target: "b" }] }, { renderer })
+    window.scaledRoute = { root, graph }
+    root.scrollIntoView()
+  }, renderer)
+  const group = page.getByRole("group", { name: "Scaled route" })
+  const graphic = group.locator(":scope > " + renderer)
+  const tip = group.locator('[role="tooltip"]')
+  for (const zoom of [0, 1]) {
+    if (zoom) await page.evaluate(() => window.scaledRoute.graph.zoomBy(1))
+    // A 20-pixel stroke occupies 10 CSS pixels at half width, even after zoom.
+    assert.deepEqual(await graphic.evaluate(surface => {
+      const box = surface.getBoundingClientRect()
+      return [3, 7].map(dy => {
+        if (surface.localName === "svg") return document.elementsFromPoint(box.x + 100, box.y + 50 + dy)
+          .includes(surface.querySelector('[data-source-id="link:order"] path'))
+        return surface.getContext("2d").getImageData(surface.width / 2, surface.height * (50 + dy) / 100, 1, 1).data[3] > 0
+      })
+    }), [true, false])
+    await graphic.hover({ position: { x: 100, y: 53 } })
+    assert.match(await tip.innerText(), /a → b · 1/)
+    await graphic.hover({ position: { x: 100, y: 57 } })
+    assert.equal(await tip.isVisible(), false)
+  }
+  await page.evaluate(() => {
+    window.scaledRoute.graph.dispose()
+    window.scaledRoute.root.remove()
+    delete window.scaledRoute
+  })
 }
 
 async function clippedStroke(page, renderer) {
@@ -128,6 +168,25 @@ async function exercise(page, renderer) {
   await hover(132, 110, /Mill · 2 links/, 400, false)
   await canvas.click({ position: { x: 100, y: 110 } })
   assert.equal(await page.evaluate(() => window.custom.network.state().selected.id), "node:0")
+  await page.mouse.move(0, 0)
+  assert.deepEqual(await page.evaluate(async () => {
+    const { network, linked } = window.custom
+    network.pan(500, 0)
+    await linked.refresh()
+    const matches = linked.state()?.matches.map(row => row.id).sort()
+    const hidden = linked.checkpoint().pin?.source.id
+    network.fit()
+    await linked.refresh()
+    const back = linked.checkpoint().pin?.source.id
+    network.pan(500, 0)
+    await linked.refresh()
+    network.select(null)
+    network.fit()
+    await linked.refresh()
+    const cleared = linked.checkpoint().pin === null && network.state().selected === null
+    network.select("node:0")
+    return [hidden, matches, back, cleared]
+  }), ["node:0", ["first", "second"], "node:0", true])
   await group.focus()
   await page.keyboard.press("+")
   await hover(200, 14, /Shop · 5/)
