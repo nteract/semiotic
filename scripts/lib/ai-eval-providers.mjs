@@ -29,6 +29,12 @@
  * the same terms as the other gateways: `/v1/responses`, lab-prefixed model ids,
  * no price table (cost is `null`), and no `reasoning` field.
  *
+ * `custom` is any other gateway with a Responses endpoint, so a new one needs no
+ * entry here. The base URL comes from `--base-url` or `AI_EVAL_BASE_URL`, models
+ * from `--models`, and, because `priceSource` is `"price-file"`, rates from the
+ * JSON file passed as `--prices`. With prices the run records estimated USD and
+ * enforces `--max-usd`; without them cost is unknown (`null`).
+ *
  * `anthropic` is the one provider that is not Responses-compatible. Its
  * `api: "anthropic-messages"` field selects the wire adapter in
  * `scripts/lib/ai-eval-anthropic-messages.mjs`, which translates the same
@@ -209,6 +215,26 @@ export const AI_EVAL_PROVIDERS = {
     reportPrefix: "runcrate",
     requestReasoning: false,
     credentialCheckMaxTokens: 64,
+    pricesPerMillion: null,
+  },
+  custom: {
+    id: "custom",
+    label: "Custom gateway",
+    // The runner builds it from `--base-url` or `AI_EVAL_BASE_URL`.
+    apiUrl: null,
+    baseUrlEnv: "AI_EVAL_BASE_URL",
+    apiKeyEnv: "AI_EVAL_API_KEY",
+    projectEnv: null,
+    keychainService: "semiotic-custom-evals",
+    clientVersion: "semiotic-custom-eval/1",
+    defaultModels: [],
+    hasPriceTable: false,
+    priceSource: "price-file",
+    priceRevision: null,
+    reportPrefix: "custom",
+    requestReasoning: false,
+    // Same headroom as `litellm`: any model can be behind the gateway.
+    credentialCheckMaxTokens: 256,
     pricesPerMillion: null,
   }
 }

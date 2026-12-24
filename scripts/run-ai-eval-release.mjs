@@ -55,6 +55,7 @@ const PASS_THROUGH = [
   "concurrency",
   "project",
   "base-url",
+  "prices",
   "keychain-account"
 ]
 

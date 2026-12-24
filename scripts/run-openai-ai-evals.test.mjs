@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
+import { priceFileTable } from "./lib/ai-eval-price-file.mjs"
 import { AI_EVAL_PROVIDERS } from "./lib/ai-eval-providers.mjs"
 import { sanitizedApiError } from "./lib/api-key-redaction.mjs"
 import {
@@ -1235,4 +1236,154 @@ test("litellm requires --models and reports /model/info auth failures without th
       error.message.includes("[REDACTED_API_KEY]") &&
       !error.message.includes("lt-live-secret")
   )
+})
+
+const customRun = (argv, extra = {}) =>
+  runEvalRun({
+    argv: ["node", "runner", "--provider=custom", "--models=model-a", ...argv],
+    env: { AI_EVAL_API_KEY: "custom-test-key", OPENAI_API_KEY: "unrelated-key" },
+    fetchImpl: async () => {
+      throw new Error("unexpected request")
+    },
+    stdout: { write: () => {} },
+    stderr: { write: () => {} },
+    ...extra
+  })
+
+const priceFile = async (table) => {
+  const path = join(await mkdtemp(join(tmpdir(), "semiotic-prices-")), "p.json")
+  await writeFile(path, JSON.stringify(table))
+  return path
+}
+
+test("a custom gateway is called at the given base URL with its own key", async () => {
+  for (const [argv, env] of [
+    [["--base-url=https://gateway.example/api/v1/"], {}],
+    [[], { AI_EVAL_BASE_URL: "https://gateway.example/api/v1" }]
+  ]) {
+    const calls = []
+    const chunks = []
+    await customRun([...argv, "--validate-only"], {
+      env: {
+        AI_EVAL_API_KEY: "custom-test-key",
+        OPENAI_API_KEY: "unrelated-key",
+        ...env
+      },
+      fetchImpl: async (url, options) => {
+        calls.push({ url, options })
+        return jsonResponse("model-a", '{"ok":true}')
+      },
+      stdout: { write: (chunk) => chunks.push(String(chunk)) }
+    })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].url, "https://gateway.example/api/v1/responses")
+    assert.equal(calls[0].options.headers.Authorization, "Bearer custom-test-key")
+    const body = JSON.parse(calls[0].options.body)
+    assert.equal(body.model, "model-a")
+    assert.equal(body.reasoning, undefined)
+    assert.equal(JSON.parse(chunks.join("")).estimatedUsd, null)
+  }
+})
+
+test("a custom gateway needs a base URL, its own key and models", async () => {
+  const baseUrl = "--base-url=https://gateway.example/v1"
+  await assert.rejects(customRun(["--validate-only"]), /AI_EVAL_BASE_URL/)
+  await assert.rejects(
+    customRun([baseUrl, "--validate-only"], {
+      env: { OPENAI_API_KEY: "unrelated-key" }
+    }),
+    /AI_EVAL_API_KEY/
+  )
+  await assert.rejects(
+    runEvalRun({
+      argv: ["node", "runner", "--provider=custom", baseUrl, "--validate-only"],
+      env: { AI_EVAL_API_KEY: "custom-test-key" },
+      fetchImpl: async () => {
+        throw new Error("unexpected request")
+      },
+      stdout: { write: () => {} }
+    }),
+    /has no default models; pass --models/
+  )
+})
+
+test("priceFileTable fills optional rates and rejects missing or invalid ones", () => {
+  assert.deepEqual(
+    priceFileTable(
+      { a: { input: 2, output: 8 }, b: { input: 1, cachedInput: 0, output: 4 } },
+      ["a", "b"]
+    ),
+    {
+      a: { input: 2, cachedInput: 2, cacheWriteInput: 2, output: 8, reasoningOutput: 8 },
+      b: { input: 1, cachedInput: 0, cacheWriteInput: 1, output: 4, reasoningOutput: 4 }
+    }
+  )
+  for (const [table, rate] of [
+    [{}, "input"],
+    [{ a: { input: 1 } }, "output"],
+    [{ a: { input: "1", output: 2 } }, "input"],
+    [{ a: { input: 1, output: 2, cachedInput: -1 } }, "cachedInput"]
+  ]) {
+    assert.throws(
+      () => priceFileTable(table, ["a"]),
+      new RegExp(`no valid ${rate} rate for a`)
+    )
+  }
+})
+
+test("a custom gateway enforces a ceiling only with a price file", async () => {
+  const baseUrl = "--base-url=https://gateway.example/v1"
+  await assert.rejects(
+    customRun([baseUrl, "--confirm-spend", "--max-usd=1"]),
+    /cannot be enforced without --prices/
+  )
+  const prices = await priceFile({ "model-a": { input: 1, output: 4 } })
+  await assert.rejects(
+    customRun([baseUrl, `--prices=${prices}`, "--confirm-spend"]),
+    /has a --prices file, so a positive --max-usd is required/
+  )
+})
+
+test("a priced custom run records cost and its gateway, and refuses to resume on another one", async () => {
+  const prices = await priceFile({ "model-a": { input: 1, output: 4 } })
+  const outputDirectory = await mkdtemp(join(tmpdir(), "semiotic-custom-"))
+  const argv = (host) => [
+    `--base-url=https://${host}/v1`,
+    `--prices=${prices}`,
+    "--suites=first-try",
+    "--first-try-fixtures=gauge-static",
+    `--output-dir=${outputDirectory}`,
+    "--max-usd=1",
+    "--confirm-spend"
+  ]
+  await customRun(argv("one.example"), {
+    fetchImpl: async () =>
+      jsonResponse("model-a", '{"component":"GaugeChart","props":{}}')
+  })
+  const text = await readFile(join(outputDirectory, "run-manifest.json"), "utf8")
+  const manifest = JSON.parse(text)
+  assert.equal(manifest.provider, "custom")
+  assert.equal(manifest.gateway, "one.example")
+  assert.match(manifest.priceRevision, /^price-file-[0-9a-f]{12}$/)
+  assert.equal(manifest.requests.length, 1)
+  assert.ok(manifest.requests[0].estimatedUsd > 0)
+  assert.ok(!text.includes("custom-test-key"))
+  await assert.rejects(
+    customRun(argv("two.example")),
+    /Existing output directory belongs to another run/
+  )
+})
+
+test("a custom dry run bounds cost from the price file without a key or a base URL", async () => {
+  const prices = await priceFile({ "model-a": { input: 1, output: 4 } })
+  const plan = async (argv) => {
+    const chunks = []
+    await customRun([...argv, "--dry-run"], {
+      env: {},
+      stdout: { write: (chunk) => chunks.push(String(chunk)) }
+    })
+    return chunks.join("")
+  }
+  assert.match(await plan([`--prices=${prices}`]), /"[a-zA-Z]*Usd": [0-9.]*[1-9]/)
+  assert.doesNotMatch(await plan([]), /"[a-zA-Z]*Usd": [0-9.]*[1-9]/)
 })
