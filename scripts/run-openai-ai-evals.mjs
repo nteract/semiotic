@@ -38,6 +38,7 @@ import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { anthropicMessagesWire } from "./lib/ai-eval-anthropic-messages.mjs"
 import { componentSignatureCard } from "./lib/ai-eval-component-card.mjs"
+import { priceFileTable } from "./lib/ai-eval-price-file.mjs"
 import { AI_EVAL_PROVIDERS } from "./lib/ai-eval-providers.mjs"
 import { sanitizedApiError } from "./lib/api-key-redaction.mjs"
 import {
@@ -624,6 +625,31 @@ export async function runEvalRun({ argv, env, fetchImpl, stdout, stderr = proces
   let hasPriceTable = provider.hasPriceTable === true
   let apiKey = null
   let credentialScheme = "api-key"
+  // Host of a gateway the registry does not name, kept in the manifest.
+  let gateway = null
+  if (provider.priceSource === "price-file") {
+    const baseUrl = argValue(argv, "base-url") ?? env[provider.baseUrlEnv]
+    if (!baseUrl && !dryRun) {
+      throw new Error(
+        `${provider.label} needs --base-url or ${provider.baseUrlEnv}`
+      )
+    }
+    if (baseUrl) {
+      apiUrl = `${baseUrl.trim().replace(/\/+$/, "")}/responses`
+      gateway = new URL(apiUrl).host
+    }
+    const priceFile = argValue(argv, "prices")
+    if (priceFile) {
+      prices = priceFileTable(await readJson(resolve(priceFile)), models)
+      priceRevision = `price-file-${digest(JSON.stringify(prices)).slice(0, 12)}`
+      hasPriceTable = true
+    } else if (maxUsdArg !== undefined) {
+      throw new Error(
+        "--max-usd cannot be enforced without --prices; omit it to record cost " +
+          "as unknown (null)"
+      )
+    }
+  }
   if (provider.priceSource === "litellm-model-info" && !dryRun) {
     const proxyRoot = liteLLMProxyRoot(
       argValue(argv, "base-url") ??
@@ -687,7 +713,9 @@ export async function runEvalRun({ argv, env, fetchImpl, stdout, stderr = proces
         `${provider.label} ${
           provider.hasPriceTable
             ? "uses a locked price table"
-            : "/model/info prices every requested model"
+            : provider.priceSource === "price-file"
+              ? "has a --prices file"
+              : "/model/info prices every requested model"
         }, so a positive --max-usd is required`
       )
     }
@@ -796,6 +824,7 @@ export async function runEvalRun({ argv, env, fetchImpl, stdout, stderr = proces
     version: 1,
     provider: provider.id,
     clientVersion: provider.clientVersion,
+    ...(gateway ? { gateway } : {}),
     // Identify the release and fixtures a result belongs to, so reports can
     // be tracked per release.
     packageVersion,
@@ -836,6 +865,7 @@ export async function runEvalRun({ argv, env, fetchImpl, stdout, stderr = proces
       (manifest.fixtureRevisions !== undefined &&
         (manifest.fixtureRevisions.firstTry !== firstTryJobs.fixtureRevision ||
           manifest.fixtureRevisions.grounding !== groundingJobs.fixtureRevision)) ||
+      (manifest.gateway ?? null) !== gateway ||
       (manifest.provider ?? "openai") !== provider.id)
   ) {
     throw new Error("Existing output directory belongs to another run")

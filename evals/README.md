@@ -82,8 +82,9 @@ revisions is rejected; use a new `--output-dir` for that comparison. Options:
   component choice. `skill` is also accepted.
 - `--suites`, `--first-try-fixtures`, `--grounding-fixtures`, and
   `--grounding-conditions` narrow the run.
-- `--base-url` selects a LiteLLM proxy. A supplied `--max-usd` also applies to
-  its discovered prices, sharing the remaining ceiling across provider runs.
+- `--base-url` selects a LiteLLM proxy or a `custom` gateway, and `--prices` the
+  `custom` price file. A supplied `--max-usd` also applies to those prices,
+  sharing the remaining ceiling across provider runs.
 
 Results land in `evals/reports/release-<version>-<date>/`, one directory per
 vendor, trial, and context, each a normal resumable runner directory. The run
@@ -134,6 +135,34 @@ npm run eval:ai:openai -- \
   --max-usd=10 \
   --confirm-spend
 ```
+
+The `custom` provider runs the same queue against any gateway with an
+OpenAI-compatible Responses endpoint, without a registry entry. `--base-url` or
+`AI_EVAL_BASE_URL` takes the URL an OpenAI SDK would take, `/v1` included, and
+the key is read from `AI_EVAL_API_KEY`:
+
+```sh
+node scripts/run-openai-ai-evals.mjs --provider=custom \
+  --base-url=https://gateway.example/v1 \
+  --models=example-model \
+  --prices=./gateway-prices.json \
+  --suites=first-try \
+  --output-dir=evals/reports/custom/trial-a \
+  --max-usd=2 \
+  --confirm-spend
+```
+
+`--prices` is a JSON file with each model's USD per million tokens. `input` and
+`output` are required; `cachedInput`, `cacheWriteInput`, and `reasoningOutput`
+are optional and fall back to them:
+
+```json
+{ "example-model": { "input": 1, "cachedInput": 0.1, "output": 4 } }
+```
+
+With it the run records estimated USD and requires a positive `--max-usd`.
+Without it cost is recorded as `null`, and a run that passes `--max-usd` fails
+before any request. The manifest records the gateway's host, never its key.
 
 The same runner accepts other registered OpenAI-compatible providers from
 `scripts/lib/ai-eval-providers.mjs`. The `orcarouter` provider points the
