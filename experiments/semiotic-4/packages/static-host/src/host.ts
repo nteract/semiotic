@@ -15,7 +15,7 @@ import { chartObservations, type ChartState, type ObservedMark } from "@semiotic
 import { watchDisplay } from "@semiotic-experiment/host-core/core/display.js"
 import { brushOverlay } from "@semiotic-experiment/host-core/core/brush-surface.js"
 import { loadBrushes, requestBrushes } from "@semiotic-experiment/host-core/core/furniture-request.js"
-import { readFurniture, type Furniture } from "./request-shape.js"
+import { changeRequest, readFurniture, type Furniture } from "./request-shape.js"
 import { statusRegion } from "@semiotic-experiment/host-core/core/status.js"
 import { admitSvg } from "@semiotic-experiment/host-core/core/svg-admission.js"
 import { createTooltip } from "@semiotic-experiment/host-core/core/tooltip.js"
@@ -1214,7 +1214,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     if (!active) return Promise.reject(disposed())
     if (!change || typeof change !== "object" || Array.isArray(change)) return Promise.reject(new TypeError("Expected the members to change as an object"))
     const stated = Object.keys(change)
-    const next = withoutAbsent({ ...wanted, ...change } as ChartRequest)
+    const next = changeRequest(wanted, change)
     // The look alone changes in place, under the rows the chart already holds.
     if (stated.length > 0 && stated.every(key => key === "theme" || key === "styleRules")) {
       const before = wanted

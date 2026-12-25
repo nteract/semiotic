@@ -26,6 +26,7 @@ export const StaticChart = defineComponent({
     const server = shallowRef<HTMLDivElement | null>(null)
     const fallback = computed(() => staticFallback(props.fallback))
     let chart: MountedChart | undefined
+    let keys = new Set<string>()
     // The request the mounted chart was last given, and the one a failed mount was given.
     let given: StaticChartInputs["request"] | undefined
     let failedWith: unknown
@@ -43,6 +44,7 @@ export const StaticChart = defineComponent({
       stop = watch([() => props.source, () => props.renderer, () => props.request.chart, () => optionShape(words()), () => mount.value], ([source], _, cleanup) => {
         const request = toRaw(props.request)
         given = request
+        keys = new Set(Object.keys(request))
         failedWith = undefined
         const mounted = mountChart(live.value!, request, { source, renderer: props.renderer, animation: toRaw(props.animation), animationSource: props.animationSource, fallbackElement: server.value!,
           ...words(), ...liveOptions(words, state => emit("chartState", state)),
@@ -71,7 +73,7 @@ export const StaticChart = defineComponent({
           if (valueKey(request) !== failedWith) mount.value++
           return
         }
-        const answer = mounted.update(replacing(before, request))
+        const answer = mounted.update(replacing(keys, request))
         if (answer === answered) return
         answered = answer
         answer.catch(error => {

@@ -60,6 +60,7 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
       pointIdAccessor: "key", width: 490, height: 280
     })
     if (request.plot.width !== 380 || request.plot.height !== 170) throw Error("Released default margins changed")
+    if (request.sort !== "x") throw Error("The initial data is chronological and should keep live time ordering")
     const date = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "numeric" })
     const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
     const fixed = mountChart(document.querySelector("aside")!, request)
@@ -109,7 +110,8 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
     }
     await hover("sale", "1:30 AM · $42.00")
     assert.deepEqual(await page.evaluate(() => window.sales.correct()), {
-      selected: "sale", order: ["sale", "late", "return"], segments: [["sale"], ["late", "return"]]
+      // The live reading is an hour after the sale and before the missing day.
+      selected: "sale", order: ["sale", "late", "return"], segments: [["sale", "late"], ["return"]]
     })
     await page.setViewportSize({ width: 330, height: 700 })
     await page.waitForFunction(() => window.sales.width() < 330)

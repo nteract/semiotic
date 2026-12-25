@@ -39,6 +39,7 @@ export class StaticChartComponent implements OnDestroy {
   private readonly live = viewChild.required<ElementRef<HTMLDivElement>>("live")
   private readonly server = viewChild.required<ElementRef<HTMLDivElement>>("server")
   private detach?: MountedChart
+  private keys = new Set<string>()
   // The request the mounted chart was last given, and the one a failed mount was given.
   private given?: StaticChartInputs["request"]
   private failedWith: unknown
@@ -64,6 +65,7 @@ export class StaticChartComponent implements OnDestroy {
         const request = this.request()
         this.detach?.()
         this.given = request
+        this.keys = new Set(Object.keys(request))
         this.failedWith = undefined
         this.detach = mountChart(live, request, { source, renderer, animation: this.animation(), animationSource: this.animationSource(), fallbackElement,
           ...this.words(), ...liveOptions(this.words, state => this.chartState.emit(state)),
@@ -89,7 +91,7 @@ export class StaticChartComponent implements OnDestroy {
           if (valueKey(request) !== this.failedWith) this.mount.update(count => count + 1)
           return
         }
-        const answer = chart.update(replacing(before, request))
+        const answer = chart.update(replacing(this.keys, request))
         if (answer === this.answered) return
         this.answered = answer
         answer.catch(error => {

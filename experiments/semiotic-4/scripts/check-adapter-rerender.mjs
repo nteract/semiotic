@@ -168,13 +168,19 @@ try {
     "StaticChart given a changed request")
   assert.equal(await page.locator("[data-static-live] tbody tr").count(), 4)
   // A refused request is reported and leaves the chart showing the last good one.
-  await show("static", { request: { ...line, plot: { width: -5, height: 10 } } })
+  const { title, ...untitled } = line
+  await show("static", { request: { ...untitled, plot: { width: -5, height: 10 } } })
   await page.waitForFunction(() => window.harness.log.some(entry => entry[0] === "error"))
   await rerender(2)
   const refused = await report(staticParts)
   assert.equal(refused.log.filter(entry => entry[0] === "error").length, 1, "a refused request is reported once, not on every render")
   assert.equal(refused.same.table && refused.same.plot, true)
   assert.equal(await page.locator("[data-static-live] tbody tr").count(), 4)
+  const caption = page.locator("[data-static-live] caption")
+  assert.ok((await caption.textContent()).includes(title))
+  await show("static", { request: untitled })
+  await page.waitForFunction(() => document.querySelectorAll("[data-static-live] tbody tr").length === 3)
+  assert.ok(!(await caption.textContent()).includes(title), "a successful replacement clears a title omitted by the refused request")
 
   // ---- StaticChart: a chart that cannot be mounted reports once and retries only for a different request.
   await show("static", { request: line, source: "./missing-engine.wasm" })

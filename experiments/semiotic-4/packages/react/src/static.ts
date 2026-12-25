@@ -18,6 +18,7 @@ export function StaticChart({ request, fallback, source, renderer, animation, an
   const callbacks = useRef({ onChartChange, onChartError, onChartState, tooltip })
   useEffect(() => { callbacks.current = { onChartChange, onChartError, onChartState, tooltip } })
   const optionKey = optionShape({ tooltip })
+  const keys = useRef(new Set<string>())
   // The request the mounted chart was last given, and the one a failed mount was given.
   const given = useRef(request)
   const failedWith = useRef<unknown>(undefined)
@@ -28,6 +29,7 @@ export function StaticChart({ request, fallback, source, renderer, animation, an
   useEffect(() => {
     if (!live.current || !server.current) return
     given.current = request
+    keys.current = new Set(Object.keys(request))
     failedWith.current = undefined
     const chart = mountChart(live.current, request, { source, renderer, animation, animationSource, fallbackElement: server.current,
       tooltip, ...liveOptions(() => callbacks.current, state => callbacks.current.onChartState?.(state)),
@@ -51,7 +53,7 @@ export function StaticChart({ request, fallback, source, renderer, animation, an
       if (valueKey(request) !== failedWith.current) remount(count => count + 1)
       return
     }
-    const answer = chart.update(replacing(before, request))
+    const answer = chart.update(replacing(keys.current, request))
     if (answer === answered.current) return
     answered.current = answer
     answer.catch(error => {

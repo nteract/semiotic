@@ -1,7 +1,7 @@
 // One number is read with its unit, what it is compared with and how far it
 // is from its goal. Which direction is better is the author's to say: a
 // change is colored only when the request states it.
-import { spanFraction } from "./span-fraction.mjs"
+import { spanFraction } from "@semiotic-experiment/host-core/core/span.js"
 
 /** The most threshold zones one value is read against. */
 const MAX_THRESHOLDS = 32

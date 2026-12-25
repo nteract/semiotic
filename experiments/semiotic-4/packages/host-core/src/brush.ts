@@ -5,7 +5,7 @@
 // click still selects one.
 
 import { pair, type BrushSetting, type BrushSpan } from "./brush-setting.js"
-import { clamp, fit } from "./span.js"
+import { clamp, fit, spanFraction, spanStep, spanValue } from "./span.js"
 
 export { readBrush, type BrushSetting, type BrushSpan } from "./brush-setting.js"
 export type BrushDimension = "x" | "y"
@@ -132,7 +132,7 @@ export function openBrush(ground: BrushGround, opening: BrushOpening): OpenBrush
     const kept = set(dim).snap ?? Boolean(axis.grid), pace = kept ? axis.grid?.step ?? set(dim).step : undefined
     // Never narrower than a pixel of the plot, so an end can always be picked up, nor than a step that ends are kept on.
     return { lo, hi, from, to, pace, origin: kept && axis.grid ? axis.grid.start : 0, bins: kept && Boolean(axis.grid),
-      least: Math.min(hi - lo, Math.max(set(dim).minSpan ?? 0, pace ?? 0, (hi - lo) / Math.abs(to - from))) }
+      least: Math.min(hi - lo, Math.max(set(dim).minSpan ?? 0, pace ?? 0, spanStep(lo, hi, Math.abs(to - from)))) }
   }
   /** Every axis the brush runs along, or nothing while the chart has lost one of them. */
   function tracks(): Tracks | undefined {
@@ -144,8 +144,8 @@ export function openBrush(ground: BrushGround, opening: BrushOpening): OpenBrush
     }
     return found
   }
-  const at = (k: Track, value: number) => k.from + (k.to - k.from) * ((value - k.lo) / (k.hi - k.lo))
-  const valueAt = (k: Track, pixel: number) => k.lo + (pixel - k.from) / (k.to - k.from) * (k.hi - k.lo)
+  const at = (k: Track, value: number) => k.from + (k.to - k.from) * spanFraction(value, k.lo, k.hi)
+  const valueAt = (k: Track, pixel: number) => spanValue(k.lo, k.hi, (pixel - k.from) / (k.to - k.from))
   const spans = (make: (dim: BrushDimension) => BrushSpan) => Object.fromEntries(dims.map(dim => [dim, make(dim)])) as Spans
   const copy = (span: Spans | null) => span && spans(dim => [span[dim][0], span[dim][1]])
   const same = (a: Spans | null, b: Spans | null) => a === b || Boolean(a && b) && dims.every(dim => a![dim][0] === b![dim][0] && a![dim][1] === b![dim][1])
@@ -279,7 +279,7 @@ export function openBrush(ground: BrushGround, opening: BrushOpening): OpenBrush
     }
     if (!both) {
       const dim = dims[0], k = t[dim], a = clamp(all[dim][0], k.lo, k.hi), b = clamp(all[dim][1], k.lo, k.hi)
-      say(box, k.lo, k.hi - (b - a), a, (current ? "" : "Everything, ") + word(dim, a) + " to " + word(dim, b))
+      say(box, k.lo, Number.isFinite(b - a) ? k.hi - (b - a) : a + (k.hi - b), a, (current ? "" : "Everything, ") + word(dim, a) + " to " + word(dim, b))
     }
   }
   /** Take a new extent from a reader. Says whether it differs from the last one. */
@@ -422,8 +422,8 @@ export function openBrush(ground: BrushGround, opening: BrushOpening): OpenBrush
     if (!t || !part || node.getAttribute("role") !== "slider" || event.altKey || event.ctrlKey || event.metaKey) return
     const [dim, side] = (part === "range" ? [dims[0], "range"] : part.split("-")) as [BrushDimension, "start" | "end" | "range"]
     const k = t[dim], { lo, hi, least } = k, all = shown(t), a = clamp(all[dim][0], lo, hi), b = clamp(all[dim][1], lo, hi)
-    const width = b - a, middle = (a + b) / 2
-    const small = set(dim).step ?? k.pace ?? (hi - lo) / 20, large = set(dim).largeStep ?? (hi - lo) / 5
+    const width = b - a, middle = a / 2 + b / 2
+    const small = set(dim).step ?? k.pace ?? spanStep(lo, hi, 20), large = set(dim).largeStep ?? spanStep(lo, hi, 5)
     const way = ({ ArrowLeft: -1, ArrowDown: -1, PageDown: -1, ArrowRight: 1, ArrowUp: 1, PageUp: 1 } as Record<string, number>)[event.key]
     const by = way * (event.shiftKey || event.key.startsWith("Page") ? large : small)
     const sized = (size: number) => fit([near(k, middle - size / 2), near(k, middle - size / 2) + size], lo, hi, least)

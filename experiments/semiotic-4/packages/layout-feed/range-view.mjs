@@ -3,7 +3,7 @@
 // range in the units of x, and the detail holds the readings inside that range.
 // The range is one pair of numbers, so both charts and the application agree.
 
-import { clamp, fit } from "@semiotic-experiment/host-core/core/span.js"
+import { clamp, fit, spanFraction, spanStep, spanValue } from "@semiotic-experiment/host-core/core/span.js"
 
 /** The most readings one range view prepares. */
 const MAX_READINGS = 5000
@@ -159,7 +159,7 @@ export function rangeView(options) {
     const from = scene.scales.x(lo), to = scene.scales.x(hi)
     // Never narrower than a pixel of the overview, so an end can always be picked up, nor than a step that ends are kept on.
     return { lo, hi, from, to, xs: scene.xs, plot: scene.plot,
-      least: Math.min(hi - lo, Math.max(minSpan, snap ? step : 0, (hi - lo) / (to - from))) }
+      least: Math.min(hi - lo, Math.max(minSpan, snap ? step : 0, spanStep(lo, hi, to - from))) }
   }
 
   function control(chart, given = {}) {
@@ -228,7 +228,7 @@ export function rangeView(options) {
         current = current[1] < t.lo || current[0] > t.hi ? null : fit([Math.max(current[0], t.lo), Math.min(current[1], t.hi)], t.lo, t.hi, t.least)
         if (current && whole(current, t.lo, t.hi)) current = null
       }
-      const [a, b] = shown(t), at = value => t.from + (t.to - t.from) * ((value - t.lo) / (t.hi - t.lo))
+      const [a, b] = shown(t), at = value => t.from + (t.to - t.from) * spanFraction(value, t.lo, t.hi)
       const left = at(a), right = at(b), wide = Math.max(1, right - left)
       // The overview can be drawn smaller than its plot. An end stays as wide to a finger.
       const scale = parseFloat(layer.parentElement?.style.width) / t.plot.width
@@ -249,7 +249,7 @@ export function rangeView(options) {
       const words = (current ? "" : "Everything, ") + format(a) + " to " + format(b) + ", " + count + (count === 1 ? " reading" : " readings")
       say(ends[0], t.lo, b - t.least, a, format(a))
       say(ends[1], a + t.least, t.hi, b, format(b))
-      say(box, t.lo, t.hi - (b - a), a, words)
+      say(box, t.lo, Number.isFinite(b - a) ? t.hi - (b - a) : a + (t.hi - b), a, words)
     }
     const meta = (source, t) => {
       const [a, b] = shown(t)
@@ -267,7 +267,7 @@ export function rangeView(options) {
     const valueAt = (event, t) => {
       const rect = group.getBoundingClientRect()
       const px = rect.width > 0 ? (event.clientX - rect.left) / rect.width * t.plot.width : t.from
-      return clamp(t.lo + (px - t.from) / (t.to - t.from) * (t.hi - t.lo), t.lo, t.hi)
+      return clamp(spanValue(t.lo, t.hi, (px - t.from) / (t.to - t.from)), t.lo, t.hi)
     }
     function down(event) {
       const t = track()
@@ -321,8 +321,8 @@ export function rangeView(options) {
     function pressed(event) {
       const part = event.target.dataset?.rangePart, t = track()
       if (!t || !["start", "range", "end"].includes(part) || event.altKey || event.ctrlKey || event.metaKey) return
-      const [a, b] = shown(t), { lo, hi, least } = t, width = b - a, middle = (a + b) / 2
-      const small = step ?? (hi - lo) / 20, large = largeStep ?? (hi - lo) / 5
+      const [a, b] = shown(t), { lo, hi, least } = t, width = b - a, middle = a / 2 + b / 2
+      const small = step ?? spanStep(lo, hi, 20), large = largeStep ?? spanStep(lo, hi, 5)
       const way = { ArrowLeft: -1, ArrowDown: -1, PageDown: -1, ArrowRight: 1, ArrowUp: 1, PageUp: 1 }[event.key]
       const by = way * (event.shiftKey || event.key.startsWith("Page") ? large : small)
       const sized = size => fit([near(middle - size / 2), near(middle - size / 2) + size], lo, hi, least)

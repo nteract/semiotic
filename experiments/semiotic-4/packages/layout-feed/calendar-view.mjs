@@ -1,7 +1,7 @@
 // A calendar places each day by its week and weekday. Which day an instant
 // falls on depends on where it is read, and a day without a reading is not a
 // day that measured zero. Both are stated here rather than guessed.
-import { spanFraction } from "./span-fraction.mjs"
+import { spanFraction } from "@semiotic-experiment/host-core/core/span.js"
 
 /** The most days one calendar covers: three years, one of them a leap year. */
 const MAX_DAYS = 1096

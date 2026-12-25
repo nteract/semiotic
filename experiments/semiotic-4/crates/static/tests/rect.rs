@@ -575,6 +575,20 @@ fn a_heatmap_lists_its_color_scale_when_asked() {
     let keyed = scale(json!(true), &view, &owner);
     let chrome = keyed["chrome"].as_str().unwrap();
     assert_eq!(legend(chrome), ["0", "1", "2", "3", "4"]);
+    for far in [f64::MAX / 2.0, -f64::MAX / 2.0] {
+        let mut extreme = source.clone();
+        extreme["capacity"] = json!(1);
+        extreme["data"] = json!([{ "x": 0, "y": 0, "v": far }]);
+        let owner = Owner::open(&extreme).unwrap();
+        let mut wide = view.clone();
+        wide["plot"] = json!({ "width": 1600, "height": 180 });
+        let shown = scale(json!(true), &wide, &owner);
+        let labels = legend(shown["chrome"].as_str().unwrap());
+        assert_eq!(labels.len(), 5);
+        assert!(labels
+            .iter()
+            .all(|label| label.parse::<f64>().unwrap().is_finite()));
+    }
     // Each stop wears the color a cell of that value has.
     assert_eq!(
         fills(&keyed),

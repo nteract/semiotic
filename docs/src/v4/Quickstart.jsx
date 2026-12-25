@@ -35,6 +35,9 @@ npx --no-install vite preview --outDir . --host 127.0.0.1 --port 4174 --strictPo
 const html = `<div id="chart"></div>
 <button id="push">Add the 08:50 reading</button>
 
+<script type="importmap">
+  { "imports": { "@semiotic-experiment/host-core/": "./packages/host-core/dist/" } }
+</script>
 <script type="module">
   import { mountScatterplot } from "./packages/browser/dist/index.js"
 

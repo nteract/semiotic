@@ -501,10 +501,17 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
       await chart.update({ ...request, rows })
       const kept = chart.state().selected
       const disabled = button.getAttribute("aria-disabled")
+      await chart.update({ data: request.rows })
+      const restored = (await chart.semanticScene()).table.rows[0].shape !== null
+      await chart.update({ rows })
+      const omitted = (await chart.semanticScene()).table.rows[0].shape === null
+      let refusal
+      try { await chart.update({ rows, data: request.rows }) } catch (error) { refusal = error.message }
       chart.dispose()
-      return { id, pressed, kept, disabled }
+      return { id, pressed, kept, disabled, restored, omitted, refusal }
     }, request)
-    assert.deepEqual(result, { id: request.rows[0].id, pressed: "true", kept: null, disabled: "true" })
+    assert.deepEqual(result, { id: request.rows[0].id, pressed: "true", kept: null, disabled: "true",
+      restored: true, omitted: true, refusal: "Supply one dataset per chart" })
   }
 
   // A request can change in place, which is what a framework re-render asks

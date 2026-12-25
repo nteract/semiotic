@@ -7,12 +7,13 @@ import type { ChartAttachment, ChartFields, ChartObserver, ChartState, MountInpu
 export { valueKey } from "./request-key.js"
 
 /**
- * The change that turns the request a chart was last given into the next one.
- * A chart's `update` lays a change over its request, so a member the next
- * request leaves out is named as absent.
+ * A framework render replaces the request, while update merges a patch.
+ * Remember the keys from this mount, including across pending or rejected
+ * requests. The last request sent may have left the prior one on screen.
  */
-export function replacing<R extends object>(before: object | undefined, next: R): R {
-  return { ...Object.fromEntries(Object.keys(before ?? {}).map(key => [key, undefined])), ...next }
+export function replacing<R extends object>(keys: Set<string>, next: R): R {
+  for (const key of Object.keys(next)) keys.add(key)
+  return { ...Object.fromEntries(Array.from(keys, key => [key, undefined])), ...next }
 }
 
 /** A chart's disposal rejects what was pending with an `AbortError`. Nobody is waiting for it. */

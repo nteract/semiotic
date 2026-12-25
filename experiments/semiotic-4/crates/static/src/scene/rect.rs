@@ -2231,7 +2231,7 @@ impl CountScene {
         } else {
             // One of the two ends is zero.
             let far = if min < 0.0 { min } else { max };
-            let mut steps = [0.0, far / 4.0, far / 2.0, far * 3.0 / 4.0, far];
+            let mut steps = [0.0, far / 4.0, far / 2.0, far * 0.75, far];
             if far < 0.0 {
                 steps.reverse()
             }

@@ -375,7 +375,9 @@ if (process.argv[2] === "--reference") {
   // Tuesday arrives after Wednesday's gap. The released chart leaves it there, so the request carries
   // that order in place of the v4 sort, which would move Tuesday before the gap.
   const late = { ...line, data: [0, 2, 4, 3, 1].map(i => line.data[i]) }
-  assert.equal(fromV3Chart("LineChart", unordered, options).sort, "x")
+  const withinRuns = { ...line, data: [1, 0, 2, 4, 3].map(i => line.data[i]) }
+  assert.equal(fromV3Chart("LineChart", withinRuns, options).sort, "x")
+  assert.equal("sort" in fromV3Chart("LineChart", unordered, options), false)
   assert.equal("sort" in fromV3Chart("LineChart", late, options), false)
   assert.deepEqual(render("LineChart", late).segments.map(segment => segment.map(point => point.id)), [["mon"], ["tue", "thu", "fri"]])
   for (const [sort, expected] of ranking) {

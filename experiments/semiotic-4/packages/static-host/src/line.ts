@@ -2,6 +2,7 @@ import { createStaticMount, type mountChart } from "./host.js"
 import type { ChartRequest, LineIngestionOptions, MountedChart, StaticFrame, StaticRequest } from "./types.js"
 import { valueKey } from "@semiotic-experiment/host-core/core/request-key.js"
 import { parseWindowDuration } from "./line-duration.js"
+import { changeRequest } from "./request-shape.js"
 
 type DataLine = Extract<ChartRequest, {chart: "line", data?: unknown, rows?: never}>
 export interface LineObservation { id?: string; [field: string]: unknown }
@@ -194,7 +195,7 @@ export function mountPath(element: HTMLElement, request: LineRequest,
           return found
         })
       }
-      await replace(() => Object.fromEntries(Object.entries({ ...current, ...captured }).filter(([, value]) => value !== undefined)) as LineRequest)
+      await replace(() => changeRequest(current, captured, true))
       return diagnostics()
     },
     async setData(rows: readonly LineObservation[], options?: { newStream?: boolean }) {

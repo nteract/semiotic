@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process"
 import { writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { join } from "node:path"
-import { fit } from "../packages/host-core/dist/core/span.js"
+import { fit, spanFraction, spanStep, spanValue } from "../packages/host-core/dist/core/span.js"
 import { createLinkedSelection } from "../packages/stream-primitives/linked.mjs"
 import { chartFeedRequest, furnishedCharts, recordCharts } from "./chart-feed-requests.mjs"
 import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
@@ -23,6 +23,11 @@ const extras = [["static-host", staticHost], ["scatter-host", scatterHost]].map(
 assert.deepEqual([fit([2, 9], 0, 10, 1, "start"), fit([9.5, 9], 0, 10, 1, "start"), fit([3, 12], 0, 10, 1, "end"), fit([3, 3], 0, 10, 1, "end"),
   fit([8, 12], 0, 10, 1), fit([-3, 1], 0, 10, 1), fit([4, 4], 0, 10, 2), fit([-5, 50], 0, 10, 1)],
 [[2, 9], [8, 9], [3, 10], [3, 4], [6, 10], [0, 4], [4, 6], [0, 10]])
+const limit = 2 ** 1023
+assert.deepEqual(fit([-limit, limit], -limit, limit, 0), [-limit, limit])
+assert.deepEqual(fit([-1.5 * limit, limit], -limit, limit, 0), [-limit, limit])
+assert.deepEqual(fit([-1.5 * limit, limit], -limit, 1.5 * limit, 0), [-limit, 1.5 * limit])
+assert.deepEqual([spanFraction(0, -limit, limit), spanValue(-limit, limit, 0.5), spanStep(-limit, limit, 4)], [0.5, 0, limit / 2])
 
 // What a chart reports as brushed is what a linked selection takes as a clause: one interval for each field.
 const orders = [{ day: 1, amount: 4 }, { day: 2, amount: 9 }, { day: 3, amount: 2 }, { day: 4, amount: 7 }]

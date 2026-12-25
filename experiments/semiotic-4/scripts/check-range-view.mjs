@@ -23,6 +23,10 @@ function orders(first = 1, last = 120) {
 }
 const options = { x: "day", y: "orders", series: "region", id: "key", range: [40, 75], step: 1, snap: true }
 const view = rangeView({ data: orders(), ...options })
+const extreme = { data: [{ t: -1e308, v: 1 }, { t: 1e308, v: 2 }], x: "t", y: "v" }
+const full = rangeView({ ...extreme, range: [-1e308, 1e308] })
+assert.deepEqual(full.range, rangeView(extreme).range)
+assert.deepEqual(full.rows().map(row => row.y), [1, 2])
 
 // Readings come in order along x, each on its line, and a reading that was not taken breaks the line.
 assert.deepEqual([view.mount, view.kind, view.extent, view.range], ["mountPlot", "plot", [1, 120], [40, 75]])
