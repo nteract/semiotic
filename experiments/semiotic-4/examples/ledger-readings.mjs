@@ -3,7 +3,7 @@ import { ledgerTotals } from "./ledger-totals.mjs"
 import { explainTotalChange } from "../packages/communication/total-change.mjs"
 import { regionalOrders } from "./regional-orders.mjs"
 
-function ledger(id, left, right, unit, limit, rows) {
+export function ledger(id, left, right, unit, limit, rows) {
   function snapshot(stage, revision) {
     const { trace, barRows } = ledgerTotals(rows(stage === "after"), { revision, unit })
     const request = {

@@ -29,6 +29,7 @@
           <option value="">Choose a pass</option>
           <option value="phone">Physical phone</option>
           <option value="speech">Screen reader with participant</option>
+          <option value="author">Dashboard author</option>
           <option value="return">Later visit</option>
         </select>
       </label>
@@ -39,14 +40,33 @@
         <textarea name="setup" required rows="2"></textarea>
       </label>
     </fieldset>
+    <section id="reader">
     <h2>First reading</h2>
+    <label>First answer against the reading key
+      <select name="accuracy">
+        <option>Unscored</option><option>Correct</option><option>Incorrect</option><option>No answer</option>
+      </select>
+    </label>
+    <fieldset id="later" hidden disabled>
+      <legend>Recall before reopening the chart</legend>
+      <label>Minutes since first visit, if known <input name="minutes" type="number" min="0.01" step="any"></label>
+    </fieldset>
+    <fieldset id="memory" hidden disabled>
+      <legend>Device memory, if measured</legend>
+      <label>Peak in MiB <input name="peak" type="number" min="0.01" step="any"></label>
+      <label>Measurement tool, process scope, workload and sampling interval
+        <textarea name="method" rows="2"></textarea>
+      </label>
+    </fieldset>
     <p>On a return visit, ask before reopening the chart. Note the time since the first visit.</p>
     <button id="timer" type="button">Start first answer timer</button>
     <label>Seconds to first answer <input type="number" min="0" step="any" name="seconds"></label>
     <label>Confidence from 1 to 5 <input type="number" min="1" max="5" name="confidence"></label>
+    </section>
     <h2>Observations</h2>
     <p>Keep the first answer, where it came from, help given and corrections. For speech, quote the words heard or note silence and repetition. For touch, describe gestures and barriers.</p>
     <div id="tasks"></div>
+    <div id="author" hidden></div>
     <label>Follow-up and reasons for any skipped steps <textarea name="followUp" rows="3"></textarea></label>
     <button type="submit">Download notes</button>
     <p role="status"></p>
@@ -77,8 +97,15 @@
     transfer: "Trace a different total and explain the relationships",
     delivery: "Library delivery challenge and any revised answer"
   }
-  const list = document.getElementById("tasks")
-  for (const [id, prompt] of Object.entries(tasks)) {
+  const authorTasks = {
+    install: "Install the five private packages in a clean app",
+    defaults: "Explain the renderer, currency and missing amounts",
+    conversion: "Convert repeated categories and diagnose a formatter callback",
+    recovery: "Check fallback and correction after a failed load",
+    removal: "Remove v3, reinstall and verify the download"
+  }
+  for (const [id, prompt] of Object.entries({ ...tasks, ...authorTasks })) {
+    const list = document.getElementById(id in authorTasks ? "author" : "tasks")
     const group = document.createElement("fieldset")
     group.innerHTML = `<legend>${prompt}</legend>
       <label>Outcome<select name="${id}">
@@ -90,15 +117,39 @@
     list.append(group)
   }
 
+  function choosePass() {
+    const pass = form.elements.pass.value
+    for (const [id, show] of Object.entries({ reader: pass !== "author", tasks: pass !== "author",
+      author: pass === "author", later: pass === "return", memory: pass === "phone" })) {
+      const section = document.getElementById(id)
+      section.hidden = !show
+      if (section.tagName === "FIELDSET") section.disabled = !show
+      for (const input of section.querySelectorAll("input,textarea,select")) input.disabled = !show
+    }
+  }
+  function validateScore() {
+    const untested = form.elements.reading.value === "Untested"
+    form.elements.accuracy.setCustomValidity(untested && form.elements.accuracy.value !== "Unscored"
+      ? "Record an outcome for the first reading before scoring it." : "")
+  }
+  form.elements.reading.addEventListener("change", validateScore)
+  form.elements.accuracy.onchange = validateScore
+  form.elements.pass.onchange = choosePass
+  form.elements.peak.oninput = () => { form.elements.method.required = !!form.elements.peak.value }
+  choosePass()
+
   form.onsubmit = event => {
     event.preventDefault()
     const data = Object.fromEntries(new FormData(form))
-    const observations = Object.keys(tasks).map(task => ({
+    const observations = Object.keys(data.pass === "author" ? authorTasks : tasks).map(task => ({
       task, outcome: data[task], notes: data[task + "Notes"]
     }))
     const { code, pass, build, setup, seconds, confidence, followUp } = data
     const record = { code, pass, build, setup, savedAt: new Date().toISOString(),
       seconds: seconds ? Number(seconds) : null, confidence: confidence ? Number(confidence) : null,
+      ...(pass !== "author" && { accuracy: data.accuracy }),
+      ...(pass === "return" && data.minutes && { minutes: Number(data.minutes) }),
+      ...(pass === "phone" && data.peak && { peakMiB: Number(data.peak), method: data.method }),
       observations, followUp }
     const link = document.createElement("a")
     link.href = URL.createObjectURL(new Blob([JSON.stringify(record, null, 2)], { type: "application/json" }))

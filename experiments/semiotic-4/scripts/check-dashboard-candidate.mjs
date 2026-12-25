@@ -6,10 +6,11 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { isDeepStrictEqual } from "node:util"
 
-const [directory] = process.argv.slice(2)
-assert.ok(directory, "Pass the regional-upgrade/packages directory")
-const root = resolve(directory)
+const [directory, flag, previous, ...extra] = process.argv.slice(2)
+assert.ok(directory && !extra.length && (flag === undefined || (["--from", "--from-legacy"].includes(flag) && previous)),
+  "Pass regional-upgrade/packages [--from|--from-legacy previous-upgrade/packages]")
 const entries = {
   "host-core": ["./*.js", "./motion.wasm"],
   "static-host": [".", "./engine.wasm"],
@@ -19,15 +20,36 @@ const entries = {
 }
 const names = Object.keys(entries)
 const source = "4.0.0-preview.1"
-const old = names.map(name => join(root, "semiotic-" + name + "-" + source + ".tgz"))
-assert.deepEqual((await readdir(root)).filter(file => file.endsWith(".tgz")).map(file => join(root, file)).sort(),
-  [...old].sort(), "Expected exactly the five private preview archives")
+async function archives(path) {
+  const root = resolve(path)
+  const files = names.map(name => join(root, "semiotic-" + name + "-" + source + ".tgz"))
+  assert.deepEqual((await readdir(root)).filter(file => file.endsWith(".tgz")).map(file => join(root, file)).sort(),
+    [...files].sort(), "Expected exactly the five private preview archives")
+  return files
+}
+const current = await archives(directory)
+const old = previous ? await archives(previous) : current
+if (previous) {
+  // The two private builds share a version. Ignore tar headers, timestamps,
+  // declarations and manifest renumbering when identifying a runtime change.
+  function runtime(files, name) {
+    const archive = files[names.indexOf(name)]
+    const members = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split("\n")
+      .filter(member => /^package\/dist\/.*\.(m?js|wasm)$/.test(member)).sort()
+    assert.ok(members.length, "Missing runtime in " + name)
+    return members.map(member => [member, execFileSync("tar", ["-xOzf", archive, member],
+      { maxBuffer: 32 * 1024 ** 2 })])
+  }
+  const changed = names.filter(name => !isDeepStrictEqual(runtime(old, name), runtime(current, name)))
+  assert.ok(changed.length, "No runtime changed across the supplied builds")
+  console.log("Runtime changes in", changed.join(", "))
+}
 
 const work = await mkdtemp(join(tmpdir(), "semiotic4-dashboard-versions-"))
 const env = { ...process.env, npm_config_offline: "true", npm_config_ignore_scripts: "true" }
 try {
   await writeFile(join(work, "package.json"), '{"private":true}')
-  execFileSync("npm", ["install", "--omit=peer", "--no-audit", "--no-fund", ...old], { cwd: work, env })
+  execFileSync("npm", ["install", "--omit=peer", "--no-audit", "--no-fund", ...current], { cwd: work, env })
   const versions = names.map((_, index) => "4.0.0-preview." + (index + 2))
   const next = []
   for (const [i, name] of names.entries()) {
@@ -57,7 +79,7 @@ try {
   }
   const inputs = files => ["react", "migrate", "static-host", "scatter-host"].map(name => files[names.indexOf(name)])
   execFileSync(process.execPath, [fileURLToPath(new URL("./check-v3-upgrade.mjs", import.meta.url)),
-    "--packages", ...inputs(next), "--from", ...inputs(old)], { env, stdio: "inherit" })
+    "--packages", ...inputs(next), flag ?? "--from", ...inputs(old)], { env, stdio: "inherit" })
   console.log("Verified private dashboard entries and temporary versions", versions.join(", "))
 } finally {
   await rm(work, { recursive: true, force: true })

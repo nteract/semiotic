@@ -112,14 +112,23 @@ export function repeatSolve(control: Control, trial: number, index: number) {
   return control === "doubleSolve" || (control === "sparse" && index % sparseStride === sparseOffset(trial))
 }
 
-const isolatedIds = ["chart/grouped-bar", "chart/stacked-bar"]
-const delayed = (id: string, expanded: boolean) => id === "chart/grouped-bar" && expanded
+// Each process tests one delayed snapshot, its other state and a neighboring fixture.
+export const probes = {
+  isolated: { target: "chart/grouped-bar", expanded: true, neighbor: "chart/stacked-bar" },
+  distribution: { target: "chart/violin", expanded: false, neighbor: "chart/box" },
+  layout: { target: "matrix", expanded: true, neighbor: "treemap" }
+}
+type Probe = keyof typeof probes
+export const probeNames = Object.keys(probes) as Probe[]
+export const modes = [...controls, ...probeNames]
+type Mode = Control | Probe
 
-export function measure(dir: string, trial: number, mode: Control | "isolated", candidateFirst: boolean) {
+export function measure(dir: string, trial: number, mode: Mode, candidateFirst: boolean) {
   const { expandedFirst } = order(trial)
   const engines = [chartSolver(dir), chartSolver(dir)]
   return fixtures.flatMap(({ id, family, input, inspectChart, control }) => {
-    if (mode === "isolated" && !isolatedIds.includes(id)) return []
+    const probe = Object.hasOwn(probes, mode) ? probes[mode as Probe] : null
+    if (probe && id !== probe.target && id !== probe.neighbor) return []
     const schedule = sampling(family, control)
     const frames = [expandedFirst, !expandedFirst]
     const inputs = frames.map(input)
@@ -147,7 +156,7 @@ export function measure(dir: string, trial: number, mode: Control | "isolated", 
             const side = (i + k + Number(candidateFirst)) % 2
             const solve = runs[side][fi]
             let ns = solve(expected[fi]) as number
-            const behavior = mode === "isolated" ? (delayed(id, frames[fi]) ? "sparse" : "same") : mode
+            const behavior = probe ? (id === probe.target && frames[fi] === probe.expanded ? "sparse" : "same") : mode as Control
             if (side === 1 && repeatSolve(behavior, trial, i)) {
               ns += solve(expected[fi]) as number
               if (timed) repeated[fi]++
@@ -186,7 +195,7 @@ export type Pair = ReturnType<typeof order> & {
   rounds: ({ candidateFirst: boolean } & Record<Control, Result>)[]
 }
 
-export type Trial = Omit<Pair, "rounds"> & { rounds: (Pair["rounds"][number] & { isolated: Result })[] }
+export type Trial = Omit<Pair, "rounds"> & { rounds: (Pair["rounds"][number] & Record<Probe, Result>)[] }
 
 // Uniform slowdowns calculated from the unchanged samples. Scaling every call
 // scales p50 and p99 alike, so these need no extra runs and share their noise.
@@ -294,53 +303,66 @@ export function summarize(pairs: Pair[]) {
     sparseStride, medianFlags, sides, matched, slowdowns: calculated, runs, rows }
 }
 
-// Preserve the original full-sweep comparison above. Each new trial also
-// runs both bar fixtures in a fresh process with just one delayed snapshot.
+// An exploratory warning. A trial counts once only if the same frame
+// crosses the cutoff in both orders. A second trial must independently agree.
+export function frequent(frame: Pick<Result[number], "samples" | "aboveBaseP99">) {
+  return frame.aboveBaseP99.candidate * 200 > frame.samples * 3
+}
+
 export function confirmationReport(trials: Trial[]) {
   const summary = summarize(trials)
   const gated = summary.rows.filter(row => row.gated)
-  const bars = gated.filter(row => isolatedIds.includes(row.id))
-  assert.equal(bars.length, 4)
-  const targetRow = bars.find(row => delayed(row.id, row.expanded))!
   const ranks = new Map(summary.rows.map(row => [row.id + "/" + row.expanded, row.percentile]))
-  const runs = trials.flatMap(pair => pair.rounds.map(round => {
+  for (const pair of trials) for (const round of pair.rounds)
     for (const mode of controls) for (const frame of round[mode])
       checkFrequency(frame, ranks.get(frame.id + "/" + frame.expanded)!)
-    assert.ok(Array.isArray(round.isolated) && round.isolated.length === bars.length, "Incomplete isolated run")
-    const hits = new Set<string>()
-    for (const row of bars) {
-      const frame = round.isolated.find(f => f.id === row.id && f.expanded === row.expanded)
-      assert.ok(frame, "Missing isolated snapshot")
-      assert.equal(frame.input, row.input)
-      assert.equal(frame.output, row.output)
-      assert.equal(frame.samples, row.samplesPerFrame)
-      checkFrequency(frame, row.percentile)
-      const target = delayed(row.id, row.expanded)
-      assert.equal(frame.repeated, target ? Math.ceil((frame.samples - sparseOffset(pair.trial)) / sparseStride) : 0)
-      for (const { p50, p99 } of [frame.base, frame.candidate])
-        assert.ok(Number.isSafeInteger(p50) && Number.isSafeInteger(p99) && p50 > 0 && p99 >= p50)
-      if (frame.candidate.p99 > frame.base.p99 * row.allowance) hits.add(row.id + "/" + row.expanded)
-    }
-    const found = hits.delete(targetRow.id + "/" + targetRow.expanded)
-    const target = (frames: Result) => frames.find(f => delayed(f.id, f.expanded))!
-    const same = target(round.same)
-    const isolated = target(round.isolated)
-    return { trial: pair.trial, candidateFirst: round.candidateFirst, found, unrelated: [...hits],
-      samples: isolated.samples, same: same.aboveBaseP99, isolated: isolated.aboveBaseP99 }
-  }))
 
-  // One vote per fixture, snapshot and runner. Reversing the order on a
-  // single machine cannot turn its vote into independent confirmation.
-  function votes(mode: Control | "isolated") {
-    return (mode === "isolated" ? bars : gated).map(({ id, expanded, allowance }) => {
-      const flagged = trials.filter(pair => pair.rounds.some(round => {
-        const frame = round[mode].find(f => f.id === id && f.expanded === expanded)!
-        return frame.candidate.p99 > frame.base.p99 * allowance
-      })).map(pair => pair.trial)
-      return { id, expanded, flagged }
+  function votes(mode: Mode, rows = gated) {
+    return rows.map(({ id, expanded, allowance }) => {
+      const flagged = [], repeated = []
+      for (const pair of trials) {
+        const frames = pair.rounds.map(round => round[mode].find(f => f.id === id && f.expanded === expanded)!)
+        if (frames.some(f => f.candidate.p99 > f.base.p99 * allowance)) flagged.push(pair.trial)
+        if (frames.every(frequent)) repeated.push(pair.trial)
+      }
+      return { id, expanded, flagged, repeated }
     })
   }
+
+  function isolation(mode: Probe) {
+    const { target, expanded, neighbor } = probes[mode]
+    const rows = gated.filter(row => row.id === target || row.id === neighbor)
+    assert.equal(rows.length, 4)
+    const runs = trials.flatMap(pair => pair.rounds.map(round => {
+      assert.ok(Array.isArray(round[mode]) && round[mode].length === rows.length, "Incomplete isolated run " + mode)
+      const hits = new Set<string>()
+      for (const row of rows) {
+        const frame = round[mode].find(f => f.id === row.id && f.expanded === row.expanded)
+        assert.ok(frame, "Missing isolated snapshot")
+        assert.equal(frame.input, row.input)
+        assert.equal(frame.output, row.output)
+        assert.equal(frame.samples, row.samplesPerFrame)
+        checkFrequency(frame, row.percentile)
+        const delayed = row.id === target && row.expanded === expanded
+        assert.equal(frame.repeated, delayed ? Math.ceil((frame.samples - sparseOffset(pair.trial)) / sparseStride) : 0)
+        for (const { p50, p99 } of [frame.base, frame.candidate])
+          assert.ok(Number.isSafeInteger(p50) && Number.isSafeInteger(p99) && p50 > 0 && p99 >= p50)
+        if (frame.candidate.p99 > frame.base.p99 * row.allowance) hits.add(row.id + "/" + row.expanded)
+      }
+      const found = hits.delete(target + "/" + expanded)
+      const snapshot = (frames: Result) => frames.find(f => f.id === target && f.expanded === expanded)!
+      const same = snapshot(round.same)
+      const isolated = snapshot(round[mode])
+      return { trial: pair.trial, candidateFirst: round.candidateFirst, found, unrelated: [...hits],
+        samples: isolated.samples, same: same.aboveBaseP99, isolated: isolated.aboveBaseP99 }
+    }))
+    return { id: target, expanded, runs, votes: votes(mode, rows) }
+  }
+
+  const isolated = isolation("isolated")
+  const experiments = [isolated, isolation("distribution"), isolation("layout")]
+  // Retain the historical ratio counts (either order) separately from frequency.
   const confirmation = { same: votes("same"), sparse: votes("sparse"), doubleSolve: votes("doubleSolve"),
-    isolated: votes("isolated") }
-  return { ...summary, confirmation, isolated: { id: targetRow.id, expanded: targetRow.expanded, runs } }
+    isolated: isolated.votes.map(({ id, expanded, flagged }) => ({ id, expanded, flagged })) }
+  return { ...summary, confirmation, isolated, experiments }
 }

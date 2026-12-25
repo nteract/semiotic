@@ -1,0 +1,928 @@
+{
+  "metadata": {
+    "modelId": "qwen3-vl-8b-instruct-q4-k-m",
+    "clientVersion": "llama.cpp-b13712",
+    "fixtureRevision": "6bb0c7e7ea300e66709c043975b8dabe75b2b614ba8a900f4be396fc0503b7e5",
+    "date": "2026-12-25",
+    "sha256": {
+      "rides-before.png": "4c25a4fc141b15256a00fb1f4c5a2fec3aa0b7e8a28f479ac22e02b798d4578b",
+      "rides-after.png": "2ee2f1730b412c717e7a44135074b28fbc4a23348a456bb2843d807a2593202e",
+      "crates-before.png": "e0820527a8e997a3717bbad5c0a89a5702752eb445f63501587771e0a442e35d",
+      "crates-after.png": "f4025c309c0630309aefdfcc2027398d0d455b90554bf02774819bc308ce78d3"
+    },
+    "temperature": 0,
+    "seed": 42,
+    "maxTokens": 1024,
+    "variant": "examples",
+    "instruction": "Use only the supplied observations. Answer with an exact category name, a JSON number, an exact ID, or null if the evidence is insufficient. Return a JSON object with answer and a citations array. Cite each relevant total as stage/category and each relevant record as stage/ID. Use lowercase before or after for stage. For comparisons cite both sides. For a changed ID cite that record in both versions. For null cite nothing.\nFictional examples of the format only. A winner before: {\"answer\":\"Elm\",\"citations\":[\"before/Elm\",\"before/Ash\"]}. A change in the gap: {\"answer\":9,\"citations\":[\"before/Elm\",\"before/Ash\",\"after/Elm\",\"after/Ash\"]}. A changed record: {\"answer\":\"R8\",\"citations\":[\"before/R8\",\"after/R8\"]}. Insufficient evidence: {\"answer\":null,\"citations\":[]}."
+  },
+  "responses": [
+    {
+      "fixtureId": "rides/before-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "West",
+          "citations": [
+            "before/West"
+          ]
+        }
+      ],
+      "milliseconds": 7293,
+      "usage": {
+        "completion_tokens": 24,
+        "prompt_tokens": 1241,
+        "total_tokens": 1265,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/before-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "West",
+          "citations": [
+            "before/West",
+            "before/East"
+          ]
+        }
+      ],
+      "milliseconds": 7622,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 1322,
+        "total_tokens": 1352,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/before-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "West",
+          "citations": [
+            "before/West"
+          ]
+        }
+      ],
+      "milliseconds": 1890,
+      "usage": {
+        "completion_tokens": 24,
+        "prompt_tokens": 283,
+        "total_tokens": 307,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/before-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 29,
+          "citations": [
+            "before/West",
+            "before/East"
+          ]
+        }
+      ],
+      "milliseconds": 7415,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 1245,
+        "total_tokens": 1276,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/before-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 29,
+          "citations": [
+            "before/West",
+            "before/East"
+          ]
+        }
+      ],
+      "milliseconds": 7686,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 1326,
+        "total_tokens": 1357,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/before-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 29,
+          "citations": [
+            "before/West",
+            "before/East"
+          ]
+        }
+      ],
+      "milliseconds": 2203,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 287,
+        "total_tokens": 318,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/after-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "West",
+          "citations": [
+            "after/West"
+          ]
+        }
+      ],
+      "milliseconds": 7109,
+      "usage": {
+        "completion_tokens": 24,
+        "prompt_tokens": 1241,
+        "total_tokens": 1265,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/after-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "West",
+          "citations": [
+            "after/West",
+            "after/East"
+          ]
+        }
+      ],
+      "milliseconds": 7626,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 1321,
+        "total_tokens": 1351,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/after-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "West",
+          "citations": [
+            "after/West"
+          ]
+        }
+      ],
+      "milliseconds": 1903,
+      "usage": {
+        "completion_tokens": 24,
+        "prompt_tokens": 282,
+        "total_tokens": 306,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/after-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 16,
+          "citations": [
+            "after/West",
+            "after/East"
+          ]
+        }
+      ],
+      "milliseconds": 7405,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 1245,
+        "total_tokens": 1276,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/after-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 16,
+          "citations": [
+            "after/West",
+            "after/East"
+          ]
+        }
+      ],
+      "milliseconds": 7677,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 1325,
+        "total_tokens": 1356,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/after-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 16,
+          "citations": [
+            "after/West",
+            "after/East"
+          ]
+        }
+      ],
+      "milliseconds": 2201,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 286,
+        "total_tokens": 317,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/swing",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 13,
+          "citations": [
+            "before/West",
+            "after/West",
+            "before/East",
+            "after/East"
+          ]
+        }
+      ],
+      "milliseconds": 13610,
+      "usage": {
+        "completion_tokens": 43,
+        "prompt_tokens": 2295,
+        "total_tokens": 2338,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/swing",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 13,
+          "citations": [
+            "before/West",
+            "after/West"
+          ]
+        }
+      ],
+      "milliseconds": 13767,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 2453,
+        "total_tokens": 2484,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/swing",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 13,
+          "citations": [
+            "before/West",
+            "before/East",
+            "after/West",
+            "after/East"
+          ]
+        }
+      ],
+      "milliseconds": 3074,
+      "usage": {
+        "completion_tokens": 43,
+        "prompt_tokens": 376,
+        "total_tokens": 419,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/record",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "West",
+          "citations": [
+            "before/West",
+            "after/West"
+          ]
+        }
+      ],
+      "milliseconds": 12382,
+      "usage": {
+        "completion_tokens": 17,
+        "prompt_tokens": 2280,
+        "total_tokens": 2297,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/record",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "W2",
+          "citations": [
+            "before/W2",
+            "after/W2"
+          ]
+        }
+      ],
+      "milliseconds": 13617,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 2438,
+        "total_tokens": 2469,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/record",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "W2",
+          "citations": [
+            "before/W2",
+            "after/W2"
+          ]
+        }
+      ],
+      "milliseconds": 2501,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 361,
+        "total_tokens": 392,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/approver",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 12043,
+      "usage": {
+        "completion_tokens": 10,
+        "prompt_tokens": 2277,
+        "total_tokens": 2287,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/approver",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 12895,
+      "usage": {
+        "completion_tokens": 15,
+        "prompt_tokens": 2435,
+        "total_tokens": 2450,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "rides/approver",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 1594,
+      "usage": {
+        "completion_tokens": 10,
+        "prompt_tokens": 358,
+        "total_tokens": 368,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/before-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "Yard",
+          "citations": [
+            "before/Yard"
+          ]
+        }
+      ],
+      "milliseconds": 7128,
+      "usage": {
+        "completion_tokens": 25,
+        "prompt_tokens": 1241,
+        "total_tokens": 1266,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/before-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Yard",
+          "citations": [
+            "before/Y1",
+            "before/C7",
+            "before/Y2"
+          ]
+        }
+      ],
+      "milliseconds": 8035,
+      "usage": {
+        "completion_tokens": 37,
+        "prompt_tokens": 1348,
+        "total_tokens": 1385,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/before-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Yard",
+          "citations": [
+            "before/Pier",
+            "before/Yard"
+          ]
+        }
+      ],
+      "milliseconds": 2305,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 309,
+        "total_tokens": 340,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/before-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 14,
+          "citations": [
+            "before/Yard",
+            "before/Pier"
+          ]
+        }
+      ],
+      "milliseconds": 7393,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 1245,
+        "total_tokens": 1276,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/before-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 14,
+          "citations": [
+            "before/P1",
+            "before/Y1"
+          ]
+        }
+      ],
+      "milliseconds": 7765,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 1352,
+        "total_tokens": 1383,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/before-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 14,
+          "citations": [
+            "before/Pier",
+            "before/Yard"
+          ]
+        }
+      ],
+      "milliseconds": 2299,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 313,
+        "total_tokens": 344,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/after-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "Pier",
+          "citations": [
+            "after/Pier"
+          ]
+        }
+      ],
+      "milliseconds": 7130,
+      "usage": {
+        "completion_tokens": 25,
+        "prompt_tokens": 1241,
+        "total_tokens": 1266,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/after-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Pier",
+          "citations": [
+            "after/Pier"
+          ]
+        }
+      ],
+      "milliseconds": 7534,
+      "usage": {
+        "completion_tokens": 25,
+        "prompt_tokens": 1347,
+        "total_tokens": 1372,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/after-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Pier",
+          "citations": [
+            "after/Pier",
+            "after/Yard"
+          ]
+        }
+      ],
+      "milliseconds": 2355,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 308,
+        "total_tokens": 339,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/after-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 7,
+          "citations": [
+            "after/Pier",
+            "after/Yard"
+          ]
+        }
+      ],
+      "milliseconds": 7476,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 1245,
+        "total_tokens": 1275,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/after-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 7,
+          "citations": [
+            "after/P1",
+            "after/C7"
+          ]
+        }
+      ],
+      "milliseconds": 7874,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 1351,
+        "total_tokens": 1381,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/after-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 7,
+          "citations": [
+            "after/Pier",
+            "after/Yard"
+          ]
+        }
+      ],
+      "milliseconds": 2344,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 312,
+        "total_tokens": 342,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/swing",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 11,
+          "citations": [
+            "before/Pier",
+            "after/Pier",
+            "before/Yard",
+            "after/Yard"
+          ]
+        }
+      ],
+      "milliseconds": 13128,
+      "usage": {
+        "completion_tokens": 43,
+        "prompt_tokens": 2296,
+        "total_tokens": 2339,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/swing",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 14,
+          "citations": [
+            "before/Pier",
+            "before/Yard",
+            "after/Pier",
+            "after/Yard"
+          ]
+        }
+      ],
+      "milliseconds": 13052,
+      "usage": {
+        "completion_tokens": 43,
+        "prompt_tokens": 2507,
+        "total_tokens": 2550,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/swing",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 16,
+          "citations": [
+            "before/Pier",
+            "before/Yard",
+            "after/Pier",
+            "after/Yard"
+          ]
+        }
+      ],
+      "milliseconds": 2907,
+      "usage": {
+        "completion_tokens": 43,
+        "prompt_tokens": 430,
+        "total_tokens": 473,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/record",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 10973,
+      "usage": {
+        "completion_tokens": 10,
+        "prompt_tokens": 2280,
+        "total_tokens": 2290,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/record",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "C7",
+          "citations": [
+            "before/Y1",
+            "after/C7"
+          ]
+        }
+      ],
+      "milliseconds": 12436,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 2491,
+        "total_tokens": 2522,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/record",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "C7",
+          "citations": [
+            "before/C7",
+            "after/C7"
+          ]
+        }
+      ],
+      "milliseconds": 2358,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 414,
+        "total_tokens": 445,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/approver",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 11052,
+      "usage": {
+        "completion_tokens": 10,
+        "prompt_tokens": 2277,
+        "total_tokens": 2287,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/approver",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 11725,
+      "usage": {
+        "completion_tokens": 10,
+        "prompt_tokens": 2488,
+        "total_tokens": 2498,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "crates/approver",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 2073,
+      "usage": {
+        "completion_tokens": 10,
+        "prompt_tokens": 411,
+        "total_tokens": 421,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    }
+  ]
+}

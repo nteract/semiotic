@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { ledgerSuite, scoreLedgers } from "../../../scripts/lib/v4-ledger-eval.mjs"
+import { compareRouting, groundedSwing, ledgerSuite, scoreLedgers } from "../../../scripts/lib/v4-ledger-eval.mjs"
 
 const { queue } = ledgerSuite()
 
@@ -92,5 +92,57 @@ it("rejects incomplete, mixed, duplicate and stale runs instead of silently chan
     const input = oracle()
     mutate(input)
     expect(() => scoreLedgers(input)).toThrow()
+  }
+})
+
+it("calculates the size of the signed change from supplied records, including a lead that shrinks", () => {
+  const checked = []
+  for (const suite of [ledgerSuite(), ledgerSuite("holdout")]) {
+    for (const job of suite.queue.jobs) {
+      const result = groundedSwing(job)
+      if (!job.fixtureId.endsWith("/swing") || job.condition === "png-only") {
+        expect(result).toBeNull()
+        continue
+      }
+      checked.push(result.answer)
+      expect(result.citations).toEqual(suite.key.get(job.fixtureId).citations)
+      const shuffled = structuredClone(job)
+      shuffled.grounding[1].totals.reverse()
+      shuffled.grounding[1].records.reverse()
+      expect(groundedSwing(shuffled)).toEqual(result)
+    }
+  }
+  expect(checked).toEqual([12, 12, 16, 16, 13, 13, 21, 21])
+})
+
+it("preserves the first attempt, image-only errors and the scoring denominator", () => {
+  const input = oracle()
+  for (const row of input.responses.filter(row => row.fixtureId.endsWith("/swing"))) row.attempts[0].answer = 42
+  const original = structuredClone(input)
+  const { raw, assisted, routed } = compareRouting(input, ledgerSuite())
+  expect(input).toEqual(original)
+  expect(raw).toEqual(scoreLedgers(input))
+  expect(routed).toHaveLength(4)
+  expect(assisted.results).toHaveLength(42)
+  const wrong = report => report.results.filter(row => row.attempts[0].outcome === "incorrectClaim")
+  expect(wrong(raw)).toHaveLength(6)
+  expect(wrong(assisted).map(row => row.condition)).toEqual(["png-only", "png-only"])
+  expect(() => compareRouting(input, ledgerSuite("holdout"))).toThrow(/revision/)
+})
+
+it("refuses to silently reconcile malformed snapshots or unknown omissions", () => {
+  for (const mutate of [
+    g => g.reverse(),
+    g => g[1].revision = g[0].revision,
+    g => g[1].unit = "EUR",
+    g => g[1].totals[0].value++,
+    g => g[0].records.pop(),
+    g => g[1].records[0].omission = "filtered",
+    g => g[0].records[0].value = Number.MAX_SAFE_INTEGER + 1,
+    g => g[1].records[1].id = g[1].records[0].id,
+  ]) {
+    const job = structuredClone(queue.jobs.find(j => j.fixtureId === "orders/swing" && j.grounding))
+    mutate(job.grounding)
+    expect(() => groundedSwing(job)).toThrow()
   }
 })

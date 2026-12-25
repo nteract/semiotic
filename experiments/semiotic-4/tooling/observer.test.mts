@@ -60,3 +60,22 @@ test("the standalone command reads its own build file and does not echo malforme
     assert.equal(bad.stderr.trim(), "Cannot read session 1")
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test("counts accuracy, paired visits, measured peaks and author tasks without exposing notes", () => {
+  const author = { ...session("author"), seconds: null,
+    observations: ["install", "defaults", "conversion", "recovery", "removal"].map(task =>
+      ({ task, outcome: "Blocked", notes: "private reason" })) }
+  const phone = { ...session("phone"), accuracy: "Incorrect", peakMiB: 321, method: "private profile" }
+  const later = { ...session("return"), minutes: 130, accuracy: "Correct" }
+  const { coverage } = summarizeSessions(revision, [later, author, phone])
+  assert.equal(coverage.return.pairedWithInterval, 1)
+  assert.equal(coverage.return.firstAnswers!.Correct, 1)
+  assert.equal(coverage.phone.firstAnswers!.Incorrect, 1)
+  assert.equal(coverage.phone.measuredPeaks, 1)
+  assert.equal(coverage.author.tasks.conversion.Blocked, 1)
+  assert.doesNotMatch(JSON.stringify(coverage), /private|321|130|visitor/)
+  assert.equal(summarizeSessions(revision, [later, author]).coverage.return.pairedWithInterval, 0)
+  for (const record of [{ ...later, minutes: 0 }, { ...phone, method: " " }, { ...phone, peakMiB: -1 },
+    { ...phone, accuracy: "right" }, { ...author, accuracy: "Correct" }, session("author")])
+    assert.throws(() => summarizeSessions(revision, [record]), /Session 1/)
+})

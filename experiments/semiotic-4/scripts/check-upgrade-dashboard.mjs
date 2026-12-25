@@ -7,9 +7,12 @@ import { assertBesideTooltip } from "./packed-browser-consumer.mjs"
 import { serve } from "./serve-consumer.mjs"
 
 // Replay both delivered URLs without installing packages or rebuilding the artifact.
-const [mode, directory, ...extra] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const legacy = args.at(-1) === "--legacy"
+if (legacy) args.pop()
+const [mode, directory, ...extra] = args
 const artifact = mode === "--artifact"
-if (extra.length || (artifact ? !directory : directory || (mode && mode !== "--plain")))
+if (extra.length || (artifact ? !directory || legacy : directory || (mode && mode !== "--plain")))
   throw Error("Expected --artifact <extracted-directory>, --plain, or no arguments")
 if (!artifact) {
   // Only the disposable app may receive build configuration.
@@ -44,6 +47,17 @@ async function checkClient(url, plain) {
   page.on("pageerror", error => errors.push(error.message))
   page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()) })
   await page.goto(url)
+  if (legacy) {
+    await page.getByRole("alert").filter({ hasText: "Update the dashboard packages together and reload." }).waitFor()
+    await checkReport(page, "fallback", false)
+    await checkDownload(page, false)
+    assert.ok(await page.getByRole("button", { name: "Correct refund" }).isDisabled())
+    assert.equal(await page.locator("[data-static-live] svg, [data-link-highlights]").count(), 0)
+    assert.deepEqual(errors, [])
+    console.log(engine, plain ? "JavaScript" : "React", "identified the missing linked reading and kept the complete fallback")
+    await page.close()
+    return
+  }
   const wide = await checkReport(page, "live", false)
   await page.setViewportSize({ width: 360, height: 820 })
   const narrow = await checkReport(page, "live", false)

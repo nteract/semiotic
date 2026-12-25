@@ -10,5 +10,6 @@ export type Owners = {
   posted: NonNullable<Parameters<NonNullable<ScatterplotProps["onChartChange"]>>[0]>
 }
 
+export function reportFailure(error: unknown): string
 export function loadReport(snapshot: Snapshot, corrected: boolean, signal: AbortSignal): Promise<Report>
 export function linkReport(owners: Owners, snapshot: Snapshot, onError: (error: unknown) => void): Promise<() => void>

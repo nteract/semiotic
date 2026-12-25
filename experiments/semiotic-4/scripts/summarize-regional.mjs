@@ -2,7 +2,10 @@
 import { readFile } from "node:fs/promises"
 
 const tasks = ["reading", "locks", "correction", "filters", "details", "eviction", "transfer", "delivery"]
-const passes = ["phone", "speech", "return"]
+const authorTasks = ["install", "defaults", "conversion", "recovery", "removal"]
+const taskList = pass => pass === "author" ? authorTasks : tasks
+const passes = ["phone", "speech", "return", "author"]
+const scores = ["Correct", "Incorrect", "No answer", "Unscored"]
 const outcomes = ["Independent", "Assisted", "Blocked", "Untested"]
 const text = value => typeof value === "string" && value.trim().length > 0
 
@@ -12,7 +15,10 @@ export function summarizeSessions(revision, records) {
   const seen = new Set()
   const coverage = Object.fromEntries(passes.map(pass => [pass, {
     sessions: 0, timed: 0, confidenceRecorded: 0,
-    tasks: Object.fromEntries(tasks.map(id => [id, Object.fromEntries(outcomes.map(outcome => [outcome, 0]))]))
+    ...(pass !== "author" && { firstAnswers: Object.fromEntries(scores.map(s => [s, 0])) }),
+    ...(pass === "phone" && { measuredPeaks: 0 }),
+    ...(pass === "return" && { pairedWithInterval: 0 }),
+    tasks: Object.fromEntries(taskList(pass).map(id => [id, Object.fromEntries(outcomes.map(outcome => [outcome, 0]))]))
   }]))
   for (const [index, record] of records.entries()) {
     const invalid = reason => { throw Error("Session " + (index + 1) + " " + reason) }
@@ -31,14 +37,34 @@ export function summarizeSessions(revision, records) {
     group.sessions++
     if (seconds !== null) group.timed++
     if (confidence !== null) group.confidenceRecorded++
-    const missing = new Set(tasks)
+    const { accuracy = "Unscored", minutes, peakMiB, method } = record
+    if (pass === "author") {
+      if (record.accuracy !== undefined || seconds !== null || confidence !== null) invalid("mixes author and reader data")
+    } else {
+      if (!scores.includes(accuracy)) invalid("needs a valid first-answer assessment")
+      group.firstAnswers[accuracy]++
+    }
+    if (minutes !== undefined && (pass !== "return" || !Number.isFinite(minutes) || minutes <= 0))
+      invalid("needs a positive return interval")
+    if (peakMiB !== undefined || method !== undefined) {
+      if (pass !== "phone" || !Number.isFinite(peakMiB) || peakMiB <= 0 || !text(method))
+        invalid("needs a device peak and measurement method")
+      group.measuredPeaks++
+    }
+    const missing = new Set(taskList(pass))
     if (!Array.isArray(observations)) invalid("needs observations")
     for (const row of observations) {
       if (!missing.delete(row?.task) || !outcomes.includes(row.outcome)) invalid("has an unknown or repeated observation")
       if (row.outcome !== "Untested" && !text(row.notes)) invalid("needs notes for each tested task")
+      if (row.task === "reading" && row.outcome === "Untested" && accuracy !== "Unscored")
+        invalid("cannot score an untested reading")
       group.tasks[row.task][row.outcome]++
     }
     if (missing.size) invalid("must include untested tasks")
+  }
+  for (const { pass, code, minutes } of records) {
+    if (pass === "return" && minutes !== undefined && (seen.has(code + "/phone") || seen.has(code + "/speech")))
+      coverage.return.pairedWithInterval++
   }
   return { revision, participants: participants.size, sessions: records.length, coverage }
 }
