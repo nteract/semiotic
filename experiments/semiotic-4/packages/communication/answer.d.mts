@@ -96,7 +96,7 @@ export interface AnswerScene {
 
 export interface AnswerOwner {
   semanticScene(offset: number, limit: number): AnswerScene | Promise<AnswerScene>
-  state?(): { generation: number }
+  state?(): { generation: number; sourceRevision?: number | null }
 }
 
 export type ChartAnswerStatus = "answered" | "stale-source" | "incomplete" | "not-found" | "non-numeric" | "no-plotted-values"
@@ -132,6 +132,28 @@ export function answerChart(page: AnswerScene, request: ChartAnswerRequest): Cha
 export function observeChartAnswer(owner: AnswerOwner, request: ChartAnswerRequest, options?: {
   pageSize?: number; maxRows?: number; signal?: AbortSignal
 }): Promise<ChartAnswer>
+export interface LinkedAnswerSource {
+  reading(): {
+    readonly scope: string
+    page(view: string, offset: number, limit: number): Promise<AnswerScene | null>
+    isCurrent(): boolean
+    members(view: string, id: AnswerId): readonly AnswerId[] | undefined
+  } | null
+}
+export type LinkedAnswers<View extends string = string> =
+  | { status: "answered"; scope: string; answers: Record<View, ChartAnswer & { status: "answered" }>
+      isCurrent(): boolean
+      members(view: string, id: AnswerId): readonly AnswerId[] | undefined }
+  | { status: "stale-source"; view?: View }
+  | { status: Exclude<ChartAnswerStatus, "answered" | "stale-source">; view: View }
+/**
+ * Read the displayed revisions together. Each view has its own row budget.
+ * Tables must fit in full. A failure withholds the entire set of answers.
+ */
+export function observeLinkedAnswers<View extends string>(
+  links: LinkedAnswerSource, questions: Record<View, ChartQuestion>,
+  options?: { pageSize?: number; maxRows?: number; signal?: AbortSignal }
+): Promise<LinkedAnswers<View>>
 /**
  * `current` is the page the answer was read from. For an answer observed over
  * several pages (`coverage.observedRows` exceeds one page), pass those pages

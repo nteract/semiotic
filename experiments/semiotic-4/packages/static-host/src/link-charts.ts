@@ -2,7 +2,7 @@ import { linkViews as join, type Legend, type LinkedView, type LinkOptions as Sh
 import { loadContinuity } from "./runtime.js"
 import type { StaticWasmSource } from "./types.js"
 
-export type { CrossHighlight, Legend, LinkBrush, LinkCheckpoint, LinkedChart, LinkedLegend, LinkedView, LinkOrigin, LinkState } from "@semiotic-experiment/host-core/core/link-charts.js"
+export type { CrossHighlight, Legend, LinkBrush, LinkCheckpoint, LinkedChart, LinkedLegend, LinkedReading, LinkedView, LinkOrigin, LinkState } from "@semiotic-experiment/host-core/core/link-charts.js"
 export interface LinkOptions extends SharedOptions {
   /** Where the engine that holds the record index is loaded from. Left out, it is the packaged one. */
   source?: StaticWasmSource

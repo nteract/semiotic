@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from "react"
 import { linkCharts, loadStaticRenderer, mountChart } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
 import { ChangeReading } from "./ChangeReading.jsx"
 import { colors, money, regionalReadings } from "./regionalOrders.js"
+import { readRegionalEvidence } from "./regionalEvidence.js"
 
 const identity = id => id ? { scope: "regions", id } : null
 
@@ -58,7 +59,13 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
     }
   }
   const stop = links.subscribe(sync)
+  function suspend() {
+    updating = true
+    linked?.suspend()
+  }
   return {
+    suspend,
+    reading() { return linked?.reading() },
     clearLocks() { linked?.clearLegends() },
     checkpoint() { return linked.checkpoint() },
     previewOrder(id) { linked?.preview(id ? { view: "Orders", id } : null) },
@@ -70,7 +77,7 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
       style = next
       linked?.setStyles(next)
     },
-    async present(next) {
+    async present(next, view) {
       // Escape or pointer motion can dismiss a preview while the mark still
       // owns focus. The same reading can also have focus in its data table.
       const element = bars.ownerDocument.activeElement
@@ -78,8 +85,7 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
       const surface = chart?.highlightSurface()
       const focused = surface?.markId(element) ?? surface?.tableFocus?.read(element)
       const lost = focused && !next.tips.has(focused) ? data.tips.get(focused)?.split("\n")[0] : null
-      updating = true
-      linked?.suspend()
+      suspend()
       data = next
       await Promise.all([bar.update(fit(next.bar)), line.update(fit(next.line))])
       if (!active || data !== next) return
@@ -94,20 +100,24 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
           Boxes: { chart: details.box },
         }, { selection: false, onChange, onError, resume })
       }
-      if (linked) await linked.refresh()
-      else {
-        const group = await connecting
+      if (!linked) {
+        let group
+        try { group = await connecting } catch (error) {
+          connecting = null
+          throw error
+        }
         if (!active) return group.dispose()
         linked = group
         linked.setStyles(style)
         if (data !== next) return
-        await linked.refresh()
       }
+      await linked.refresh()
       if (!active || data !== next) return
       updating = false
       sync(links.snapshot())
       links.update({ hover: identity(region(bar.state().hovered?.id ?? line.state().hovered?.id)) })
-      return lost
+      const evidence = await readRegionalEvidence(linked, view)
+      return { removed: lost, evidence }
     },
     dispose() {
       active = false
@@ -124,6 +134,29 @@ function lead([a, b]) {
   if (!b) return a.category + " totals " + money(a.value) + "."
   if (a.value === b.value) return "The regions are tied."
   return (a.value > b.value ? a : b).category + " leads by " + money(Math.abs(a.value - b.value)) + "."
+}
+
+function TotalsEvidence({ evidence }) {
+  return (
+    <details className="v4-totals-evidence" hidden={!evidence?.groups.length}>
+      <summary>Check the totals{evidence && " · " + evidence.count + (evidence.count === 1 ? " order" : " orders")}</summary>
+      {evidence?.groups.map(({ category, value, days }) => (
+        <table key={category}>
+          <caption>{category} · {money(value)}</caption>
+          <thead><tr><th scope="col">Day</th><th scope="col">Orders</th><th scope="col">Total</th></tr></thead>
+          <tbody>{days.map(({ day, inputs, value }) => (
+            <tr key={day}><th scope="row"><span aria-hidden="true">Day </span>{day}</th>
+              <td>{inputs.map(({ sourceId, value }, i) => (
+                <React.Fragment key={sourceId}>{i > 0 && ", "}<span>{sourceId} {money(value)}</span></React.Fragment>
+              ))}</td>
+              <td>{money(value)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      ))}
+      {evidence?.omitted.map(id => <p key={id}>{id} has no amount and stays out of the totals.</p>)}
+    </details>
+  )
 }
 
 export function DateBrush({ view, show, disabled }) {
@@ -186,12 +219,11 @@ const alternate = {
   overlap: { stroke: "#343535", strokeWidth: 4, dash: [2, 4] },
 }
 
-export default function RegionalComparison({ view, links, state, details, restored, bookmark, save, reopen, children }) {
+export default function RegionalComparison({ view, links, state, details, owner, detailError, restored, bookmark, save, reopen, children }) {
   const bars = useRef(null)
   const trend = useRef(null)
   const legend = useRef(null)
   const status = useRef(null)
-  const owner = useRef(null)
   const [presented, setPresented] = useState(null)
   const [highlight, setHighlight] = useState(null)
   const reopened = useRef(!!restored)
@@ -200,7 +232,7 @@ export default function RegionalComparison({ view, links, state, details, restor
   const [order, setOrder] = useState(restored?.order ?? null)
   const removed = presented?.removed
   const [error, setError] = useState("")
-  const { trace, barRows, points, fromDay, throughDay, region } = view
+  const { trace, points, fromDay, throughDay, region } = view
   const { groups } = trace
   const pinned = state.pin?.id
   const preview = state.hover?.id
@@ -208,7 +240,8 @@ export default function RegionalComparison({ view, links, state, details, restor
   const [includeOrders, setIncludeOrders] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState("")
-  const pending = trace !== presented?.trace
+  const pending = trace !== presented?.trace || !!detailError
+  const evidence = !pending && !error ? presented.evidence : null
   function traceOrder(id) {
     links.select(null)
     setOrder(order === id ? null : id)
@@ -229,7 +262,9 @@ export default function RegionalComparison({ view, links, state, details, restor
     setSaving(true)
     setSaveError("")
     try {
+      const reading = owner.current.reading()
       const render = await loadStaticRenderer()
+      if (!reading?.isCurrent()) throw Error("The comparison changed. Save the current totals again.")
       const { request } = presented
       const rows = includeOrders ? request.rows : request.rows.map(({ id, category, value }) => ({ id, category, value }))
       const { svg } = render({ ...request, rows })
@@ -246,24 +281,24 @@ export default function RegionalComparison({ view, links, state, details, restor
   useLayoutEffect(() => () => {
     owner.current?.dispose()
     owner.current = null
-  }, [links, details])
+  }, [links, details, owner])
   useLayoutEffect(() => {
     if (!details) return
     let active = true
     async function present() {
-      const next = regionalReadings(barRows, points)
+      const next = regionalReadings(view.barRows, view.points)
+      setSaveError("")
       owner.current ??= mountComparison(bars.current, trend.current, legend.current, links, next, details,
         state => setHighlight(state.highlight), reason => setError(reason.message), restored?.highlights)
-      const lost = await owner.current.present(next)
+      const result = await owner.current.present(next, view)
       if (active) {
         setError("")
-        setSaveError("")
-        setPresented({ trace, request: next.bar, removed: lost })
+        setPresented({ trace: view.trace, request: next.bar, ...result })
       }
     }
     present().catch(reason => { if (active) setError(reason.message) })
     return () => { active = false }
-  }, [trace, barRows, points, links, details, restored])
+  }, [view, links, details, restored, owner])
   // Move focus after React has committed the new wording to the live region.
   useLayoutEffect(() => {
     if (pending) return
@@ -273,25 +308,26 @@ export default function RegionalComparison({ view, links, state, details, restor
   useLayoutEffect(() => {
     owner.current?.traceOrder(pinned ? null : order)
     if (pinned) setOrder(null)
-  }, [order, pinned, details])
+  }, [order, pinned, details, owner])
   useLayoutEffect(() => {
     owner.current?.setStyles(custom ? alternate : {})
-  }, [custom, details])
+  }, [custom, details, owner])
 
   return (
     <section className="v4-regional" aria-label="Regional comparison">
       <div ref={status} tabIndex={-1} role="status" aria-atomic="true" className="v4-lead">
-        <strong>{lead(groups)}</strong>
+        <strong>{evidence ? lead(evidence.groups) : error || detailError ? "Totals unavailable." : "Updating totals and trend…"}</strong>
         <span>Days {fromDay}–{throughDay} · {region || "Both regions"} · Revision {trace.revision}</span>
-        <span>{pending && !error ? "Updating totals and trend…" : !pinned ? order ? "Tracing " + order : "No region pinned."
-          : "Pinned " + pinned + (group ? " · " + money(group.value) : " is outside this filter.")}</span>
+        {evidence && <span>{!pinned ? order ? "Tracing " + order : "No region pinned."
+          : "Pinned " + pinned + (group ? " · " + money(group.value) : " is outside this filter.")}</span>}
         {!pending && removed && <span>The filter removed the focused reading ({removed}).</span>}
       </div>
+      <TotalsEvidence evidence={evidence} />
       <div className="v4-quickstart-controls">
         <div className="v4-region-legend" ref={legend} />
         <button type="button" onClick={() => owner.current?.clearLocks()}>Clear locks</button>
         {pinned && <button type="button" onClick={() => links.select(null)}>Unpin {pinned}</button>}
-        <label><input type="checkbox" checked={includeOrders} onChange={event => setIncludeOrders(event.target.checked)} /> Include order IDs and amounts in SVG</label>
+        <label><input type="checkbox" disabled={saving} checked={includeOrders} onChange={event => setIncludeOrders(event.target.checked)} /> Include order IDs and amounts in SVG</label>
         <button type="button" disabled={pending || saving || !groups.length || !!error} onClick={saveTotals}>
           Save totals as SVG
         </button>

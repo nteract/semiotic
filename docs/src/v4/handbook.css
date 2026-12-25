@@ -74,7 +74,8 @@ html[data-handbook] body {
 }
 .hb-app .hb-skip {
   position: fixed;
-  top: -100px;
+  top: 6px;
+  transform: translateY(calc(-100% - 8px));
   left: 15px;
   z-index: 102;
   background: var(--hb-card);
@@ -82,7 +83,7 @@ html[data-handbook] body {
   border: 1px solid;
 }
 .hb-app .hb-skip:focus {
-  top: 6px;
+  transform: none;
 }
 .hb-sr {
   position: absolute;

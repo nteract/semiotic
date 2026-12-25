@@ -1,7 +1,7 @@
 import type { linkViews, LinkedView, LinkOptions as SharedOptions } from "@semiotic-experiment/host-core/core/link-charts.js"
 import type { createLinkedDashboard as sharedDashboard, LinkedDashboardOptions } from "@semiotic-experiment/host-core/core/linked-dashboard.js"
 
-export type { CrossHighlight, LinkBrush, LinkCheckpoint, LinkedChart, LinkedLegend, LinkedView, LinkOrigin, LinkState } from "@semiotic-experiment/host-core/core/link-charts.js"
+export type { CrossHighlight, LinkBrush, LinkCheckpoint, LinkedChart, LinkedLegend, LinkedReading, LinkedView, LinkOrigin, LinkState } from "@semiotic-experiment/host-core/core/link-charts.js"
 export type { LinkMatch, LinkRelation, LinkStyle, LinkStyles } from "@semiotic-experiment/host-core/core/highlight-layer.js"
 export type { LinkedDashboardOptions }
 

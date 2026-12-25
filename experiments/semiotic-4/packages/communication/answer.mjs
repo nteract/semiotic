@@ -262,11 +262,16 @@ export function answerChart(page, request) {
 }
 
 export async function observeChartAnswer(owner, input, options = {}) {
-  const request = readRequest(input)
+  return observe(owner, readRequest(input), options, false)
+}
+
+// A linked table is evidence for the whole comparison. A standalone table
+// remains one page so a reader can browse without loading the entire source.
+async function observe(owner, request, options, linked) {
   const { signal, pageSize = 100, maxRows = 2048 } = options
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 512 ||
       !Number.isInteger(maxRows) || maxRows < 1 || maxRows > 50000) throw new RangeError("Invalid answer page or row budget")
-  const generation = owner.state?.().generation
+  const { generation, sourceRevision } = owner.state?.() ?? {}
   const seen = new Set()
   const required = targets(request.question)
   let observed
@@ -275,9 +280,13 @@ export async function observeChartAnswer(owner, input, options = {}) {
   for (;;) {
     signal?.throwIfAborted()
     const limit = Math.min(pageSize, maxRows - offset)
-    const page = readPage(await owner.semanticScene(offset, limit))
+    const scene = await owner.semanticScene(offset, limit)
     signal?.throwIfAborted()
-    if (owner.state?.().generation !== generation || (observed && !sameDescription(observed, page))) {
+    if (linked && scene === null) return null
+    const page = readPage(scene)
+    const current = owner.state?.()
+    if (current?.generation !== generation || current?.sourceRevision !== sourceRevision ||
+        (observed && !sameDescription(observed, page))) {
       return answer(observed ?? page, request, generation, false)
     }
     if (page.offset !== offset || page.rows.length > limit) throw new TypeError("Unexpected semantic page bounds")
@@ -293,13 +302,36 @@ export async function observeChartAnswer(owner, input, options = {}) {
     if (drawn > page.drawnRowCount || seen.size - drawn > page.omittedRowCount) throw new TypeError("Inconsistent semantic row counts")
     if (Object.hasOwn(request, "expectedRevision") && request.expectedRevision !== page.revision) break
     if (Object.hasOwn(request, "expectedGeneration") && request.expectedGeneration !== (page.generation ?? generation)) break
-    if (request.question.kind === "overview" || request.question.kind === "table" || page.nextOffset === null ||
+    if (request.question.kind === "overview" || (!linked && request.question.kind === "table") || page.nextOffset === null ||
         seen.size >= maxRows || (required.length && required.every(id => seen.has(id)))) break
     // A one-shot native report has no epoch across independent page reads.
     if (page.revision === null && generation === undefined) break
     offset = page.nextOffset
   }
   return answer(observed, request, generation)
+}
+
+/** Answer one question per named view from a single linked publication. */
+export async function observeLinkedAnswers(links, questions, { signal, pageSize, maxRows } = {}) {
+  signal?.throwIfAborted()
+  if (!questions || typeof questions !== "object" || Array.isArray(questions) || !Object.keys(questions).length)
+    throw TypeError("Expected questions keyed by linked view")
+  const requests = Object.entries(questions).map(([sourceId, question]) => readRequest({ sourceId, question }))
+  const reading = links.reading()
+  if (!reading) return { status: "stale-source" }
+  const entries = []
+  for (const request of requests) {
+    const view = request.sourceId
+    const owner = { semanticScene: (offset, limit) => reading.page(view, offset, limit) }
+    const result = await observe(owner, request, { signal, pageSize, maxRows }, true)
+    signal?.throwIfAborted()
+    if (!result || !reading.isCurrent()) return { status: "stale-source" }
+    if (result.status !== "answered") return { status: result.status, view }
+    if (request.question.kind === "table" && !result.coverage.complete) return { status: "incomplete", view }
+    entries.push([view, result])
+  }
+  return { status: "answered", scope: reading.scope, answers: Object.fromEntries(entries),
+    isCurrent: reading.isCurrent, members: reading.members }
 }
 
 function sameJson(expected, supplied) {

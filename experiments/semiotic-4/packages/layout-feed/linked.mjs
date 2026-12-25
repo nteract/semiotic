@@ -18,7 +18,7 @@ function linkViews(scope, views, options, legends) {
  * `{ chart, members, records, legend }`; a view whose request put a brush on
  * an axis joins the others' brushes as `options.brush` says: "intersect" (the
  * default), "union", "crossfilter" or false. Resolves with the link:
- * `state()`, `checkpoint()`, `pin()`, `preview()`, `refresh()`, `dispose()`.
+ * `state()`, `reading()`, `checkpoint()`, `pin()`, `preview()`, `suspend()`, `refresh()`, `dispose()`.
  */
 export function linkCharts(scope, views, options = {}) {
   return linkViews(scope, views, options, new Map())

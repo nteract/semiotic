@@ -28,6 +28,18 @@ test("a paused replacement cannot join two semantic pages with the same revision
   await assert.rejects(pages.next(), /chart changed/)
 })
 
+test("a delayed semantic page cannot outlive a same-generation correction", async () => {
+  let sourceRevision = 1
+  const owner = {
+    state: () => ({ generation: 0, sourceRevision }),
+    semanticScene() {
+      queueMicrotask(() => sourceRevision++)
+      return { sourceRevision, table: { nextOffset: null } }
+    }
+  }
+  await assert.rejects(observeSemanticPages(owner).next(), /chart changed/)
+})
+
 const key = (name, modifiers = {}) => ({ key: name, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, ...modifiers })
 const refusal = (code, operation) => assert.throws(operation, error => error instanceof HostError && error.code === code)
 
