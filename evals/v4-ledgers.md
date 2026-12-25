@@ -159,3 +159,14 @@ done
 ```
 
 Replay without inference using `node scripts/evaluate-v4-ledgers.mjs compare evals/reports/v4-ledgers-qwen3vl-8b-2026-12-25/holdout-examples.json holdout`. Use `score` for the unmodified attempts. Omit `holdout` for the original fixtures.
+
+## Record attribution and abstention
+
+The `compare` command retains the raw and swing-only results. Its additional `guarded` replay answers the benchmark’s named tasks from the client’s own observations. It checks each total against the records, computes leads and changes, and requires matching rosters with exactly one changed contribution before naming a record. It declines image-only ID questions and all authorization questions. Other image-only answers stay unchanged. Malformed evidence fails validation. The router uses the task kind supplied in the fixture ID. It has no general question parser.
+
+| Archived 8B run with examples | Correct claims out of 34, raw → guarded | Correct abstentions out of 8 | Matched citation sets, raw → guarded |
+| --- | --- | --- | --- |
+| Original | 28 → 32 | 8 → 8 | 26 → 30 |
+| Held out | 31 → 33 | 7 → 8 | 22 → 30 |
+
+Across these two previously collected runs the remaining three wrong answers and eight invalid citation sets are image-only. These are replays with a deterministic policy. The original attempts and model accuracy have not changed. The two corrections in which B12 or B18 moves yield exactly the same four displayed totals. The regression tests change the records while holding the job ID fixed, so an answer derived from a memorized ID fails.

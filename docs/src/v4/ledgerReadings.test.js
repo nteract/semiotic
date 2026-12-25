@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
-import { compareRouting, groundedSwing, ledgerSuite, scoreLedgers } from "../../../scripts/lib/v4-ledger-eval.mjs"
+import { deliveryCase } from "../../../experiments/semiotic-4/examples/ledger-readings.mjs"
+import { verifiedLedgerAnswer, compareRouting, groundedSwing, ledgerSuite, scoreLedgers } from "../../../scripts/lib/v4-ledger-eval.mjs"
 
 const { queue } = ledgerSuite()
 
@@ -145,4 +146,47 @@ it("refuses to silently reconcile malformed snapshots or unknown omissions", () 
     mutate(job.grounding)
     expect(() => groundedSwing(job)).toThrow()
   }
+})
+
+it("answers only the defined ledger tasks from the observations sent to that client", () => {
+  for (const suite of [ledgerSuite(), ledgerSuite("holdout")]) {
+    for (const job of suite.queue.jobs) {
+      const q = suite.key.get(job.fixtureId)
+      const result = verifiedLedgerAnswer(job)
+      if (job.condition !== "png-only") expect(result).toEqual({ answer: q.value, citations: q.citations })
+      else if (["record", "approver"].includes(q.id)) expect(result).toEqual({ answer: null, citations: [] })
+      else expect(result).toBeNull()
+    }
+  }
+})
+
+it("distinguishes identical totals, refuses ambiguous edits and rejects unmatched rosters", () => {
+  const job = structuredClone(queue.jobs.find(j => j.fixtureId === "books/record" && j.grounding))
+  const alternative = deliveryCase("B12", 22)
+  expect(verifiedLedgerAnswer(job).answer).toBe("B18")
+  expect(alternative.after.evidence.totals).toEqual(job.grounding[1].totals)
+  job.grounding[1] = alternative.after.evidence
+  const { records } = job.grounding[1]
+  records.reverse()
+  expect(verifiedLedgerAnswer(job)).toEqual({ answer: "B12", citations: ["before/B12", "after/B12"] })
+  records.find(r => r.id === "B12").value++
+  records.find(r => r.id === "B23").value--
+  expect(verifiedLedgerAnswer(job)).toEqual({ answer: null, citations: [] })
+  records[0].id = "foreign"
+  expect(() => verifiedLedgerAnswer(job)).toThrow(/matched roster/)
+})
+
+it("reports the guarded replay separately and never invents a winner", () => {
+  const input = oracle()
+  for (const row of input.responses) row.attempts = [{ answer: "manager", citations: [] }]
+  const { guarded, raw } = compareRouting(input, ledgerSuite())
+  const count = report => report.results.filter(r => r.attempts[0].outcome === "unsupportedClaim").length
+  expect(count(raw)).toBe(8)
+  expect(count(guarded)).toBe(0)
+  expect(guarded.results.filter(r => r.attempts[0].outcome === "incorrectClaim")).toHaveLength(10)
+  const job = structuredClone(queue.jobs.find(j => j.fixtureId === "books/before-leader" && j.grounding))
+  job.grounding[0] = deliveryCase("B18", 16).before.evidence
+  expect(verifiedLedgerAnswer(job)).toEqual({ answer: null, citations: [] })
+  job.fixtureId = "books/before-lead"
+  expect(verifiedLedgerAnswer(job).answer).toBe(0)
 })

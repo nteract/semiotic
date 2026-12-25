@@ -1,6 +1,6 @@
 # Regional dashboard reader exercise
 
-Open **Regional dashboard** on the build being evaluated. Use `/features/linked-charts?reading=regional` under the preview root. This opens the same chart as **Regional transactions** on the linked charts page without showing the other ledger exercise first. Record the actual URL, commit and build before starting. Confirm that the initial comparison says South leads by $4. Restart with a fresh page for each pass.
+**Facilitator only.** Keep the answer key and downloaded observations private. Open **Regional dashboard** on the build being evaluated. Use `/features/linked-charts?reading=regional` under the preview root. This opens the same chart as **Regional transactions** on the linked charts page without showing the other ledger exercise first. Record the actual URL, commit and build before starting. Confirm that the initial comparison says South leads by $4. Restart with a fresh page for each pass.
 
 ## Pilot evidence
 
@@ -14,9 +14,9 @@ Record device, OS, browser, screen reader and versions, input method, orientatio
 
 ## Set up the observer
 
-Download `semiotic-4-regional-observer` and `semiotic-4-documentation` from the same [runtime workflow](../../.github/workflows/semiotic-4.yml) run. The observer archive includes the checkout revision in `BUILD.txt`. Serve the documentation directory as a single-page app on the test device’s trusted network. Check the page on the phone before the session. Only serve the documentation directory. Keep the observer files and any downloaded notes private.
+Download `semiotic-4-review-kit` from a successful [runtime workflow](https://github.com/nteract/semiotic/actions/workflows/semiotic-4.yml) on the integration branch. Read the enclosed README. From the extracted kit with Node 22.23.2 run `node preview.mjs reader` locally or `node preview.mjs reader --lan` on a trusted phone network. Use the printed path with the computer’s LAN IP on the device. Test it before the session. Never serve the entire kit. The observer files are in facilitator. If using the separate observer archive, obtain the review kit for the matching BUILD.txt revision before the author and device passes.
 
-Open the [offline observer sheet](examples/regional-session.html) on the facilitator’s computer. The file in the archive is called `regional-session.html`. It works without a server. Use one sheet per pass, including a new sheet for a later visit with the same anonymous code. Start timing when the participant can begin answering. Stop on the first answer, even if it changes. Leave unmeasured time and confidence blank. Record an observed barrier as **Blocked** and a skipped step as **Untested**. Download the JSON before closing the page. No copy is kept by the form.
+Open `regional-session.html` from the facilitator folder on the observer’s computer. It works without a server. Use one sheet per pass, including a new sheet for a later visit with the same anonymous code. Start timing when the participant can begin answering. Stop on the first answer, even if it changes. Leave unmeasured time and confidence blank. Record an observed barrier as **Blocked** and a skipped step as **Untested**. Download the JSON before closing the page. No copy is kept by the form.
 
 ## Prompts to read aloud
 
@@ -62,7 +62,7 @@ if (reading && north) {
 
 Start the build field with the full 40-character revision in `BUILD.txt`, then a space and the page URL. Keep the same anonymous code across passes. If several downloads cover the same pass and code, reconcile them privately into one record before counting. Use separate folders for different builds.
 
-From the observer archive with Node 22.23.2, run `node summarize-regional.mjs notes/regional-*.json` on the facilitator’s computer. The [command](scripts/summarize-regional.mjs) reads the adjacent build stamp and local JSON files. It stops on another build, duplicate passes, missing tasks or missing notes for tested outcomes. The output counts distinct codes, sessions, measured times and recorded confidence, and separates independent, assisted, blocked and untested outcomes for each task and pass. A timed answer of zero seconds counts as measured. An empty time stays unmeasured.
+From the facilitator folder or the separate observer archive with Node 22.23.2, run `node summarize-regional.mjs notes/regional-*.json` on the facilitator’s computer. The command reads the adjacent build stamp and local JSON files. It stops on another build, duplicate passes, missing tasks or missing notes for tested outcomes. The output counts distinct codes, sessions, measured times and recorded confidence, and separates independent, assisted, blocked and untested outcomes for each task and pass. A timed answer of zero seconds counts as measured. An empty time stays unmeasured.
 
 The summary leaves out codes, URLs, device details and notes. Counts in small groups can still be sensitive. Review them before sharing. A high completion count cannot establish that an answer was correct or a spoken announcement was helpful. Check those observations separately against the reading key.
 
@@ -80,9 +80,9 @@ Record the initial answer before offering help. Score **Correct** only for both 
 
 ## Author pass
 
-Use the checkout and the five private archives from the same run. Give the author the [migration guide](contracts/v3-react-profile.md) and a clean app. Keep the reading key and expected outcomes private.
+Give the author a fresh copy of the entire author folder with its five private archives and migration guide. Have them start with README.md in that folder on a clean machine with Node 22.23.2, npm and registry access. Record any steps they need help with. The author works from saved server snapshots and can edit the separate conversion exercise. Keep the reading key and expected outcomes private.
 
-1. Ask the author to install the packages needed by the React dashboard. Repeat with plain JavaScript and omit the React adapter. Check the dependency tree and WASM requests.
+1. Ask the author to install the packages needed by the React dashboard. Repeat with plain JavaScript and omit the React adapter. Check the clean final tree separately because V3 can pull in React. Check the dependency tree and WASM requests.
 2. Ask how the dashboard renders without a renderer option, how currency and time are set and which orders count. Verify that Gift survives and Pending is omitted.
 3. Ask for a regional sum with repeated categories. Try a formatter callback in the converter. Record whether the author can find the aggregate setting and explain the refused option.
 4. Interrupt a data request, restore it and retry. Verify that the reader still has a complete report and can correct and undo the refund.
@@ -90,6 +90,14 @@ Use the checkout and the five private archives from the same run. Give the autho
 
 ## Device profile
 
-Run this separately from the timed reading. Extract the matching `semiotic-4-regional-upgrade` archive. Serve only its `plain` folder on the trusted test network and open `/profile.html`. Use the platform profiler for the browser processes on the actual device. Start with an idle browser, record a baseline, tap **Start six replacements**, then continue through disposal. Repeat from a fresh page. Each report uses 10,000 synthetic orders. Expect three canvases live, six during replacement and zero at completion. If interrupted, record the failure and last completed step.
+Run this separately from the timed reading. From the kit root run `node preview.mjs profile --lan` on the trusted test network and open `/profile.html`. Stop the previous preview first. Use the platform profiler for the browser processes on the actual device. Start with an idle browser, record a baseline, tap **Start six replacements**, then continue through disposal. Repeat from a fresh page. Each report uses 10,000 synthetic orders. Expect three canvases live, six during replacement and zero at completion. If interrupted, record the failure and last completed step.
 
 Record the largest measured peak in MiB and name the profiler, processes, graphics coverage, sampling interval, display density and workload. Report graphics allocations separately when available. Leave an unavailable measurement blank. The form saves these details privately. The summary only counts measured passes. The browser page displays stages and cannot measure device memory itself.
+
+## Optional delivery exercise
+
+Run this after the primary prompts. It uses a different dataset from the library delivery challenge. Start either `node preview.mjs vue` or `node preview.mjs angular` from the kit root, or give a notebook author the shipment folder and matching native wheel. Use the separate Vue, Angular or Python deliveries pass. Record the platform, framework, prior exposure, help and any setup problems. Keep the results separate from dashboard scores.
+
+Ask which branch received more before and after the correction, which supplier accounts for the change and whether any books were added. Ask them to trace the answer using a route, a stack and the tables. Can they name the individual shipment? Record the reasoning before showing the key.
+
+Grove leads 22 to 13 before the correction. Lake leads 21 to 14 after it. Depot sends eight fewer books to Grove and eight more to Lake. Mill’s contributions stay at four and seven. Total volume stays at 35. A route ID names a supplier and branch. These grouped counts cannot identify a shipment.

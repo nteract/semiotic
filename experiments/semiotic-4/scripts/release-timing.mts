@@ -306,7 +306,11 @@ export function summarize(pairs: Pair[]) {
 // An exploratory warning. A trial counts once only if the same frame
 // crosses the cutoff in both orders. A second trial must independently agree.
 export function frequent(frame: Pick<Result[number], "samples" | "aboveBaseP99">) {
-  return frame.aboveBaseP99.candidate * 200 > frame.samples * 3
+  return aboveFrequency(frame, 150)
+}
+
+function aboveFrequency(frame: Pick<Result[number], "samples" | "aboveBaseP99">, basisPoints: number) {
+  return frame.aboveBaseP99.candidate * 10000 > frame.samples * basisPoints
 }
 
 export function confirmationReport(trials: Trial[]) {
@@ -317,13 +321,13 @@ export function confirmationReport(trials: Trial[]) {
     for (const mode of controls) for (const frame of round[mode])
       checkFrequency(frame, ranks.get(frame.id + "/" + frame.expanded)!)
 
-  function votes(mode: Mode, rows = gated) {
+  function votes(mode: Mode, rows = gated, basisPoints = 150) {
     return rows.map(({ id, expanded, allowance }) => {
       const flagged = [], repeated = []
       for (const pair of trials) {
         const frames = pair.rounds.map(round => round[mode].find(f => f.id === id && f.expanded === expanded)!)
         if (frames.some(f => f.candidate.p99 > f.base.p99 * allowance)) flagged.push(pair.trial)
-        if (frames.every(frequent)) repeated.push(pair.trial)
+        if (frames.every(frame => aboveFrequency(frame, basisPoints))) repeated.push(pair.trial)
       }
       return { id, expanded, flagged, repeated }
     })
@@ -364,5 +368,15 @@ export function confirmationReport(trials: Trial[]) {
   // Retain the historical ratio counts (either order) separately from frequency.
   const confirmation = { same: votes("same"), sparse: votes("sparse"), doubleSolve: votes("doubleSolve"),
     isolated: isolated.votes.map(({ id, expanded, flagged }) => ({ id, expanded, flagged })) }
-  return { ...summary, confirmation, isolated, experiments }
+  // Keep these diagnostics separate from the release decision. Small
+  // samples have fewer distinct counts near any given percentage.
+  const sensitivity = [...new Set(gated.map(row => row.samplesPerFrame))].sort((a, b) => a - b).flatMap(samples => {
+    const rows = gated.filter(row => row.samplesPerFrame === samples)
+    return [125, 150, 175, 200].map(basisPoints => {
+      const confirmed = (mode: Control) => votes(mode, rows, basisPoints).filter(r => r.repeated.length >= 2).length
+      return { samples, basisPoints, minimumCount: Math.floor(samples * basisPoints / 10000) + 1,
+        frames: rows.length, same: confirmed("same"), sparse: confirmed("sparse"), doubleSolve: confirmed("doubleSolve") }
+    })
+  })
+  return { ...summary, confirmation, isolated, experiments, sensitivity }
 }

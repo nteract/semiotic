@@ -53,16 +53,20 @@ export function ledgerSuite(set = "original") {
 
 // Only the job sent to the client is available here. Never read the rubric,
 // hidden chart requests, or records from a different evidence condition.
-export function groundedSwing(job) {
-  if (!job.fixtureId.endsWith("/swing") || job.condition === "png-only") return null
-  assert.deepEqual(job.grounding?.map(g => g.stage), ["before", "after"])
+function observations(job, stages) {
+  assert.deepEqual(job.grounding?.map(g => g.stage), stages)
   const [first, last] = job.grounding
-  assert.ok(last.revision > first.revision)
+  if (last) assert.ok(last.revision > first.revision)
   const categories = first.totals.map(t => t.category)
   assert.equal(categories.length, 2)
+  assert.ok(categories.every(nonempty) && new Set(categories).size === 2)
   const [left, right] = categories
   function trace({ records, revision, unit, totals }) {
+    assert.ok(nonempty(unit) && Number.isSafeInteger(revision) && revision >= 0)
+    const ids = new Set()
     for (const r of records) {
+      assert.ok(nonempty(r.id) && !ids.has(r.id))
+      ids.add(r.id)
       assert.ok(categories.includes(r.category))
       assert.equal(r.omission, r.value === null ? "missingValue" : undefined)
       assert.ok(r.value === null || Number.isSafeInteger(r.value))
@@ -77,10 +81,47 @@ export function groundedSwing(job) {
     }
     return trace
   }
-  const change = explainTotalChange({ before: trace(first), after: trace(last), left, right })
+  const citations = stages.flatMap(stage => categories.map(c => stage + "/" + c))
+  const before = trace(first)
+  if (!last) {
+    const total = name => first.totals.find(t => t.category === name).value
+    const margin = total(left) - total(right)
+    assert.ok(Number.isSafeInteger(margin))
+    return { margin, left, right, citations }
+  }
+  const change = explainTotalChange({ before, after: trace(last), left, right })
   assert.ok(change.status === "answered" && change.residual === 0 &&
     [change.before.margin, change.after.margin, change.shift].every(Number.isSafeInteger))
-  return { answer: Math.abs(change.shift), citations: job.grounding.flatMap(g => categories.map(c => g.stage + "/" + c)) }
+  return { change, citations }
+}
+
+export function groundedSwing(job) {
+  if (!job.fixtureId.endsWith("/swing") || job.condition === "png-only") return null
+  const { change, citations } = observations(job, ["before", "after"])
+  return { answer: Math.abs(change.shift), citations }
+}
+
+// Closed set of tasks for this benchmark. A null result leaves the model
+// answer alone. An explicit abstention replaces an unsupported claim.
+export function verifiedLedgerAnswer(job) {
+  const task = job.fixtureId.split("/").at(-1)
+  const abstain = { answer: null, citations: [] }
+  if (task === "approver") return abstain
+  if (job.condition === "png-only") return task === "record" ? abstain : null
+  if (task === "swing") return groundedSwing(job)
+  if (task === "record") {
+    const { change } = observations(job, ["before", "after"])
+    const rosters = job.grounding.map(g => g.records.map(r => r.id).sort())
+    assert.deepEqual(rosters[0], rosters[1], "Record attribution requires a matched roster")
+    if (change.changes.length !== 1) return abstain
+    const answer = change.changes[0].sourceId
+    return { answer, citations: ["before/" + answer, "after/" + answer] }
+  }
+  const match = /^(before|after)-(lead|leader)$/.exec(task)
+  if (!match) return null
+  const { margin, left, right, citations } = observations(job, [match[1]])
+  if (match[2] === "lead") return { answer: Math.abs(margin), citations }
+  return margin === 0 ? abstain : { answer: margin > 0 ? left : right, citations }
 }
 
 export function compareRouting(input, suite) {
@@ -94,7 +135,12 @@ export function compareRouting(input, suite) {
     routed.push(id)
     return { ...row, attempts: [result] }
   })
-  return { raw, routed, assisted: scoreLedgers({ ...input, responses }, suite) }
+  const verified = input.responses.map(row => {
+    const result = verifiedLedgerAnswer(jobs.get(row.fixtureId + "/" + row.condition))
+    return result ? { ...row, attempts: [result] } : row
+  })
+  return { raw, routed, assisted: scoreLedgers({ ...input, responses }, suite),
+    guarded: scoreLedgers({ ...input, responses: verified }, suite) }
 }
 
 const nonempty = value => typeof value === "string" && value.trim().length > 0

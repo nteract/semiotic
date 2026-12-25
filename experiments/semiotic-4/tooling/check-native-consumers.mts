@@ -2,7 +2,7 @@
 // temporary consumer gets a manifest. It uses the checkout's cached dependencies.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { closeSync, copyFileSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { consumerCases, nativeCharts, readingIds } from "../scripts/native-chart-requests.mjs"
 
@@ -31,11 +31,25 @@ semiotic4-scatter = { path = ${JSON.stringify(resolve("crates/cli"))} }
 semiotic4-network = { path = ${JSON.stringify(resolve("crates/network"))} }
 serde_json = "1"
 `)
-const results = execFileSync("cargo", ["run", "--quiet", "--offline", "--manifest-path", join(app, "Cargo.toml")],
-  { encoding: "utf8", input: JSON.stringify(consumerCases), maxBuffer: 16 * 1024 * 1024 }).trim().split("\n")
+// The combined fixture now exceeds 64 KiB. Cargo can spend minutes compiling
+// before the consumer reads stdin. Pass the batch through a file in its
+// disposable workspace and leave the ordinary stdin interface unchanged.
+const batch = join(app, "cases.json")
+writeFileSync(batch, JSON.stringify(consumerCases))
+const input = openSync(batch, "r")
+let results: string[]
+try {
+  results = execFileSync("cargo", ["run", "--quiet", "--offline", "--manifest-path", join(app, "Cargo.toml")],
+    { encoding: "utf8", stdio: [input, "pipe", "inherit"], maxBuffer: 16 * 1024 * 1024 }).trim().split("\n")
+} finally {
+  closeSync(input)
+}
 assert.equal(results.length, consumerCases.length)
 assert.deepEqual(Object.keys(readingIds).sort(), Object.keys(nativeCharts).sort())
-const references = consumerCases.map(({ name, component, input, engine, status }, i) => {
+const expectedIds: Record<string, readonly string[]> = readingIds
+const references = consumerCases.map((sample, i) => {
+  const { name, component, input, engine } = sample
+  const status = "status" in sample ? sample.status : undefined
   const run = (...args: string[]) => JSON.parse(execFileSync(join(work, "semiotic4/bin/semiotic4-" + engine),
     args, { encoding: "utf8", input: JSON.stringify(input) }))
   const frame = run("evidence")
@@ -50,7 +64,7 @@ const references = consumerCases.map(({ name, component, input, engine, status }
     assert.deepEqual(frame.evidence.xDomain, input.axes.x.extent, name)
     assert.deepEqual(frame.evidence.yDomain, input.axes.y.extent, name)
   } else if (name === component) {
-    assert.deepEqual(table.rows.map((row: { id: string }) => row.id), readingIds[component], name)
+    assert.deepEqual(table.rows.map((row: { id: string }) => row.id), expectedIds[component], name)
   }
   return { name, input, frame, page }
 })

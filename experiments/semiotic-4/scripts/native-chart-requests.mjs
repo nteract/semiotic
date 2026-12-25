@@ -1,3 +1,4 @@
+import { shipments } from "../examples/frameworks/shipments/shipments.mts"
 import { solverCharts, solverReadingIds, styledCharts } from "./solver-chart-requests.mjs"
 
 // Exercise these against the packaged engines, browser mounts and MCP with
@@ -146,6 +147,13 @@ export const orderingCases = [
 ]
 
 export const consumerCases = [
+  ...["before", "after"].flatMap(stage => {
+    const { flow, bars } = shipments(stage === "after")
+    return [
+      { name: "routes " + stage, component: "SankeyDiagram", input: { kind: "sankey", plot: flow.plot, ...flow.data } },
+      { name: "branches " + stage, component: "StackedBarChart", input: { version: 1, chart: "stacked-bar", plot: bars.plot, data: bars.data } },
+    ]
+  }),
   ...Object.entries(nativeCharts).map(([component, input]) => ({ name: component, component, input })),
   ...styledNativeCharts.map(([component, input]) => ({ name: component + " styled", component, input })),
   ...directionCases,

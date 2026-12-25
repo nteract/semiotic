@@ -781,11 +781,11 @@ async function verifyDeliveryChallenge(page, demo) {
 
 // A synthetic export verifies the offline form. It never enters the handbook
 // or counts as evidence from a participant.
-export async function verifySessionSheet(browser) {
+export async function verifySessionSheet(browser, url = new URL("../../experiments/semiotic-4/examples/regional-session.html", import.meta.url).href) {
   const sheet = await browser.newPage({ viewport: { width: 320, height: 850 } })
   try {
     await sheet.context().setOffline(true)
-    await sheet.goto(new URL("../../experiments/semiotic-4/examples/regional-session.html", import.meta.url).href)
+    await sheet.goto(url)
     await sheet.getByLabel("Anonymous code").fill("test-only")
     await sheet.getByRole("combobox", { name: "Pass", exact: true }).selectOption("speech")
     const revision = "a".repeat(40)
@@ -826,7 +826,21 @@ export async function verifySessionSheet(browser) {
       await sheet.getByRole("button", { name: "Download notes" }).click()
       return json(await (await pending).createReadStream())
     }
+    async function fresh(name) {
+      sheet.once("dialog", dialog => dialog.accept())
+      await pass.selectOption(name)
+      assert.equal(await sheet.getByRole("checkbox").isChecked(), false)
+      assert.equal(await sheet.getByLabel("Anonymous code").inputValue(), "")
+      await sheet.getByRole("checkbox").check()
+      await sheet.getByLabel("Anonymous code").fill("test-only")
+      await sheet.getByLabel(/Build revision/).fill(revision + " https://example.org")
+      await sheet.getByLabel(/Device, OS/).fill("synthetic")
+    }
+    sheet.once("dialog", dialog => dialog.dismiss())
     await pass.selectOption("phone")
+    assert.equal(await pass.inputValue(), "speech")
+    assert.equal(await task.getByLabel("Observation").inputValue(), "test note")
+    await fresh("phone")
     await sheet.getByLabel("Peak in MiB").fill("123")
     assert.equal(await valid(), false)
     await sheet.getByLabel(/Measurement tool/).fill("synthetic measurement")
@@ -837,18 +851,32 @@ export async function verifySessionSheet(browser) {
     await reading.getByLabel("Observation").fill("synthetic response")
     const phone = await download()
     assert.equal(phone.peakMiB, 123)
-    await pass.selectOption("return")
+    assert.equal(phone.seconds, null)
+    assert.equal(phone.observations.find(r => r.task === "eviction").outcome, "Untested")
+    await fresh("return")
     await sheet.getByLabel(/Minutes since/).fill("1440")
     const later = await download()
     assert.equal(later.peakMiB, undefined)
-    await pass.selectOption("author")
+    await fresh("author")
     const install = sheet.getByRole("group", { name: /Install the five/ })
     await install.getByRole("combobox").selectOption("Assisted")
     await install.getByLabel("Observation").fill("synthetic help")
     const author = await download()
     assert.equal(author.minutes, undefined)
     assert.equal(author.seconds, null)
-    const { coverage } = summarizeSessions(revision, [later, phone, author])
+    const extensions = []
+    for (const name of ["vue", "angular", "notebook"]) {
+      await fresh(name)
+      const routes = sheet.getByRole("group", { name: /Trace a route/ })
+      await routes.getByRole("combobox").selectOption("Independent")
+      await routes.getByLabel("Observation").fill("synthetic trace")
+      extensions.push(await download())
+    }
+    const { coverage } = summarizeSessions(revision, [later, phone, author, ...extensions])
+    for (const { pass } of extensions) {
+      assert.equal(coverage[pass].tasks.routes.Independent, 1)
+      assert.equal(coverage[pass].firstAnswers, undefined)
+    }
     assert.equal(coverage.phone.firstAnswers.Incorrect, 1)
     assert.equal(coverage.return.pairedWithInterval, 1)
     assert.equal(coverage.author.tasks.install.Assisted, 1)

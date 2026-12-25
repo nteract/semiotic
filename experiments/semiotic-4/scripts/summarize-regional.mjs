@@ -3,8 +3,11 @@ import { readFile } from "node:fs/promises"
 
 const tasks = ["reading", "locks", "correction", "filters", "details", "eviction", "transfer", "delivery"]
 const authorTasks = ["install", "defaults", "conversion", "recovery", "removal"]
-const taskList = pass => pass === "author" ? authorTasks : tasks
-const passes = ["phone", "speech", "return", "author"]
+const extensions = ["vue", "angular", "notebook"]
+const passes = ["phone", "speech", "return", "author", ...extensions]
+const taskList = pass => extensions.includes(pass) ? ["routes", "stacks", "attribution"] :
+  pass === "author" ? authorTasks : tasks
+const scored = pass => taskList(pass) === tasks
 const scores = ["Correct", "Incorrect", "No answer", "Unscored"]
 const outcomes = ["Independent", "Assisted", "Blocked", "Untested"]
 const text = value => typeof value === "string" && value.trim().length > 0
@@ -15,7 +18,7 @@ export function summarizeSessions(revision, records) {
   const seen = new Set()
   const coverage = Object.fromEntries(passes.map(pass => [pass, {
     sessions: 0, timed: 0, confidenceRecorded: 0,
-    ...(pass !== "author" && { firstAnswers: Object.fromEntries(scores.map(s => [s, 0])) }),
+    ...(scored(pass) && { firstAnswers: Object.fromEntries(scores.map(s => [s, 0])) }),
     ...(pass === "phone" && { measuredPeaks: 0 }),
     ...(pass === "return" && { pairedWithInterval: 0 }),
     tasks: Object.fromEntries(taskList(pass).map(id => [id, Object.fromEntries(outcomes.map(outcome => [outcome, 0]))]))
@@ -38,7 +41,7 @@ export function summarizeSessions(revision, records) {
     if (seconds !== null) group.timed++
     if (confidence !== null) group.confidenceRecorded++
     const { accuracy = "Unscored", minutes, peakMiB, method } = record
-    if (pass === "author") {
+    if (!scored(pass)) {
       if (record.accuracy !== undefined || seconds !== null || confidence !== null) invalid("mixes author and reader data")
     } else {
       if (!scores.includes(accuracy)) invalid("needs a valid first-answer assessment")

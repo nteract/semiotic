@@ -214,3 +214,23 @@ test("only a hit on the delayed frame counts, and two orders still have one vote
   pairs[0].rounds[1].isolated.pop()
   assert.throws(() => confirmationReport(pairs), /Incomplete isolated run/)
 })
+
+test("sensitivity splits sample budgets and requires both orders on two runners", () => {
+  const pairs = trials()
+  for (const pair of pairs) for (const round of pair.rounds)
+    for (const f of round.same) {
+      const hit = pair.trial < 2 || round.candidateFirst
+      f.aboveBaseP99.candidate = hit ? Math.floor(f.samples * .015) + 1 : 0
+      if (!hit) f.candidate.p99 = f.base.p99
+    }
+  const { sensitivity, confirmation } = confirmationReport(pairs)
+  const baseline = sensitivity.filter(r => r.basisPoints === 150)
+  assert.equal(baseline.reduce((n, r) => n + r.frames, 0), confirmation.same.length)
+  assert.deepEqual(baseline.map(r => r.minimumCount), [5, 62])
+  assert.ok(sensitivity.every(r => r.same === (r.basisPoints <= 150 ? r.frames : 0)))
+  for (const f of pairs[1].rounds[0].same) {
+    f.aboveBaseP99.candidate = 0
+    f.candidate.p99 = f.base.p99
+  }
+  assert.ok(confirmationReport(pairs).sensitivity.every(r => r.same === 0))
+})

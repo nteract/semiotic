@@ -9,6 +9,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { buildFrameworkConsumer, packPackage } from "./build-framework-consumer.mjs"
 import { serve } from "./serve-consumer.mjs"
+import { checkShipments, writeShipments } from "./shipment-review.mjs"
 import { checkGallery, writeGallery } from "./consumer-gallery.mjs"
 
 const { chromium, expect } = createRequire(import.meta.url)("@playwright/test")
@@ -190,6 +191,11 @@ try {
     })
     await check(browser, app, kind)
     await checkGallery(browser, await rebuild(writeGallery), kind, experiment)
+    if (kind !== "react") {
+      const directory = join(experiment, "target/shipment-review", kind)
+      await cp(await rebuild(writeShipments), directory, { recursive: true })
+      await checkShipments(browser, directory)
+    }
     console.log(kind + " hydrated, pushed, replaced in place and disposed histogram, heatmap, line, connected scatterplot, scatterplot and waterfall charts, and kept a bump chart through its inline tooltip and state listener.")
   }
 } finally {

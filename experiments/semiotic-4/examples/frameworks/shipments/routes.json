@@ -1,0 +1,6 @@
+[
+  { "id": "DG", "source": "Depot", "target": "Grove", "before": 18, "after": 10 },
+  { "id": "DL", "source": "Depot", "target": "Lake", "before": 6, "after": 14 },
+  { "id": "MG", "source": "Mill", "target": "Grove", "before": 4, "after": 4 },
+  { "id": "ML", "source": "Mill", "target": "Lake", "before": 7, "after": 7 }
+]

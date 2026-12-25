@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { basename, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { checkDashboardImports } from "./dashboard-imports.mjs"
+import { packAuthor } from "./pack-author.mjs"
 import { packDashboard } from "./dashboard-packages.mjs"
 import { packPackage, reactToolchain } from "./build-framework-consumer.mjs"
 import { withDependencies } from "./packed-dependencies.mjs"
@@ -159,6 +160,7 @@ try {
     await cp(vanilla, join(output, "plain"), { recursive: true })
     await mkdir(join(output, "packages"))
     for (const path of archives) await copyFile(path, join(output, "packages", basename(path)))
+    await packAuthor(output, work)
   }
   console.log("Verified React and plain JavaScript upgrades, peer skew, coexistence and clean reinstall without v3.")
 } finally {
