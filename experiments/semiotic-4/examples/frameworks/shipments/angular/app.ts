@@ -1,7 +1,7 @@
 import { Component, computed, signal } from "@angular/core"
 import { provideClientHydration } from "@angular/platform-browser"
 import { SankeyDiagram, StackedBarChart } from "@semiotic-experiment/scatter-angular/charts"
-import { shipments } from "./shipments"
+import { shipments } from "./shipments.mjs"
 
 export const appConfig = { providers: [provideClientHydration()] }
 

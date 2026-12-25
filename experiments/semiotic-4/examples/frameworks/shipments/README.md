@@ -2,7 +2,7 @@
 
 In the review kit run `node preview.mjs vue` or `node preview.mjs angular`. Use a route and a stack segment to explain the change. Try the same task with the tables. Identify the supplier, the affected branches and the change in total volume. Can these aggregates identify an individual shipment?
 
-The two apps derive both views from [routes.json](routes.json) using [shipments.ts](shipments.ts). The route IDs identify supplier–branch pairs. The entries are already grouped. No per-book or shipment ID is available. In the source checkout, `semiotic-xtask check framework-chart-feeds` builds both apps from the packed adapters.
+The two apps derive both views from [routes.json](routes.json) using [shipments.mts](shipments.mts). The route IDs identify supplier–branch pairs. The entries are already grouped. No per-book or shipment ID is available. In the source checkout, `semiotic-xtask check framework-chart-feeds` builds both apps from the packed adapters.
 
 ## Python author exercise
 

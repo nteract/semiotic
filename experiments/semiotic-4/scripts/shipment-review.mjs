@@ -11,7 +11,7 @@ const source = new URL("../examples/frameworks/shipments/", import.meta.url)
 
 export async function writeShipments(app, kind) {
   await cp(new URL(kind, source), app, { recursive: true })
-  for (const file of ["demo.css", "routes.json", "shipments.ts"])
+  for (const file of ["demo.css", "routes.json", "shipments.mts"])
     await cp(new URL(file, source), join(app, file))
   const index = join(app, "index.html")
   await writeFile(index, (await readFile(index, "utf8")).replace("Chart updates", "Branch deliveries"))

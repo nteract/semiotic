@@ -1,4 +1,4 @@
-import { shipments } from "../examples/frameworks/shipments/shipments.ts"
+import { shipments } from "../examples/frameworks/shipments/shipments.mts"
 import { solverCharts, solverReadingIds, styledCharts } from "./solver-chart-requests.mjs"
 
 // Exercise these against the packaged engines, browser mounts and MCP with

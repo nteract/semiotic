@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import { SankeyDiagram, StackedBarChart } from "@semiotic-experiment/scatter-vue/charts"
-import { shipments } from "./shipments"
+import { shipments } from "./shipments.mjs"
 
 const corrected = ref(false)
 const view = computed(() => shipments(corrected.value))
