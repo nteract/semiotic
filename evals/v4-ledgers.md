@@ -97,3 +97,37 @@ node --experimental-transform-types scripts/evaluate-v4-ledgers.mjs score evals/
 | llama-b13712-bin-macos-arm64.tar.gz | `cafd1a6f5144847ca7189efe24558b932ac1e88e84f6e38be1b4b53d7500e5d8` |
 | Qwen3VL-2B-Instruct-Q4_K_M.gguf | `089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae` |
 | mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf | `f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82` |
+
+## Matched 8B comparison · 25 December 2026
+
+The larger model [with the original instructions](reports/v4-ledgers-qwen3vl-8b-2026-12-25/original.json) answered 23 of 34 answerable questions correctly and abstained on all eight unanswerable questions. [Adding fictional format examples](reports/v4-ledgers-qwen3vl-8b-2026-12-25/examples.json) raised that to 28 correct with the same eight abstentions. Each run started 42 independent conversations. We kept the same four PNG hashes, questions, data, rubric, seed, temperature, client and output constraints as in the 2B run. The examples illustrate winners, swings, changed IDs and abstention. They use unrelated names and numbers. Each file contains the exact instruction.
+
+| 8B input | Correct / answerable | Correct abstentions | Matched citation sets | Correct with matched citations |
+| --- | ---: | ---: | ---: | ---: |
+| PNG | 4 / 10 | 4 | 0 | 0 |
+| PNG with examples | 8 / 10 | 4 | 6 | 4 |
+| PNG and grounding | 10 / 12 | 2 | 4 | 3 |
+| PNG and grounding with examples | 10 / 12 | 2 | 10 | 8 |
+| Grounding | 9 / 12 | 2 | 3 | 1 |
+| Grounding with examples | 10 / 12 | 2 | 10 | 8 |
+
+**All six remaining errors had valid citations.** They were the two swings under all three conditions. North minus South went from −4 to +8, a change of 12 dollars. Grove minus Lake went from +6 to −10, a change of 16 books. Check the arithmetic independently of the cited rows. With the complete traces, [explainTotalChange](../experiments/semiotic-4/packages/communication/total-change.mjs) already does this deterministically. Test the same instructions on unseen ledgers before drawing broader conclusions. This comparison uses one local quantization per model size and one run per instruction. It measures no reader outcomes.
+
+The original and example runs took 310.7 and 303.9 seconds across requests on the same M3 Pro. Use [Qwen3-VL-8B-Instruct-GGUF at f982a07](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF/tree/f982a07559d4a2f6c8744d840bf6fccab30eea96) with the same server build. Start the server in its own terminal, then run the loop in the repository with `jobs` set to the prepared directory and `destination` an existing output directory with no previous variant folders.
+
+```sh
+./llama-b13712/llama-server --offline --no-webui --host 127.0.0.1 --port 18642 -np 1 -c 8192 -m Qwen3VL-8B-Instruct-Q4_K_M.gguf --mmproj mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf --alias qwen3-vl-8b-instruct-q4-k-m --image-min-tokens 1024
+
+for variant in original examples
+do
+  node --experimental-transform-types scripts/run-v4-ledgers-local.mjs "$jobs" "$destination/$variant" 18642 qwen3-vl-8b-instruct-q4-k-m llama.cpp-b13712 "$variant"
+  node --experimental-transform-types scripts/evaluate-v4-ledgers.mjs score "$destination/$variant/responses.json"
+done
+```
+
+| Input | SHA-256 |
+| --- | --- |
+| Qwen3VL-8B-Instruct-Q4_K_M.gguf | `67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2` |
+| mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf | `c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd` |
+
+To check the recorded runs without inference, pass either archived JSON file to `score` directly. No model or server is needed.

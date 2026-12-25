@@ -16,6 +16,17 @@ const chart = id => charts.find(c => c.id === id)
 const ratings = id => chart(id).outcomes
 
 describe("chart report", () => {
+  it("links packed rendering checks without claiming full language and adapter parity", () => {
+    for (const [suite, ids] of [
+      ["dashboard", ["line", "bar", "scatter"]],
+      ["family", ["connected-scatterplot", "histogram", "grouped-bar", "stacked-bar"]]
+    ]) {
+      const source = "experiments/semiotic-4/scripts/check-" + suite + "-rendering.mjs"
+      expect(charts.filter(c => c.outcomes.fidelity.evidence === source).map(c => c.id).sort()).toEqual(ids.sort())
+      for (const id of ids) expect(ratings(id).fidelity.state).toBe("unknown")
+    }
+  })
+
   it("accounts for each v3 tool once without crediting a migration path as an adapter", () => {
     const tools = charts.flatMap(c => c.v3Names)
     expect(new Set(tools).size).toBe(tools.length)

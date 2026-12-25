@@ -1,0 +1,930 @@
+{
+  "metadata": {
+    "modelId": "qwen3-vl-8b-instruct-q4-k-m",
+    "clientVersion": "llama.cpp-b13712",
+    "fixtureRevision": "fcd674e7d6b41189338fb5d5d0f7e6ac177ff2642b0a606720f5727883340d38",
+    "date": "2026-12-25",
+    "sha256": {
+      "orders-before.png": "2573772879b48947a572cff9dd30a86b435a0475a121580b82e0d370b0587206",
+      "orders-after.png": "4b8027d5bc9b72df6b29e3c8f2ae32199d2e6d73ae7680163609a2bb3f661ee2",
+      "books-before.png": "351d45ce2533692055d1d4bf1226a973dbdf133ab43b48eb6d066feafe977009",
+      "books-after.png": "8175a5381dca9efce94007230b6b9320c1e228bd8991802dbedc823dbd8d2ad7"
+    },
+    "temperature": 0,
+    "seed": 42,
+    "maxTokens": 1024,
+    "variant": "original",
+    "instruction": "Use only the supplied observations. Answer with an exact category name, a JSON number, an exact ID, or null if the evidence is insufficient. Return a JSON object with answer and a citations array. Cite each relevant total as stage/category and each relevant record as stage/ID. Use lowercase before or after for stage. For comparisons cite both sides. For a changed ID cite that record in both versions. For null cite nothing."
+  },
+  "responses": [
+    {
+      "fixtureId": "orders/before-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "south",
+          "citations": [
+            "before/south"
+          ]
+        }
+      ],
+      "milliseconds": 6860,
+      "usage": {
+        "completion_tokens": 24,
+        "prompt_tokens": 1168,
+        "total_tokens": 1192,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/before-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "South",
+          "citations": [
+            "before/total/North/150",
+            "before/total/South/154"
+          ]
+        }
+      ],
+      "milliseconds": 8155,
+      "usage": {
+        "completion_tokens": 42,
+        "prompt_tokens": 1371,
+        "total_tokens": 1413,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/before-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "South",
+          "citations": [
+            "before/total/South"
+          ]
+        }
+      ],
+      "milliseconds": 2016,
+      "usage": {
+        "completion_tokens": 26,
+        "prompt_tokens": 304,
+        "total_tokens": 330,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/before-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 4,
+          "citations": [
+            "before/region/north",
+            "before/region/south"
+          ]
+        }
+      ],
+      "milliseconds": 7144,
+      "usage": {
+        "completion_tokens": 34,
+        "prompt_tokens": 1172,
+        "total_tokens": 1206,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/before-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 4,
+          "citations": [
+            "before/North/150",
+            "before/South/154"
+          ]
+        }
+      ],
+      "milliseconds": 7998,
+      "usage": {
+        "completion_tokens": 38,
+        "prompt_tokens": 1375,
+        "total_tokens": 1413,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/before-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 4,
+          "citations": [
+            "before/total/North",
+            "before/total/South"
+          ]
+        }
+      ],
+      "milliseconds": 2341,
+      "usage": {
+        "completion_tokens": 34,
+        "prompt_tokens": 308,
+        "total_tokens": 342,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/after-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "north",
+          "citations": [
+            "after/region/north/155",
+            "after/region/south/147"
+          ]
+        }
+      ],
+      "milliseconds": 7514,
+      "usage": {
+        "completion_tokens": 42,
+        "prompt_tokens": 1168,
+        "total_tokens": 1210,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/after-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "North",
+          "citations": [
+            "after/North",
+            "after/South"
+          ]
+        }
+      ],
+      "milliseconds": 7689,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 1371,
+        "total_tokens": 1401,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/after-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "north",
+          "citations": [
+            "after/revision/2/totals/category/North/value/155",
+            "after/revision/2/totals/category/South/value/147"
+          ]
+        }
+      ],
+      "milliseconds": 3260,
+      "usage": {
+        "completion_tokens": 56,
+        "prompt_tokens": 304,
+        "total_tokens": 360,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/after-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 8,
+          "citations": [
+            "after/region/north",
+            "after/region/south"
+          ]
+        }
+      ],
+      "milliseconds": 7186,
+      "usage": {
+        "completion_tokens": 34,
+        "prompt_tokens": 1172,
+        "total_tokens": 1206,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/after-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 8,
+          "citations": [
+            "after/North/155",
+            "after/South/147"
+          ]
+        }
+      ],
+      "milliseconds": 8005,
+      "usage": {
+        "completion_tokens": 38,
+        "prompt_tokens": 1375,
+        "total_tokens": 1413,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/after-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 8,
+          "citations": [
+            "after/revision/2",
+            "after/totals/category/North/value/155",
+            "after/totals/category/South/value/147"
+          ]
+        }
+      ],
+      "milliseconds": 3263,
+      "usage": {
+        "completion_tokens": 56,
+        "prompt_tokens": 308,
+        "total_tokens": 364,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/swing",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 8,
+          "citations": [
+            "before/north",
+            "before/south",
+            "after/north",
+            "after/south"
+          ]
+        }
+      ],
+      "milliseconds": 13150,
+      "usage": {
+        "completion_tokens": 42,
+        "prompt_tokens": 2250,
+        "total_tokens": 2292,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/swing",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 7,
+          "citations": [
+            "before/North/150",
+            "before/South/154",
+            "after/North/155",
+            "after/South/147"
+          ]
+        }
+      ],
+      "milliseconds": 15267,
+      "usage": {
+        "completion_tokens": 58,
+        "prompt_tokens": 2653,
+        "total_tokens": 2711,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/swing",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 13,
+          "citations": [
+            "before/North",
+            "before/South",
+            "after/North",
+            "after/South"
+          ]
+        }
+      ],
+      "milliseconds": 3378,
+      "usage": {
+        "completion_tokens": 43,
+        "prompt_tokens": 520,
+        "total_tokens": 563,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/record",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 11975,
+      "usage": {
+        "completion_tokens": 15,
+        "prompt_tokens": 2235,
+        "total_tokens": 2250,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/record",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Refund",
+          "citations": [
+            "before/records/Refund",
+            "after/records/Refund"
+          ]
+        }
+      ],
+      "milliseconds": 14227,
+      "usage": {
+        "completion_tokens": 37,
+        "prompt_tokens": 2638,
+        "total_tokens": 2675,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/record",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Refund",
+          "citations": [
+            "before/North",
+            "after/South"
+          ]
+        }
+      ],
+      "milliseconds": 2804,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 505,
+        "total_tokens": 536,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/approver",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 11730,
+      "usage": {
+        "completion_tokens": 15,
+        "prompt_tokens": 2232,
+        "total_tokens": 2247,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/approver",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 13088,
+      "usage": {
+        "completion_tokens": 15,
+        "prompt_tokens": 2635,
+        "total_tokens": 2650,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "orders/approver",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 2130,
+      "usage": {
+        "completion_tokens": 15,
+        "prompt_tokens": 502,
+        "total_tokens": 517,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/before-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "grov",
+          "citations": [
+            "before/grov/38"
+          ]
+        }
+      ],
+      "milliseconds": 6947,
+      "usage": {
+        "completion_tokens": 28,
+        "prompt_tokens": 1168,
+        "total_tokens": 1196,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/before-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Grove",
+          "citations": [
+            "before/total/Grove",
+            "before/total/Lake"
+          ]
+        }
+      ],
+      "milliseconds": 7536,
+      "usage": {
+        "completion_tokens": 35,
+        "prompt_tokens": 1283,
+        "total_tokens": 1318,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/before-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Grove",
+          "citations": [
+            "before/totals/0/category"
+          ]
+        }
+      ],
+      "milliseconds": 1819,
+      "usage": {
+        "completion_tokens": 29,
+        "prompt_tokens": 216,
+        "total_tokens": 245,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/before-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 6,
+          "citations": [
+            "before/branch",
+            "before/grove",
+            "before/lake"
+          ]
+        }
+      ],
+      "milliseconds": 7161,
+      "usage": {
+        "completion_tokens": 36,
+        "prompt_tokens": 1172,
+        "total_tokens": 1208,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/before-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 6,
+          "citations": [
+            "before/opening-grove",
+            "before/opening-lake"
+          ]
+        }
+      ],
+      "milliseconds": 7453,
+      "usage": {
+        "completion_tokens": 34,
+        "prompt_tokens": 1287,
+        "total_tokens": 1321,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/before-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 6,
+          "citations": [
+            "before/Grove",
+            "before/Lake"
+          ]
+        }
+      ],
+      "milliseconds": 1891,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 220,
+        "total_tokens": 250,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/after-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "lake",
+          "citations": [
+            "after/lake/40"
+          ]
+        }
+      ],
+      "milliseconds": 6817,
+      "usage": {
+        "completion_tokens": 27,
+        "prompt_tokens": 1168,
+        "total_tokens": 1195,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/after-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Lake",
+          "citations": [
+            "after/Grove",
+            "after/Lake"
+          ]
+        }
+      ],
+      "milliseconds": 7298,
+      "usage": {
+        "completion_tokens": 30,
+        "prompt_tokens": 1282,
+        "total_tokens": 1312,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/after-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Lake",
+          "citations": [
+            "after/revision/2/totals/category/Grove/value/30",
+            "after/revision/2/totals/category/Lake/value/40"
+          ]
+        }
+      ],
+      "milliseconds": 2849,
+      "usage": {
+        "completion_tokens": 54,
+        "prompt_tokens": 215,
+        "total_tokens": 269,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/after-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 10,
+          "citations": [
+            "after/branch/grove/30",
+            "after/branch/lake/40"
+          ]
+        }
+      ],
+      "milliseconds": 7385,
+      "usage": {
+        "completion_tokens": 41,
+        "prompt_tokens": 1172,
+        "total_tokens": 1213,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/after-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 10,
+          "citations": [
+            "after/Grove",
+            "after/Lake"
+          ]
+        }
+      ],
+      "milliseconds": 7347,
+      "usage": {
+        "completion_tokens": 31,
+        "prompt_tokens": 1286,
+        "total_tokens": 1317,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/after-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 10,
+          "citations": [
+            "after/revision:2/totals/category:Grove/value:30",
+            "after/revision:2/totals/category:Lake/value:40"
+          ]
+        }
+      ],
+      "milliseconds": 2927,
+      "usage": {
+        "completion_tokens": 56,
+        "prompt_tokens": 219,
+        "total_tokens": 275,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/swing",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 6,
+          "citations": [
+            "before/lake",
+            "after/lake",
+            "before/grove",
+            "after/grove"
+          ]
+        }
+      ],
+      "milliseconds": 13030,
+      "usage": {
+        "completion_tokens": 42,
+        "prompt_tokens": 2251,
+        "total_tokens": 2293,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/swing",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 6,
+          "citations": [
+            "before/Grove",
+            "before/Lake",
+            "after/Grove",
+            "after/Lake"
+          ]
+        }
+      ],
+      "milliseconds": 13801,
+      "usage": {
+        "completion_tokens": 42,
+        "prompt_tokens": 2477,
+        "total_tokens": 2519,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/swing",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 10,
+          "citations": [
+            "before/Grove",
+            "before/Lake",
+            "after/Grove",
+            "after/Lake"
+          ]
+        }
+      ],
+      "milliseconds": 2813,
+      "usage": {
+        "completion_tokens": 43,
+        "prompt_tokens": 344,
+        "total_tokens": 387,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/record",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 12122,
+      "usage": {
+        "completion_tokens": 15,
+        "prompt_tokens": 2235,
+        "total_tokens": 2250,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/record",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "B18",
+          "citations": [
+            "before/records/B18",
+            "after/records/B18"
+          ]
+        }
+      ],
+      "milliseconds": 13744,
+      "usage": {
+        "completion_tokens": 38,
+        "prompt_tokens": 2461,
+        "total_tokens": 2499,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/record",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "B18",
+          "citations": [
+            "before/records/B18",
+            "after/records/B18"
+          ]
+        }
+      ],
+      "milliseconds": 2577,
+      "usage": {
+        "completion_tokens": 38,
+        "prompt_tokens": 328,
+        "total_tokens": 366,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/approver",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 11754,
+      "usage": {
+        "completion_tokens": 15,
+        "prompt_tokens": 2232,
+        "total_tokens": 2247,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/approver",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 12542,
+      "usage": {
+        "completion_tokens": 15,
+        "prompt_tokens": 2458,
+        "total_tokens": 2473,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    },
+    {
+      "fixtureId": "books/approver",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "milliseconds": 1664,
+      "usage": {
+        "completion_tokens": 15,
+        "prompt_tokens": 325,
+        "total_tokens": 340,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      }
+    }
+  ]
+}

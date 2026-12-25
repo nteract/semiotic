@@ -1,49 +1,10 @@
 // Compare the packed browser hosts with the native evidence and its MCP raster.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { createRequire } from "node:module"
-import { svgToPngBuffer } from "../../../ai/mcp-raster.ts"
+import { center, checkInk, checkRectangles, difference, pixels, rasterPixels } from "./rendering-probes.mjs"
 import { withDashboard } from "./dashboard-browser.mjs"
 
-const sharp = createRequire(import.meta.url)("sharp")
 const engine = process.env.UPGRADE_BROWSER ?? "chromium"
-const difference = (a, b) => Math.max(...a.map((value, i) => Math.abs(value - b[i])))
-
-async function pixels(png, { width, height }) {
-  const { data, info } = await sharp(png).flatten({ background: "white" }).removeAlpha().raw().toBuffer({ resolveWithObject: true })
-  assert.ok(Math.abs(info.width - width) < 1 && info.height === height, JSON.stringify(info))
-  return (x, y) => {
-    x = Math.floor(x)
-    y = Math.floor(y)
-    assert.ok(x >= 0 && x < info.width && y >= 0 && y < info.height)
-    const start = (y * info.width + x) * 3
-    return [...data.subarray(start, start + 3)]
-  }
-}
-
-function center(plot, { x, y, width = 0, height = 0 }) {
-  return [plot.x + x + width / 2, plot.y + y + height / 2]
-}
-
-function checkInk(sample, background, labels, name) {
-  assert.ok(difference(sample(3, 3), background) <= 2, name + " background")
-  for (const { text, x, y, width, height, annotation } of labels) {
-    let ink = 0, paper = 0
-    for (let i = Math.ceil(x); i < x + width; i++)
-      for (let j = Math.ceil(y); j < y + height; j++) {
-        const color = sample(i, j)
-        if (annotation) {
-          // The lead is dark text on a white label in both themes. Its text
-          // color is close to the dark plot background. Count neither bare
-          // background nor the underlying bar as evidence for the label.
-          if (Math.min(...color) > 235) paper++
-          if (difference(color, background) > 8 && Math.max(...color) < 150) ink++
-        } else if (difference(color, background) > 48) ink++
-      }
-    assert.ok(ink >= text.length * 2, name + " missing ink for " + text)
-    if (annotation) assert.ok(paper > width * height / 3, name + " missing label behind " + text)
-  }
-}
 
 await withDashboard(process.argv[2], engine, async (page, reports) => {
   page.setDefaultTimeout(4000)
@@ -81,15 +42,14 @@ await withDashboard(process.argv[2], engine, async (page, reports) => {
         assert.ok(x >= 0 && y >= 0 && x + width <= evidence.width && y + height <= evidence.height,
           name + " clipped " + JSON.stringify(label))
       }
-      const raster = async source => pixels(await svgToPngBuffer(source, 5000, { load: async () => sharp }), evidence)
-      const native = await raster(svg)
+      const native = await rasterPixels(svg, evidence)
       checkInk(native, background, labels, name + " PNG")
       if (config.annotations?.length) {
         const lead = labels.filter(label => label.annotation)
         assert.equal(lead.length, 1, name)
         assert.throws(() => checkInk(() => background, background, lead, name), /missing ink/)
         for (const source of [blankLabel, noLabel]) {
-          const missing = await raster(source)
+          const missing = await rasterPixels(source, evidence)
           assert.throws(() => checkInk(missing, background, lead, name), /missing (ink|label)/)
         }
       }
@@ -130,6 +90,7 @@ await withDashboard(process.argv[2], engine, async (page, reports) => {
         assert.ok(box.x >= 0 && box.y >= 0 && Math.abs(box.x - x) < box.width + 50 && Math.abs(box.y - y) < box.height + 50, path)
         await page.mouse.move(900, 600)
         await tooltip.waitFor({ state: "hidden" })
+        await checkRectangles(page, evidence, expected, native, live, path)
         await page.evaluate(() => {
           window.owner.dispose()
           document.querySelector("main").replaceChildren()

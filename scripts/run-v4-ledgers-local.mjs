@@ -5,12 +5,22 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { ledgerSuite, scoreLedgers } from "./lib/v4-ledger-eval.mjs"
 
-const [fixtures, destination, port, modelId, clientVersion] = process.argv.slice(2)
+const [fixtures, destination, port, modelId, clientVersion, variant = "original", ...extra] = process.argv.slice(2)
+assert.ok(!extra.length && ["original", "examples"].includes(variant), "Use original or examples")
+// Hold the observations, questions and scoring key fixed. Use names absent
+// from both ledgers to demonstrate the response format without disclosing answers.
+const examples = [
+  'Fictional examples of the format only. A winner before: {"answer":"Elm","citations":["before/Elm","before/Ash"]}.',
+  'A change in the gap: {"answer":9,"citations":["before/Elm","before/Ash","after/Elm","after/Ash"]}.',
+  'A changed record: {"answer":"R8","citations":["before/R8","after/R8"]}.',
+  'Insufficient evidence: {"answer":null,"citations":[]}.'
+].join(" ")
 assert.ok(fixtures && destination && /^\d+$/.test(port) && Number(port) > 0 && Number(port) <= 65535 &&
   modelId && clientVersion, "Expected <prepared directory> <new directory> <port> <model ID> <client version>")
 const { sha256, ...queue } = JSON.parse(await readFile(join(fixtures, "jobs.json"), "utf8"))
 const suite = ledgerSuite()
 assert.deepEqual(queue, suite.queue, "Use the current ledger jobs without edits")
+const instruction = variant === "original" ? queue.instruction : queue.instruction + "\n" + examples
 const images = new Map()
 for (const name of new Set(queue.jobs.flatMap(job => job.images ?? []))) {
   const bytes = await readFile(join(fixtures, name))
@@ -19,7 +29,7 @@ for (const name of new Set(queue.jobs.flatMap(job => job.images ?? []))) {
 }
 const output = {
   metadata: { modelId, clientVersion, fixtureRevision: queue.fixtureRevision, date: new Date().toISOString().slice(0, 10),
-    sha256, temperature: 0, seed: 42, maxTokens: 1024 },
+    sha256, temperature: 0, seed: 42, maxTokens: 1024, variant, instruction },
   responses: []
 }
 const schema = {
@@ -31,7 +41,7 @@ const schema = {
 }
 await mkdir(destination)
 for (const job of queue.jobs) {
-  const content = [{ type: "text", text: queue.instruction + "\n" + job.prompt }]
+  const content = [{ type: "text", text: instruction + "\n" + job.prompt }]
   for (const name of job.images ?? []) content.push({ type: "image_url", image_url: { url: images.get(name) } })
   if (job.grounding) content.push({ type: "text", text: JSON.stringify(job.grounding) })
   const start = performance.now()

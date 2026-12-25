@@ -58,6 +58,14 @@ if (reading && north) {
 }
 ```
 
+## Count session coverage offline
+
+Start the build field with the full 40-character revision in `BUILD.txt`, then a space and the page URL. Keep the same anonymous code across passes. If several downloads cover the same pass and code, reconcile them privately into one record before counting. Use separate folders for different builds.
+
+From the observer archive with Node 22.23.2, run `node summarize-regional.mjs notes/regional-*.json` on the facilitator’s computer. The [command](scripts/summarize-regional.mjs) reads the adjacent build stamp and local JSON files. It stops on another build, duplicate passes, missing tasks or missing notes for tested outcomes. The output counts distinct codes, sessions, measured times and recorded confidence, and separates independent, assisted, blocked and untested outcomes for each task and pass. A timed answer of zero seconds counts as measured. An empty time stays unmeasured.
+
+The summary leaves out codes, URLs, device details and notes. Counts in small groups can still be sensitive. Review them before sharing. A high completion count cannot establish that an answer was correct or a spoken announcement was helpful. Check those observations separately against the reading key.
+
 ## Blank result record
 
 | Session code, build and setup | Task | First answer and seconds | Confidence | Independent, assisted, blocked or untested | Actual speech, focus or touch behavior | Follow-up |

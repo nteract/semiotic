@@ -3,6 +3,7 @@ import { json } from "node:stream/consumers"
 import { expect } from "@playwright/test"
 import { hoverCanvasMark, hoverCanvasReading } from "../../experiments/semiotic-4/scripts/canvas-mark-check.mjs"
 import { assertBesideTooltip } from "../../experiments/semiotic-4/scripts/packed-browser-consumer.mjs"
+import { summarizeSessions } from "../../experiments/semiotic-4/scripts/summarize-regional.mjs"
 
 export async function verifyDistributions(page) {
   const original = page.viewportSize()
@@ -787,12 +788,16 @@ export async function verifySessionSheet(browser) {
     await sheet.goto(new URL("../../experiments/semiotic-4/examples/regional-session.html", import.meta.url).href)
     await sheet.getByLabel("Anonymous code").fill("test-only")
     await sheet.getByRole("combobox", { name: "Pass", exact: true }).selectOption("speech")
-    await sheet.getByLabel(/Build revision/).fill("test build")
+    const revision = "a".repeat(40)
+    await sheet.getByLabel(/Build revision/).fill(revision + " https://example.org")
     await sheet.getByLabel(/Device, OS/).fill("synthetic")
     const valid = () => sheet.locator("form").evaluate(form => form.checkValidity())
     assert.equal(await valid(), false)
     await sheet.getByRole("checkbox").check()
     assert.equal(await valid(), true)
+    await sheet.getByLabel(/Build revision/).fill(revision.slice(0, 8))
+    assert.equal(await valid(), false)
+    await sheet.getByLabel(/Build revision/).fill(revision + " https://example.org")
     await sheet.getByRole("button", { name: "Start first answer timer" }).click()
     await sheet.getByRole("button", { name: "Stop at first answer" }).click()
     const task = sheet.getByRole("group", { name: /Focus and announcement/ })
@@ -810,6 +815,10 @@ export async function verifySessionSheet(browser) {
     assert.equal(record.observations.filter(row => row.outcome === "Untested").length, 7)
     assert.deepEqual(record.observations.filter(row => row.outcome !== "Untested"),
       [{ task: "eviction", outcome: "Blocked", notes: "test note" }])
+    const stats = summarizeSessions(revision, [record])
+    assert.equal(stats.coverage.speech.tasks.eviction.Blocked, 1)
+    assert.equal(stats.coverage.speech.tasks.reading.Untested, 1)
+    assert.doesNotMatch(JSON.stringify(stats), /example.org|test-only|synthetic|test note/)
     await expect(sheet.getByRole("status")).toContainText("Untested tasks: 7")
     assert.ok(await sheet.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   } finally {

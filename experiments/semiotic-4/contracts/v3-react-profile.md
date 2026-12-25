@@ -15,6 +15,19 @@ These are the fixed import paths for the dashboard pilot. Install the local `4.0
 
 The [manifest](../packages/dashboard/react/package.json) accepts React `^19.3.0` and preview peers in `>=4.0.0-preview.1 <4.0.0`. Each renderer is optional until its entry is imported. Keep its JavaScript and WASM together. The [plain JavaScript build](../examples/regional-upgrade/plain-server.mjs) resolves each package entry and copies its module tree intact. The [isolated import tests](../scripts/dashboard-imports.mjs) compile and load the converter alone and each React renderer with only its own host.
 
+## Dashboard candidate scope
+
+Keep the initial migration recommendation to the following paths. Expanding a row requires a clean consumer upgrade and an exercise of the same task before and after an update.
+
+| Path | Evidence to preserve | Boundary |
+| --- | --- | --- |
+| Line, bar and scatter in JavaScript and React | Server image and table, live Canvas and SVG, keyboard and hover, correction, retry, download and removal of v3 | React hydration and direct JavaScript mounting are distinct. Vue, Angular and other language bindings need their own upgrade evidence. |
+| Connected scatterplot and histogram | Packed Canvas and SVG, native SVG and raster, readings, geometry and tooltip | Experimental browser paths. No hydration or clean framework migration claim. |
+| Grouped and stacked bars | Packed Canvas, both orientations, signed cells, native SVG and raster | Live marks are Canvas. The SVG layer supplies axes and keys. |
+| Contributor traces and model answers | Evidence can disclose records. Keep publication opt-in and citations verifiable. | No automated answer guarantee. Preserve a path to inspect the records. |
+
+The [family comparison](../scripts/check-family-rendering.mjs) checks the four experimental views at 230 and 440 plot pixels in light and dark. The connected path changes direction, the histogram has unequal counts, and the two bar views contain a negative cell. The [shared probes](../scripts/rendering-probes.mjs) sample just outside each visible rectangle edge, including adjacent bins or series. A deliberately enlarged rectangle must fail that comparison while the reported geometry stays unchanged. From the experiment, with a release static binary and packed experiment hosts, run `node scripts/check-family-rendering.mjs <static-host.tgz> <chart-feeds.tgz>`. Set `SCATTER_BROWSER` to chromium, firefox or webkit.
+
 ## Convert at the data boundary
 
 Translate existing props once per data or settings change. Pass the result to the same `StaticChart` that receives a native request. JavaScript callers can give it to `mountChart`. React has no migration entry or migration peer dependency. Applications using the earlier preview wrappers should replace `LineChart` and `BarChart` with this pattern.
@@ -151,6 +164,8 @@ npx --no-install vite preview --outDir target/regional-upgrade --host 127.0.0.1 
 Open [React](http://127.0.0.1:4176/) or [plain JavaScript](http://127.0.0.1:4176/plain/). At 360 CSS pixels wide, select Refund in the orders table with Enter, select South in the regional chart and choose **Correct refund**. The selected point moves from March 2 at −5 to March 3 at −7. March 2 rises from USD 58 to USD 63. March 3 falls from USD 60 to USD 53. South stays selected as it drops from first to second. North leads USD 155 to USD 147. Save the SVG and undo the correction. The download retains the eight-dollar lead and a single refund of −7 in South. Only enable contributor publication for data you can share.
 
 ## Compatibility across releases
+
+After the ordinary upgrade, run `node scripts/check-dashboard-candidate.mjs target/regional-upgrade/packages` with the same npm cache and native commands. The [offline rehearsal](../scripts/check-dashboard-candidate.mjs) checks the five packed names, private status, entry paths, version, host dependency and optional peer declarations. It repacks temporary copies with staggered preview numbers and runs the two consumers through the older and newer package sets. Both hosts move to the same core. A successful rehearsal cannot establish compatibility between independently shipped versions. Keep each new package private until a separate release decision.
 
 For a private two-build rehearsal, append `--from` and the older React, migrate, static and scatter archives in the same order as `--packages`, before `--out`. Keep each set beside its own core archive. Use trusted archives. The check installs the older set first alongside v3, runs the converter, then upgrades in place. It compares lockfile integrity, installed package bytes and the single shared core with the selected builds, including after the clean install. It exercises the current dashboard on the destination packages.
 
