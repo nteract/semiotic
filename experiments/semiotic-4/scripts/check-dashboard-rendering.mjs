@@ -28,13 +28,20 @@ function center(plot, { x, y, width = 0, height = 0 }) {
 function checkInk(sample, background, labels, name) {
   assert.ok(difference(sample(3, 3), background) <= 2, name + " background")
   for (const { text, x, y, width, height, annotation } of labels) {
-    let ink = 0
+    let ink = 0, paper = 0
     for (let i = Math.ceil(x); i < x + width; i++)
       for (let j = Math.ceil(y); j < y + height; j++) {
         const color = sample(i, j)
-        if (annotation ? Math.max(...color) < 150 : difference(color, background) > 48) ink++
+        if (annotation) {
+          // The lead is dark text on a white label in both themes. Its text
+          // color is close to the dark plot background. Count neither bare
+          // background nor the underlying bar as evidence for the label.
+          if (Math.min(...color) > 235) paper++
+          if (difference(color, background) > 8 && Math.max(...color) < 150) ink++
+        } else if (difference(color, background) > 48) ink++
       }
     assert.ok(ink >= text.length * 2, name + " missing ink for " + text)
+    if (annotation) assert.ok(paper > width * height / 3, name + " missing label behind " + text)
   }
 }
 
@@ -52,7 +59,7 @@ await withDashboard(process.argv[2], engine, async (page, reports) => {
       assert.equal(evidence.drawnRowCount, rows.length, name)
       assert.equal(evidence.annotationCount, config.annotations?.length ?? 0, name)
       const expected = semanticScene.table.rows
-      const labels = await page.evaluate(svg => {
+      const { labels, blankLabel, noLabel } = await page.evaluate(svg => {
         const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement
         document.body.prepend(root)
         const labels = [...root.querySelectorAll("text")].map(node => {
@@ -60,7 +67,12 @@ await withDashboard(process.argv[2], engine, async (page, reports) => {
           return { text: node.textContent, x, y, width, height, annotation: node.hasAttribute("data-annotation-text") }
         })
         root.remove()
-        return labels
+        const annotation = root.querySelector("[data-annotation-id]")
+        if (!annotation) return { labels }
+        annotation.querySelector("[data-annotation-text]").remove()
+        const blankLabel = new XMLSerializer().serializeToString(root)
+        annotation.remove()
+        return { labels, blankLabel, noLabel: new XMLSerializer().serializeToString(root) }
       }, svg)
       for (const text of [config.title, config.axes.x.label, config.axes.y.label, ...(config.annotations ?? []).map(a => a.label)])
         assert.ok(labels.some(label => label.text === text), name + " " + text)
@@ -69,8 +81,18 @@ await withDashboard(process.argv[2], engine, async (page, reports) => {
         assert.ok(x >= 0 && y >= 0 && x + width <= evidence.width && y + height <= evidence.height,
           name + " clipped " + JSON.stringify(label))
       }
-      const native = await pixels(await svgToPngBuffer(svg, 5000, { load: async () => sharp }), evidence)
+      const raster = async source => pixels(await svgToPngBuffer(source, 5000, { load: async () => sharp }), evidence)
+      const native = await raster(svg)
       checkInk(native, background, labels, name + " PNG")
+      if (config.annotations?.length) {
+        const lead = labels.filter(label => label.annotation)
+        assert.equal(lead.length, 1, name)
+        assert.throws(() => checkInk(() => background, background, lead, name), /missing ink/)
+        for (const source of [blankLabel, noLabel]) {
+          const missing = await raster(source)
+          assert.throws(() => checkInk(missing, background, lead, name), /missing (ink|label)/)
+        }
+      }
       for (const renderer of ["svg", "canvas"]) {
         const path = name + " " + renderer
         const actual = await page.evaluate(async ({ renderer, scatter, config, rows }) => {

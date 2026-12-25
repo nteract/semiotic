@@ -54,7 +54,7 @@ jobs:
         with:
           name: timing-wasm
           path: wasm
-      - name: Measure both controls on this runner
+      - name: Measure unchanged, sparse and double solves in both orders
         run: node experiments/semiotic-4/scripts/measure-release-timing.mts pair wasm ${{ matrix.trial }} pair-${{ matrix.trial }}.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

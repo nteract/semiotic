@@ -68,7 +68,19 @@ In the first five completed rounds of the new schedule, **122 of 4,960 unchanged
 
 The [paired measurements](release-ci-2026-12-25.json) share the four module hashes, frame inputs, outputs and sampling settings. The archive records each workflow’s tested checkout and report digest. Each frame’s `timings` follows `runs` in order, with values in `columns` order. Group by workflow, trial, fixture and snapshot before comparing sides. Each report was recomputed from its included pairs. Rebuilding the fifth report from the four separate trial uploads also matched the combined artifact byte for byte.
 
-The one-sided counts split 60 to 50, with different orders leading in different rounds. On the same data a p50 comparison would flag 2 of 4,960 unchanged frames. Scaling every candidate call to 1.5× gives 4,958 detections at p50 and 4,736 at p99. A median can miss a slowdown confined to the tail. Measure that case before proposing a different rule. These controls leave graduation unchanged.
+The one-sided counts split 60 to 50, with different orders leading in different rounds. On the same data a p50 comparison would flag 2 of 4,960 unchanged frames. Scaling every candidate call to 1.5× gives 4,958 detections at p50 and 4,736 at p99.
+
+## Occasional extra work · 25 December 2026
+
+[Run 51829507604](https://github.com/nteract/semiotic/actions/runs/51829507604) added a second real solve to roughly one call in 49. The [paired measurements](release-ci-2026-12-25-sparse.json) use the same ordering as the preceding archive. The last column counts timed repeats for that frame and run. Rebuilding the complete report from the four runner uploads matched the combined artifact byte for byte.
+
+| Control | p50 flags / 992 | p99 flags / 992 | Runs flagged by p99 / 8 | Same frame flagged in both orders / 496 |
+| --- | ---: | ---: | ---: | ---: |
+| Unchanged | 0 | 22 | 7 | 0 |
+| One extra solve every 49 calls | 1 | 633 | 8 | 265 |
+| Two solves on every call | 992 | 992 | 8 | 496 |
+
+A median alone missed almost every occasional delay. A p99 comparison flagged 63.8% of those frames, including 176 of 192 physics comparisons and none of the 16 arc or 16 layered DAG comparisons. Requiring a repeat in both orders would have eliminated all unchanged flags here but also discarded 103 pairs with just one sparse flag. A slowdown on a single frame can therefore escape even though all eight runs with delays on every frame raised an alarm. Repeat the experiment before proposing a new policy. These controls leave graduation unchanged.
 
 ## Smaller slowdowns
 
