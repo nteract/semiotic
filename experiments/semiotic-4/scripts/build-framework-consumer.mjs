@@ -2,9 +2,10 @@ import { execFileSync } from "node:child_process"
 import { cp, mkdir, readFile, readdir, writeFile } from "node:fs/promises"
 import { delimiter, dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { buildCore } from "./vendor-core.mjs"
+import { dependencySpecs } from "./packed-dependencies.mjs"
 
 const host = "@semiotic-experiment/scatter-host"
+const shared = "@semiotic-experiment/host-core"
 const staticHost = "@semiotic-experiment/static-host"
 const feeds = "@semiotic-experiment/chart-feeds"
 const versions = {
@@ -28,6 +29,8 @@ const bin = (cwd, name, args) => run(cwd, join(cwd, "node_modules/.bin", name), 
 
 // Preserve relative worker and WASM URLs by serving the host's published ESM tree.
 const scatterImports = { [host]: "./engine/index.js", [host + "/framework"]: "./engine/framework.js" }
+// Those trees import the package the hosts share by name. The page maps that name to the folder it is served from.
+const pageImports = (imports, name = shared) => ({ ...imports, [name + "/"]: "./shared-engine/" })
 function indexHTML(kind, imports, title) {
   const angular = kind === "angular"
   return `<!doctype html>
@@ -45,42 +48,21 @@ export function packPackage(directory, destination) {
 
 // The scatter-only adapter build needs the secondary entry's types. Stage a
 // declaration-only compiler dependency without building or installing static WASM.
-export async function packStaticDeclarations(experiment, work) {
+// The static host compiles against the package the hosts share. The staged copy installs the tarball
+// that the packed scatterplot host depends on, so both hosts' declarations name the same files.
+export async function packStaticDeclarations(experiment, work, hostTarball) {
   const staged = join(work, "static-declarations")
   await mkdir(staged)
   for (const name of ["src", "package.json", "tsconfig.json"]) {
     await cp(join(experiment, "packages/static-host", name), join(staged, name), { recursive: true })
   }
-  await stageHostSiblings(experiment, work)
   const manifest = join(staged, "package.json")
   const original = await readFile(manifest, "utf8")
-  await writeJSON(manifest, { ...JSON.parse(original), devDependencies: { typescript: "6.0.3" } })
+  await writeJSON(manifest, { ...JSON.parse(original), dependencies: dependencySpecs(hostTarball), devDependencies: { typescript: "6.0.3" } })
   install(staged)
   bin(staged, "tsc", ["-p", "tsconfig.json", "--emitDeclarationOnly"])
-  await shipSiblingDeclarations(work, join(staged, "dist"))
   await writeFile(manifest, original)
   return packPackage(staged, work)
-}
-
-const declaration = source => !/\.[a-z]+$/.test(source) || source.endsWith(".d.ts")
-
-/**
- * The static host compiles against the shared core and the animation client
- * through the sibling directories its `tsconfig.json` names. Give a staged
- * copy of the host the same siblings, holding declarations only.
- */
-export async function stageHostSiblings(experiment, work) {
-  buildCore()
-  run(experiment, "tsc", ["-p", "packages/animation"])
-  for (const sibling of ["host-core", "animation"]) {
-    await cp(join(experiment, "packages", sibling, "dist"), join(work, sibling, "dist"), { recursive: true, filter: declaration })
-  }
-}
-
-/** A declarations tarball carries the siblings' declarations, as the built host's `dist` does. */
-export async function shipSiblingDeclarations(work, dist) {
-  await cp(join(work, "host-core/dist"), dist, { recursive: true })
-  await cp(join(work, "animation/dist"), dist, { recursive: true })
 }
 
 export async function buildFrameworkConsumer(kind, experiment, work, hostTarball, options) {
@@ -99,21 +81,20 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   const manifestPath = join(adapter, "package.json")
   const original = await readFile(manifestPath, "utf8")
   const manifest = JSON.parse(original)
-  await writeJSON(manifestPath, { ...manifest, devDependencies: { ...manifest.devDependencies, [host]: "file:" + hostTarball, [staticHost]: "file:" + staticTarball } })
+  // Each host depends on the package they share. Its tarball sits beside the host's and is installed with it.
+  const sharedTarball = dependencySpecs(hostTarball)
+  await writeJSON(manifestPath, { ...manifest, devDependencies: { ...manifest.devDependencies, ...sharedTarball,
+    [host]: "file:" + hostTarball, [staticHost]: "file:" + staticTarball } })
   install(adapter)
   // Compile the optional chart entry even for a scatter-only application. Its
-  // declarations use the same animation and semantic types shipped in the host.
+  // declarations use the animation and semantic types of the shared package installed above.
   const feedTypes = join(adapter, "node_modules", feeds)
-  await mkdir(join(feedTypes, "dist"), { recursive: true })
+  await mkdir(feedTypes, { recursive: true })
   const feedPackage = join(experiment, "packages/layout-feed")
   for (const name of await readdir(feedPackage)) {
     if (name === "package.json" || name.endsWith(".d.mts"))
       await cp(join(feedPackage, name), join(feedTypes, name))
   }
-  // Feed declarations import the shared core from dist; the host ships it under dist/core.
-  const hostDist = join(adapter, "node_modules", host, "dist")
-  await cp(join(hostDist, "core"), join(feedTypes, "dist"), { recursive: true, filter: declaration })
-  await cp(join(hostDist, "animation.d.ts"), join(feedTypes, "dist", "animation.d.ts"))
   run(adapter, "npm", ["run", "build"])
   await writeFile(manifestPath, original)
   const adapterTarball = packPackage(adapter, work)
@@ -121,15 +102,15 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
   await cp(join(experiment, "examples/frameworks", kind), app, { recursive: true })
   await cp(join(experiment, "examples/frameworks/shared"), app, { recursive: true })
   if (options.prepare) await options.prepare(app, kind)
-  await writeFile(join(app, "index.html"), indexHTML(kind, imports, options.title ?? "Morning bike trips"))
+  await writeFile(join(app, "index.html"), indexHTML(kind, pageImports(imports), options.title ?? "Morning bike trips"))
   await writeJSON(join(app, "package.json"), { name: "scatter-" + kind + "-consumer", private: true, type: "module",
-    dependencies: { [host]: "file:" + hostTarball, [manifest.name]: "file:" + adapterTarball,
+    dependencies: { ...sharedTarball, [host]: "file:" + hostTarball, [manifest.name]: "file:" + adapterTarball,
       ...(options.staticTarball && { [staticHost]: "file:" + staticTarball }),
       ...(options.migrationTarball && { "@semiotic/migrate": "file:" + options.migrationTarball }),
       ...(options.feedsTarball && { [feeds]: "file:" + options.feedsTarball }), typescript: "6.0.3", ...versions[kind] } })
   install(app)
   if (options.checkInstalled) await options.checkInstalled(app, kind)
-  const assets = { [host]: "engine", ...(options.staticTarball && { [staticHost]: "static-engine" }) }
+  const assets = { [host]: "engine", [shared]: "shared-engine", ...(options.staticTarball && { [staticHost]: "static-engine" }) }
   // A second consumer can reuse the installed dependencies and packed adapter.
   let revision = 0
   async function build(prepare) {
@@ -147,9 +128,9 @@ export const reactToolchain = { ...versions.react, typescript: "6.0.3" }
 export async function compileDashboard(app) {
   const imports = { "@semiotic/static-host": "./static-engine/index.js",
     "@semiotic/scatter-host/framework": "./scatter-engine/framework.js" }
-  await writeFile(join(app, "index.html"), indexHTML("react", imports, "Regional orders"))
+  await writeFile(join(app, "index.html"), indexHTML("react", pageImports(imports, "@semiotic/host-core"), "Regional orders"))
   return compileApplication("react", app, imports, {
-    "@semiotic/static-host": "static-engine", "@semiotic/scatter-host": "scatter-engine"
+    "@semiotic/static-host": "static-engine", "@semiotic/scatter-host": "scatter-engine", "@semiotic/host-core": "shared-engine"
   })
 }
 

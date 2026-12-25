@@ -2218,6 +2218,30 @@ impl CountScene {
     pub fn heat(&self) -> bool {
         self.heat
     }
+    /// A heatmap's color scale as legend entries, lowest value first: both
+    /// ends, zero, and the values halfway between. Every heatmap scale holds
+    /// zero, so a scale with values on one side of it lists that side in four steps.
+    #[inline]
+    pub fn value_key(&self, look: &Look) -> Vec<(String, String)> {
+        let (Some(min), Some(max)) = (self.minimum, self.maximum) else {
+            return Vec::new();
+        };
+        let stops = if min < 0.0 && max > 0.0 {
+            [min, min / 2.0, 0.0, max / 2.0, max]
+        } else {
+            // One of the two ends is zero.
+            let far = if min < 0.0 { min } else { max };
+            let mut steps = [0.0, far / 4.0, far / 2.0, far * 0.75, far];
+            if far < 0.0 {
+                steps.reverse()
+            }
+            steps
+        };
+        stops
+            .into_iter()
+            .map(|value| (decimal_label(value), look.heat(value, min, max)))
+            .collect()
+    }
     #[inline]
     pub fn grouped(&self) -> bool {
         self.grouped

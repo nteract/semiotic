@@ -20,12 +20,9 @@ const initialCount = 5
 const chartOptions = {
   capacity: 6,
   plot: { width: 540, height: 190 },
-  labels: {
-    title: "Morning cycle counts",
-    xLabel: "Minutes after 08:00",
-    yLabel: "Riders per 10 minutes",
-    seriesLabel: "Count",
-  },
+  title: "Morning cycle counts",
+  axes: { x: { label: "Minutes after 08:00" }, y: { label: "Riders per 10 minutes" } },
+  seriesLabel: "Count",
 }
 
 const commands = `git clone --branch experiment/semiotic-4-rust-lean https://github.com/nteract/semiotic.git
@@ -38,18 +35,18 @@ npx --no-install vite preview --outDir . --host 127.0.0.1 --port 4174 --strictPo
 const html = `<div id="chart"></div>
 <button id="push">Add the 08:50 reading</button>
 
+<script type="importmap">
+  { "imports": { "@semiotic-experiment/host-core/": "./packages/host-core/dist/" } }
+</script>
 <script type="module">
   import { mountScatterplot } from "./packages/browser/dist/index.js"
 
   const chart = await mountScatterplot(document.querySelector("#chart"), {
     capacity: 6,
     plot: { width: 540, height: 190 },
-    labels: {
-      title: "Morning cycle counts",
-      xLabel: "Minutes after 08:00",
-      yLabel: "Riders per 10 minutes",
-      seriesLabel: "Count"
-    },
+    title: "Morning cycle counts",
+    axes: { x: { label: "Minutes after 08:00" }, y: { label: "Riders per 10 minutes" } },
+    seriesLabel: "Count",
     data: [
 ${readings
   .slice(0, initialCount)
@@ -254,7 +251,8 @@ console.table(table.rows.map(({ id, cells, missing }) => ({ id, cells, missing }
             <Link to="/frames/network-frame">Network</Link> and{" "}
             <Link to="/frames/physics-frame">physics</Link> use <code>createNetworkChart</code> and{" "}
             <code>createPhysicsChart</code>. These headless owners return layout data for your
-            application to draw.
+            application to draw. For nine of the physics recipes, <code>settledView</code> returns a{" "}
+            <Link to="/v4/reference/physics-frame#a-reading-without-motion">chart you can mount without motion</Link>.
           </li>
         </ul>
         <p>

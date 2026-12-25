@@ -1,6 +1,6 @@
 import type { ProjectedAnnotation } from "./annotation-spec.js"
 import type { AnnotationRect } from "./annotation-obstacles.js"
-import { arrowPath, type Arrow, type MarkShape } from "./core/marks.js"
+import { arrowPath, type Arrow, type MarkShape } from "@semiotic-experiment/host-core/core/marks.js"
 import { motionQuestions, chevron, type MotionQuestion, type MotionEvidence,
   type FrontierPoint, type TaskMask } from "./motion-questions.js"
 import { motionGrid } from "./motion-grid.js"

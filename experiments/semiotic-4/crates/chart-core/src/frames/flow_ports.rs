@@ -81,13 +81,16 @@ fn crossing_count(transfers: &[Transfer], forward: &[usize], ordered: bool) -> u
             i,
         )
     };
+    // One closure orders both ends, so the sort is compiled once and not twice.
+    let sort =
+        |edges: &mut [usize], incoming: bool| edges.sort_unstable_by_key(|&i| key(i, incoming));
     let mut edges = forward.to_owned();
-    edges.sort_unstable_by_key(|&i| key(i, true));
+    sort(&mut edges, true);
     let mut right = vec![0; transfers.len()];
     for (position, &i) in edges.iter().enumerate() {
         right[i] = position + 1;
     }
-    edges.sort_unstable_by_key(|&i| key(i, false));
+    sort(&mut edges, false);
     let mut counts = vec![0u64; forward.len() + 1];
     let mut inversions = 0;
     for (seen, i) in edges.into_iter().enumerate() {

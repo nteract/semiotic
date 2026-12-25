@@ -1,9 +1,9 @@
 import { readingPage } from "./readings.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
-import { chartMembers, framePlot, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk,
-  usualSizes } from "./chart-frame.mjs"
-import { xyAxes } from "./solver-furniture.mjs"
+import { chartMembers, framePlot, legendInteractionOf, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk, usualSizes } from "./chart-frame.mjs"
+import { categoryOf, dimmed, hiddenNote, legendFilter, pointGroups, shownPoints, xyAxes } from "./solver-furniture.mjs"
+import { seriesColor } from "./solver-geometry.mjs"
 
 const pointFill = "#267582"
 const cursorStroke = "#16323d"
@@ -17,14 +17,19 @@ const regionOrder = [["left", "upper"], ["right", "upper"], ["left", "lower"], [
 const regionSeries = regionOrder.map(([side, level]) => ({ label: level + " " + side, fill: regionFills[side][level] }))
 // How strongly a theme's category tints its region behind the points.
 const regionTint = 0.22
+// The name a request gives each region, and the size and inset it is drawn at in the plot's corner.
+const labelKeys = { left: { upper: "topLeft", lower: "bottomLeft" }, right: { upper: "topRight", lower: "bottomRight" } }
+const labelNames = ["topLeft", "topRight", "bottomLeft", "bottomRight"]
+const labelSize = 12
+const labelInset = 6
 
 function copyRows(rows) {
   if (!Array.isArray(rows)) throw new TypeError("Expected quadrant rows")
   return rows.map(row => {
     if (!row || typeof row !== "object" || Array.isArray(row)) throw new TypeError("Expected a quadrant row")
-    const { id, x, y, ...rest } = row
+    const { id, x, y, category, ...rest } = row
     if (Object.keys(rest).length) throw new TypeError("Unknown quadrant field " + Object.keys(rest)[0])
-    return { id, x, y }
+    return { id, x, y, ...categoryOf(category) }
   })
 }
 
@@ -33,17 +38,40 @@ function copyThreshold(threshold) {
   return [threshold[0], threshold[1]]
 }
 
+function copyQuadrants(quadrants) {
+  if (!quadrants || typeof quadrants !== "object" || Array.isArray(quadrants)) throw new TypeError("Expected quadrant labels")
+  const copy = {}
+  for (const [key, label] of Object.entries(quadrants)) {
+    if (!labelNames.includes(key)) throw new TypeError("Unknown quadrant label " + key)
+    if (label === undefined) continue
+    if (typeof label !== "string") throw new TypeError("Expected quadrants." + key + " to be a string")
+    copy[key] = label
+  }
+  return copy
+}
+
+/** What the data says of the regions rather than of the points. A push keeps each one it does not state. */
+function readRegions({ threshold, quadrants, centerLines }, held = {}) {
+  if (centerLines !== undefined && typeof centerLines !== "boolean") throw new TypeError("Expected centerLines to be a boolean")
+  return {
+    ...held,
+    ...(threshold !== undefined && { threshold: copyThreshold(threshold) }),
+    ...(quadrants !== undefined && { quadrants: copyQuadrants(quadrants) }),
+    ...(centerLines !== undefined && { centerLines })
+  }
+}
+
 function summary(count) {
   return count + (count === 1 ? " point" : " points")
 }
 
 /** The request's `data`, which `reset` takes too. */
 function readData(data) {
-  if (data === undefined) return { rows: [], threshold: undefined }
+  if (data === undefined) return { rows: [], about: {} }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("Expected quadrant data")
-  const { rows: given = [], threshold, ...dataRest } = data
+  const { rows: given = [], threshold, quadrants, centerLines, ...dataRest } = data
   if (Object.keys(dataRest).length) throw new TypeError("Unknown quadrant data " + Object.keys(dataRest)[0])
-  return { rows: copyRows(given), threshold: threshold === undefined ? undefined : copyThreshold(threshold) }
+  return { rows: copyRows(given), about: readRegions({ threshold, quadrants, centerLines }) }
 }
 
 export async function mountQuadrant(container, request = {}, options = {}) {
@@ -51,9 +79,10 @@ export async function mountQuadrant(container, request = {}, options = {}) {
   const { plot, data, title = "Quadrant chart", description, animation, ...unknown } = own
   if (Object.keys(unknown).length) throw new TypeError("Unknown quadrant option " + Object.keys(unknown)[0])
   if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
+  const legendInteraction = legendInteractionOf(shared, true)
   const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
-  let { rows, threshold } = readData(data)
-  const [frame, engine] = await openTogether(openChartFrame("quadrant", shared, options, { furnished: true, plot: { width, height } }),
+  let { rows, about } = readData(data)
+  const [frame, engine] = await openTogether(openChartFrame("quadrant", shared, options, { furnished: true, plot: { width, height }, interaction: legendInteraction }),
     loadChartSolvers(options.source))
   // A point the solver draws at the usual radius is drawn at the radius this plot has room for.
   const pointRadius = frame.sizes({ width, height }).point
@@ -64,14 +93,17 @@ export async function mountQuadrant(container, request = {}, options = {}) {
   let scales = []
   let regions = []
   let points = []
+  let groups = pointGroups([])
+  // The categories a reader has taken out of the drawing through the legend.
+  let hidden = new Set()
   let disposed = false
   function guard() {
     if (disposed) throw new Error("Chart is disposed")
   }
-  function solve(nextRows, nextThreshold) {
-    const payload = { rows: nextRows }
-    if (nextThreshold !== undefined) payload.threshold = nextThreshold
-    const scene = engine.solve({ chart: "quadrant", plot: { width, height }, data: payload })
+  function solve({ rows: givenRows, about: next }, wanted = hidden) {
+    const { groups: nextGroups, hidden: nextHidden, rows: nextRows } = shownPoints(givenRows, wanted)
+    const scene = engine.solve({ chart: "quadrant", plot: { width, height }, data: { rows: nextRows, ...next } })
+    const [middleX, middleY] = next.threshold ?? [0, 0]
     const sources = new Map(nextRows.map(row => [row.id, row]))
     const nextRegions = []
     const nextPoints = []
@@ -84,7 +116,10 @@ export async function mountQuadrant(container, request = {}, options = {}) {
         if (!source) throw new Error("Quadrant scene has no source row for " + JSON.stringify(mark.key))
         nextPoints.push({
           id, role: mark.role, key: mark.key, x: mark.x, y: mark.y, radius: fit(mark.radius), r: fit(mark.radius),
-          sourceX: source.x, sourceY: source.y, label: id
+          sourceX: source.x, sourceY: source.y, label: id,
+          category: source.category, series: nextGroups.place(source),
+          // A value on the threshold belongs to the right or the upper region.
+          region: next.quadrants?.[labelKeys[source.x >= middleX ? "right" : "left"][source.y >= middleY ? "upper" : "lower"]]
         })
       } else {
         throw new Error("Quadrant scene has an unexpected mark " + JSON.stringify(mark.key))
@@ -92,7 +127,7 @@ export async function mountQuadrant(container, request = {}, options = {}) {
     }
     if (nextRegions.length !== 4 || nextPoints.length !== nextRows.length)
       throw new Error("Quadrant scene does not match the submitted rows")
-    return { regions: nextRegions, points: nextPoints, scales: scene.scales ?? [] }
+    return { regions: nextRegions, points: nextPoints, scales: scene.scales ?? [], groups: nextGroups, hidden: nextHidden }
   }
   function coordinates(mark) {
     return [frame.word("x", mark.sourceX), frame.word("y", mark.sourceY)]
@@ -104,7 +139,7 @@ export async function mountQuadrant(container, request = {}, options = {}) {
       shape: { kind: "point", x: point.x, y: point.y, radius: point.radius }
     }))
     return readingPage({
-      component: "QuadrantChart", frameType: "xy", title, basis: "render", scope: "source rows",
+      component: "QuadrantChart", frameType: "xy", title, basis: "render", scope: "source rows" + (hidden.size ? ", " + hiddenNote(hidden, groups.names.length) + " in the legend" : ""),
       columns, width, height, revision, ...members?.place
     }, pageRows, offset, limit)
   }
@@ -116,17 +151,42 @@ export async function mountQuadrant(container, request = {}, options = {}) {
     paint()
     context.restore()
   }
-  function disk(context, index, look, emphasis) {
-    const point = points[index], style = look.style(index)
+  function disk(context, index, look, emphasis, highlighted) {
+    const point = points[index], style = dimmed(look.style(index), points[index].series, look, highlighted)
     context.beginPath()
     if (!traceDisk(context, point.x, point.y, style?.radius ?? point.radius)) return
     // On a theme's tinted regions the points are drawn in its text color.
-    paintStyled(context, look.ink("text", pointFill), style)
+    paintStyled(context, point.series === undefined ? look.ink("text", pointFill) : look.series(point.series, pointFill), style)
     if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
   }
-  function draw(context, cursor, { look }) {
+  /** The lines where the regions meet, and each region's name in its outer corner when it has room for one. */
+  function divide(context, look) {
+    const [{ width: middleX, height: middleY }] = regions
+    if (about.centerLines ?? groups.names.length > 0) {
+      context.strokeStyle = look.ink("edge", "#829da1")
+      context.lineWidth = Math.min(1, look.sizes.stroke)
+      context.beginPath()
+      context.moveTo(middleX, 0)
+      context.lineTo(middleX, height)
+      context.moveTo(0, middleY)
+      context.lineTo(width, middleY)
+      context.stroke()
+    }
+    if (!about.quadrants) return
+    context.fillStyle = look.ink("text", "#182831")
+    context.font = labelSize + "px " + look.font("sans-serif")
+    for (const { key: [side, level], width: across, height: down } of regions) {
+      const text = about.quadrants[labelKeys[side][level]]
+      if (!text || down < labelSize + 2 * labelInset || context.measureText(text).width > across - 2 * labelInset) continue
+      context.textAlign = side
+      context.textBaseline = level === "upper" ? "top" : "bottom"
+      context.fillText(text, side === "left" ? labelInset : width - labelInset, level === "upper" ? labelInset : height - labelInset)
+    }
+  }
+  function draw(context, cursor, { look, highlighted }) {
     clipped(context, () => {
-      for (const region of regions) {
+      // With categories a hue means a category, so the regions carry none.
+      if (!groups.names.length) for (const region of regions) {
         const [side, level] = region.key
         const place = regionOrder.findIndex(entry => entry[0] === side && entry[1] === level)
         context.globalAlpha = look.themed ? regionTint : 1
@@ -134,70 +194,89 @@ export async function mountQuadrant(container, request = {}, options = {}) {
         context.fillRect(region.x, region.y, region.width, region.height)
       }
       context.globalAlpha = 1
-      for (const index of points.keys()) disk(context, index, look, index === cursor && "cursor")
+      divide(context, look)
+      for (const index of points.keys()) disk(context, index, look, index === cursor && "cursor", highlighted)
     })
   }
   function emphasize(context, index, kind, look) {
     clipped(context, () => disk(context, index, look, kind))
   }
   function present() {
-    view.present(points, summary(points.length), {
-      axes: xyAxes(scales), series: regionSeries,
+    view.present(points, summary(points.length) + (hidden.size ? " · " + hiddenNote(hidden, groups.names.length) : ""), {
+      axes: xyAxes(scales),
+      ...(groups.names.length ? { series: groups.series, legend: true, swatch: "circle" } : { keyless: true, series: regionSeries }),
       records: ruledRecords(frame, () => points.map(point => ({ id: point.id, x: point.sourceX, y: point.sourceY,
-        mark: "point", radius: point.radius })))
+        mark: "point", radius: point.radius, ...categoryOf(point.category) })))
     }, members.source)
   }
   function snapshot() {
     guard()
     return {
       chart: "quadrant", width, height, sourceRevision: revision,
-      threshold: threshold === undefined ? null : [threshold[0], threshold[1]],
-      rows: rows.map(row => ({ id: row.id, x: row.x, y: row.y })),
+      threshold: about.threshold ? [...about.threshold] : null,
+      ...(about.quadrants && { quadrants: { ...about.quadrants } }),
+      ...(about.centerLines !== undefined && { centerLines: about.centerLines }),
+      rows: rows.map(row => ({ id: row.id, x: row.x, y: row.y, ...categoryOf(row.category) })),
       regions: regions.map(region => ({
         role: region.role, key: [...region.key], x: region.x, y: region.y, width: region.width, height: region.height
       })),
       marks: points.map(point => ({
         role: point.role, key: [...point.key], id: point.id,
-        x: point.x, y: point.y, radius: point.radius, sourceX: point.sourceX, sourceY: point.sourceY
+        x: point.x, y: point.y, radius: point.radius, sourceX: point.sourceX, sourceY: point.sourceY,
+        ...categoryOf(point.category)
       }))
     }
   }
   function parsePush(input) {
     if (Array.isArray(input)) {
       if (!input.length) return null
-      return { rows: copyRows(input), threshold }
+      return { rows: copyRows(input), about }
     }
     if (!input || typeof input !== "object") throw new TypeError("Expected quadrant rows")
     if (Array.isArray(input.rows)) {
-      const { rows: given, threshold: nextThreshold, ...rest } = input
+      const { rows: given, threshold, quadrants, centerLines, ...rest } = input
       if (Object.keys(rest).length) throw new TypeError("Unknown quadrant update " + Object.keys(rest)[0])
       if (!given.length) return null
-      return { rows: copyRows(given), threshold: nextThreshold === undefined ? threshold : copyThreshold(nextThreshold) }
+      return { rows: copyRows(given), about: readRegions({ threshold, quadrants, centerLines }, about) }
     }
-    return { rows: copyRows([input]), threshold }
+    return { rows: copyRows([input]), about }
   }
   function replace(next, whole) {
-    const solved = solve(next.rows, next.threshold)
+    const solved = solve(next)
     rows = next.rows
-    threshold = next.threshold
-    ;({ regions, points, scales } = solved)
+    about = next.about
+    ;({ regions, points, scales, groups, hidden } = solved)
     revision++
     members.changed(whole)
     present()
     return snapshot()
   }
+  const filter = legendInteraction === "filter" ? legendFilter({
+    names: () => groups.names, hidden: () => hidden, guard, say: text => view.say(text),
+    turn(next) {
+      ({ regions, points, scales, groups, hidden } = solve({ rows, about }, next))
+      revision++
+      members.changed(true)
+      present()
+    }
+  }) : undefined
   try {
-    ({ regions, points, scales } = solve(rows, threshold))
+    ({ regions, points, scales, groups } = solve({ rows, about }))
     view = networkCanvasView(container, {
       name: "quadrant", title, description, width, height, semantics, draw, emphasize, columns, frame,
+      palette: seriesColor, legendInteraction, filter: filter?.view,
       cells: coordinates,
-      dataTable: { columns: ["Point", "X", "Y"], cells: mark => [mark.id, ...coordinates(mark)] },
-      tip: mark => mark.id + " · " + coordinates(mark).join(", ")
+      dataTable: {
+        columns: () => ["Point", "X", "Y", ...(about.quadrants ? ["Quadrant"] : []), ...(groups.names.length ? ["Category"] : [])],
+        cells: mark => [mark.id, ...coordinates(mark), ...(about.quadrants ? [mark.region ?? ""] : []),
+          ...(mark.category === undefined ? [] : [mark.category])]
+      },
+      tip: mark => [mark.id, coordinates(mark).join(", "), mark.region, mark.category].filter(part => part !== undefined).join(" · ")
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })
     present()
-    return members.handle({
-      contributorFrame: () => members.byId(rows),
+    const mounted = {
+      contributorFrame: () => members.byId(hidden.size ? points : rows),
       semanticScene(offset, limit) { guard(); return semantics(offset, limit) },
       push(input) {
         guard()
@@ -217,7 +296,9 @@ export async function mountQuadrant(container, request = {}, options = {}) {
         engine.dispose()
         frame.dispose()
       }
-    })
+    }
+    if (filter) Object.defineProperties(mounted, filter.members)
+    return members.handle(mounted)
   } catch (error) {
     view?.dispose()
     engine.dispose()

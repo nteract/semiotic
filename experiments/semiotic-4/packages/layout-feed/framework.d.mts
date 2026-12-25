@@ -1,13 +1,16 @@
 import type * as charts from "./charts.mjs"
+
+// The mounts an adapter attaches, beside the function that attaches them.
+export * from "./charts.mjs"
 import type { ChartState } from "./chart-frame.mjs"
 
-export type { AnimationSource, AnimationSpec } from "./dist/animation.js"
-export type { SemanticScene } from "./dist/semantic.js"
+export type { AnimationSource, AnimationSpec } from "@semiotic-experiment/host-core/animation.js"
+export type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 export type { ChartAnswerLayer, ChartReading, ChartState, ObservedMark } from "./chart-frame.mjs"
 
 /** The mount that draws each kind. `frameworkCharts` lists the same rows, with each component's name. */
 type Row = Record<string, unknown>
-interface ChartMounts<D extends object = Row, E extends object = Row> {
+export interface ChartMounts<D extends object = Row, E extends object = Row> {
   histogram: typeof charts.mountHistogram
   heatmap: typeof charts.mountHeatmap
   waterfall: typeof charts.mountWaterfall
@@ -54,6 +57,7 @@ interface ChartMounts<D extends object = Row, E extends object = Row> {
   tree: typeof charts.mountTree
   chord: typeof charts.mountChord
   sankey: typeof charts.mountSankey
+  process: typeof charts.mountProcess
   "circle-pack": typeof charts.mountCirclePack
   orbit: typeof charts.mountOrbit
   network: typeof charts.mountNetwork<D, E>
@@ -86,14 +90,14 @@ export type FeedChartInputs<K extends ChartKind, D extends object = Row, E exten
 export const frameworkCharts: readonly (readonly [kind: ChartKind, mount: `mount${string}`, component: string])[]
 
 /**
- * Mount a chart in a surface of its own inside `element`. `changed` hears the
- * handle once the chart is ready and null when it is detached; `failed` hears
- * a refused mount. `onChange` hears `state()` after each change of it.
- * Returns the function that detaches the chart.
+ * Mount a chart in a surface of its own inside `element`, with the mount that
+ * draws its kind. `changed` hears the handle once the chart is ready and null
+ * when it is detached; `failed` hears a refused mount. `onChange` hears
+ * `state()` after each change of it. Returns the function that detaches the chart.
  */
 export function attachFeedChart<K extends ChartKind, D extends object = Row, E extends object = Row>(
   element: HTMLElement,
-  kind: K,
+  mount: ChartMounts<D, E>[K],
   inputs: FeedChartInputs<K, D, E> & { onChange?(state: ChartState): void },
   changed?: (chart: ChartHandles<D, E>[K] | null) => void,
   failed?: (error: unknown) => void

@@ -10,7 +10,7 @@ fn apply(feed: &mut RowFeed, input: Value) -> Value {
     .unwrap()
 }
 fn config() -> Value {
-    json!({"version":3,"chart":"line","plot":{"width":320,"height":120},"rows":[]})
+    json!({"version":4,"chart":"line","plot":{"width":320,"height":120},"rows":[]})
 }
 fn row(id: &str, x: f64, y: f64) -> Value {
     json!({"id":id,"x":x,"y":y})
@@ -337,4 +337,127 @@ fn unsupported_options_and_invalid_fanout_fail_at_open() {
         spec["aggregate"] = options;
         assert!(RowFeed::open(&serde_json::to_vec(&spec).unwrap(), Mode::Scene).is_err());
     }
+}
+
+#[test]
+fn windows_name_the_observations_they_counted_in_every_partition() {
+    // Arrival order, with late, tied and missing readings.
+    let times = [3, 9, 1, 12, 9, 14, 2, 21, 16, 25, 19, 33, 31, 40, 8, 47];
+    let input: Vec<Value> = times
+        .iter()
+        .enumerate()
+        .map(|(i, &x)| {
+            let y = if i % 7 == 4 {
+                Value::Null
+            } else {
+                json!(i * i % 11)
+            };
+            json!({"id":format!("s{i}"),"x":x,"y":y})
+        })
+        .collect();
+    for (hop, retain) in [(10, 50), (5, 50), (10, 2), (5, 3)] {
+        for policy in ["drop", "keep"] {
+            let mut frames = Vec::new();
+            for size in [1, 3, input.len()] {
+                let mut spec = config();
+                spec["eventTime"] = json!({"lateness":6,"latePolicy":policy});
+                spec["aggregate"] = json!({"window":"hopping","size":10,"hop":hop,"stat":"sum","retain":retain,"contributors":true});
+                let (mut feed, _) =
+                    RowFeed::open(&serde_json::to_vec(&spec).unwrap(), Mode::Scene).unwrap();
+                let mut plain = spec.clone();
+                plain["aggregate"]["contributors"] = json!(false);
+                let (mut bare, _) =
+                    RowFeed::open(&serde_json::to_vec(&plain).unwrap(), Mode::Scene).unwrap();
+                for batch in input.chunks(size) {
+                    let mut named = apply(&mut feed, json!(batch));
+                    check_sources(&named, &input);
+                    for row in named["rows"].as_array_mut().unwrap() {
+                        row["window"].as_object_mut().unwrap().remove("sourceIds");
+                    }
+                    assert_eq!(named, apply(&mut bare, json!(batch)));
+                }
+                let last = apply(&mut feed, json!({"op":"flush"}));
+                check_sources(&last, &input);
+                frames.push(last);
+            }
+            assert_eq!(frames[0], frames[1]);
+            assert_eq!(frames[1], frames[2]);
+        }
+    }
+}
+
+/// Each window's total comes from the readings it names, which fall inside it.
+fn check_sources(scene: &Value, input: &[Value]) {
+    for row in scene["rows"].as_array().unwrap() {
+        let window = &row["window"];
+        let ids = window["sourceIds"].as_array().unwrap();
+        assert_eq!(ids.len() as u64, window["count"].as_u64().unwrap());
+        let mut total = 0.;
+        for id in ids {
+            let source = input.iter().find(|row| row["id"] == *id).unwrap();
+            let x = source["x"].as_f64().unwrap();
+            assert!(window["start"].as_f64().unwrap() <= x && x < window["end"].as_f64().unwrap());
+            total += source["y"].as_f64().unwrap();
+        }
+        assert_eq!(row["y"].as_f64(), Some(total));
+    }
+}
+
+#[test]
+fn contributors_need_distinct_ids_and_survive_a_refused_push() {
+    let mut spec = config();
+    spec["eventTime"] = json!({"lateness":5});
+    spec["aggregate"] = json!({"size":10,"stat":"sum","contributors":true});
+    let open = |spec: &Value| RowFeed::open(&serde_json::to_vec(spec).unwrap(), Mode::Scene);
+    let (mut feed, _) = open(&spec).unwrap();
+    let before = apply(
+        &mut feed,
+        json!([row("a", 1., 1.), row("b", 12., 2.), row("c", 14., 3.)]),
+    );
+    assert_eq!(before["rows"][0]["window"]["sourceIds"], json!(["a"]));
+    // One ID is already counted, one is still held, and one is repeated in the push.
+    for bad in [
+        json!([row("new", 30., 1.), row("a", 31., 1.)]),
+        json!([row("new", 13., 1.), row("c", 15., 1.)]),
+        json!([row("new", 30., 1.), row("new", 31., 1.)]),
+    ] {
+        assert_eq!(
+            feed.push(&serde_json::to_vec(&bad).unwrap(), Mode::Scene),
+            Err("duplicateId")
+        );
+    }
+    let after = apply(&mut feed, json!([row("d", 30., 4.)]));
+    assert_eq!(after["rows"][0]["window"]["sourceIds"], json!(["a"]));
+    assert_eq!(after["rows"][1]["window"]["sourceIds"], json!(["b", "c"]));
+    // A retry of a counted reading is refused even though it would now be dropped as late.
+    let retry = serde_json::to_vec(&json!([row("a", 1., 1.)])).unwrap();
+    assert_eq!(feed.push(&retry, Mode::Scene), Err("duplicateId"));
+    // A reading seen for the first time, and too late to count, is dropped and counted as late.
+    let late = apply(&mut feed, json!([row("z", 2., 1.)]));
+    assert_eq!(late["ingestion"]["lateCount"], 1);
+    assert_eq!(late["rows"][0]["window"]["sourceIds"], json!(["a"]));
+    let clean = apply(&mut feed, json!({"op":"clear"}));
+    assert_eq!(clean["rows"], json!([]));
+    let again = apply(&mut feed, json!([row("a", 1., 5.), row("e", 20., 1.)]));
+    assert_eq!(again["rows"][0]["window"]["sourceIds"], json!(["a"]));
+
+    // Without event time, duplicates are found just the same.
+    spec.as_object_mut().unwrap().remove("eventTime");
+    let (mut feed, _) = open(&spec).unwrap();
+    apply(&mut feed, json!([row("a", 1., 1.)]));
+    let bad = serde_json::to_vec(&json!([row("a", 40., 1.)])).unwrap();
+    assert_eq!(feed.push(&bad, Mode::Scene), Err("duplicateId"));
+
+    // Overlapping windows name a reading more than once, which counts toward the limit.
+    let rows: Vec<Value> = (0..5_100)
+        .map(|i| row(&format!("r{i}"), i as f64 / 1e4, 1.))
+        .collect();
+    spec["aggregate"] =
+        json!({"window":"hopping","size":10,"hop":1,"stat":"count","contributors":true});
+    spec["rows"] = json!(rows[..5_000]);
+    let (mut feed, _) = open(&spec).unwrap();
+    let more = serde_json::to_vec(&json!(rows[5_000..])).unwrap();
+    assert_eq!(feed.push(&more, Mode::Scene), Err("tooManyContributors"));
+    spec["rows"] = json!(rows);
+    assert_eq!(open(&spec).err(), Some("tooManyContributors"));
 }

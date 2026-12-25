@@ -76,7 +76,7 @@ In [linked charts](../../../docs/src/v4/RegionalComparison.jsx), South leads by 
 ```js
 import { explainTotalChange } from "@semiotic-experiment/communication"
 
-// Both traces come from prepareV3Bars with aggregate "sum".
+// Both traces come from prepareV3Bars or traceRecords with aggregate "sum".
 const result = explainTotalChange({
   before: original.trace, after: corrected.trace, left: "North", right: "South"
 })
@@ -88,10 +88,10 @@ if (result.status === "answered") {
 
 Pass the same object on stdin to `semiotic4-communicate change`. This comparison works in the communication package and CLI. It does not require a mounted chart or a model.
 
-* Use [single-series sum traces](v3-react-profile.md#tracing-a-correction) with the same unit and record identity convention. Both revisions are returned. The caller chooses the snapshots and applies the same filter to each if the question concerns a correction. Reusing the original list of included IDs would miss a record crossing the date boundary.
+* Use [single-series sum traces](v3-react-profile.md#tracing-a-correction), or [your own ledger](continuity.md#following-a-total-to-its-records) with the same unit and record identity convention. Both revisions are returned. The caller chooses the snapshots and applies the same filter to each if the question concerns a correction. Reusing the original list of included IDs would miss a record crossing the date boundary.
 * `margin` is left minus right. A positive `shift` favors the left category, even if it still trails. A tie has a zero margin and no leader. If either category lacks a total in either snapshot, the comparison returns `unavailable` with reason `missing-category` and retains the readings that exist.
-* `changes` lists each source ID that changed either sum, including offsetting contributions. Each entry gives both inputs and the two deltas. An absent record is null. Filtered and missing inputs retain their omission reasons and contribute nothing to that side. A zero value remains a reading.
-* The comparison checks contributors against each published sum and rejects malformed or incompatible traces. `residual` reports the observed shift minus the sum of the individual shifts. Use whole minor units for money and inspect any residual before attributing the entire change to the rows. This is an accounting comparison. It cannot infer the cause of an edit.
+* `changes` lists each source ID that changed either sum, including offsetting contributions. Each entry gives both inputs and the two deltas. An absent record is null. Omitted inputs, such as filtered, unmatched, missing, held and late ones, retain their reasons and contribute nothing to that side. A zero value remains a reading.
+* The comparison checks contributors against each published sum and rejects malformed or incompatible traces. A [joined trace](continuity.md#following-a-total-to-its-records) may differ from its records by the rounding of its subtotals. `residual` reports the observed shift minus the sum of the individual shifts. Use whole minor units for money and inspect any residual before attributing the entire change to the rows. This is an accounting comparison. It cannot infer the cause of an edit.
 
 Try day 2 alone to see the $5 removal, then day 3 alone to see the $7 charge. On days 2–3 North already led by $22 and now leads by $34. The same correction changes the margin without changing the winner. In the [library exercise](../../../docs/src/v4/deliveryComparison.js), two different deliveries can produce the same totals and identical delivery logs can leave different branches ahead. Keep both views to answer both questions.
 

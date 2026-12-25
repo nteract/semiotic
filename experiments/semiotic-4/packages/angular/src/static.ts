@@ -1,6 +1,6 @@
 import { Component, ElementRef, afterRenderEffect, computed, input, output, signal, untracked, viewChild, type InputSignal, type OnDestroy } from "@angular/core"
 import { mountChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
-import { liveOptions, optionShape, valueKey, wasDisposed } from "./framework-data.js"
+import { liveOptions, optionShape, replacing, valueKey, wasDisposed } from "./framework-data.js"
 import type { ChartState } from "./framework-types.js"
 
 @Component({
@@ -39,11 +39,12 @@ export class StaticChartComponent implements OnDestroy {
   private readonly live = viewChild.required<ElementRef<HTMLDivElement>>("live")
   private readonly server = viewChild.required<ElementRef<HTMLDivElement>>("server")
   private detach?: MountedChart
+  private keys = new Set<string>()
   // The request the mounted chart was last given, and the one a failed mount was given.
   private given?: StaticChartInputs["request"]
   private failedWith: unknown
   // The chart answers an equal request with the promise it gave before, which is reported once.
-  private answered?: Promise<void>
+  private answered?: Promise<unknown>
   private readonly mount = signal(0)
   private readonly kind = computed(() => this.request().chart)
   private readonly optionKey = computed(() => optionShape({ tooltip: this.tooltip() }))
@@ -64,6 +65,7 @@ export class StaticChartComponent implements OnDestroy {
         const request = this.request()
         this.detach?.()
         this.given = request
+        this.keys = new Set(Object.keys(request))
         this.failedWith = undefined
         this.detach = mountChart(live, request, { source, renderer, animation: this.animation(), animationSource: this.animationSource(), fallbackElement,
           ...this.words(), ...liveOptions(this.words, state => this.chartState.emit(state)),
@@ -72,7 +74,8 @@ export class StaticChartComponent implements OnDestroy {
             this.failedWith = valueKey(request)
             this.chartError.emit(error)
           } })
-        this.answered = this.detach.ready
+        // A change of nothing gives the promise the chart answers an equal request with.
+        this.answered = this.detach.update({})
       })
     })
     // A changed request is shown in the mounted chart. One that says the same thing changes nothing.
@@ -80,14 +83,15 @@ export class StaticChartComponent implements OnDestroy {
       const request = this.request()
       untracked(() => {
         const chart = this.detach
-        if (!chart || this.given === request) return
+        const before = this.given
+        if (!chart || before === request) return
         this.given = request
         if (this.failedWith !== undefined) {
           // A chart that could not be mounted is tried again once its request says something else.
           if (valueKey(request) !== this.failedWith) this.mount.update(count => count + 1)
           return
         }
-        const answer = chart.setRequest(request)
+        const answer = chart.update(replacing(this.keys, request))
         if (answer === this.answered) return
         this.answered = answer
         answer.catch(error => {

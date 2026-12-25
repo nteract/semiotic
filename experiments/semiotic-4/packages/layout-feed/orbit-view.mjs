@@ -3,6 +3,7 @@ import { networkCanvasView } from "./network-canvas-view.mjs"
 import { paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk } from "./chart-frame.mjs"
 import { openNetwork } from "./network-mount.mjs"
 import { layoutSpace, networkFit, networkPlot } from "./network-fit.mjs"
+import { paintBranch, parentLinks } from "./parent-links.mjs"
 const nodeFill = "#267582"
 const edgeStroke = "#829da1"
 const cursorStroke = "#16323d"
@@ -79,6 +80,7 @@ export async function mountOrbit(container, request = {}, options = {}) {
     for (const index of nodesDrawn.keys()) disk(context, index, look, index === cursor && "cursor")
   }
   function emphasize(context, index, kind, look) { disk(context, index, look, kind) }
+  const family = parentLinks({ drawn: () => nodesDrawn, relationships: id => network.place.relationships?.(id) })
   function present(report) {
     nodesDrawn = nodesOf(report, fit)
     edges = edgesOf(report, fit)
@@ -91,10 +93,9 @@ export async function mountOrbit(container, request = {}, options = {}) {
   }
   try {
     view = networkCanvasView(container, { name: "orbit", title, description, width, height, semantics, draw, emphasize,
-      frame: network.frame })
-    const handle = network.handle(view, present, input => !(Array.isArray(input) && !input.length), { semanticScene: semantics })
-    present(network.owner.snapshot())
-    return handle
+      frame: network.frame, relations: family.relations, links: { read: family.read,
+        paint: (context, link, look, cursor) => paintBranch(context, link, nodesDrawn, look, cursorStroke, disk, cursor) } })
+    return network.handle(view, present, input => !(Array.isArray(input) && !input.length), { semanticScene: semantics })
   } catch (error) {
     view?.dispose()
     network.dispose()

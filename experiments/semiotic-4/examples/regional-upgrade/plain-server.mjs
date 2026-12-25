@@ -9,6 +9,9 @@ for (const name of ["static-host", "scatter-host"]) {
   await cp(new URL(".", entry), "plain/" + name, { recursive: true })
   imports["@semiotic/" + name] = "./" + name + "/" + entry.pathname.split("/").at(-1)
 }
+// Both hosts import the package they share by name: one more tree, mapped as a prefix.
+await cp(new URL(".", import.meta.resolve("@semiotic/host-core/animation.js")), "plain/host-core", { recursive: true })
+imports["@semiotic/host-core/"] = "./host-core/"
 for (const file of ["demo.css", "plain.mjs", "reports.json"]) await cp(file, "plain/" + file)
 const [initial] = JSON.parse(await readFile("reports.json", "utf8"))
 const text = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;")

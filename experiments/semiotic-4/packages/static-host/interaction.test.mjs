@@ -16,8 +16,8 @@ test("uniform resizes reuse path clearance and agree with a fresh screen-space s
   const render = await loadStaticRenderer(engine)
   const rows = Array.from({ length: 20000 }, (_, i) => ({ id: "p" + i, x: i / 200, y: 60 + i % 39 }))
   rows.push({ id: "start", x: 100, y: 60 }, { id: "end", x: 500, y: 240 })
-  const { scene } = render({ version: 3, chart: "line", direction: true, plot: { width: 540, height: 260 },
-    rows, xExtent: [0, 540], yExtent: [0, 260] })
+  const { scene } = render({ version: 4, chart: "line", direction: true, plot: { width: 540, height: 260 },
+    rows, axes: { x: { extent: [0, 540] }, y: { extent: [0, 260] } } })
   const legacy = { ...scene, direction: undefined }
   const ink = { stroke: 2, lastStroke: 2, radius: () => 3 }
   let reads = 0
@@ -328,7 +328,7 @@ test("two live scatter charts share authored identity across different local han
   const module = await WebAssembly.compile(await readFile(new URL("../browser/dist/semiotic_scatter_wasm.wasm", import.meta.url)))
   const runtime = await loadScatterRuntime(module)
   function chart(ids) {
-    return runtime.createOwner({ version: 2, idType: "string", capacity: ids.length, plot: { width: 100, height: 100 },
+    return runtime.createOwner({ version: 3, idType: "string", capacity: ids.length, plot: { width: 100, height: 100 },
       commands: [{ op: "appendBatch", expectedRevision: 0, rows: ids.map((id, x) => ({ id, x, y: x })) }] })
   }
   const left = chart(["ORD", "BUF"]), right = chart(["SFO", "SEA", "ORD"])
@@ -727,10 +727,13 @@ test("less ink can occupy more space, and the ink limit still binds under footpr
 })
 
 test("a stopped static engine is reported, and no later call enters it", async () => {
-  const source = await WebAssembly.compile(trappingPort("static", { version: "static_abi_version", traps: ["static_render"],
-    constants: { static_interaction: 0 } }))
+  const source = await WebAssembly.compile(trappingPort("static", { traps: ["static_render"],
+    constants: { static_abi_version: 2, static_interaction: 0 } }))
   const render = await loadStaticRenderer(source)
-  const request = { version: 3, chart: "line", plot: { width: 320, height: 120 }, rows: [{ id: "a", x: 0, y: 1 }] }
+  // Every loader of a module shares one instance. This one keeps nothing in it.
+  const before = await loadInteraction(source)
+  assert.deepEqual(before.stability([], []), {})
+  const request = { version: 4, chart: "line", plot: { width: 320, height: 120 }, rows: [{ id: "a", x: 0, y: 1 }] }
   let fault
   assert.throws(() => render(request), error => {
     fault = error
@@ -738,19 +741,49 @@ test("a stopped static engine is reported, and no later call enters it", async (
       error.message.startsWith("The static chart engine stopped and cannot continue: ")
   })
   assert.throws(() => render(request), error => error === fault)
-  // Another renderer on the same compiled module has its own instance and is unaffected.
+  // A loader that keeps nothing in the engine carries on in a fresh instance, whether it loaded before the stop or after.
+  assert.deepEqual(before.stability([], []), {})
   const other = await loadInteraction(source)
   assert.deepEqual(other.stability([], []), {})
 })
 
-test("a trap while reading a row feed also stops cached pushes and other readers", async () => {
-  const source = await WebAssembly.compile(trappingPort("static", { version: "static_abi_version",
-    traps: ["static_semantics"], constants: { static_render: 0, static_push: 0 } }))
+test("a trap while reading a row feed also stops cached pushes, other readers and the charts that shared the engine", async () => {
+  const source = await WebAssembly.compile(trappingPort("static", { traps: ["static_semantics"],
+    constants: { static_abi_version: 2, static_render: 0, static_push: 0, static_close: 0, static_index_members: 0,
+      static_trace_members: 0, static_plan_filter: 0, static_index_close: 0 } }))
   const feed = await loadRowFeed(source)
-  const request = { version: 3, chart: "line", rows: [] }
+  const beside = await loadRowFeed(source)
+  const render = await loadStaticRenderer(source)
+  const request = { version: 4, chart: "line", rows: [] }
   feed.open(request)
+  beside.open(request)
   assert.throws(() => feed.semanticScene(), { code: "engineFault" })
   assert.throws(() => feed.push([]), { code: "engineFault" })
   assert.throws(() => feed.open(request), { code: "engineFault" })
   assert.throws(() => feed.semanticFrames(), { code: "engineFault" })
+  // The chart beside it kept its rows in the instance that stopped, so it is mounted again.
+  const shared = { code: "engineFault", message: /another chart stopped the engine they shared/ }
+  assert.throws(() => beside.push([]), shared)
+  assert.throws(() => beside.open(request), shared)
+  // A renderer keeps nothing there. Neither does a feed opened afterwards.
+  assert.deepEqual(render(request), {})
+  const after = await loadRowFeed(source)
+  assert.deepEqual(after.open(request), {})
+  // Letting go of a chart is safe in any of these states, and a disposed feed says so.
+  for (const each of [feed, beside, after]) each.dispose()
+  assert.throws(() => after.open(request), { name: "InvalidStateError" })
+  assert.throws(() => feed.open(request), { code: "engineFault" })
+})
+
+test("a module that keeps a single chart is refused where a chart would keep rows in it", async () => {
+  const single = await WebAssembly.compile(trappingPort("static", {
+    constants: { static_abi_version: 2, static_render: 0, static_push: 0, static_index_members: 0, static_trace_members: 0, static_plan_filter: 0 } }))
+  const refused = { code: "incompatibleWasm", message: "Incompatible static chart WASM" }
+  await assert.rejects(loadRowFeed(single), refused)
+  await assert.rejects(loadContinuity("single", single), refused)
+  // A renderer keeps nothing, so the same module still draws.
+  assert.deepEqual((await loadStaticRenderer(single))({ version: 4, chart: "line", rows: [] }), {})
+  // The module from before charts shared an instance says so by its version.
+  const earlier = await WebAssembly.compile(trappingPort("static", { version: "static_abi_version", constants: { static_render: 0 } }))
+  await assert.rejects(loadStaticRenderer(earlier), refused)
 })

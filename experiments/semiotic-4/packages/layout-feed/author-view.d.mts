@@ -1,10 +1,10 @@
-import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, ObservedMark } from "./chart-frame.mjs"
-import type { SemanticScene } from "./dist/semantic.js"
-import type { Accessor, AxisValue, Channels, Key, Plot, Position, Scale } from "./dist/author-data.js"
-import type { Drawing, Glyph, Bounds } from "./dist/author-geometry.js"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, ObservedMark, TitleRequest } from "./chart-frame.mjs"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
+import type { Accessor, AxisValue, Channels, Extent, Key, Plot, Position, Scale } from "@semiotic-experiment/host-core/core/author-data.js"
+import type { Drawing, Glyph, Bounds } from "@semiotic-experiment/host-core/core/author-geometry.js"
 
-export type { Accessor, AxisValue, Scale } from "./dist/author-data.js"
-export type { Drawing, Glyph, Paint, Vertex } from "./dist/author-geometry.js"
+export type { Accessor, AxisValue, Extent, Scale } from "@semiotic-experiment/host-core/core/author-data.js"
+export type { Drawing, Glyph, Paint, Vertex } from "@semiotic-experiment/host-core/core/author-geometry.js"
 
 /** Separate the reading target from the drawing, or opt out of pointer picking. */
 export type CustomMark = Drawing | { drawing: Drawing; hitArea: false } | { drawing?: Drawing; hitArea: Drawing }
@@ -26,9 +26,10 @@ interface Layer<C> {
 }
 interface View<D> extends ChartFrameRequest, Channels<D> {
   plot?: Plot
-  title?: string
+  title?: TitleRequest
   description?: string
-  legendInteraction?: "highlight"
+  /** `{ interaction: "highlight" }` turns the key of groups into controls that dim the others. */
+  legend?: boolean | { interaction?: "highlight"; draw?: boolean }
   animation?: false
 }
 
@@ -43,8 +44,6 @@ export interface PlotRequest<D extends object = Row> extends View<D>, Layer<Plot
   data?: readonly D[]
   x?: Accessor<D, AxisValue>
   y?: Accessor<D, AxisValue>
-  xExtent?: readonly [number, number]
-  yExtent?: readonly [number, number]
   /** Optionally adjust scaled positions before drawing. */
   layout?(context: PlotContext<D>): Placement
   mark?(datum: D, context: PlotContext<D> & PlotRow<D> & { base: Point }): CustomMark
@@ -80,6 +79,27 @@ export type NetworkLayout<N, E> = (context: {
   edges: readonly (Observation<E> & { source: string; target: string; value: number })[]
 }) => Placement | NetworkDrawing
 
+/** A node placed by a reader or the application instead of the layout. */
+export type NetworkPin = Position & { id: Key }
+
+export type NetworkPerspectiveName = "flat" | "isometric" | "pixel" | "dimetric" | "military" | "cabinet"
+/** The drawing laid on a tilted floor. Layout, pins, data and record IDs stay flat. */
+export interface NetworkPerspective<N extends object = Row> {
+  type?: NetworkPerspectiveName
+  /** Degrees the floor is turned. Every view starts at 45. */
+  rotation?: number
+  /** Degrees between the floor and the line of sight, from 5 to 90. Not for military or cabinet. */
+  tilt?: number
+  /** How far a node floats above the floor, in plot pixels. */
+  elevation?: number | Accessor<N, number>
+  /** How tall a node stands, in plot pixels. The default is 6. */
+  thickness?: number | Accessor<N, number>
+  /** Stand a node's drawing up to face the reader, as for an icon or a figure. */
+  upright?: boolean | Accessor<N, boolean>
+  /** Draw a grid on the floor, with this many plot pixels between lines. */
+  grid?: boolean | number
+}
+
 export interface NetworkRequest<N extends object = Row, E extends object = Row>
   extends View<N>, Layer<NetworkContext<N, E>> {
   data?: NetworkData<N, E>
@@ -96,6 +116,12 @@ export interface NetworkRequest<N extends object = Row, E extends object = Row>
   y?: Accessor<N, number>
   goals?: Partial<Record<"avoidCrossings" | "keepGroupsTogether" | "shortenLinks" | "leaveRoom" | "keepOrder", boolean | number>>
   zoomable?: boolean
+  /** Let a reader drag a node, or press M on it and use the arrow keys. Needs a layout that returns positions. */
+  draggable?: boolean
+  /** Nodes to place by hand, in plot pixels. An id that is not in the data waits for its node. */
+  pins?: readonly NetworkPin[]
+  /** Look at the network from above and to one side. The default is flat. */
+  perspective?: NetworkPerspectiveName | NetworkPerspective<N>
   nodeMark?(datum: N, context: NetworkContext<N, E> & NetworkNode<N> & {
     base: Point
     incident: readonly NetworkEdge<N, E>[]
@@ -137,10 +163,31 @@ interface DrawingOptions extends ChartFrameOptions {
   renderer?: "canvas" | "svg"
 }
 interface NetworkOptions extends DrawingOptions {
+  /**
+   * A reader finished moving a node. `pinned` is false when it went back to
+   * the layout's own place. Calls to `pin` and `unpin` do not fire this.
+   */
+  onMove?(node: { id: string; x: number; y: number; pinned: boolean }, input: "keyboard" | "pointer" | "touch"): void
   /** Use all for an external camera that reveals each focused reading. */
   keyboardScope?: "visible" | "all"
   /** Network layout WASM. Custom callbacks and positioned data do not load it. */
   source?: WebAssembly.Module | BufferSource | string | URL
+}
+
+export interface NetworkPins {
+  /** The nodes placed by hand, in the pixels of the current plot. */
+  readonly pins: { id: string; x: number; y: number }[]
+  /** Place these nodes and route their links to them. The other pins stay. */
+  pin(pins: readonly NetworkPin[]): void
+  /** Return these nodes to the layout, or every node when called with nothing. */
+  unpin(ids?: readonly Key[]): void
+}
+
+export interface NetworkView<N extends object = Row> {
+  /** Draw the same layout from another side. Selection, camera and pins stay. */
+  setPerspective(perspective?: NetworkPerspectiveName | NetworkPerspective<N>): void
+  /** Where a layout point is drawn, in plot pixels, at a height above the floor. Use it to place DOM labels. */
+  locate(point: readonly [number, number], height?: number): [number, number]
 }
 
 export interface NetworkNavigation {
@@ -152,7 +199,7 @@ export interface NetworkNavigation {
   fit(): void
 }
 export function mountNetwork<N extends object = Row, E extends object = Row>(container: HTMLElement,
-  request?: NetworkRequest<N, E>, options?: NetworkOptions): Promise<DrawingHandle<NetworkData<N, E>> & NetworkNavigation>
+  request?: NetworkRequest<N, E>, options?: NetworkOptions): Promise<DrawingHandle<NetworkData<N, E>> & NetworkNavigation & NetworkPins & NetworkView<N>>
 export function renderNetwork<N extends object = Row, E extends object = Row>(request?: NetworkRequest<N, E>,
   options?: NetworkOptions): Promise<StaticDrawing<NetworkData<N, E>>>
 export function mountPlot<D extends object = Row>(container: HTMLElement, request?: PlotRequest<D>,

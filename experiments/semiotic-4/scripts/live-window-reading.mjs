@@ -117,7 +117,7 @@ export async function checkLiveWindowReading(page) {
   }
   const replacement = await page.evaluate(async () => {
     const { mountChart } = await import("@semiotic-experiment/static-host")
-    const bar = value => ({ version: 3, chart: "bar", plot: { width: 380, height: 180 },
+    const bar = value => ({ version: 4, chart: "bar", plot: { width: 380, height: 180 },
       rows: [{ id: "north", category: "North", value }] })
     // SVG must keep keyboard focus on replacement even without a visual tooltip.
     const chart = mountChart(document.querySelector("main"), bar(12), { renderer: "svg", animation: false, tooltip: false })
@@ -130,7 +130,7 @@ export async function checkLiveWindowReading(page) {
       const before = chart.state()
       const changes = []
       chart.subscribe(state => changes.push(state))
-      await chart.setRequest(bar(18))
+      await chart.update(bar(18))
       return { before, original, changes, after: chart.state(), current: table(),
         spoken: document.querySelector("main [data-reading]")?.textContent,
         focused: document.activeElement?.getAttribute("data-source-id") }

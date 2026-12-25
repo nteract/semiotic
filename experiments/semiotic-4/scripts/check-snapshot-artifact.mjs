@@ -68,7 +68,7 @@ for (const v of artifact.variants) {
   assert.deepEqual(v.marks, body.layer.points)
   assert.deepEqual(artifact.semantics.rows, body.semantics.table)
   const dynamic = JSON.parse(output({
-    version:2, capacity:5, plot:v.plot, labels:example.labels,
+    version:3, capacity:5, plot:v.plot, title:example.title, axes:example.axes, seriesLabel:example.seriesLabel,
     commands:[{op:"replace",expectedRevision:0,rows:example.source.rows}]
   }, "scene"))
   assert.deepEqual(v.marks, dynamic.marks)
@@ -113,7 +113,7 @@ const maxArtifact = await loadArtifact(maxWire)
 assert.equal(maxArtifact.semantics.rows.length, 50000)
 assert.deepEqual(maxArtifact.variants.map(v => v.marks.length), [50000,50000])
 for (const transform of [
-  p => { p.source.rows[0].x += 1 }, p => { p.labels.title = "Updated" },
+  p => { p.source.rows[0].x += 1 }, p => { p.title = "Updated" },
   p => { p.source.sourceRevision += 1 }, p => { p.source.plot.width += 1 },
   p => { p.source.rows.reverse() }
 ]) {
@@ -146,7 +146,7 @@ for (const [invalid,code] of [
   [{...example,variants:[example.variants[1],example.variants[0]]}, "invalidVariants"],
   [{...example,variants:[example.variants[0],{minWidth:500,plot:{width:4097,height:2}}]}, "viewportOutOfRange"],
   [{...example,source:{...example.source,rows:[["1",2,3]]}}, "invalidInput"],
-  [{...example,labels:{title:" "}}, "invalidLabel"]
+  [{...example,title:" "}, "invalidLabel"]
 ]) {
   refused(invalid,code)
   refused(invalid,code,"compile-svg")

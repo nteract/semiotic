@@ -647,6 +647,7 @@ fn every_chart_the_view_names_answers_an_intent() {
         "tree",
         "chord",
         "sankey",
+        "process",
         "treemap",
         "circle-pack",
         "orbit",

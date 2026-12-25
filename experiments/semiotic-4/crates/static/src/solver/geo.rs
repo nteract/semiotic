@@ -2,7 +2,7 @@
 //! and authored geometry never introduce additional observations.
 use super::*;
 use crate::svg::frame::label;
-use camera::{position, Piece, Point, View, World};
+use camera::{position, Ground, Piece, Point, Sheet, Surface, View, World};
 use ir::{js_number, Shape as Anchor};
 use std::fmt::Write;
 
@@ -91,6 +91,9 @@ struct Map {
     ids: HashMap<String, usize>,
     world: Vec<World>,
     flat: bool,
+    surface: Option<Surface>,
+    sheets: Vec<Sheet>,
+    vertices: usize,
     point: f64,
     symbol: f64,
     edge: f64,
@@ -136,7 +139,56 @@ impl Map {
         });
         Ok(index)
     }
-    fn layer(&mut self, chart: &str, rows: Vec<Value>, owners: Vec<usize>) -> Result<()> {
+    fn peak(&self) -> f64 {
+        self.readings
+            .iter()
+            .filter(|r| r.layer == "lines")
+            .filter_map(|r| r.value)
+            .fold(0., f64::max)
+    }
+    fn stroke(&self, owner: usize, peak: f64) -> f64 {
+        self.readings[owner].value.map_or(self.edge, |v| {
+            if peak == 0. {
+                0.
+            } else {
+                v / peak * self.edge * 4.
+            }
+        })
+    }
+    fn sheet(&mut self, ground: Ground, owner: usize, size: [f64; 2]) -> Result<()> {
+        let surface = self.surface.ok_or("invalidInput")?;
+        let sheet = Sheet::new(surface, ground, owner, size, &mut self.vertices)?;
+        self.sheets.push(sheet);
+        Ok(())
+    }
+    // The solver works on a square that ends before the poles. Maps drawn on
+    // a sheet or a globe do not.
+    fn routes(&mut self, paths: &[[Point; 2]], owners: &[usize], surface: Surface) -> Result<()> {
+        if paths.len() > 1024 {
+            return Err("invalidInput");
+        }
+        let peak = self.peak();
+        for (&[from, to], &owner) in paths.iter().zip(owners) {
+            let path = camera::great_circle(from, to)?;
+            let size = [0., self.stroke(owner, peak)];
+            let parts = if surface.globe() {
+                vec![path]
+            } else {
+                camera::split_at(&path, surface.meridian())
+            };
+            for part in parts {
+                self.sheet(Ground::Path(part), owner, size)?
+            }
+        }
+        Ok(())
+    }
+    fn layer(
+        &mut self,
+        chart: &str,
+        rows: Vec<Value>,
+        owners: Vec<usize>,
+        mut outlines: Vec<Option<[Vec<Vec<Point>>; 2]>>,
+    ) -> Result<()> {
         if rows.is_empty() {
             return Ok(());
         }
@@ -148,14 +200,10 @@ impl Map {
             },
             Value::Array(rows),
         )?;
-        let peak = self
-            .readings
-            .iter()
-            .filter(|r| r.layer == "lines")
-            .filter_map(|r| r.value)
-            .fold(0., f64::max);
+        let peak = self.peak();
         for m in scene.marks {
-            let owner = owners[m.key[0].parse::<usize>().map_err(|_| "invalidInput")?];
+            let index = m.key[0].parse::<usize>().map_err(|_| "invalidInput")?;
+            let owner = owners[index];
             let v = self.readings[owner].value;
             let radius = match m.shape {
                 Shape::Point { radius, .. } => {
@@ -167,13 +215,32 @@ impl Map {
                 }
                 _ => 0.,
             };
-            let stroke = v.map_or(self.edge, |v| {
-                if peak == 0. {
-                    0.
-                } else {
-                    v / peak * self.edge * 4.
-                }
-            });
+            let stroke = self.stroke(owner, peak);
+            if self.surface.is_some() {
+                let ground = match m.shape {
+                    Shape::Point { .. } => {
+                        Ground::Site(self.readings[owner].site.ok_or("invalidInput")?)
+                    }
+                    // The solver splits a polygon at the date line. A globe
+                    // has no such edge, so the first part stands for all.
+                    Shape::Polygon { .. } if self.surface.is_some_and(Surface::globe) => {
+                        let Some([filled, drawn]) = outlines[index].take() else {
+                            continue;
+                        };
+                        Ground::Outline { filled, drawn }
+                    }
+                    Shape::Polygon { mut rings } => {
+                        for [x, y] in rings.iter_mut().flatten() {
+                            *x = *x / 256. * 360. - 180.;
+                            *y = (0.5 - *y / 256.) * 360.
+                        }
+                        Ground::Area(rings)
+                    }
+                    _ => return Err("invalidInput"),
+                };
+                self.sheet(ground, owner, [radius, stroke])?;
+                continue;
+            }
             self.world
                 .push(World::new(m, owner, self.flat, radius, stroke)?)
         }
@@ -207,14 +274,24 @@ impl Map {
             return Err("invalidInput");
         }
         let flat = self.flat;
+        let surface = self.surface;
+        let globe = surface.is_some_and(Surface::globe);
+        let meridian = surface.map_or(0., Surface::meridian);
         let input = |[x, y]: Point| {
             if flat {
-                [x, y.to_radians().sinh().atan().to_degrees()]
+                [
+                    if meridian == 0. {
+                        x
+                    } else {
+                        camera::wrap_longitude(x - meridian)
+                    },
+                    y.to_radians().sinh().atan().to_degrees(),
+                ]
             } else {
                 [x, y]
             }
         };
-        let (mut polygons, mut regions) = (vec![], vec![]);
+        let (mut polygons, mut regions, mut outlines) = (vec![], vec![], vec![]);
         for r in areas {
             fields(r, &["id", "label", "value", "rings", "polygons"])?;
             let owner = self.add(r, "areas")?;
@@ -228,15 +305,36 @@ impl Map {
                 _ => return Err("invalidInput"),
             };
             for part in parts {
-                let mut rings: Vec<Vec<Point>> = decode(part)?;
+                let drawn: Vec<Vec<Point>> = decode(part)?;
+                for p in drawn.iter().flatten() {
+                    position(*p)?;
+                }
+                let close =
+                    |r: &Vec<Point>, pole| camera::close_over_pole(r.clone(), meridian, pole);
+                let around: Vec<bool> = drawn.iter().map(|r| close(r, None) != *r).collect();
+                let middle = |r: &Vec<Point>| r.iter().map(|p| p[1]).sum::<f64>() / r.len() as f64;
+                let hole = (1..drawn.len()).find(|i| around[0] && around[*i]);
+                let pole = hole.map(|i| {
+                    if middle(&drawn[i]) > middle(&drawn[0]) {
+                        90.
+                    } else {
+                        -90.
+                    }
+                });
+                let mut rings: Vec<_> = drawn
+                    .iter()
+                    .zip(&around)
+                    .map(|(r, a)| if *a { close(r, pole) } else { r.clone() })
+                    .collect();
+                outlines.push(globe.then(|| [rings.clone(), drawn]));
                 for p in rings.iter_mut().flatten() {
-                    *p = input(position(*p)?)
+                    *p = input(*p)
                 }
                 polygons.push(json!({"id":polygons.len().to_string(),"rings":rings,"value":number(&r["value"])}));
                 regions.push(owner);
             }
         }
-        self.layer("choropleth", polygons, regions)?;
+        self.layer("choropleth", polygons, regions, outlines)?;
         let offset = self.readings.len();
         for r in lines {
             fields(
@@ -286,7 +384,10 @@ impl Map {
                 stops.push(self.endpoint(v)?.0)
             }
             stops.push(to);
-            if flat && stops.iter().any(|p| p[1].abs() > camera::MERCATOR_LATITUDE) {
+            if flat
+                && surface.is_none()
+                && stops.iter().any(|p| p[1].abs() > camera::MERCATOR_LATITUDE)
+            {
                 return Err("invalidInput");
             }
             let line = &mut self.readings[owner];
@@ -304,14 +405,23 @@ impl Map {
                 line.link = Some([left.ok_or("invalidInput")?, right.ok_or("invalidInput")?]);
             } else {
                 for part in stops.windows(2) {
-                    paths.push(json!({"id":paths.len().to_string(),"from":part[0],"to":part[1]}));
+                    paths.push([part[0], part[1]]);
                     routes.push(owner)
                 }
             }
         }
         if !distance {
-            self.layer("flow-map", paths, routes)?;
-            self.layer("proportional-symbol-map", sites, symbols)?;
+            if let Some(surface) = surface {
+                self.routes(&paths, &routes, surface)?
+            } else {
+                let rows = paths
+                    .iter()
+                    .enumerate()
+                    .map(|(i, [from, to])| json!({"id":i.to_string(),"from":from,"to":to}))
+                    .collect();
+                self.layer("flow-map", rows, routes, vec![])?
+            }
+            self.layer("proportional-symbol-map", sites, symbols, vec![])?;
         }
         let mut measured = self
             .readings
@@ -468,6 +578,37 @@ impl Map {
 
 mod paint;
 
+fn projection(v: Option<&Value>) -> Result<(bool, Option<Surface>)> {
+    let Some(v) = v else {
+        return Ok((false, None));
+    };
+    let mut meridian = None;
+    let kind = if v.is_string() {
+        name(v)
+    } else {
+        fields(v, &["type", "meridian"])?;
+        meridian = v.get("meridian");
+        name(&v["type"])
+    };
+    let turn = match meridian {
+        None => 0.,
+        Some(m) if ["equalEarth", "naturalEarth"].contains(&kind) => m
+            .as_f64()
+            .filter(|m| m.abs() <= 180.)
+            .ok_or("invalidInput")?,
+        _ => return Err("invalidInput"),
+    };
+    Ok(match kind {
+        "mercator" => (false, None),
+        "equirectangular" => (true, None),
+        "equalEarth" => (true, Some(Surface::EqualEarth(turn))),
+        "naturalEarth" => (true, Some(Surface::NaturalEarth(turn))),
+        "albersUsa" => (true, Some(Surface::Albers)),
+        "orthographic" => (true, Some(Surface::Globe)),
+        _ => return Err("invalidInput"),
+    })
+}
+
 fn anchors(plot: Size, readings: &mut [Reading], marks: &[Piece]) {
     for m in marks {
         let Some(index) = m.owner else { continue };
@@ -515,7 +656,14 @@ pub fn render(source: &Source, plot: Size, p: &Presentation, output: Output) -> 
     if options.keys().any(|k| {
         !matches!(
             k.as_str(),
-            "projection" | "fitPadding" | "view" | "tiles" | "pointLabels" | "origin" | "layout"
+            "projection"
+                | "graticule"
+                | "fitPadding"
+                | "view"
+                | "tiles"
+                | "pointLabels"
+                | "origin"
+                | "layout"
         )
     }) || custom != options.contains_key("layout")
         || plot.width < 1.
@@ -523,12 +671,12 @@ pub fn render(source: &Source, plot: Size, p: &Presentation, output: Output) -> 
     {
         return Err("invalidInput");
     }
-    let flat = match options.get("projection") {
-        None => false,
-        Some(v) if v == "mercator" => false,
-        Some(v) if v == "equirectangular" => true,
-        _ => return Err("invalidInput"),
-    };
+    let (flat, surface) = projection(options.get("projection"))?;
+    let graticule = options
+        .get("graticule")
+        .map(decode)
+        .transpose()?
+        .unwrap_or(false);
     let tiles = options
         .get("tiles")
         .map(decode)
@@ -546,7 +694,8 @@ pub fn render(source: &Source, plot: Size, p: &Presentation, output: Output) -> 
         .unwrap_or(0.1);
     let origin = options.get("origin").map(decode).transpose()?;
     if tiles && flat
-        || origin.is_some() && (flat || tiles || custom || options.contains_key("view"))
+        || origin.is_some()
+            && (flat || tiles || graticule || custom || options.contains_key("view"))
     {
         return Err("invalidInput");
     }
@@ -554,6 +703,9 @@ pub fn render(source: &Source, plot: Size, p: &Presentation, output: Output) -> 
     let size = |key| sizes.used.iter().find(|(id, _)| *id == key).unwrap().1;
     let mut map = Map {
         flat,
+        surface,
+        sheets: vec![],
+        vertices: 0,
         readings: vec![],
         ids: HashMap::new(),
         world: vec![],
@@ -563,7 +715,10 @@ pub fn render(source: &Source, plot: Size, p: &Presentation, output: Output) -> 
     };
     map.read(&source.data, origin.is_some())?;
     let mut out = String::new();
-    let fit = camera::fit(plot, &map.world, padding, flat, tiles)?;
+    let fit = match surface {
+        Some(surface) => camera::fit_sheet(plot, &map.sheets, padding, surface)?,
+        None => camera::fit(plot, &map.world, padding, flat, tiles)?,
+    };
     let marks = if let Some(origin) = origin {
         map.cartogram(plot, origin)?
     } else {
@@ -571,14 +726,21 @@ pub fn render(source: &Source, plot: Size, p: &Presentation, output: Output) -> 
             fields(view, &["center", "zoom"])?
         }
         let view = options.get("view").map(decode).transpose()?.unwrap_or(fit);
-        let world = camera::place(plot, std::mem::take(&mut map.world), view, flat, tiles)?;
+        let world = match surface {
+            Some(surface) => {
+                camera::place_sheet(plot, std::mem::take(&mut map.sheets), view, surface)?
+            }
+            None => camera::place(plot, std::mem::take(&mut map.world), view, flat, tiles)?,
+        };
         if tiles {
             paint::tiles(&mut out, plot, view, &p.look)?
         }
-        match options.get("layout") {
+        let mut marks = camera::graticule(plot, view, flat, surface, graticule, tiles)?;
+        marks.extend(match options.get("layout") {
             Some(v) if v != "identity" => map.custom(plot, v)?,
             _ => world,
-        }
+        });
+        marks
     };
     let mut readings = map.readings;
     anchors(plot, &mut readings, &marks);
@@ -639,7 +801,7 @@ pub fn render(source: &Source, plot: Size, p: &Presentation, output: Output) -> 
             let row = m.owner.map(|i| &readings[i]);
             let rule = m.owner.and_then(|i| rules.get(&i));
             let color = match m.role {
-                "cost-ring" => style::ink(&p.look, "grid", "#afbdc2"),
+                "cost-ring" | "graticule" => style::ink(&p.look, "grid", "#afbdc2"),
                 "region" => match row.and_then(|r| r.region) {
                     Some(i) => frame::region_color(&layout, i, region_values[i], [lo, hi]),
                     None => style::ink(&p.look, "neutral", "#d8dedb"),

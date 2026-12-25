@@ -6,6 +6,33 @@ import { consumerCases } from "./native-chart-requests.mjs"
 import { gallery, liveKinds, nativeName } from "./gallery-requests.mjs"
 import { serve } from "./serve-consumer.mjs"
 
+// The linked matrix uses a gutter and scales to the histogram edges. The
+// native solver tiles the plot and scales to the data. Check every position
+// against its own geometry before comparing the remaining table verbatim.
+function matrixReadings(table, { data, plot }, linked) {
+  const gap = linked ? 8 : 0, inset = linked ? 12 : 2
+  const size = span => (span - gap * (data.series.length - 1)) / data.series.length
+  const width = size(plot.width), height = size(plot.height)
+  const fraction = (field, value) => {
+    const values = data.rows.map(row => row.values[data.series.indexOf(field)])
+    const low = Math.min(...values), span = Math.max(...values) - low
+    // This fixture has eight equal steps and a final bin for the maximum.
+    return (value - low) / (linked ? span * 9 / 8 : span)
+  }
+  const rows = table.rows.map(row => {
+    const [x, y, id] = JSON.parse(row.id)
+    const source = data.rows.find(point => point.id === id)
+    const col = data.series.indexOf(x), line = data.series.indexOf(y)
+    assert.deepEqual(row.cells, [source.values[col], source.values[line]])
+    const px = col * (width + gap) + inset + fraction(x, row.cells[0]) * (width - 2 * inset)
+    const py = line * (height + gap) + height - inset - fraction(y, row.cells[1]) * (height - 2 * inset)
+    const { x: left, y: top, ...shape } = row.shape
+    assert.ok(Math.abs(left - px) < 1e-8 && Math.abs(top - py) < 1e-8, row.id + " matrix coordinates")
+    return { ...row, shape }
+  })
+  return { ...table, rows }
+}
+
 // Generate real template bindings so a missing export, selector or event breaks
 // the consumer. The two custom charts also compile real accessor callbacks.
 export async function writeGallery(app, framework) {
@@ -47,11 +74,13 @@ function changed(index: number, chart: unknown) {
     if (framework === "vue") return `<${component} :request="requests[${i}]" @chart-change="changed(${i}, $event)" />`
     return `<${component} request={requests[${i}]} onChartChange={chart => changed(${i}, chart)} />`
   }).map((tag, i) => `<section data-case="${i}">${tag}</section>`).join("\n")
+  // Keep Angular's compiler from inferring a union of all 55 component
+  // signatures in one expression. Each component still has a typed binding.
   if (angular) return writeFile(join(app, "app.ts"), `${common}
-import { Component, signal } from "@angular/core"
+import { Component, signal, type Type } from "@angular/core"
 import { provideClientHydration } from "@angular/platform-browser"
 export const appConfig = { providers: [provideClientHydration()] }
-@Component({ selector: "trips-app", standalone: true, imports: [${names.join(", ")}],
+@Component({ selector: "trips-app", standalone: true, imports: [${names.map(name => name + " as Type<unknown>").join(", ")}],
   template: \`<button (click)="unit.set(1)">Books</button><button (click)="visible.set(false)">Remove</button>@if (visible()) { ${tags} }\` })
 export class App {
   readonly networkRequest = networkRequest
@@ -94,7 +123,8 @@ async function checkDirections(page, experiment) {
       const { version, chart, rows, ...options } = input
       const owner = window.charts.get(index)
       const root = document.querySelector('[data-case="' + index + '"]')
-      await owner.setRequest({ ...options, data: rows, animation: false })
+      // An update is laid over the last path, so its look is cleared unless this one states it.
+      await owner.update({ theme: undefined, styleRules: undefined, ...options, data: rows, animation: false })
       const expected = new DOMParser().parseFromString(svg, "image/svg+xml").querySelector('[data-layer="path-direction"]')
       const visible = root.querySelector('[data-annotation-id="path-direction"]')
       const count = status === "shown" ? 1 : 0
@@ -183,13 +213,20 @@ export async function checkGallery(browser, directory, framework, experiment) {
       for (const key of ["case", "direct"]) {
         const section = page.locator('[data-' + key + '="' + i + '"]')
         const tip = section.getByRole("tooltip")
-        await section.locator('[tabindex="0"]').first().focus({ timeout: 3000 })
+        // Matrix readings belong to individual panels. Focus the first
+        // scatter panel represented in the semantic table, not its histogram.
+        const panel = kind === "scatterplot-matrix" ? JSON.parse(scene.table.rows[0].id).slice(0, 2) : null
+        const plot = panel ? section.locator("[data-panel='" + JSON.stringify(panel) + "']") : section
+        await plot.locator('[tabindex="0"]').first().focus({ timeout: 3000 })
         await page.keyboard.press("Home")
         await tip.waitFor({ timeout: 3000 })
-        const state = () => page.evaluate(({ key, i }) =>
-          (key === "case" ? window.charts.get(i) : window.direct).state(), { key, i })
+        const state = () => page.evaluate(({ key, i, panel }) => {
+          const chart = key === "case" ? window.charts.get(i) : window.direct
+          return (panel ? chart.cell(...panel) : chart).state()
+        }, { key, i, panel })
         const { focused } = await state()
-        assert(focused && scene.table.rows.some(row => row.id === focused.id), label + " focus belongs to the table")
+        assert(focused && scene.table.rows.some(row => row.id === (panel ? JSON.stringify([...panel, focused.id]) : focused.id)),
+          label + " focus belongs to the table")
         assert((await tip.innerText()).trim(), label + " keyboard reading")
         await page.keyboard.press("Enter")
         assert.equal((await state()).selected?.id, focused.id, label)
@@ -222,14 +259,18 @@ export async function checkGallery(browser, directory, framework, experiment) {
         document.querySelector("[data-direct]").remove()
       })
       const reference = native.get(nativeName(component))
-      if (!reference) continue
+      // The native process table lists lane anchors. The mounted one lists transfers and their times.
+      if (!reference || nativeName(component) === "ProcessSankey") continue
       const binary = join(experiment, "target/release/semiotic4-" + reference.engine)
       const frame = JSON.parse(execFileSync(binary, ["evidence"], { input: JSON.stringify(reference.input) }))
-      assert.deepEqual(scene.table, frame.semanticScene.table, label + " vs native")
+      if (kind === "scatterplot-matrix") {
+        assert.deepEqual(matrixReadings(scene.table, reference.input, true),
+          matrixReadings(frame.semanticScene.table, reference.input, false), label + " vs native")
+      } else assert.deepEqual(scene.table, frame.semanticScene.table, label + " vs native")
       matched++
     }
     const headless = Array.from(native.keys()).filter(name => !gallery.some(c => nativeName(c.component) === name))
-    assert.deepEqual(headless.sort(), ["ForceDirectedGraph", "ProcessSankey"])
+    assert.deepEqual(headless, ["ForceDirectedGraph"])
     const directions = await checkDirections(page, experiment)
     await page.getByRole("button", { name: "Remove", exact: true }).click()
     await page.waitForFunction(() => window.charts.size === 0 && !document.querySelector("[data-case]"))

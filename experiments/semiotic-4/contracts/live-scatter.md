@@ -1,10 +1,10 @@
-# Live scatterplot protocol, version 2
+# Live scatterplot protocol, version 3
 
 A request creates an empty engine at revision zero, applies commands in array order and exports a single-series linear scatterplot. Each invocation owns its records, source identities, selection, revision and inner plot size. The TypeScript control and the Rust library also support keeping one engine in memory across calls. [Example request](../examples/live-scatter.json) · [JSON Schema](live-scatter.schema.json) · [Native engine](../crates/scatter/src/engine.rs) · [TypeScript control](../packages/control-ts/authored-live.mts)
 
 ## Input
 
-On stdin, supply `version: 2`, a positive unsigned 32-bit `capacity`, a `plot` with finite positive `width` and `height` in CSS pixels, and a `commands` array. Optional `idType` chooses `"u32"` (default) or `"string"` for the entire request. Optional `labels` accepts `title`, `xLabel`, `yLabel` and `seriesLabel`. Defaults are “Scatterplot”, “X”, “Y” and “Records”. Each supplied label must contain at least one character other than ASCII space, contain at most 120 Unicode scalar values, and be valid XML text free of C0 and C1 control characters.
+On stdin, supply `version: 3`, a positive unsigned 32-bit `capacity`, a `plot` with finite positive `width` and `height` in CSS pixels, and a `commands` array. Optional `idType` chooses `"u32"` (default) or `"string"` for the entire request. Optional `title` is the chart's name, or `{ text, draw }` to name it without drawing the name. Optional `axes` is a boolean, or `{ x, y }` where each axis is a boolean or `{ label, draw, brush }`. The points set an axis's limits, so it takes no `extent`. A `brush` is a reader's control that a mounting host draws: the engine checks it and draws nothing for it. Optional `seriesLabel` names the records in the legend and `legend: false` leaves the legend out. The defaults are “Scatterplot”, “X”, “Y” and “Records”. Each supplied label must contain at least one character other than ASCII space, contain at most 120 Unicode scalar values, and be valid XML text free of C0 and C1 control characters.
 
 Every command has an `op`, an unsigned 32-bit `expectedRevision` and the payload listed below. Unsigned integers use decimal integer literals in JSON. Objects accept only their documented fields. A row has an `id`, optional `x` and `y` coordinates, an optional `symbol`, an optional string `category` and, when a scale is configured, a `size`. A numeric observation time can serve as x. Set `points.colors` to a map from category names to hex colors, with `points.fill` as the fallback. An optional `theme` sets the chart's colors and fonts and lets both members name a theme role. [Themes and style rules](theming.md#scatterplot) An optional `intent` says what the chart is for and which readings matter most. The scatterplot has no setting an aim chooses. Every snapshot carries the same `intent` report, fixed when the session opens: measurements are shown, groups are shown when `points.colors` names a category color, and every other reading is absent. A malformed intent returns `invalidIntent` with the `code` and `path` of the member at fault. [Reader intent](intent.md) `points.radius` is measured in plot pixels and `points.opacity` ranges from zero to one. These settings apply to native SVG and both browser renderers. A configured palette also exposes the category in the data table. Missing values and nulls become null in the retained record. Other coordinate types and numbers outside finite binary64 reject the command. Only rows with both coordinates contribute to either domain. [Coordinate contract](scatter-coordinates.md)
 
@@ -31,7 +31,7 @@ To compare the value of orders over time, set `points.size` and supply an absolu
 
 ```json
 {
-  "version": 2, "capacity": 4, "plot": { "width": 400, "height": 200 },
+  "version": 3, "capacity": 4, "plot": { "width": 400, "height": 200 },
   "points": { "size": { "label": "Absolute amount (USD)", "domain": [0, 100], "range": [2, 14] } },
   "commands": [
     { "op": "replace", "expectedRevision": 0, "rows": [
@@ -77,7 +77,7 @@ The CLI admits 4 MiB of UTF-8 input, at most 4,096 commands and at most 50,000 o
 
 The authoring schema checks the request shape. The runtime additionally checks numeric token spelling and conversion, byte budgets, revision history, identities and bounds. Hand-authored traces specify receipts and full scene states. The process-level check replays those commands in the real Rust CLI and the independent TypeScript owner. A separate checker parses native SVG as XML. Lean's current guarantees cover the M1 retention operations. The M2 command extensions, layout and exporters have executable conformance coverage. [Fixture corpus](../fixtures/live-scatter-v1.json) · [Cross-engine check](../scripts/check-live-native.mts) · [Chart artifact check](../scripts/check-chart.mts) · [Proof coverage](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/guarantees.md)
 
-The M2 decoder audit found that Serde also accepted positional arrays for named objects. Both protocol versions now require a JSON object wherever they read a header, request, plot or row. Version 2 applies the same rule to labels, command envelopes and every row in a batch. Regression checks exercise both final output modes and revision-preserving rejection in trace mode. [Snapshot wire checks](../scripts/check-native-scatter.mts) · [Live wire checks](../scripts/check-live-native.mts)
+The M2 decoder audit found that Serde also accepted positional arrays for named objects. Both protocols now require a JSON object wherever they read a header, request, plot or row. The live protocol applies the same rule to its title and axes, command envelopes and every row in a batch. Regression checks exercise both final output modes and revision-preserving rejection in trace mode. [Snapshot wire checks](../scripts/check-native-scatter.mts) · [Live wire checks](../scripts/check-live-native.mts)
 
 ## Symbols and fits
 

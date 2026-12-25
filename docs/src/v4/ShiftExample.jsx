@@ -45,7 +45,7 @@ export default function ShiftExample() {
     let live = true
     const pair = []
     let linked
-    const common = { plot, legendInteraction: "highlight" }
+    const common = { plot, legend: { interaction: "highlight" } }
     async function open() {
       for (const [mount, node, title, normalize] of [
         [mountGroupedBar, counts.current, "Visits by shift", false],

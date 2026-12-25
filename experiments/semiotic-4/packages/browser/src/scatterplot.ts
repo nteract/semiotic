@@ -1,7 +1,8 @@
 import { mountScatter, type MountedScatter, type ScatterMountOptions } from "./host.js"
 import { loadScatterRuntime, type InputRow, type ScatterRequest, type SourceId } from "./runtime.js"
 import type { ScatterSetting, ScatterSymbol } from "./types.js"
-import type { AnimationSpec } from "./animation.js"
+import type { ScatterFurniture } from "./input.js"
+import type { AnimationSpec } from "@semiotic-experiment/host-core/animation.js"
 
 export interface ScatterplotRow {
   id?: SourceId
@@ -13,7 +14,7 @@ export interface ScatterplotRow {
   symbol?: ScatterSymbol | null
   [field: string]: unknown
 }
-export interface ScatterplotRequest extends Partial<Pick<ScatterRequest, "plot" | "capacity" | "idType" | "labels" | "points" | "theme" | "axes" | "legend">>, ScatterSetting {
+export interface ScatterplotRequest extends Partial<Pick<ScatterRequest, "plot" | "capacity" | "idType" | "points" | "theme">>, ScatterFurniture, ScatterSetting {
   /** Require a stable source ID on every row for linked readings. */
   idField?: string
   xField?: string
@@ -77,7 +78,7 @@ export async function mountScatterplot(container: HTMLElement, request: Scatterp
       ...(y !== undefined && { y }), ...(size !== undefined && { size }), ...(category !== undefined && { category }) } as InputRow
   }
   const owner = mountScatter(container, runtime, {
-    version: 2, idType: "string", capacity: 50000,
+    version: 3, idType: "string", capacity: 50000,
     // A sparkline brings its own plot unless the request states one.
     ...(spec.mode === "sparkline" ? {} : { plot: {width: 540, height: 240} }), ...spec,
     ...(data !== undefined && { data: data.map(project) })

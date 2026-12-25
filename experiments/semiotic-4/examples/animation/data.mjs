@@ -12,16 +12,13 @@ export function vesselRows() {
 }
 
 export const vesselOptions = {
-  version: 2,
+  version: 3,
   idType: "string",
   capacity: 6,
   plot: { width: 600, height: 246 },
-  labels: {
-    title: "Vessel positions",
-    xLabel: "Distance from port (km)",
-    yLabel: "Speed (knots)",
-    seriesLabel: "Vessels"
-  }
+  title: "Vessel positions",
+  axes: { x: { label: "Distance from port (km)" }, y: { label: "Speed (knots)" } },
+  seriesLabel: "Vessels"
 }
 
 const arriving = ["Egret", "Auk", "Gull", "Kite", "Crane", "Plover"]

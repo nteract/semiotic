@@ -6,7 +6,7 @@ import { colors, money, regionalReadings } from "./regionalOrders.js"
 const identity = id => id ? { scope: "regions", id } : null
 
 // The charts own their roving focus, tables and tooltips. Only publish user
-// selections. A mark disappearing during setRequest must not clear the pin.
+// selections. A mark disappearing during an update must not clear the pin.
 function mountComparison(bars, trend, legend, links, first, details, onChange, onError, resume) {
   let linked
   let connecting
@@ -81,7 +81,7 @@ function mountComparison(bars, trend, legend, links, first, details, onChange, o
       updating = true
       linked?.suspend()
       data = next
-      await Promise.all([bar.setRequest(fit(next.bar)), line.setRequest(fit(next.line))])
+      await Promise.all([bar.update(fit(next.bar)), line.update(fit(next.line))])
       if (!active || data !== next) return
       if (!connecting) {
         connecting = linkCharts("orders", {
@@ -253,7 +253,7 @@ export default function RegionalComparison({ view, links, state, details, restor
     async function present() {
       const next = regionalReadings(barRows, points)
       owner.current ??= mountComparison(bars.current, trend.current, legend.current, links, next, details,
-        setHighlight, reason => setError(reason.message), restored?.highlights)
+        state => setHighlight(state.highlight), reason => setError(reason.message), restored?.highlights)
       const lost = await owner.current.present(next)
       if (active) {
         setError("")

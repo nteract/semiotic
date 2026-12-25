@@ -10,6 +10,7 @@ import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { gzipSync } from "node:zlib"
 import { buildDeliveryApplication, packPackage } from "./build-framework-consumer.mjs"
+import { dependencySpecs } from "./packed-dependencies.mjs"
 import { serve } from "./serve-consumer.mjs"
 
 const { chromium } = createRequire(import.meta.url)("playwright")
@@ -153,6 +154,8 @@ async function vanillaApplication(profile, app) {
         : []
     ).map((pkg) => [scope + pkg, "file:" + packages[pkg]])
   )
+  // A host depends on the package the hosts share. Its tarball sits beside the host's.
+  if (profile === "dynamic") Object.assign(dependencies, dependencySpecs(packages["scatter-host"], packages["static-host"]))
   await put(join(app, "package.json"), {
     name: "vanilla-" + profile,
     private: true,
@@ -190,6 +193,7 @@ async function vanillaApplication(profile, app) {
     profile === "dynamic"
       ? {
           [scope + "scatter-host/framework"]: "./engine/framework.js",
+          [scope + "host-core/"]: "./host-core/",
           [scope + "static-host"]: "./static-engine/index.js"
         }
       : {}
@@ -222,6 +226,7 @@ async function vanillaApplication(profile, app) {
     await cp(join(app, "node_modules", scope + "static-host/dist"), join(built, "static-engine"), {
       recursive: true
     })
+    await cp(join(app, "node_modules", scope + "host-core/dist"), join(built, "host-core"), { recursive: true })
   }
   return built
 }

@@ -1,6 +1,6 @@
-import type { SemanticScene } from "./dist/semantic.js"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { TreemapNode } from "./treemap-view.mjs"
-import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
 export interface OrbitRequest extends ChartFrameRequest {
   /**
@@ -11,7 +11,7 @@ export interface OrbitRequest extends ChartFrameRequest {
   plot?: { width: number; height: number }
   nodes?: TreemapNode[]
   data?: TreemapNode | TreemapNode[]
-  title?: string
+  title?: TitleRequest
   description?: string
   animation?: false
 }

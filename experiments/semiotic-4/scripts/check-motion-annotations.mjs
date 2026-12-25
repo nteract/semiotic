@@ -12,8 +12,8 @@ export async function checkMotionAnnotations(page) {
     document.body.append(container)
     const plot = { width: 400, height: 200 }
     const rows = [1, 2, 3, 4, 5].map((x, i) => ({ id: "p" + i, x, y: [0, 2, 4, 3, 6][i] }))
-    const chart = mountChart(container, { version: 3, chart: "line", plot,
-      labels: { title: "Samples", yLabel: "Units" }, rows })
+    const chart = mountChart(container, { version: 4, chart: "line", plot,
+      title: "Samples", axes: { y: { label: "Units" } }, rows })
     let scene
     try {
       await chart.ready

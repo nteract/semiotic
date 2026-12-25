@@ -100,6 +100,22 @@ it("carries the suggested direction into the image and preserves both readings o
     caveats: expect.arrayContaining([expect.stringContaining("when there is room")])
   } })
   expect(plan).toHaveProperty("source.direction", true)
+  expect(plan).toMatchObject({ source: { version: 4, chart: "connected-scatterplot", axes: { x: { label: "x" }, y: { label: "y" } } } })
+})
+
+it("uses the same scatter request for field binding and explicit native inputs", () => {
+  const plan = nativePlan({ component: "auto", nativeIntent: {
+    intent: "correlation", fields: { id: "site", x: "visits", y: "orders" },
+    rows: [{ site: "East", visits: 18, orders: 3 }, { site: "West", visits: 24, orders: 8 }]
+  } })
+  expect(plan).toMatchObject({ component: "Scatterplot", source: {
+    version: 3, axes: { x: { label: "visits" }, y: { label: "orders" } },
+    commands: [{ op: "replace", rows: [{ id: "East", x: 18, y: 3 }, { id: "West", x: 24, y: 8 }] }]
+  } })
+  if (!("source" in plan)) throw Error("Expected a scatter source")
+  const { component, source } = plan
+  expect(nativePlan({ component, nativeSource: source })).toEqual({ component, source })
+  expect(nativePlan({ component, nativeSource: { ...source, version: 2 } })).toHaveProperty("error")
 })
 
 it("reports the actual subpixel comparison before launching a native renderer", async () => {

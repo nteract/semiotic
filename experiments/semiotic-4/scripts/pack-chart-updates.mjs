@@ -11,7 +11,7 @@ for (const [name, path] of Object.entries({
   rects: "layout-feed/dist/rect-view.wasm",
   line: "static-host/dist/semiotic_static_wasm.wasm",
   scatterplot: "browser/dist/semiotic_scatter_wasm.wasm",
-  animation: "layout-feed/dist/semiotic_motion.wasm"
+  animation: "host-core/dist/semiotic_motion.wasm"
 })) {
   assets[name] = (await readFile(new URL("packages/" + path, root))).toString("base64")
 }

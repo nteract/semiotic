@@ -86,9 +86,11 @@ fn pending(bytes: &[u8]) -> Result<(), String> {
 
 thread_local! { static MOTION_ROUTES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
+/// The charts on a page share this instance, and only some read motion
+/// routes. A host says which kind the next operation is for.
 #[no_mangle]
-pub extern "C" fn feed_enable_motion_routes() {
-    MOTION_ROUTES.set(true);
+pub extern "C" fn feed_motion_routes(on: u32) {
+    MOTION_ROUTES.set(on != 0);
 }
 
 fn present(bytes: &[u8]) -> Result<serde_json::Value, String> {

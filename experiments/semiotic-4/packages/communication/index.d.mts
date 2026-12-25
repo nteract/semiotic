@@ -1,5 +1,6 @@
 export * from "./answer.mjs"
 export * from "./total-change.mjs"
+export * from "./record-trace.mjs"
 export * from "./capabilities.mjs"
 export * from "./interop.mjs"
 export * from "./conversation.mjs"

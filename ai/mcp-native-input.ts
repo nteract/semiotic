@@ -80,8 +80,8 @@ function explicit(component: string, source: Source): Plan {
         return { error: "Native count grid must contain between 1 and 20000 cells" }
     }
   } else if (component === "Scatterplot") {
-    if (source.version !== 2 || !Array.isArray(source.commands) || source.chart !== undefined)
-      return { error: "Scatterplot expects a version 2 scatter request with commands" }
+    if (source.version !== 3 || !Array.isArray(source.commands) || source.chart !== undefined)
+      return { error: "Scatterplot expects a version 3 scatter request with commands" }
   } else if (!charts.has(component) || source.chart !== charts.get(component)) {
     return { error: "nativeSource must match a supported native chart component" }
   }
@@ -120,10 +120,10 @@ export function nativePlan(args: Source): Plan {
     if (!networkKind) return { error: "Unsupported network choice" }
     return { component, networkKind, source: { kind: networkKind, ...request }, choice }
   }
-  const { data: rows, labels, plot } = request
+  const { data: rows, axes, plot } = request
   const source = component === "ConnectedScatterplot"
-    ? { version: 3, chart: "connected-scatterplot", plot, labels, rows, direction: request.direction }
-    : { version: 2, capacity: rows.length, idType: "string", plot, labels,
+    ? { version: 4, chart: "connected-scatterplot", plot, axes, rows, direction: request.direction }
+    : { version: 3, capacity: rows.length, idType: "string", plot, axes,
         commands: [{ op: "replace", expectedRevision: 0, rows }] }
   return { component, source, choice }
 }

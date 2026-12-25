@@ -185,6 +185,11 @@ const CHARTS: &[Chart] = &[
         ],
     ),
     plain("sankey", &[("bands", &[VALUE, LINK, DIRECTED, TRANSFER])]),
+    // Every transfer has a start before its end, so the time axis orders them.
+    plain(
+        "process",
+        &[("transfers", &[VALUE, LINK, DIRECTED, TRANSFER, ORDER])],
+    ),
     plain("treemap", &[("rectangles", &[VALUE, PARENT, WHOLE])]),
     plain("circle-pack", &[("disks", &[VALUE, PARENT])]),
     plain("orbit", &[("orbits", &[PARENT])]),

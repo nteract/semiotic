@@ -182,8 +182,12 @@ export default function Stacks() {
   const [failed, fail] = useState(false)
   useEffect(() => {
     let live = true
-    loadContinuity("library-returns").then(r => { if (live) setReader(r) }, () => { if (live) fail(true) })
-    return () => { live = false }
+    let loaded
+    loadContinuity("library-returns").then(r => {
+      if (!live) return r.dispose()
+      setReader(loaded = r)
+    }, () => { if (live) fail(true) })
+    return () => { live = false; loaded?.dispose() }
   }, [])
   return <article className="stk">
     <div className="hb-crumb"><Link to="/catalog/examples">Examples</Link><span>/</span>04 · A library ledger</div>

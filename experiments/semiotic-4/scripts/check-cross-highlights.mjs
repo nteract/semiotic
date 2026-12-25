@@ -22,7 +22,7 @@ export async function checkLinkedRevisions() {
         })) }
     }
     const shifts = await mountGroupedBar(host, { plot, data: matrix(false) }, { animation: false })
-    const sales = await mountStackedBar(host, { plot, data: matrix(true), legendInteraction: "highlight" }, { animation: false })
+    const sales = await mountStackedBar(host, { plot, data: matrix(true), legend: { interaction: "highlight" } }, { animation: false })
     let linked
     try {
       const id = shifts.semanticScene().table.rows[0].id
@@ -35,7 +35,7 @@ export async function checkLinkedRevisions() {
       require(original.members.length === 2, "Grouped reading lost its records")
       linked = await linkCharts("transactions", { shifts: { chart: shifts }, sales: { chart: sales } })
       linked.pin({ view: "shifts", id })
-      const matches = () => linked.state()?.matches.filter(mark => mark.view === "sales")
+      const matches = () => linked.state().highlight?.matches.filter(mark => mark.view === "sales")
       require(matches()?.length === 2 && matches().some(m => m.id === target.id && m.relation === "part-of"),
         "Differently aggregated sales did not link")
       const invalid = matrix(true)
@@ -73,10 +73,10 @@ export async function checkLinkedRevisions() {
       const key = label => Array.from(host.querySelectorAll('[role="toolbar"] button'))
         .find(button => button.textContent.trim() === label)
       key("Store").click()
-      require(linked.state()?.members.length === 2 && !matches().some(mark => mark.id === fill.id),
+      require(linked.state().highlight?.members.length === 2 && !matches().some(mark => mark.id === fill.id),
         "The legend lost cancelling records or counted a fill")
       key("Web").click()
-      require(linked.state()?.members.length === 4 && linked.state().members.includes("c"),
+      require(linked.state().highlight?.members.length === 4 && linked.state().highlight.members.includes("c"),
         "The legend dropped a measured zero")
       linked.dispose()
       const plain = matrix(false)
@@ -92,7 +92,7 @@ export async function checkLinkedRevisions() {
   const data = Array.from({ length: 1025 }, (_, i) => ({ id: "R" + i, x: i, y: i % 7 }))
   for (const mount of [mountScatterplot, mountWorkerScatter]) {
     const request = { data, plot, capacity: data.length, idType: "string" }
-    const chart = await mount(host, mount === mountWorkerScatter ? { ...request, version: 2 } : request,
+    const chart = await mount(host, mount === mountWorkerScatter ? { ...request, version: 3 } : request,
       { animation: { transition: false } })
     const hist = await mountHistogram(host, { data: data.slice(0, 2), idField: "id", xField: "x",
       x: { start: 0, step: 5, bins: 2 } }, { animation: false })
@@ -109,19 +109,19 @@ export async function checkLinkedRevisions() {
       require(!pages && reads === data.length, "Scatter linking should visit presented marks once without paging")
       const selection = await chart.dispatch({ op: "select", id: "R0", expectedRevision: chart.committedRevision })
       await chart.presented?.(selection.revision)
-      require(group.state()?.source.id === "R0" && reads === data.length, "Selection rebuilt scatter membership")
+      require(group.state().highlight?.source.id === "R0" && reads === data.length, "Selection rebuilt scatter membership")
       hist.push(data[2])
-      for (let i = 0; i < 60 && !group.state(); i++) await new Promise(requestAnimationFrame)
-      require(group.state()?.matches.some(m => m.view === "bins" && m.total === 3) && reads === data.length,
+      for (let i = 0; i < 60 && !group.state().highlight; i++) await new Promise(requestAnimationFrame)
+      require(group.state().highlight?.matches.some(m => m.view === "bins" && m.total === 3) && reads === data.length,
         "A sibling change should reuse unchanged scatter readings")
       group.pin({ view: "points", id: "R1024" })
       chart.animation.setPaused(true)
       const replacement = await chart.setData([{ id: "R1024", x: 2, y: 9 }])
-      require(chart.state().generation === 0 && group.state()?.source.id === "R1024", "A paused replacement changed visible marks")
+      require(chart.state().generation === 0 && group.state().highlight?.source.id === "R1024", "A paused replacement changed visible marks")
       chart.animation.setPaused(false)
       await chart.presented?.(replacement.revision)
       await group.refresh()
-      require(chart.state().generation === 1 && !group.state(), "A reused ID inherited the previous dataset's pin")
+      require(chart.state().generation === 1 && !group.state().highlight, "A reused ID inherited the previous dataset's pin")
     } finally { group?.dispose(); chart.dispose(); hist.dispose() }
   }
 
@@ -161,26 +161,26 @@ export async function checkLinkedRevisions() {
       chart.push(data[1])
       chart.push(data[2])
       await group.refresh()
-      require(group.state()?.matches[0]?.total === 1 && host.querySelector("[data-link-highlights]").toDataURL() === before,
+      require(group.state().highlight?.matches[0]?.total === 1 && host.querySelector("[data-link-highlights]").toDataURL() === before,
         "Paused count chart lost its original geometry or contributors")
       // A second attachment starts while the owner is ahead of the drawing.
       mapped = await linkCharts("mapped", { counts: { chart, members: row => [row.cells[1]] } })
       mapped.pin({ view: "counts", id })
-      require(mapped.state()?.members[0] === 1, "A paused count row was read from pending data")
+      require(mapped.state().highlight?.members[0] === 1, "A paused count row was read from pending data")
       mapped.dispose()
       require(host.querySelectorAll("[data-link-highlights]").length === 1 &&
         host.querySelector('[data-link-relation="shared"]')?.getAttribute("aria-description")?.includes("same 1 record"),
       "Removing one attachment removed the other group's table descriptions")
       chart.animation.setPaused(false)
-      for (let i = 0; i < 60 && group.state()?.matches[0]?.total !== 3; i++) await new Promise(requestAnimationFrame)
-      require(group.state()?.matches[0]?.total === 3 && group.state().members.length === 1,
+      for (let i = 0; i < 60 && group.state().highlight?.matches[0]?.total !== 3; i++) await new Promise(requestAnimationFrame)
+      require(group.state().highlight?.matches[0]?.total === 3 && group.state().highlight.members.length === 1,
         "Resuming must advance the displayed count and preserve the original pin")
     } finally { mapped?.dispose(); group?.dispose(); chart.dispose() }
   }
 
   const bar = (id, sourceId) => ({ id, category: id, value: 5,
     barTrace: { unit: "USD", revision: 9, aggregate: "sum", inputs: [{ sourceId, value: 5 }] } })
-  const totals = mountChart(host, { version: 3, chart: "bar", plot, capacity: 2,
+  const totals = mountChart(host, { version: 4, chart: "bar", plot, capacity: 2,
     rows: [bar("North", "sale"), bar("South", "refund")] }, { animation: { changes: true } })
   let regions
   try {
@@ -199,12 +199,13 @@ export async function checkLinkedRevisions() {
     const pending = await totals.push(bar("West", "sale"))
     pending.scene.rows[1].barTrace.inputs[0].sourceId = "edited"
     await regions.refresh()
-    require(regions.state()?.matches[0]?.id === "North", "An unpresented bar changed the current pin")
+    require(regions.state().highlight?.matches[0]?.id === "North", "An unpresented bar changed the current pin")
     totals.animation.setPaused(false)
     await regions.refresh()
-    require(regions.state()?.matches[0]?.id === "West" && (await reader.read(totals)).trace(pin).single === "West",
+    require(regions.state().highlight?.matches[0]?.id === "West" && (await reader.read(totals)).trace(pin).single === "West",
       "A retained contributor did not follow the new bar after eviction")
-    const frame = await totals.setTheme("semiotic-dark")
+    await totals.update({ theme: "semiotic-dark" })
+    const frame = await totals.push([])
     frame.scene.rows[1].barTrace.inputs[0].sourceId = "edited"
     const reading = [...totals.highlightSurface().readMarks().rows][1]
     require(reading.details.barTrace.inputs[0].sourceId === "sale", "Restyle leaked a mutable contributor list")
@@ -212,7 +213,7 @@ export async function checkLinkedRevisions() {
     require(totals.contributorFrame().marks[1].members[0] === "sale", "An edited reading changed the bar")
   } finally { regions?.dispose(); totals.dispose() }
 
-  const chart = mountChart(host, { version: 3, chart: "line", rows: data.slice(0, 3), plot },
+  const chart = mountChart(host, { version: 4, chart: "line", rows: data.slice(0, 3), plot },
     { animation: { changes: true }, renderer: "svg" })
   const hist = await mountHistogram(host, { data: data.slice(0, 2), idField: "id", xField: "x",
     x: { start: 0, step: 5, bins: 2 } }, { animation: false })
@@ -242,21 +243,21 @@ export async function checkLinkedRevisions() {
     const ink = () => host.querySelector('[data-link-highlights]')?.toDataURL()
     const before = ink()
     chart.animation.setPaused(true)
-    await chart.setTheme("semiotic-dark")
+    await chart.update({ theme: "semiotic-dark" })
     await chart.push(data[3])
     interrupt = () => hist.push(data[2])
     await group.refresh()
-    require(group.state()?.matches.some(m => m.view === "bins" && m.total === 3) && before && ink() === before,
+    require(group.state().highlight?.matches.some(m => m.view === "bins" && m.total === 3) && before && ink() === before,
       "Refresh returned early or drew a pending frame over a paused line")
     chart.animation.setPaused(false)
     for (let i = 0; i < 60 && (!ink() || ink() === before); i++) await new Promise(requestAnimationFrame)
-    require(ink() && ink() !== before && group.state(), "The resumed line did not update its highlights")
+    require(ink() && ink() !== before && group.state().highlight, "The resumed line did not update its highlights")
     // A pin made during a sibling redraw must capture the pre-push bin.
     const refreshing = group.refresh()
     group.pin({ view: "bins", id: "bin:0" })
     hist.push(data[3])
     await refreshing
-    require(group.state()?.members.length === 3 && group.state().matches.some(m => m.view === "bins" && m.total === 4),
+    require(group.state().highlight?.members.length === 3 && group.state().highlight.matches.some(m => m.view === "bins" && m.total === 4),
       "A pin acquired records that arrived after the selection")
     interrupt = () => { refuse = true; hist.push(data[4]) }
     let failure
@@ -280,7 +281,7 @@ export async function checkLinkedRecords(page, engine) {
     host.id = "record-check"
     const sets = await mountIntersections(host, { sets: ["Clay", "Print"],
       data: [{ id: "A", sets: ["Clay"] }, { id: "B", sets: ["Print"] }] })
-    const bars = mountChart(host, { chart: "bar", version: 3, plot: { width: 240, height: 100 },
+    const bars = mountChart(host, { chart: "bar", version: 4, plot: { width: 240, height: 100 },
       rows: [{ id: "A", category: "A", value: 1 }, { id: "B", category: "B", value: 2 }],
     }, { renderer: "svg", animation: false })
     const group = await linkCharts("classes", { sets: { chart: sets }, bars: { chart: bars, members: "id" } })
@@ -288,10 +289,10 @@ export async function checkLinkedRecords(page, engine) {
     sets.select(id)
     sets.push({ id: "C", sets: ["Clay"] })
     await group.refresh()
-    if (group.state()?.members.join() !== "A" || !group.state().matches.some(m => m.view === "sets" && m.relation === "part-of"))
+    if (group.state().highlight?.members.join() !== "A" || !group.state().highlight.matches.some(m => m.view === "sets" && m.relation === "part-of"))
       throw Error("Changing a selected intersection to mixed dropped or expanded its pin")
     sets.select(null)
-    if (group.state()) throw Error("An explicit clear left a mixed pin")
+    if (group.state().highlight) throw Error("An explicit clear left a mixed pin")
     window.recordLinks = group
     window.focusRecord = id => {
       sets.highlightSurface().focusMark(id)
@@ -309,7 +310,7 @@ export async function checkLinkedRecords(page, engine) {
     }
   })
   const host = page.locator("#record-check")
-  const reading = () => page.evaluate(() => window.recordLinks.state()?.source.view)
+  const reading = () => page.evaluate(() => window.recordLinks.state().highlight?.source.view)
   const record = host.locator("[data-record-mark] [data-bar]").first()
   try {
     await host.locator('rect[data-source-id="A"]').focus()
@@ -325,7 +326,7 @@ export async function checkLinkedRecords(page, engine) {
     assert.equal(await host.locator("[data-link-highlights],[data-link-relation]").count(), 0)
     await page.mouse.move(0, 0)
     await record.hover()
-    const id = await page.evaluate(() => window.recordLinks.state().source.id)
+    const id = await page.evaluate(() => window.recordLinks.state().highlight.source.id)
     for (let attempt = 0; attempt < 2; attempt++) {
       assert.deepEqual(await page.evaluate(id => window.focusRecord(id), id), [null, id])
       await page.keyboard.press("Escape")
@@ -363,15 +364,15 @@ export async function checkLinkedRecords(page, engine) {
   }
 }
 
-export async function checkLinkedFlow(page, { nodes, edges, plot }) {
-  await page.evaluate(async request => {
-    const { mountSankey } = await import("@semiotic-experiment/chart-feeds")
+export async function checkLinkedFlow(page, { nodes, edges, plot }, mount = "mountSankey") {
+  await page.evaluate(async ({ mount, ...request }) => {
+    const { [mount]: open } = await import("@semiotic-experiment/chart-feeds")
     const { linkCharts, mountChart } = await import("@semiotic-experiment/static-host")
     const host = document.createElement("div")
     host.id = "linked-flow"
     document.body.append(host)
-    const flow = await mountSankey(host, request)
-    const totals = mountChart(host, { version: 3, chart: "bar", plot: request.plot,
+    const flow = await open(host, request)
+    const totals = mountChart(host, { version: 4, chart: "bar", plot: request.plot,
       rows: [{ id: "all", category: "All transfers", value: request.edges.reduce((sum, edge) => sum + edge.value, 0) }],
     }, { renderer: "svg", animation: false })
     const links = await linkCharts("transfers", {
@@ -392,9 +393,9 @@ export async function checkLinkedFlow(page, { nodes, edges, plot }) {
       host.remove()
       delete window.removeFlow
     }
-  }, { nodes, edges, plot })
+  }, { nodes, edges, plot, mount })
   const host = page.locator("#linked-flow")
-  const sankey = host.locator("[data-sankey]")
+  const sankey = host.locator(mount === "mountSankey" ? "[data-sankey]" : "[data-process]")
   try {
     for (const width of ["480px", "246px"]) {
       await host.evaluate((el, width) => { el.style.width = width }, width)
@@ -418,7 +419,7 @@ export async function installCrossHighlightCheck() {
   document.body.append(host)
   const sets = { equal: [7, "A"], subset: [7], superset: [7, "A", "B"], mixed: ["A", "B"], separate: ["7"] }
   const reference = mountChart(host, {
-    version: 3, chart: "bar", plot: { width: 300, height: 135 },
+    version: 4, chart: "bar", plot: { width: 300, height: 135 },
     rows: Object.keys(sets).map(id => ({ id, category: id, value: sets[id].length })),
   }, { renderer: "svg", animation: false })
   await reference.ready
@@ -437,37 +438,37 @@ export async function installCrossHighlightCheck() {
     overlapping.pin({ view: "totals", id: "separate" })
     first.click()
     second.click()
-    const state = overlapping.state()
+    const state = overlapping.state().highlight
     if (state.members.length !== 3 || !state.matches.some(m => m.id === "superset" && m.relation === "shared") ||
         state.legendMatches.some(m => m.relation !== "part-of") || state.matches.some(m => m.id === "separate"))
       throw Error("Overlapping legend keys expanded beyond their distinct source records")
     overlapping.setStyles({ "part-of": { stroke: "#005bad" } })
     if (getComputedStyle(first).textDecorationColor !== "rgb(0, 91, 173)") throw Error("Legend lost the custom relation style")
     overlapping.preview({ view: "totals", id: "separate" })
-    if (overlapping.state().members.length !== 4) throw Error("A mark preview hid the locked records")
+    if (overlapping.state().highlight.members.length !== 4) throw Error("A mark preview hid the locked records")
     overlapping.preview(null)
     overlapping.suspend()
     await overlapping.refresh()
-    if (overlapping.state().members.length !== 3) throw Error("Refresh lost locked records")
+    if (overlapping.state().highlight.members.length !== 3) throw Error("Refresh lost locked records")
     omitted = true
     await overlapping.refresh()
-    if (overlapping.state() || first.getAttribute("aria-pressed") !== "true")
+    if (overlapping.state().highlight || first.getAttribute("aria-pressed") !== "true")
       throw Error("An empty locked key must not display an unrelated pin")
     omitted = false
     await overlapping.refresh()
-    if (overlapping.state()?.members.length !== 3) throw Error("Keys did not recover when the filter cleared")
+    if (overlapping.state().highlight?.members.length !== 3) throw Error("Keys did not recover when the filter cleared")
     overlapping.clearLegends()
-    if (overlapping.state()?.members[0] !== "7") throw Error("Clearing the legend lost the previous mark pin")
+    if (overlapping.state().highlight?.members[0] !== "7") throw Error("Clearing the legend lost the previous mark pin")
     omitted = true
     await overlapping.refresh()
     first.focus()
-    if (overlapping.state()) throw Error("Focusing an empty key restored an unrelated pin")
+    if (overlapping.state().highlight) throw Error("Focusing an empty key restored an unrelated pin")
     first.blur()
-    if (overlapping.state()?.members[0] !== "7") throw Error("Leaving an empty key lost the previous mark pin")
+    if (overlapping.state().highlight?.members[0] !== "7") throw Error("Leaving an empty key lost the previous mark pin")
     second.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse" }))
-    if (overlapping.state()) throw Error("Hovering an empty key restored an unrelated pin")
+    if (overlapping.state().highlight) throw Error("Hovering an empty key restored an unrelated pin")
     second.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }))
-    if (overlapping.state()?.members[0] !== "7") throw Error("Leaving an empty key lost the previous mark pin")
+    if (overlapping.state().highlight?.members[0] !== "7") throw Error("Leaving an empty key lost the previous mark pin")
   } finally { overlapping.dispose() }
   const checked = new Set()
   const automatic = new Set()
@@ -484,7 +485,7 @@ export async function installCrossHighlightCheck() {
   const data = inputs.map(({ sourceId }, i) => ({ id: sourceId, x: i, y: i }))
   const counts = { data, x, xField: "x", idField: "id" }
   const identified = {
-    BarChart: () => mountChart(host, { version: 3, chart: "bar", plot,
+    BarChart: () => mountChart(host, { version: 4, chart: "bar", plot,
       rows: [{ id: "Day", category: "Day", value: 2, barTrace: trace }] }, { animation: false }),
     GroupedBarChart: () => feeds.mountGroupedBar(host, { plot, data: cell }),
     StackedBarChart: () => feeds.mountStackedBar(host, { plot, data: cell }),
@@ -547,10 +548,10 @@ export async function installCrossHighlightCheck() {
       const direct = await linkCharts("retained", { target: { chart: target }, reference: { chart: records } })
       try {
         direct.pin({ view: "target", id: sample.id })
-        require(direct.state().matches.some(m => m.view === "reference" && m.relation === (sample.members.length > 1 ? "part-of" : "shared")),
+        require(direct.state().highlight.matches.some(m => m.view === "reference" && m.relation === (sample.members.length > 1 ? "part-of" : "shared")),
           "Automatic source failed to reach its record")
         direct.preview({ view: "reference", id: bin.id })
-        require(direct.state().matches.some(m => m.view === "target" && m.id === sample.id &&
+        require(direct.state().highlight.matches.some(m => m.view === "target" && m.id === sample.id &&
           m.relation === (sample.members.length > 1 ? "part-of" : "shared")), "Automatic reverse match lost its sources")
         automatic.add(component)
       } finally { direct.dispose() }
@@ -566,7 +567,7 @@ export async function installCrossHighlightCheck() {
     try {
       const reads = calls
       group.preview({ view: "target", id: row.id })
-      const matches = group.state().matches.filter(mark => mark.view === "reference")
+      const matches = group.state().highlight.matches.filter(mark => mark.view === "reference")
       require(matches.length === 4 && matches.map(m => m.relation).join() === "shared,part-of,part-of,overlap",
         "expected equality, both containment directions and overlap, excluding string 7")
       require(matches[2].shared === 2 && matches[2].total === 3 && matches[3].shared === 1, "wrong contributor counts")
@@ -575,12 +576,12 @@ export async function installCrossHighlightCheck() {
       require(key?.dataset.linkRelation === "shared", "Legend missed the matching reading")
       group.preview(null)
       key.click()
-      require(group.state()?.source.legend && group.state().matches.some(m => m.view === "reference" && m.relation === "shared"),
+      require(group.state().highlight?.source.legend && group.state().highlight.matches.some(m => m.view === "reference" && m.relation === "shared"),
         "Legend failed to cross-highlight the reference view")
       group.clearLegends()
-      require(group.state() === null && !key.hasAttribute("data-link-relation"), "Failed to clear the legend")
+      require(group.state().highlight === null && !key.hasAttribute("data-link-relation"), "Failed to clear the legend")
       group.preview({ view: "reference", id: "subset" })
-      require(group.state().matches.some(mark => mark.view === "target" && mark.relation === "part-of" && mark.id === row.id),
+      require(group.state().highlight.matches.some(mark => mark.view === "target" && mark.relation === "part-of" && mark.id === row.id),
         "reverse link lost the mark ID")
       const canvas = element.querySelector("[data-link-highlights]")
       require(canvas && getComputedStyle(canvas).pointerEvents === "none", "expected a transparent hit surface")
@@ -661,19 +662,19 @@ export async function checkLiveHighlights() {
       points: { chart: points, members: "id" }, bins: { chart: hist },
       routes: { chart: map, members: () => [7] },
     })
-    const match = view => linked.state()?.matches.find(m => m.view === view)
+    const match = view => linked.state().highlight?.matches.find(m => m.view === view)
     const filtered = await linkCharts("filtered", {
       points: { chart: points, members: row => row.id === 7 ? [7] : [] },
     })
     try {
       filtered.pin({ view: "points", id: 7 })
       filtered.preview({ view: "points", id: 8 })
-      require(filtered.state()?.kind === "pin" && filtered.state().source.id === 7, "An excluded mark hid an active pin")
+      require(filtered.state().highlight?.kind === "pin" && filtered.state().highlight.source.id === 7, "An excluded mark hid an active pin")
       for (const key of ["stroke", "halo"]) {
         let rejected = false
         try { filtered.setStyles({ shared: { [key]: "var(--brand)" } }) }
         catch (error) { rejected = /Invalid link style/.test(error.message) }
-        require(rejected && filtered.state()?.source.id === 7, "Rejected Canvas " + key + " must preserve the last valid style")
+        require(rejected && filtered.state().highlight?.source.id === 7, "Rejected Canvas " + key + " must preserve the last valid style")
       }
     } finally { filtered.dispose() }
     points.select(7)
@@ -683,7 +684,7 @@ export async function checkLiveHighlights() {
     require(!match("points") && !match("routes"), "String ID leaked into the numeric group")
     linked.preview(null)
     hist.select("bin:0")
-    require(linked.state().members.length === 1, "Initial pin should have a single contributor")
+    require(linked.state().highlight.members.length === 1, "Initial pin should have a single contributor")
     const ink = () => containers[2].querySelector("[data-link-highlights]")?.toDataURL()
     const before = ink()
     map.pan(0, 15)
@@ -692,13 +693,13 @@ export async function checkLiveHighlights() {
     hist.push({ id: 8, x: 2, y: 7 })
     await wait(() => match("bins")?.id === "bin:1")
     linked.preview(null)
-    require(match("bins")?.relation === "part-of" && match("bins").total === 2 && linked.state().members.length === 1,
+    require(match("bins")?.relation === "part-of" && match("bins").total === 2 && linked.state().highlight.members.length === 1,
       "A new arrival expanded the original pin")
     linked.preview({ view: "bins", id: "bin:0" })
-    require(linked.state().members.length === 2, "Preview should follow the latest bin membership")
+    require(linked.state().highlight.members.length === 2, "Preview should follow the latest bin membership")
     linked.preview(null)
     hist.reset(data)
-    await wait(() => !linked.state())
+    await wait(() => !linked.state().highlight)
     linked.pin({ view: "points", id: 7 })
     await linked.refresh()
     require(match("bins")?.relation === "shared", "Explicit refresh did not recover a reused bin")
@@ -711,5 +712,287 @@ export async function checkLiveHighlights() {
     points.dispose()
     hist.dispose()
     containers.forEach(el => el.remove())
+  }
+}
+
+/**
+ * Linked brushes. A brush on the axis of any linked view names the records
+ * behind the marks inside it, and every view washes out the marks the brushes
+ * leave out. The views are a line and a bar on the static host, a live
+ * scatterplot and a histogram from chart-feeds, joined on twelve record IDs.
+ */
+export async function checkLinkedBrushes(page) {
+  const ids = (...numbers) => numbers.map(n => "r" + n)
+  const idle = { highlight: null, brushed: null, brushing: false, passing: null }
+  const part = "In the brush", of = (shared, total = 3) => part + " · " + shared + " of " + total + " records"
+  const named = rows => rows.map(([id]) => id).sort()
+  await page.evaluate(async () => {
+    const { linkCharts, mountChart } = await import("@semiotic-experiment/static-host")
+    const { mountScatterplot } = await import("@semiotic-experiment/scatter-host")
+    const feeds = await import("@semiotic-experiment/chart-feeds")
+    const linked = await import("@semiotic-experiment/chart-feeds/linked")
+    const root = document.body.appendChild(document.createElement("div"))
+    root.id = "linked-brushes"
+    const stand = name => {
+      const host = root.appendChild(document.createElement("div"))
+      host.id = "brushed-" + name
+      host.style.position = "relative"
+      return host
+    }
+    // y is a permutation of x, so a span along one never names the records of the same span along the other.
+    const rows = Array.from({ length: 12 }, (_, i) => ({ id: "r" + i, x: i, y: i * 5 % 12 }))
+    const plot = { width: 300, height: 160 }
+    const trend = mountChart(stand("trend"), { version: 4, chart: "line", plot, rows, axes: { x: { brush: true } } }, { animation: false })
+    const totals = mountChart(stand("totals"), { version: 4, chart: "bar", plot,
+      rows: rows.map(({ id, y }) => ({ id, category: id, value: y })), axes: { y: { brush: true } } }, { animation: false })
+    const dots = await mountScatterplot(stand("dots"), { plot, idField: "id", data: rows,
+      axes: { x: { brush: true }, y: { brush: true } }, animation: false })
+    const bins = await feeds.mountHistogram(stand("bins"), { plot, data: rows, idField: "id", xField: "x",
+      x: { start: 0, step: 3, bins: 4 }, axes: { x: { brush: true } } }, { animation: false })
+    const marks = await feeds.mountPlot(stand("marks"), { title: "Marks", plot, data: rows, id: "id", x: "x", y: "y",
+      axes: { x: { brush: true }, y: { brush: true } } })
+    await Promise.all([trend.ready, totals.ready])
+    const charts = { trend, totals, dots, bins }, names = Object.keys(charts)
+    const views = { trend: { chart: trend, members: "id" }, totals: { chart: totals, members: "id" },
+      dots: { chart: dots, members: "id" }, bins: { chart: bins } }
+    const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame) }
+    const layer = name => root.querySelector("#brushed-" + name + " [data-link-highlights]")
+    let links, heard = []
+    window.linkedBrushes = {
+      async link(options = {}) {
+        links?.dispose()
+        heard = []
+        links = await linkCharts("brushes", views, { ...options, onChange: state => heard.push(state) })
+        await settle()
+        return this.read()
+      },
+      async brush(extents) {
+        for (const [name, extent] of Object.entries(extents)) charts[name].brush(extent)
+        await settle()
+        return this.read()
+      },
+      read() {
+        return {
+          state: links.state(), heard: heard.splice(0),
+          // How many marks of each view are washed out, or null where nothing is.
+          veiled: Object.fromEntries(names.map(name => [name, layer(name)?.dataset.linkVeiled === undefined ? null : Number(layer(name).dataset.linkVeiled)])),
+          // The table rows each view describes as inside the brushes.
+          rows: Object.fromEntries(names.map(name => [name, Array.from(root.querySelectorAll("#brushed-" + name + " [data-link-relation=brushed]"),
+            node => [node.closest("tr").dataset.sourceId ?? node.textContent, node.getAttribute("aria-description")])])),
+          own: Object.fromEntries(names.map(name => [name, charts[name].state().brushed])),
+          dragging: Object.fromEntries(names.map(name => [name, charts[name].state().brushing])),
+        }
+      },
+      /** Where the brush of a view lies on the page, once it is scrolled into sight. */
+      box(name) {
+        const group = root.querySelector("#brushed-" + name + " [data-chart-brush]")
+        group.scrollIntoView({ block: "center" })
+        const { left, top, width, height } = group.getBoundingClientRect()
+        return { left, top, width, height, dims: group.dataset.chartBrush }
+      },
+      pin(origin) { links.pin(origin) },
+      /** Give the views this much room, and say how wide the page then draws the line's plot. */
+      async resize(width) {
+        root.style.width = width
+        await settle()
+        return root.querySelector("#brushed-trend [data-brush-frame]").getBoundingClientRect().width
+      },
+      /** How much of a view's wash is the stated red. */
+      red(name) {
+        const canvas = layer(name), { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height)
+        let count = 0
+        for (let i = 0; i < data.length; i += 4) if (data[i] > 200 && data[i + 1] < 60 && data[i + 2] < 60 && data[i + 3] > 200) count++
+        return count
+      },
+      async refused(options) {
+        try { (await linkCharts("refused", views, options)).dispose() } catch (error) { return error.constructor.name + ": " + error.message }
+        return null
+      },
+      /** The same two chart-feeds views through each package's entry point. */
+      async entries() {
+        links?.dispose()
+        links = undefined
+        marks.brush({ x: [1.5, 6.5], y: [0.5, 10.5] })
+        bins.brush({ x: [3, 9] })
+        const seen = []
+        for (const join of [linkCharts, linked.linkCharts]) {
+          const pair = await join("brushes", { marks: { chart: marks, members: "id" }, bins: { chart: bins } }, { brush: "union" })
+          await settle()
+          seen.push(JSON.parse(JSON.stringify({ state: pair.state(), saved: pair.checkpoint(),
+            veiled: [root.querySelector("#brushed-marks [data-link-highlights]")?.dataset.linkVeiled, layer("bins")?.dataset.linkVeiled] })))
+          pair.dispose()
+          // Names supplied by the caller must survive the JSON checkpoint round trip.
+          const named = await join("brushes", { ["__proto__"]: { chart: bins } })
+          const extent = named.state().brushed
+          const saved = JSON.parse(JSON.stringify(named.checkpoint()))
+          named.dispose()
+          bins.brush(null)
+          const restored = await join("brushes", { ["__proto__"]: { chart: bins } }, { resume: saved })
+          if (!Object.hasOwn(extent, "__proto__") || JSON.stringify(restored.state().brushed) !== JSON.stringify(extent))
+            throw Error("Lost a brush on a view named __proto__")
+          restored.dispose()
+        }
+        return seen
+      },
+      dispose() {
+        links?.dispose()
+        const left = { layers: root.querySelectorAll("[data-link-highlights], [data-link-relation]").length, state: links?.state(),
+          own: Object.fromEntries(names.map(name => [name, charts[name].state().brushed])) }
+        for (const chart of [...Object.values(charts), marks]) chart.dispose()
+        root.remove()
+        delete window.linkedBrushes
+        return left
+      },
+    }
+  })
+  const call = (method, ...args) => page.evaluate(([method, args]) => window.linkedBrushes[method](...args), [method, args])
+  try {
+    // Nothing is brushed: the link says so and washes nothing out.
+    const first = await call("link")
+    assert.deepEqual(first.state, idle)
+    assert.deepEqual(first.veiled, { trend: null, totals: null, dots: null, bins: null })
+
+    // One brush, set through the chart. Its records are found in every view, and the rest are washed out.
+    const one = await call("brush", { trend: { x: [2, 5] } })
+    assert.deepEqual(one.state, { highlight: null, brushed: { trend: { x: [2, 5] } }, brushing: false, passing: ids(2, 3, 4, 5) })
+    assert.deepEqual(one.heard, [one.state], "a listener hears the brush once")
+    assert.deepEqual(one.veiled, { trend: 8, totals: 8, dots: 8, bins: 3 })
+    for (const name of ["trend", "totals", "dots"])
+      assert.deepEqual(one.rows[name], ids(2, 3, 4, 5).map(id => [id, part]), name + " describes the brushed records")
+    assert.deepEqual(one.rows.bins, [["bin:0", of(1)], ["bin:1", of(3)]], "a bin says how many of its records are in the brush")
+
+    // A second brush, drawn with the pointer across two bins of the histogram.
+    const box = await call("box", "bins")
+    assert.equal(box.dims, "x")
+    const at = value => box.left + box.width * value / 12, middle = box.top + box.height / 2
+    await page.mouse.move(at(3.5), middle)
+    const over = await call("read")
+    assert.deepEqual([over.state.highlight?.source, over.state.passing], [{ view: "bins", id: "bin:1" }, ids(2, 3, 4, 5)], "the pointer reads a bar under another view's brush")
+    await page.mouse.down()
+    await page.mouse.move(at(8.5), middle, { steps: 6 })
+    const during = await call("read")
+    await page.mouse.up()
+    // Wait for the browser to return hover to the mark after pointer capture.
+    // Do not nudge the mouse. The bar must read at the release position.
+    const tip = page.locator("#brushed-bins").getByRole("tooltip")
+    await tip.waitFor({ state: "visible", timeout: 3000 })
+    assert.equal(await tip.innerText(), "x [6, 9), Count 3")
+    const rested = await call("brush", {})
+    assert.deepEqual([rested.state.highlight?.source, rested.state.brushing], [{ view: "bins", id: "bin:2" }, false], "the bar under the pointer reads again once the drag ends")
+    await page.mouse.move(0, 0)
+    await tip.waitFor({ state: "hidden", timeout: 3000 })
+    const drawn = await call("brush", {})
+    assert.deepEqual([during.state.brushing, during.dragging.bins, during.own.bins], [true, true, { x: [3, 9] }], "the link reports a drag while it lasts")
+    assert.deepEqual([during.state.passing, during.state.highlight], [ids(3, 4, 5), null], "a drag reads no mark under the pointer")
+    assert.deepEqual(during.veiled, { trend: 9, totals: 9, dots: 9, bins: 3 }, "the wash follows the drag")
+    assert.deepEqual(during.rows.trend, [], "rows are described once the drag settles")
+    assert.ok(during.heard.length > 0 && during.heard.every(state => state.brushing), "a listener hears the drag")
+    assert.deepEqual(drawn.state, { highlight: null, brushed: { trend: { x: [2, 5] }, bins: { x: [3, 9] } }, brushing: false, passing: ids(3, 4, 5) })
+    assert.deepEqual([rested.heard[0].brushing, rested.heard[0].brushed, drawn.heard.at(-1)], [false, drawn.state.brushed, drawn.state], "a listener hears where the drag came to rest")
+    assert.deepEqual(drawn.veiled, { trend: 9, totals: 9, dots: 9, bins: 3 })
+    assert.deepEqual(drawn.rows.bins, [["bin:1", of(3)]])
+    assert.deepEqual(named(drawn.rows.dots), ids(3, 4, 5))
+
+    // A real bar under the brush still reads, and its records are highlighted across the views over the wash.
+    const reading = await hoverCanvasReading(page.locator("#brushed-bins"), /\[3, 6\)/)
+    assert.equal(reading, "x [3, 6), Count 3")
+    const hovered = await call("read")
+    assert.deepEqual(hovered.state.highlight.source, { view: "bins", id: "bin:1" })
+    assert.deepEqual([...hovered.state.highlight.members].sort(), ids(3, 4, 5))
+    assert.deepEqual(hovered.state.highlight.matches.filter(match => match.view === "dots").map(match => match.id).sort(), ids(3, 4, 5))
+    assert.deepEqual([hovered.state.brushed, hovered.state.passing, hovered.veiled], [drawn.state.brushed, drawn.state.passing, drawn.veiled],
+      "a hover leaves the brushes as they were")
+    await page.mouse.move(0, 0)
+    assert.deepEqual((await call("brush", {})).state, drawn.state, "the brushes outlast the hover")
+
+    // Escape on the brush's own slider clears it, and the link follows.
+    await page.locator("#brushed-bins [data-brush-part=range]").focus()
+    await page.keyboard.press("Escape")
+    await page.evaluate(() => document.activeElement.blur())
+    const cleared = await call("brush", {})
+    assert.deepEqual(cleared.state, one.state)
+    assert.deepEqual(cleared.own.bins, null)
+
+    // How two brushes combine. The line holds r2 to r5 and the bars hold the four records valued 8 to 11.
+    const both = { trend: { x: [2, 5] }, totals: { y: [7.5, 11] } }
+    const modes = {
+      intersect: { passing: ids(2, 4), veiled: { trend: 10, totals: 10, dots: 10, bins: 4 },
+        rows: { trend: ids(2, 4), totals: ids(2, 4), dots: ids(2, 4) }, bins: [["bin:0", of(1)], ["bin:1", of(1)]] },
+      union: { passing: ids(2, 3, 4, 5, 7, 9), veiled: { trend: 6, totals: 6, dots: 6, bins: 3 },
+        rows: { trend: ids(2, 3, 4, 5, 7, 9), totals: ids(2, 3, 4, 5, 7, 9), dots: ids(2, 3, 4, 5, 7, 9) },
+        bins: [["bin:0", of(1)], ["bin:1", of(3)], ["bin:2", of(1)], ["bin:3", of(1)]] },
+      // Each view shows what the other views' brushes hold, so a view's own brush hides none of its marks.
+      crossfilter: { passing: ids(2, 4), veiled: { trend: 8, totals: 8, dots: 10, bins: 4 },
+        rows: { trend: ids(2, 4, 7, 9), totals: ids(2, 3, 4, 5), dots: ids(2, 4) }, bins: [["bin:0", of(1)], ["bin:1", of(1)]] },
+    }
+    await call("brush", both)
+    for (const [mode, expected] of Object.entries(modes)) {
+      const found = await call("link", mode === "intersect" ? {} : { brush: mode })
+      assert.deepEqual(found.state, { highlight: null, brushed: both, brushing: false, passing: found.state.passing }, mode + " reports both brushes")
+      assert.deepEqual([...found.state.passing].sort(), expected.passing, mode + " passes")
+      assert.deepEqual(found.veiled, expected.veiled, mode + " washes out")
+      for (const [name, rows] of Object.entries(expected.rows)) assert.deepEqual(named(found.rows[name]), rows, mode + " describes " + name)
+      assert.deepEqual(found.rows.bins, expected.bins, mode + " describes the bins")
+      if (mode === "intersect") assert.deepEqual(await call("link", { brush: "intersect" }), found, "intersect is the default")
+    }
+    // A page can draw a chart smaller than its plot. Brushes set at that size hold the same records.
+    const full = await call("link")
+    await call("brush", { trend: null, totals: null })
+    const width = await call("resize", "220px")
+    assert.ok(width > 100 && width < 250, "the narrow page draws the plot smaller: " + width)
+    // Whole CSS pixels are reachable by a real mouse in all three engines.
+    // Check the unsnapped data values against the scaled plot, independently
+    // of the sliders and of Playwright's fractional-coordinate support.
+    const lineBox = await call("box", "trend")
+    const pixels = [0.21, 0.62].map(fraction => Math.round(lineBox.left + fraction * lineBox.width))
+    const y = Math.round(lineBox.top + lineBox.height / 2)
+    await page.mouse.move(pixels[0], y)
+    await page.mouse.down()
+    await page.mouse.move(pixels[1], y, { steps: 6 })
+    await page.mouse.up()
+    await page.mouse.move(0, 0)
+    const dragged = await call("brush", {})
+    const values = pixels.map(pixel => (pixel - lineBox.left) / lineBox.width * 11)
+    for (const end of [0, 1]) assert.ok(Math.abs(dragged.own.trend.x[end] - values[end]) < 1e-6,
+      "a scaled line maps pixel " + pixels[end] + " to " + values[end] + ", got " + dragged.own.trend.x[end])
+    assert.deepEqual(dragged.state.passing, ids(3, 4, 5, 6))
+    await call("brush", { trend: null })
+    const narrow = await call("brush", both)
+    assert.deepEqual([narrow.state, narrow.veiled, narrow.rows], [full.state, full.veiled, full.rows], "a smaller drawing brushes the same records")
+    assert.equal(await call("resize", ""), 300)
+    assert.deepEqual((await call("brush", {})).state, full.state)
+
+    // Told not to join them, the link leaves each brush to its own chart.
+    const apart = await call("link", { brush: false })
+    assert.deepEqual([apart.state, apart.own.trend, apart.own.totals], [idle, both.trend, both.totals])
+    assert.deepEqual(apart.veiled, { trend: null, totals: null, dots: null, bins: null })
+    const moved = await call("brush", { trend: { x: [1, 3] } })
+    assert.deepEqual([moved.state, moved.heard, moved.own.trend, Object.values(moved.rows).flat()], [idle, [], { x: [1, 3] }, []])
+    await call("pin", { view: "totals", id: "r4" })
+    const pinned = await call("read")
+    assert.deepEqual([pinned.state.highlight.source, pinned.state.brushed, pinned.veiled.trend], [{ view: "totals", id: "r4" }, null, null],
+      "a link that joins no brushes still highlights")
+    await call("pin", null)
+
+    // The wash takes a stated color and strength.
+    await call("brush", both)
+    await call("link", { veil: { fill: "rgb(255, 0, 0)", opacity: 1 } })
+    assert.ok(await call("red", "dots") > 0, "the stated wash covers the marks left out")
+    await call("link")
+    assert.equal(await call("red", "dots"), 0)
+    assert.deepEqual([await call("refused", { brush: "all" }), await call("refused", { brush: true }), await call("refused", { veil: { opacity: 2 } })], [
+      'TypeError: Expected brush to be "intersect", "union", "crossfilter" or false',
+      'TypeError: Expected brush to be "intersect", "union", "crossfilter" or false',
+      "TypeError: Expected a veil opacity from 0 to 1"])
+
+    // chart-feeds links its own charts through its own entry point, to the same state.
+    const [hosted, fed] = await call("entries")
+    assert.deepEqual(fed, hosted, "both packages link the same views to the same state")
+    assert.deepEqual([...fed.state.passing].sort(), ids(2, 3, 4, 5, 6, 7, 8))
+    assert.deepEqual(Object.keys(fed.state.brushed), ["marks", "bins"])
+    assert.deepEqual(fed.saved.brushed, fed.state.brushed)
+  } finally {
+    const left = await page.evaluate(() => window.linkedBrushes?.dispose())
+    if (left) assert.equal(left.layers, 0, "a disposed link leaves no wash or description")
   }
 }

@@ -1,6 +1,6 @@
-import type { SemanticScene } from "./dist/semantic.js"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { SolverRequest, SolverScene } from "./solvers.mjs"
-import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
 export type * from "./chart-frame.mjs"
 
@@ -16,11 +16,17 @@ type SeriesKey = "bump" | "area" | "difference" | "stacked-area" | "multi-axis-l
 export interface MountedSolverRequest<K extends MountedSolverKey> extends ChartFrameRequest {
   /** Fit the inner plot after measuring axis and legend margins. Swarms need a fixed packing width. */
   fitWidth?: K extends Exclude<SeriesKey, "pie" | "donut" | "funnel"> | "dot" | "box" | "violin" ? boolean : never
-  /** Highlight a named series without filtering its peers or changing the scale. */
-  legendInteraction?: K extends SeriesKey ? "highlight" : never
+  /**
+   * `{ interaction: "highlight" }` brings a named series forward without
+   * filtering its peers or changing the scale. `{ interaction: "filter" }`
+   * takes a series out of the drawing, which is solved again from the ones
+   * that are left. A difference chart needs both of its series, so it takes
+   * `"highlight"` only, and a chart with no series takes neither.
+   */
+  legend?: boolean | (K extends SeriesKey ? { interaction?: "highlight" | (K extends "difference" ? never : "filter"); draw?: boolean } : never)
   plot?: { width: number; height: number }
   data: MountedSolverData<K>
-  title?: string
+  title?: TitleRequest
   description?: string
   animation?: false
 }
@@ -36,6 +42,12 @@ export interface MountedSolverChart<K extends MountedSolverKey> extends ChartFra
   push(data: MountedSolverData<K>): MountedSolverSnapshot<K>
   reset(data: MountedSolverData<K>): MountedSolverSnapshot<K>
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
+  /**
+   * With a legend that filters: hide exactly these series, or none. Names the
+   * data does not have are passed over, and hiding every series is refused.
+   * Returns the names now hidden, which `state().hidden` also reports.
+   */
+  hide?(names: readonly string[] | ReadonlySet<string> | null): string[]
   dispose(): void
 }
 type Mount<K extends MountedSolverKey> = (container: HTMLElement, request: MountedSolverRequest<K>,

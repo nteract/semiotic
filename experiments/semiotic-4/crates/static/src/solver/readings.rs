@@ -173,12 +173,17 @@ impl<'a> Sources<'a> {
                 let mut record = style::record(
                     row,
                     if candle { "fill" } else { "point" },
-                    candle.then_some(m.role),
+                    (candle && !d.ranges).then_some(m.role),
                     if d.chart == "quadrant" { None } else { value },
                 );
                 let source = &self.rows[self.indices[row.id.as_str()]];
                 record["x"] = source["x"].clone();
-                record["y"] = if candle {
+                if d.grouped {
+                    record["category"] = source["category"].clone();
+                }
+                record["y"] = if d.ranges {
+                    source["high"].clone()
+                } else if candle {
                     source["close"].clone()
                 } else {
                     source["y"].clone()
@@ -187,7 +192,8 @@ impl<'a> Sources<'a> {
             }
             "radar" => style::record(row, "fill", Some(&row.id), None),
             "scatterplot-matrix" => {
-                let mut r = style::record(row, "point", Some(&m.key[2]), None);
+                let category = group.filter(|_| d.grouped).unwrap_or(&m.key[2]);
+                let mut r = style::record(row, "point", Some(category), None);
                 r["x"] = row.cells[0].clone();
                 r["y"] = row.cells[1].clone();
                 r
@@ -224,21 +230,29 @@ impl<'a> Sources<'a> {
         let cells = match role {
             "quadrant" | "distribution" | "axis" | "wick" => return Ok(String::new()),
             "observation" if d.chart == "scatterplot-matrix" => {
-                let values = &self.rows[self.index(&key[2])?]["values"];
+                let row = &self.rows[self.index(&key[2])?];
+                if d.grouped {
+                    group = name(&row["category"]).into();
+                }
+                let values = &row["values"];
                 id = json!(key).to_string();
                 [
                     values[self.column(first)?].clone(),
                     values[self.column(second)?].clone(),
                 ]
             }
-            "observation" | "rise" | "fall" | "series"
+            "observation" | "rise" | "fall" | "range" | "series"
                 if matches!(d.chart, "bubble" | "quadrant" | "candlestick" | "radar") =>
             {
                 id = first.clone();
                 let row = &self.rows[self.index(first)?];
+                if d.grouped {
+                    group = name(&row["category"]).into();
+                }
                 match d.chart {
                     "bubble" => [json!(first), row["size"].clone()],
                     "quadrant" => [row["x"].clone(), row["y"].clone()],
+                    "candlestick" if d.ranges => [row["low"].clone(), row["high"].clone()],
                     "candlestick" => [row["open"].clone(), row["close"].clone()],
                     _ => [row["values"][0].clone(), row["values"][1].clone()],
                 }
@@ -320,11 +334,16 @@ impl<'a> Sources<'a> {
             _ if d.data["nodes"].is_array() => {
                 let edge = &self.rows[self.index(first)?];
                 group = role.into();
-                let mut label = format!(
-                    "{first} · {} → {} · {role}",
-                    name(&edge["source"]),
-                    name(&edge["target"])
-                );
+                let (source, target) = (name(&edge["source"]), name(&edge["target"]));
+                // An ID that only repeats the two ends adds nothing to read.
+                let named = if first.starts_with('[')
+                    && serde_json::to_string(&[source, target]).is_ok_and(|pair| pair == *first)
+                {
+                    String::new()
+                } else {
+                    format!("{first} · ")
+                };
+                let mut label = format!("{named}{source} → {target} · {role}");
                 if key.len() > 1 {
                     label.push_str(&format!(" at {second}"));
                 }

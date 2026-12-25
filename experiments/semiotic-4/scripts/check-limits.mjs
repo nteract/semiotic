@@ -118,6 +118,12 @@ export const registry = [
     area: "Rows, identities and pages",
     rows: [
       {
+        what: "Charts standing at once in one shared engine instance",
+        sources: [{ file: "crates/chart-core/src/lib.rs", name: "MAX_CHARTS" }],
+        refuses: ["unknownChart"],
+        past: "Each module of chart-feeds counts its own charts, and a disposed chart frees its place for the next."
+      },
+      {
         what: "Scatter rows in a request, and the retained window",
         sources: [{ file: "crates/cli/src/lib.rs", name: "MAX_ROWS" }],
         refuses: ["tooManyRows", "capacityLimit"],
@@ -190,9 +196,9 @@ export const registry = [
         refuses: ["tooManyRows", "invalidCapacityOrPlot"]
       },
       {
-        what: "Line events held for late arrival, and rows an aggregation retains",
+        what: "Line events held for late arrival, rows an aggregation retains, and source IDs its windows name",
         sources: [{ file: "crates/static/src/line_stream.rs", name: "LIMIT" }],
-        refuses: ["tooManyHeldEvents", "invalidAggregation"]
+        refuses: ["tooManyHeldEvents", "invalidAggregation", "tooManyContributors"]
       },
       {
         what: "Hopping windows per event, including rounded boundaries",
@@ -218,6 +224,36 @@ export const registry = [
         what: "Tied rows cited by one extreme answer",
         sources: [{ file: "packages/communication/answer.mjs", name: "MAX_TIED_CITATIONS" }],
         past: "Truncated with a count: the answer states how many rows tie and that the first of them are cited."
+      },
+      {
+        what: "Groups compared by average, median and shape in one insight request",
+        sources: [{ file: "packages/communication/patterns.mjs", name: "MAX_DISTRIBUTIONS" }],
+        refuses: ["TOO_MANY_GROUPS"]
+      },
+      {
+        what: "Groups compared by correlation in one insight request",
+        sources: [{ file: "packages/communication/patterns.mjs", name: "MAX_CORRELATIONS" }],
+        refuses: ["TOO_MANY_GROUPS"]
+      },
+      {
+        what: "Items or top-level branches compared in one insight request",
+        sources: [{ file: "packages/communication/patterns.mjs", name: "MAX_ITEMS" }],
+        refuses: ["TOO_MANY_GROUPS"]
+      },
+      {
+        what: "Series compared in one insight request",
+        sources: [{ file: "packages/communication/patterns.mjs", name: "MAX_SERIES" }],
+        refuses: ["TOO_MANY_GROUPS"]
+      },
+      {
+        what: "Evenly spaced steps in one cycle that a trend insight looks for",
+        sources: [{ file: "packages/communication/patterns.mjs", name: "MAX_PERIOD" }],
+        past: "Not looked for: a longer cycle is not reported."
+      },
+      {
+        what: "Decimal digits between the largest and smallest amount in one insight request",
+        sources: [{ file: "packages/communication/exact.mjs", name: "MAX_DIGITS" }],
+        refuses: ["NUMBER_SPAN"]
       },
       {
         what: "Rows the accessible table shows at once",
@@ -387,9 +423,79 @@ export const registry = [
         what: "Tick values a request names for one numeric axis, or the count of round ones it asks for",
         sources: [
           { file: "crates/static/src/scene/ticks.rs", name: "MAX_TICKS" },
-          { file: "packages/layout-feed/chart-frame.mjs", name: "MAX_TICKS" }
+          { file: "packages/host-core/src/furniture-request.ts", name: "MAX_TICKS" }
         ],
         refuses: ["frameLimit"]
+      },
+      {
+        what: "Records in the recipe of a settled view, and the units it draws of them",
+        sources: [{ file: "packages/layout-feed/settled-view.mjs", name: "MAX_UNITS" }],
+        refuses: ["Settled view limit exceeded"]
+      },
+      {
+        what: "Ingredients, products and balance columns in the still view of a Crucible recipe",
+        sources: [{ file: "packages/layout-feed/settled-view.mjs", name: "MAX_SANKEY_NODES" }, { file: "crates/network/src/lib.rs", name: "MAX_NODES" }],
+        refuses: ["Settled view limit exceeded"]
+      },
+      {
+        what: "Flows in the still view of a Crucible recipe",
+        sources: [{ file: "packages/layout-feed/settled-view.mjs", name: "MAX_SANKEY_FLOWS" }, { file: "crates/network/src/lib.rs", name: "MAX_EDGES" }],
+        refuses: ["Settled view limit exceeded"]
+      },
+      {
+        what: "Amount in one flow of that view",
+        sources: [
+          { file: "packages/layout-feed/settled-view.mjs", name: "MAX_SANKEY_AMOUNT" },
+          { file: "crates/network/src/graph.rs", literal: /\(1\.\.=([0-9_]+)\)\.contains\(&edge\.value\)/g }
+        ],
+        refuses: ["Settled view limit exceeded"]
+      },
+      {
+        what: "Height of the packed still view of a collision swarm",
+        sources: [{ file: "packages/layout-feed/settled-view.mjs", name: "MAX_SWARM_HEIGHT" }],
+        unit: "pixels",
+        past: "The view tries smaller disks, then draws each reading at its measured place on its group's line instead of packing them."
+      },
+      {
+        what: "Search steps asked of the packing for that view",
+        sources: [{ file: "packages/layout-feed/settled-view.mjs", name: "MAX_SWARM_WORK" }],
+        past: "The view tries smaller disks, then draws each reading at its measured place on its group's line instead of packing them."
+      },
+      {
+        what: "Days in a calendar view",
+        sources: [{ file: "packages/layout-feed/calendar-view.mjs", name: "MAX_DAYS" }],
+        refuses: ["Calendar day limit exceeded"]
+      },
+      {
+        what: "Threshold zones of a value view",
+        sources: [{ file: "packages/layout-feed/value-view.mjs", name: "MAX_THRESHOLDS" }],
+        refuses: ["Value threshold limit exceeded"]
+      },
+      {
+        what: "Readings of a range view",
+        sources: [{ file: "packages/layout-feed/range-view.mjs", name: "MAX_READINGS" }],
+        refuses: ["Range reading limit exceeded"]
+      },
+      {
+        what: "Fields of a scatterplot matrix, which mounts a chart for every pair of them",
+        sources: [{ file: "packages/layout-feed/scatterplot-matrix-view.mjs", name: "MAX_MATRIX_FIELDS" }],
+        refuses: ["Scatterplot matrix field limit exceeded"]
+      },
+      {
+        what: "Rows of a scatterplot matrix",
+        sources: [{ file: "packages/layout-feed/scatterplot-matrix-view.mjs", name: "MAX_MATRIX_ROWS" }],
+        refuses: ["Scatterplot matrix row limit exceeded"]
+      },
+      {
+        what: "Points across the plots of a scatterplot matrix: its rows times its ordered pairs of fields",
+        sources: [{ file: "packages/layout-feed/scatterplot-matrix-view.mjs", name: "MAX_MATRIX_POINTS" }],
+        refuses: ["Scatterplot matrix point limit exceeded"],
+        past: "Six fields take 1,000 rows, five take 1,500 and four take 2,500."
+      },
+      {
+        what: "Characters of a failure's reason in a chart placeholder",
+        sources: [{ file: "packages/layout-feed/placeholder.mjs", name: "MAX_REASON" }],
+        past: "The reason is cut and ends with an ellipsis. The error that was thrown is unchanged."
       },
       {
         what: "Series a chart colors, whether or not its legend lists them",
@@ -476,7 +582,10 @@ export const registry = [
     rows: [
       {
         what: "Style rules",
-        sources: [{ file: "crates/chart-core/src/theme/rules.rs", name: "MAX_RULES" }],
+        sources: [
+          { file: "crates/chart-core/src/theme/rules.rs", name: "MAX_RULES" },
+          { file: "packages/layout-feed/scatterplot-matrix-view.mjs", name: "MAX_STYLE_RULES" }
+        ],
         refuses: ["tooManyRules"]
       },
       {

@@ -137,6 +137,7 @@ pub(super) fn bars(chart: &str, p: Plot, data: Bars, s: &mut Scene) -> Result<()
         series: data.series,
         rows: data.rows,
         normalize: data.normalize,
+        points: false,
     };
     m.validate()?;
     check(
@@ -329,6 +330,8 @@ pub(super) struct Samples {
     bins: Option<usize>,
     #[serde(rename = "showIQR")]
     show_iqr: Option<bool>,
+    /// Bands the tallest density may cover, drawn on one side of its baseline.
+    ridge: Option<f64>,
     groups: Vec<Group>,
     radius: Option<f64>,
     bandwidth: Option<f64>,
@@ -346,6 +349,32 @@ struct Sample {
     id: String,
     value: f64,
 }
+/// A Gaussian density at `bins` even steps between the observed extremes, and
+/// its smoothing. The sums are not normalized. None when every value is equal.
+fn density(
+    samples: &[Sample],
+    bins: usize,
+    bandwidth: Option<f64>,
+) -> Option<(Vec<(f64, f64)>, f64)> {
+    let (min, max) = (samples.first()?.value, samples.last()?.value);
+    if min == max {
+        return None;
+    }
+    let h = bandwidth
+        .unwrap_or((max - min) / (samples.len() as f64).powf(0.2) / 4.)
+        .max(f64::from_bits(1));
+    let steps = (0..=bins)
+        .map(|step| {
+            let v = min + (max - min) * step as f64 / bins as f64;
+            let d = samples
+                .iter()
+                .map(|r| (-0.5 * ((v - r.value) / h).powi(2)).exp())
+                .sum::<f64>();
+            (v, d)
+        })
+        .collect();
+    Some((steps, h))
+}
 fn quantile(values: &[Sample], p: f64) -> f64 {
     let at = (values.len() - 1) as f64 * p;
     let lo = at.floor() as usize;
@@ -360,6 +389,16 @@ pub fn samples(chart: &str, plot: Plot, mut data: Samples, s: &mut Scene) -> Res
             && (2..=128).contains(&bins),
         "showIQR and 2 to 128 bins apply only to violins",
     )?;
+    if let Some(ridge) = data.ridge {
+        check(
+            chart == "violin" && data.orientation == Projection::Horizontal,
+            "ridge applies only to horizontal violins",
+        )?;
+        check(
+            ridge > 0. && ridge <= 8.,
+            "ridge covers more than 0 and at most 8 bands",
+        )?;
+    }
     check(
         chart == "box" || (data.show_outliers.is_none() && data.outlier_radius.is_none()),
         "outlier controls apply only to boxes",
@@ -411,7 +450,9 @@ pub fn samples(chart: &str, plot: Plot, mut data: Samples, s: &mut Scene) -> Res
                 .flat_map(|g| g.samples.iter().map(|r| r.value)),
         )
     };
-    let band = p.width / data.groups.len().max(1) as f64;
+    // The first ridge needs as much room above its foot as the tallest may take.
+    let room = data.ridge.map_or(0.85, |ridge| ridge.max(0.85));
+    let band = p.width / (data.groups.len().max(1) as f64 - 0.85 + room);
     let radius = data
         .radius
         .or(data.outlier_radius)
@@ -443,12 +484,24 @@ pub fn samples(chart: &str, plot: Plot, mut data: Samples, s: &mut Scene) -> Res
             range: [p.height - inset, inset],
         }
     };
+    // Ridges share one density scale, so equal areas mean equal shares of a group.
+    let mut lift = f64::INFINITY;
+    if let Some(ridge) = data.ridge {
+        for g in &data.groups {
+            if let Some((steps, h)) = density(&g.samples, bins, data.bandwidth) {
+                let peak = steps.iter().map(|(_, d)| *d).fold(0., f64::max);
+                let peak = peak / (g.samples.len() as f64 * h);
+                check(peak.is_finite(), "ridge density is too narrow to scale")?;
+                lift = lift.min(band * ridge / peak);
+            }
+        }
+    }
     let mut work = 0usize;
     for (i, g) in data.groups.iter().enumerate() {
         if g.samples.is_empty() {
             continue;
         }
-        let cx = band * (i as f64 + 0.5);
+        let cx = band * (i as f64 + room - 0.35);
         let half = band * 0.35;
         let min = g.samples[0].value;
         let max = g.samples.last().unwrap().value;
@@ -544,36 +597,39 @@ pub fn samples(chart: &str, plot: Plot, mut data: Samples, s: &mut Scene) -> Res
                         false,
                     )?;
                 } else {
-                    let h = data
-                        .bandwidth
-                        .unwrap_or((max - min) / (g.samples.len() as f64).powf(0.2) / 4.)
-                        .max(f64::from_bits(1));
-                    let mut density = Vec::new();
-                    for step in 0..=bins {
-                        let v = min + (max - min) * step as f64 / bins as f64;
-                        let d = g
-                            .samples
+                    let (steps, h) = density(&g.samples, bins, data.bandwidth).unwrap();
+                    let density: Vec<_> = steps.into_iter().map(|(v, d)| (y.at(v), d)).collect();
+                    if data.ridge.is_some() {
+                        let foot = cx + half;
+                        let scale = lift / (g.samples.len() as f64 * h);
+                        let mut path = vec![[foot, y.at(min)]];
+                        path.extend(density.iter().map(|&(yy, d)| [foot - d * scale, yy]));
+                        path.push([foot, y.at(max)]);
+                        s.path("density", &[&g.id], path, true)?;
+                    } else {
+                        let peak = density.iter().map(|(_, d)| *d).fold(0., f64::max);
+                        let mut path: Vec<_> = density
                             .iter()
-                            .map(|r| (-0.5 * ((v - r.value) / h).powi(2)).exp())
-                            .sum::<f64>();
-                        density.push((y.at(v), d));
+                            .map(|&(yy, d)| [cx - half * (d / peak), yy])
+                            .collect();
+                        path.extend(
+                            density
+                                .iter()
+                                .rev()
+                                .map(|&(yy, d)| [cx + half * (d / peak), yy]),
+                        );
+                        s.path("density", &[&g.id], path, true)?;
                     }
-                    let peak = density.iter().map(|(_, d)| *d).fold(0., f64::max);
-                    let mut path: Vec<_> = density
-                        .iter()
-                        .map(|&(yy, d)| [cx - half * (d / peak), yy])
-                        .collect();
-                    path.extend(
-                        density
-                            .iter()
-                            .rev()
-                            .map(|&(yy, d)| [cx + half * (d / peak), yy]),
-                    );
-                    s.path("density", &[&g.id], path, true)?;
                 }
                 if data.show_iqr.unwrap_or(false) {
                     let q = |rank| y.at(quantile(&g.samples, rank));
                     let w = half.min(10.) / 2.;
+                    // On a ridge the ranks stand on its baseline.
+                    let cx = if data.ridge.is_some() {
+                        cx + half - w
+                    } else {
+                        cx
+                    };
                     s.rect("quartiles", &[&g.id], [cx - w, q(0.25)], [cx + w, q(0.75)])?;
                     s.path(
                         "median",

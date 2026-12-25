@@ -1,0 +1,18 @@
+{
+  "name": "@semiotic/host-core",
+  "version": "4.0.0-preview.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "exports": {
+    "./*.js": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js"
+    },
+    "./motion.wasm": "./dist/semiotic_motion.wasm"
+  }
+}

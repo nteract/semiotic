@@ -173,6 +173,8 @@ async function check(browser, app, kind) {
 
 let browser
 try {
+  // The hosts depend on the package they share. Packed beside them, it is installed with them.
+  packPackage(join(experiment, "packages/host-core"), work)
   const scatter = packPackage(join(experiment, "packages/browser"), work)
   const staticTarball = packPackage(join(experiment, "packages/static-host"), work)
   const feedsTarball = packPackage(join(experiment, "packages/layout-feed"), work)

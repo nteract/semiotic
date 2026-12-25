@@ -1,4 +1,4 @@
-import { contributors, distinct, fields, key, reader, records, rows, sizeReader } from "./dist/author-data.js"
+import { contributors, distinct, fields, key, reader, records, rows, sizeReader } from "@semiotic-experiment/host-core/core/author-data.js"
 import { networkScene } from "./network-scene.mjs"
 import { positions } from "./positions.mjs"
 import { encode, loadEngine } from "./engine.mjs"
@@ -6,7 +6,7 @@ import { networkFit } from "./network-fit.mjs"
 import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
 
 export const networkOptions = ["source", "target", "value", "edgeId", "edgeLabel", "edgeMembers", "edgeWidth",
-  "layout", "nodeMark", "edgeMark", "goals", "zoomable"]
+  "layout", "nodeMark", "edgeMark", "goals", "zoomable", "draggable", "pins", "perspective"]
 
 export function graph(batch = {}) {
   fields(batch, ["nodes", "edges"], "data")
@@ -59,14 +59,14 @@ export async function networkPlacement(request, source) {
   if (layout !== "positioned" && (x !== undefined || y !== undefined)) throw TypeError("x and y require layout: positioned")
   if (!native && goals !== undefined) throw TypeError("Only a native network layout accepts goals")
   const radius = sizeReader(request.radius, "radius"), width = sizeReader(request.edgeWidth, "edgeWidth")
-  const engine = native ? await loadEngine(source ?? new URL("./dist/network-author.wasm", import.meta.url)) : undefined
+  // Each layout opens its whole graph, so the engine keeps nothing a placement needs later.
   // Request numeric control points directly from the solver for arc layouts.
-  if (layout === "arc") {
-    try { engine.enableMotionRoutes() }
-    catch (error) { engine.dispose(); throw error }
-  }
+  const engine = native ? await loadEngine(source ?? new URL("./dist/network-author.wasm", import.meta.url),
+    { motionRoutes: layout === "arc", renews: true }) : undefined
   return {
     dispose() { engine?.dispose() },
+    // The layout runs once for a set of data and a plot. The function it
+    // returns draws that layout with the given nodes moved elsewhere.
     place(data, plot, sizes) {
       const graph = graphRows(data, request)
       const curves = new Map()
@@ -92,51 +92,70 @@ export async function networkPlacement(request, source) {
         const getX = reader(x, "x", "x"), getY = reader(y, "y", "y")
         points = graph.nodes.map(({ datum, index, id }) => ({ id, x: getX(datum, index), y: getY(datum, index) }))
       } else points = layout({ ...structuredClone(graph), plot: { ...plot } })
-      if (points && !Array.isArray(points) && Object.hasOwn(points, "marks")) return networkScene(points, graph, request)
-      const nodes = positions(points, graph.nodes)
-      const lookup = new Map(nodes.map(n => [n.id, n]))
-      const relationships = relationshipReader(graph, "network", true)
-      const edges = graph.edges.map(edge => Object.freeze({ ...edge, source: lookup.get(edge.source), target: lookup.get(edge.target) }))
-      const context = { nodes: Object.freeze(nodes), edges: Object.freeze(edges), plot }
-      const byId = new Map(edges.map(e => [e.id, e]))
-      const counts = new Map()
-      for (const edge of edges) {
-        const pair = JSON.stringify([edge.source.id, edge.target.id].sort())
-        if (!counts.has(pair)) counts.set(pair, [])
-        counts.get(pair).push(edge)
-      }
-      const routes = new Map()
-      for (const group of counts.values()) group.forEach((edge, i) => {
-        const { source: a, target: b } = edge
-        const start = [a.x, a.y], end = [b.x, b.y]
-        const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy)
-        const strokeWidth = width?.(edge.datum, edge.index) ?? Math.min(sizes.mark, Math.max(sizes.edge, Math.sqrt(Math.abs(edge.value))))
-        const route = { shape: "path", points: [start, end], strokeWidth }
-        if (!length) {
-          const r = (a.y > plot.height / 2 ? -1 : 1) * sizes.mark * (2 + i)
-          route.curve = "cubic"
-          route.points = [start, [a.x + r, a.y + r * 2], [a.x - r, a.y + r * 2], end]
-        } else if (curves.has(edge.id) || group.length > 1) {
-          const [cx, cy] = curves.get(edge.id) ?? [(a.x + b.x) / 2, (a.y + b.y) / 2]
-          const bend = (a.id < b.id ? 1 : -1) * (i - (group.length - 1) / 2) * sizes.mark * 2
-          route.curve = "quadratic"
-          route.points = [start, [cx - dy / length * bend, cy + dx / length * bend], end]
+      if (points && !Array.isArray(points) && Object.hasOwn(points, "marks")) {
+        if (request.draggable) throw TypeError("Moving a node needs a layout that returns positions")
+        const drawn = networkScene(points, graph, request)
+        return moved => {
+          if (moved?.size) throw TypeError("Moving a node needs a layout that returns positions")
+          return drawn
         }
-        routes.set(edge.id, route)
-      })
-      const links = edges.map(e => {
-        const base = routes.get(e.id)
-        return { ...e, id: "link:" + e.id, group: e.source.group, kind: "link", cells: [e.label, e.value, null],
-          drawing: request.edgeMark ? request.edgeMark(e.datum, { ...context, ...e, base }) : base }
-      })
-      const vertices = nodes.map(n => {
-        const base = { shape: "point", x: n.x, y: n.y, radius: radius?.(n.datum, n.index) ?? sizes.mark * .6 }
-        const incident = relationships("node:" + n.id).links.map(link => byId.get(link.id))
-        const value = incident.length
-        return { ...n, id: "node:" + n.id, kind: "node", value, cells: [n.label, null, value],
-          drawing: request.nodeMark ? request.nodeMark(n.datum, { ...context, ...n, incident, base }) : base }
-      })
-      return { context, relationships, marks: [...links, ...vertices], axes: [], columns: ["Reading", "Weight", "Incident links"] }
+      }
+      const laid = positions(points, graph.nodes)
+      const relationships = relationshipReader(graph, "network", true)
+      const from = new Map(laid.map(n => [n.id, n]))
+      return moved => draw(moved?.size ? laid.map(n => moved.has(n.id) ? Object.freeze({ ...n, ...moved.get(n.id) }) : n) : laid)
+
+      function draw(nodes) {
+        const lookup = new Map(nodes.map(n => [n.id, n]))
+        // An arc's control point comes from the layout. Carry it along with its ends.
+        const curve = ({ id, source, target }) => {
+          const control = curves.get(id)
+          if (!control) return
+          const a = from.get(source.id), b = from.get(target.id)
+          return [control[0] + (source.x - a.x + target.x - b.x) / 2, control[1] + (source.y - a.y + target.y - b.y) / 2]
+        }
+        const edges = graph.edges.map(edge => Object.freeze({ ...edge, source: lookup.get(edge.source), target: lookup.get(edge.target) }))
+        const context = { nodes: Object.freeze(nodes), edges: Object.freeze(edges), plot }
+        const byId = new Map(edges.map(e => [e.id, e]))
+        const counts = new Map()
+        for (const edge of edges) {
+          const pair = JSON.stringify([edge.source.id, edge.target.id].sort())
+          if (!counts.has(pair)) counts.set(pair, [])
+          counts.get(pair).push(edge)
+        }
+        const routes = new Map()
+        for (const group of counts.values()) group.forEach((edge, i) => {
+          const { source: a, target: b } = edge
+          const start = [a.x, a.y], end = [b.x, b.y]
+          const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy)
+          const strokeWidth = width?.(edge.datum, edge.index) ?? Math.min(sizes.mark, Math.max(sizes.edge, Math.sqrt(Math.abs(edge.value))))
+          const route = { shape: "path", points: [start, end], strokeWidth }
+          if (!length) {
+            const r = (a.y > plot.height / 2 ? -1 : 1) * sizes.mark * (2 + i)
+            route.curve = "cubic"
+            route.points = [start, [a.x + r, a.y + r * 2], [a.x - r, a.y + r * 2], end]
+          } else if (curves.has(edge.id) || group.length > 1) {
+            const [cx, cy] = curve(edge) ?? [(a.x + b.x) / 2, (a.y + b.y) / 2]
+            const bend = (a.id < b.id ? 1 : -1) * (i - (group.length - 1) / 2) * sizes.mark * 2
+            route.curve = "quadratic"
+            route.points = [start, [cx - dy / length * bend, cy + dx / length * bend], end]
+          }
+          routes.set(edge.id, route)
+        })
+        const links = edges.map(e => {
+          const base = routes.get(e.id)
+          return { ...e, id: "link:" + e.id, record: e, group: e.source.group, kind: "link", cells: [e.label, e.value, null],
+            drawing: request.edgeMark ? request.edgeMark(e.datum, { ...context, ...e, base }) : base }
+        })
+        const vertices = nodes.map(n => {
+          const base = { shape: "point", x: n.x, y: n.y, radius: radius?.(n.datum, n.index) ?? sizes.mark * .6 }
+          const incident = relationships("node:" + n.id).links.map(link => byId.get(link.id))
+          const value = incident.length
+          return { ...n, id: "node:" + n.id, record: n, kind: "node", value, cells: [n.label, null, value],
+            drawing: request.nodeMark ? request.nodeMark(n.datum, { ...context, ...n, incident, base }) : base }
+        })
+        return { context, relationships, marks: [...links, ...vertices], axes: [], columns: ["Reading", "Weight", "Incident links"] }
+      }
     }
   }
 }

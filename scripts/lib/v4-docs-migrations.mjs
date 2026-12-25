@@ -13,7 +13,7 @@ const conversions = [
 // Reuse the owner when only the delivery of observations or the field binding
 // changes. Keep ordering, aggregation, geometry and interaction limits explicit.
 const requests = [
-  ["ForceDirectedGraph", "network", "Use mountNetwork with the force layout. Keep IDs stable for custom node marks, parallel edges and linked views. Check clearance after graph changes."],
+  ["ForceDirectedGraph", "network", "Use mountNetwork with the force layout. Keep IDs stable for custom node marks, parallel edges and linked views. Check clearance after graph changes. Set draggable to let a reader move a node, which v3 has no option for. In v3 Enter follows an edge. Here Enter selects, and L and N follow links."],
   ["RealtimeLineChart", "line", "Push observations to the line. Declare series and seriesField for separate paths. Event-time ordering is limited to a single series."],
   ["RealtimeSwarmChart", "scatter", "Plot time on x and value on y. Coincident readings can overlap. For packed points within categories use SwarmPlot."],
   ["Histogram", "histogram", "Bin a measurement with xField. Count raw rows or sum pre-counted rows with valueField."],
@@ -31,14 +31,15 @@ const requests = [
   ["MultiAxisLineChart", "multi-axis-line", "Assign each series its own value scale. Label units so readers can distinguish the axes."],
   ["BumpChart", "bump", "Supply series over ordered observations for ranking. Check ties before relying on the order."],
   ["ConnectedScatterplot", "connected-scatterplot", "Give each point a unique ID. Use orderField for traversal order when the path can double back."],
-  ["QuadrantChart", "quadrant", "Specify numeric thresholds. Custom quadrant labels and center lines still require v3."],
-  ["BubbleChart", "bubble", "Supply a nonnegative size per point. Area encodes size. The radius follows its square root."],
-  ["CandlestickChart", "candlestick", "Supply open, high, low and close for every row. Keep v3 for high-low ranges without a body."],
-  ["ScatterplotMatrix", "scatterplot-matrix", "Use rows of measurements for paired panels and eight-bin diagonal histograms. Verify linked brushing separately."],
+  ["QuadrantChart", "quadrant", "Specify numeric thresholds. Name regions with data.quadrants, whose values are strings, and set data.centerLines to divide them. Give every row a category to replace colorBy. Custom region colors still require v3."],
+  ["BubbleChart", "bubble", "Supply a nonnegative size per point. Area encodes size. The radius follows its square root. Give every row a category to replace colorBy."],
+  ["CandlestickChart", "candlestick", "Supply open, high, low and close for every row. Leave open and close off every row for high-low ranges."],
+  ["ScatterplotMatrix", "scatterplot-matrix", "Use rows of measurements for paired panels and eight-bin diagonal histograms. Give every row a category to replace colorBy. Verify linked brushing separately."],
   ["LikertChart", "likert", "Order response bands and identify the neutral response to split around zero."],
   ["SwarmPlot", "swarm", "Pack identified observations into category bands while preserving the measurement. Time-positioned readings use the scatterplot."],
   ["BoxPlot", "box", "Supply grouped samples. Compare interpolated quartiles, Tukey whiskers and outliers with the previous summary."],
   ["ViolinPlot", "violin", "Supply grouped samples for mirrored Gaussian densities. Check smoothing before comparing shapes."],
+  ["RidgelinePlot", "violin", "Set orientation to horizontal and ridge to the number of rows the tallest density may cover. Every group shares one density scale. V3 bins its curves, so compare the smoothing. A vertical ridgeline stays with v3."],
   ["DotPlot", "dot", "Set category order explicitly when the previous view relied on automatic sorting."],
   ["PieChart", "pie", "Supply named parts of one total. Preserve the order of slices."],
   ["DonutChart", "donut", "Use proportional sectors with an inner radius. Treat custom center content as a separate presentation concern."],
@@ -49,6 +50,7 @@ const requests = [
   ["WordCloud", "word-cloud", "Supply measured words and weights for horizontal packing. Check omissions and use a table for exact comparisons."],
 
   ["SankeyDiagram", "sankey", "Use forward weighted links. Keep time intervals in a process layout when elapsed time matters."],
+  ["ProcessSankey", "process", "Give every transfer an integer startTime and endTime. Read lanes from the axis and times along the bottom. Ribbons run straight at a constant width. Keep v3 for curved or tapering ribbons and particles."],
   ["ChordDiagram", "chord", "Group directed values by pair. Arc size follows outgoing value and a ribbon collects both directions."],
   ["TreeDiagram", "tree", "Choose a depth tree or a cluster with aligned leaves. Check other orientations separately."],
   ["Treemap", "treemap", "Map the hierarchy to nodes and leaf values. Compare areas after a change of tiling."],
@@ -62,25 +64,26 @@ const requests = [
   ["DistanceCartogram", "distance-cartogram", "Supply measured travel costs from an origin. Distance from the center encodes cost along the initial bearing."]
 ]
 
-const layouts = [
-  ["ProcessSankey", "process", "Use the timed process layout for lanes and constant-width transfers. A forward Sankey would lose the time axis."],
-  ["GaltonBoardChart", "GaltonBoardChart", "Assign measurements to bins before replay. Keep simulated turns separate from observed values."],
-  ["EventDropChart", "EventDropChart", "Place events by window and use the watermark at arrival to identify late readings."],
-  ["UnitPileChart", "UnitPileChart", "Break amounts into units and a remainder. Preserve the measured total for each group."],
-  ["CollisionSwarmChart", "CollisionSwarmChart", "Keep the measured x position fixed and compare vertical placements. Disclose remaining overlap."],
-  ["PacketFlowChart", "PacketFlowChart", "Choose units per packet for horizontal or vertical links. Preserve measured throughput separately."],
-  ["ProcessFlowChart", "ProcessFlowChart", "Place work in ordered stage columns. Grouped completion rules still need the v3 application."],
-  ["GauntletChart", "GauntletChart", "Apply named removals and read the surviving inventory and viability at each step."],
-  ["CrucibleChart", "CrucibleChart", "Track ingredient and product IDs, amounts and loss across combines. Author playback separately."],
-  ["ChainReactionChart", "ChainReactionChart", "Supply dependencies, lanes and completion states for readiness and depth. Schedule playback separately."]
+// These functions return the request for an ordinary mounted chart. settledView
+// takes the same recipe as createPhysicsChart and opens the count, amount or
+// path it ends on. Playback is a separate decision.
+const prepared = [
+  ["BigNumber", "plot", "Pass the value, comparison, target and thresholds under their v3 names. State direction to color a change, and write a comparison label without vs. Embedded charts, counting up and staleness stay with the application.", "valueView"],
+  ["MinimapChart", "plot", "Name the x and y fields and the series. Mount the detail and the overview, then put the view's control on the overview. brushExtent becomes range, and onBrush and onBrushEnd become onChange and onChangeEnd. The detail holds the readings in range and does not clip a line at its edge. A brush along y and custom handles stay with the application.", "rangeView"],
+  ["CalendarHeatmapRecipe", "plot", "Name the date and value fields. State a timeZone for instants and an aggregate for repeated days. Days without a reading are outlined and listed, so they never look like zero.", "calendarView"],
+  ["GaltonBoardChart", "GaltonBoardChart", "Count measured values by bin, one unit each. Simulated turns are not observations and stay with the recipe."],
+  ["EventDropChart", "EventDropChart", "Count events in the window they belong to. The watermark at arrival colors the late ones."],
+  ["UnitPileChart", "UnitPileChart", "Stack units and the remainder to the measured total of each category."],
+  ["CollisionSwarmChart", "CollisionSwarmChart", "Every point keeps its measured position and none overlap. A swarm too dense for the plot is refused."],
+  ["PacketFlowChart", "PacketFlowChart", "Width encodes measured throughput on the authored positions. Packets in motion stay with the recipe."],
+  ["ProcessFlowChart", "ProcessFlowChart", "Stack measured work in the authored stage order. An empty stage keeps its place. Grouped completion rules still need v3."],
+  ["GauntletChart", "GauntletChart", "Compare what remains with what was removed. The axis names the viability of each project."],
+  ["CrucibleChart", "CrucibleChart", "Follow amounts through each combine to what remains and what was lost. The columns are the order of combining."],
+  ["ChainReactionChart", "ChainReactionChart", "Read tasks left to right by dependency depth. Fill and outline separate done, ready and waiting."]
 ]
 
 // Keep related report entries searchable even where their semantics differ.
 const retained = [
-  ["BigNumber", "big-number", "Keep a value component for the number, units, comparison, target and thresholds. A chart layout adds no information."],
-  ["MinimapChart", "minimap", "Keep the overview and detail on a shared viewport. Highlighting alone cannot set a range or provide keyboard zoom."],
-  ["CalendarHeatmapRecipe", "calendar-heatmap", "A calendar recipe needs local day boundaries, a week start and a distinction between missing dates and zero. Numeric bins alone lose that structure."],
-  ["RidgelinePlot", "ridgeline", "Compare ordered groups on a common density scale with explicit overlap. Independent area fills or mirrored violins change the reading."],
   ["FlowCircuitChart", "FlowCircuitChart", "Keep the atlas reader for interval replay, the time cursor and separate observed and modeled editions. The similarly named physics recipe positions queue gauges."]
 ]
 
@@ -91,12 +94,12 @@ const packages = {
   scatter: "@semiotic/scatter-host"
 }
 
-function entryPoint(action, chart) {
+function entryPoint(action, chart, api = "settledView") {
   if (action === "retain") return {}
-  if (action === "layout") {
-    assert.equal(chart.surface, "Headless", chart.id)
-    assert(["network", "physics"].includes(chart.owner), chart.id)
-    return { api: chart.owner === "physics" ? "createPhysicsChart" : "createNetworkChart", module: packages.feed }
+  if (action === "prepare") {
+    if (api === "settledView") assert.equal(chart.owner, "physics", chart.id)
+    else assert.equal(chart.surface, "Mounted", chart.id)
+    return { api, module: packages.feed }
   }
   assert.equal(chart.outcomes["consumer-read-javascript"].state, "met", chart.id)
   if (action === "convert") return { api: "fromV3Chart", module: packages.convert }
@@ -108,15 +111,15 @@ function entryPoint(action, chart) {
 export function reviewMigrations(charts, tools) {
   const byId = new Map(charts.map(chart => [chart.id, chart]))
   const reviewed = new Map()
-  for (const [action, rows] of Object.entries({ convert: conversions, request: requests, layout: layouts, retain: retained })) {
-    for (const [name, id, guidance] of rows) {
+  for (const [action, rows] of Object.entries({ convert: conversions, request: requests, prepare: prepared, retain: retained })) {
+    for (const [name, id, guidance, api] of rows) {
       const chart = byId.get(id)
       assert(chart, "Unknown migration destination " + id)
       assert(!reviewed.has(name), "Duplicate migration decision for " + name)
       if (name.startsWith("Realtime")) {
         assert.equal(chart.outcomes["consumer-push-javascript"].state, "met", "Missing live consumer test for " + name)
       }
-      const route = { name, action, guidance, ...entryPoint(action, chart) }
+      const route = { name, action, guidance, ...entryPoint(action, chart, api) }
       reviewed.set(name, { chart, route })
     }
   }
@@ -142,7 +145,7 @@ export function reviewMigrations(charts, tools) {
     browserViews: views.size,
     conversions: conversions.length,
     requests: requests.length,
-    layouts: layouts.length,
+    prepared: prepared.length,
     retained: retained.length
   }
 }

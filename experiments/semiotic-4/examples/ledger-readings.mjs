@@ -7,10 +7,9 @@ function ledger(id, left, right, unit, limit, rows) {
   function snapshot(stage, revision) {
     const { trace, barRows } = ledgerTotals(rows(stage === "after"), { revision, unit })
     const request = {
-      version: 3, chart: "bar", plot: { width: 230, height: 112 }, rows: barRows,
-      orientation: "horizontal", xExtent: [0, limit],
-      labels: { title: stage === "before" ? "Before" : "After",
-        xLabel: "Total (" + unit + ")", yLabel: id === "orders" ? "Region" : "Branch" },
+      version: 4, chart: "bar", plot: { width: 230, height: 112 }, rows: barRows,
+      orientation: "horizontal", title: stage === "before" ? "Before" : "After",
+      axes: { x: { label: "Total (" + unit + ")", extent: [0, limit] }, y: { label: id === "orders" ? "Region" : "Branch" } },
     }
     const totals = request.rows.map(({ category, value }) => ({ category, value }))
     const records = trace.inputs.map(({ sourceId, category, value, omission }) =>

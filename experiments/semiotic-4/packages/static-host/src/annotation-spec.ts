@@ -2,7 +2,7 @@ import type { StaticScene } from "./types.js"
 import { filterAnnotationsByStatus, packEnclose } from "./annotation-math.mjs"
 import { statisticalSubject } from "./annotation-statistics.js"
 import { answerOrigin } from "./answer-notes.js"
-import type { MarkShape } from "./core/marks.js"
+import type { MarkShape } from "@semiotic-experiment/host-core/core/marks.js"
 
 export type AnnotationPoint = { x: number; y: number }
 

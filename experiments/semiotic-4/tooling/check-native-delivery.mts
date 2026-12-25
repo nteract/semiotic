@@ -1,4 +1,4 @@
-import { archiveName, deliveryPackages } from "./native-packages.mts"
+import { archivesFor, deliveryPackages } from "./native-packages.mts"
 import { consumerCases } from "../scripts/native-chart-requests.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
@@ -38,7 +38,7 @@ try {
     writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true, type: "module" }))
     copyFileSync(join(root, "tooling/installed-package.mts"), join(cwd, "probe.mts"))
     execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
-      "--cache", join(cwd, "empty-cache"), "--no-package-lock", join(dir, "packages", archiveName(name))], { cwd })
+      "--cache", join(cwd, "empty-cache"), "--no-package-lock", ...archivesFor(root, name).map(archive => join(dir, "packages", archive))], { cwd })
     execFileSync(process.execPath, ["probe.mts", name, join(dir, "snapshot/example.json")],
       { cwd, env: { ...process.env, NODE_PATH: "" }, stdio: "inherit" })
     if (name === "communication") {
@@ -156,7 +156,7 @@ try {
       assert.equal(missing.content[0].text, missing.structuredContent.chartAnswer.text)
       const crossing = await client.callTool({ name: "renderChart", arguments: {
         component: "LineChart", format: "svg", nativeView: "answer-chart",
-        nativeSource: { version: 3, chart: "line", plot: { width: 200, height: 100 }, aggregate: { size: 10, stat: "mean" },
+        nativeSource: { version: 4, chart: "line", plot: { width: 200, height: 100 }, aggregate: { size: 10, stat: "mean" },
           rows: [{ id: "a", x: 1, y: 0 }, { id: "b", x: 2, y: 10 }] },
         nativeAnswer: { sourceId: "sensor", question: { kind: "window-threshold", id: "window:0", threshold: 8, quantifier: "any" } }
       } })
@@ -246,7 +246,7 @@ try {
       assert.deepEqual(external, [])
     } finally { await browser.close() }
   }
-  console.log("Verified native service framing, recovery, semantic evidence, compiled wheel binaries, checked archive, four independent offline npm installs and WASM." +
+  console.log("Verified native service framing, recovery, semantic evidence, compiled wheel binaries, checked archive, five independent offline npm installs and WASM." +
     (process.argv.includes("--server") ? " Bounded Node and MCP stdio returned the native evidence." : "") +
     (process.argv.includes("--browser") ? " Offline snapshot tooltip, spatial keyboard navigation, resize and dismissal passed." : ""))
 } finally {

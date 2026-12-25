@@ -147,7 +147,7 @@ pub(super) fn labels(
     let routes: Vec<_> = marks
         .iter()
         .filter_map(|m| match &m.shape {
-            Shape::Path { points, .. } => {
+            Shape::Path { points, .. } if m.owner.is_some() => {
                 Some((points, geometry::bounds(&m.shape), 4f64.max(m.stroke)))
             }
             _ => None,

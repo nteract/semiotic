@@ -102,10 +102,11 @@ export interface AnswerOwner {
 export type ChartAnswerStatus = "answered" | "stale-source" | "incomplete" | "not-found" | "non-numeric" | "no-plotted-values"
 export interface AnswerAnnotation { type: "callout"; pointId: AnswerId; label: string }
 export interface AnswerBarChart {
-  version: 3
+  version: 4
   chart: "bar"
   plot: { width: number; height: number }
-  labels: { title: string; xLabel: string; yLabel: string }
+  title: string
+  axes: { x: { label: string }; y: { label: string } }
   rows: Array<{ id: string; category: string; value: number }>
 }
 export interface ChartAnswer {

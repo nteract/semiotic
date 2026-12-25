@@ -1,5 +1,5 @@
-import type { SemanticScene } from "./dist/semantic.js"
-import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
 export interface SankeyNode {
   id: string
@@ -23,7 +23,7 @@ export interface SankeyRequest extends ChartFrameRequest {
   nodes?: SankeyNode[]
   edges?: SankeyEdge[]
   data?: SankeyNode[] | { nodes?: SankeyNode[], edges?: SankeyEdge[] }
-  title?: string
+  title?: TitleRequest
   description?: string
   animation?: false
 }

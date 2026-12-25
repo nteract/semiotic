@@ -5,7 +5,9 @@
     { "minWidth": 0, "plot": { "width": 225, "height": 150 } },
     { "minWidth": 520, "plot": { "width": 480, "height": 240 } }
   ],
-  "labels": { "title": "Morning bike trips", "xLabel": "Distance (km)", "yLabel": "Travel time (min)", "seriesLabel": "Trips" },
+  "title": "Morning bike trips",
+  "axes": { "x": { "label": "Distance (km)" }, "y": { "label": "Travel time (min)" } },
+  "seriesLabel": "Trips",
   "source": {
     "version": 1,
     "sourceRevision": 17,

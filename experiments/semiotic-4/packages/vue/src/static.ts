@@ -1,7 +1,7 @@
 import type { AnimationSpec } from "@semiotic-experiment/static-host"
 import { toRaw, computed, defineComponent, h, onBeforeUnmount, onMounted, shallowRef, watch, type PropType } from "vue"
 import { mountChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
-import { liveOptions, optionShape, valueKey, wasDisposed } from "./framework-data.js"
+import { liveOptions, optionShape, replacing, valueKey, wasDisposed } from "./framework-data.js"
 import type { ChartState } from "./framework-types.js"
 
 export const StaticChart = defineComponent({
@@ -26,11 +26,12 @@ export const StaticChart = defineComponent({
     const server = shallowRef<HTMLDivElement | null>(null)
     const fallback = computed(() => staticFallback(props.fallback))
     let chart: MountedChart | undefined
+    let keys = new Set<string>()
     // The request the mounted chart was last given, and the one a failed mount was given.
     let given: StaticChartInputs["request"] | undefined
     let failedWith: unknown
     // The chart answers an equal request with the promise it gave before, which is reported once.
-    let answered: Promise<void> | undefined
+    let answered: Promise<unknown> | undefined
     const mount = shallowRef(0)
     // Read when the chart asks, so it words a reading with the function now given.
     const words = () => ({ tooltip: props.tooltip })
@@ -43,6 +44,7 @@ export const StaticChart = defineComponent({
       stop = watch([() => props.source, () => props.renderer, () => props.request.chart, () => optionShape(words()), () => mount.value], ([source], _, cleanup) => {
         const request = toRaw(props.request)
         given = request
+        keys = new Set(Object.keys(request))
         failedWith = undefined
         const mounted = mountChart(live.value!, request, { source, renderer: props.renderer, animation: toRaw(props.animation), animationSource: props.animationSource, fallbackElement: server.value!,
           ...words(), ...liveOptions(words, state => emit("chartState", state)),
@@ -52,7 +54,8 @@ export const StaticChart = defineComponent({
             emit("chartError", error)
           } })
         chart = mounted
-        answered = mounted.ready
+        // A change of nothing gives the promise the chart answers an equal request with.
+        answered = mounted.update({})
         cleanup(() => {
           if (chart === mounted) chart = undefined
           mounted.dispose()
@@ -62,14 +65,15 @@ export const StaticChart = defineComponent({
       stopRequest = watch(() => props.request, next => {
         const request = toRaw(next)
         const mounted = chart
-        if (!mounted || given === request) return
+        const before = given
+        if (!mounted || before === request) return
         given = request
         if (failedWith !== undefined) {
           // A chart that could not be mounted is tried again once its request says something else.
           if (valueKey(request) !== failedWith) mount.value++
           return
         }
-        const answer = mounted.setRequest(request)
+        const answer = mounted.update(replacing(keys, request))
         if (answer === answered) return
         answered = answer
         answer.catch(error => {

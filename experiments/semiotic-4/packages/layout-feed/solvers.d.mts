@@ -1,4 +1,4 @@
-import type { MatrixBarTrace } from "./dist/semantic.js"
+import type { MatrixBarTrace } from "@semiotic-experiment/host-core/core/semantic.js"
 
 export type Point = [number, number]
 export interface SeriesRow { id: string; values: number[]; x?: number }
@@ -22,17 +22,23 @@ export interface Graph {
   edges: { id: string; source: string; target: string; weight?: number }[]
 }
 export type SolverRequest = { plot: { width: number; height: number } } & (
-  | { chart: "bump" | "area" | "difference" | "multi-axis-line" | "radar" | "scatterplot-matrix"; data: SeriesMatrix }
+  | { chart: "bump" | "area" | "difference" | "multi-axis-line" | "radar"; data: SeriesMatrix }
+  | { chart: "scatterplot-matrix"; data: { series: string[]; rows: (SeriesRow & { category?: string })[] } }
   | { chart: "stacked-area" | "likert"; data: SeriesMatrix & { normalize?: boolean } }
   | { chart: "stacked-bar"; data: SeriesMatrix & { barTraces?: MatrixBarTrace[]; normalize?: boolean; orientation?: "horizontal" | "vertical" } }
   | { chart: "grouped-bar"; data: SeriesMatrix & { barTraces?: MatrixBarTrace[]; orientation?: "horizontal" | "vertical" } }
   | { chart: "swimlane"; data: SeriesMatrix }
-  | { chart: "bubble"; data: { rows: { id: string; x: number; y: number; size: number }[]; maxRadius?: number } }
-  | { chart: "quadrant"; data: { rows: { id: string; x: number; y: number }[]; threshold?: Point } }
-  | { chart: "candlestick"; data: { id: string; x: number; open: number; high: number; low: number; close: number }[] }
+  | { chart: "bubble"; data: { rows: { id: string; x: number; y: number; size: number; category?: string }[]; maxRadius?: number } }
+  | { chart: "quadrant"; data: {
+      rows: { id: string; x: number; y: number; category?: string }[]
+      threshold?: Point
+      quadrants?: { topLeft?: string; topRight?: string; bottomLeft?: string; bottomRight?: string }
+      centerLines?: boolean
+    } }
+  | { chart: "candlestick"; data: { id: string; x: number; open?: number; high: number; low: number; close?: number }[] }
   | { chart: "dot" | "swarm"; data: Samples & { radius?: number } }
   | { chart: "box"; data: BoxSamples }
-  | { chart: "violin"; data: Samples & { bandwidth?: number; bins?: number; showIQR?: boolean } }
+  | { chart: "violin"; data: Samples & { bandwidth?: number; bins?: number; showIQR?: boolean; ridge?: number } }
   | { chart: "pie" | "funnel"; data: { rows: Sample[] } }
   | { chart: "donut"; data: { rows: Sample[]; innerRatio?: number } }
   | { chart: "gauge"; data: { rows: [Sample]; domain?: Point } }

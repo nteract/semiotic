@@ -28,8 +28,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     await writeFile(join(consumer, "consumer.mts"), `
       import { loadStaticEvidenceRenderer, mountConnectedScatterplot, type MountedConnectedScatterplot } from "@semiotic-experiment/static-host"
       declare const host: HTMLElement
-      const image = (await loadStaticEvidenceRenderer())({ version: 3, chart: "connected-scatterplot", plot: { width: 200, height: 90 },
-        rows: [{ id: "a", x: 0, y: 1 }, { id: "b", x: 1, y: 2 }], xExtent: [-1, 2], yExtent: [0, 3], direction: true })
+      const image = (await loadStaticEvidenceRenderer())({ version: 4, chart: "connected-scatterplot", plot: { width: 200, height: 90 },
+        rows: [{ id: "a", x: 0, y: 1 }, { id: "b", x: 1, y: 2 }], axes: { x: { extent: [-1, 2] }, y: { extent: [0, 3] } }, direction: true })
       if (image.evidence.direction?.status === "shown") image.evidence.direction.x.toFixed()
       const chart = mountConnectedScatterplot(host, {}, { onChartChange(owner) {
         if (owner) {
@@ -40,9 +40,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       interface Reading { id: string, x: number, y: number }
       const reading: Reading = { id: "one", x: 1, y: 1 }
       void chart.push(reading)
-      void chart.setRequest({ direction: true, orderField: "when", data: [
+      void chart.update({ direction: true, orderField: "when", data: [
         { id: "b", x: 1, y: 2, when: new Date() }
-      ], xExtent: [-1, 2], yExtent: [0, 3], annotations: [{ type: "label", pointId: "b", label: "Now" }] })
+      ], axes: { x: { extent: [-1, 2] }, y: { extent: [0, 3] } }, annotations: [{ type: "label", pointId: "b", label: "Now" }] })
       chart()
     `)
     const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc")
@@ -250,7 +250,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       const b = { id: "B", x: 0, y: 2, day: new Date(2) }
       const c = { id: "C", x: 1, y: 1.5, day: new Date(3) }
       const request = { data: [c, a, b], capacity: 3, orderField: "day", direction: true,
-        xExtent: [-1, 3], yExtent: [-1, 3], animation: false, annotations: [{ type: "label", pointId: "A", label: "Start" }] }
+        axes: { x: { extent: [-1, 3] }, y: { extent: [-1, 3] } }, animation: false, annotations: [{ type: "label", pointId: "A", label: "Start" }] }
       const chart = mountConnectedScatterplot(host, request, { renderer })
       await chart.ready
       async function read() {
@@ -270,18 +270,19 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       const duplicate = await chart.push([d, { ...d, day: 5 }]).catch(e => e.message)
       const after = await read()
       await chart.push([{ ...a, id: "E", day: 5 }, d])
-      await chart.setRequest(structuredClone(request))
+      await chart.update(structuredClone(request))
       const pushed = await read()
       const failed = await chart.setData([a, { ...b, day: a.day }]).catch(e => e.message)
       const preserved = await read()
       await chart.clear()
       await chart.push([b, a])
       const restarted = await read()
-      await chart.setRequest({ ...request, annotations: [], data: [a, b, c].map(p => ({ ...p, day: +p.day + 10 })) })
+      await chart.update({ ...request, annotations: [], data: [a, b, c].map(p => ({ ...p, day: +p.day + 10 })) })
       const boundary = await chart.push(d).catch(e => e.message)
-      await chart.setRequest({ ...request, annotations: [], direction: false })
+      await chart.update({ ...request, annotations: [], direction: false })
       const removed = await read()
-      const replace = chart.setRequest({ direction: true, animation: false, data: [{ id: "a", x: 0, y: 0 }] })
+      const replace = chart.update({ direction: true, animation: false, data: [{ id: "a", x: 0, y: 0 }],
+        capacity: undefined, orderField: undefined, axes: undefined, annotations: undefined })
       const queued = chart.push({ id: "b", x: 1, y: 1 })
       await Promise.all([replace, queued])
       const updated = await read()
@@ -299,23 +300,23 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       const crowded = await show([p(0, 0), p(1, 1), p(1.001, 1.001)])
       const retraced = await show([p(0, 0), p(1, 1), { ...p(0, 0), id: "back" }])
       const clear = await show([p(0, 0), p(1, 1)])
-      await line.setRequest({ direction: true, data: [p(0, 0), p(1, 1)],
+      await line.update({ direction: true, data: [p(0, 0), p(1, 1)],
         annotations: [{ type: "band", y0: 0, y1: 1 }] })
       const covered = (await line.annotationScene()).annotations.map(n => n.kind)
-      await line.setRequest({ direction: true, animation: false, data: [p(0, 0), p(1, 2), p(2, 0)],
+      await line.update({ direction: true, animation: false, data: [p(0, 0), p(1, 2), p(2, 0)],
         annotations: [{ type: "trend", layer: "under" }] })
       const distinct = (await line.annotationScene()).annotations.map(n => n.kind)
       await line.setData([p(0, 0), p(1, 1), p(2, 2)])
       const coincident = (await line.annotationScene()).annotations.map(n => n.kind)
       const styled = { direction: true, animation: false, plot: { width: 48, height: 48 }, data: [p(0, 0), p(1, 1)] }
       const kinds = async () => (await line.annotationScene()).annotations.map(n => n.kind)
-      await line.setRequest(styled)
+      await line.update({ ...styled, annotations: undefined })
       const plain = await kinds()
-      await line.setRequest({ ...styled, styleRules: [{ when: true, style: { radius: 28 } }] })
+      await line.update({ ...styled, styleRules: [{ when: true, style: { radius: 28 } }] })
       const enlarged = await kinds()
-      await line.setRequest({ ...styled, styleRules: [{ when: true, style: { strokeWidth: 8 } }] })
+      await line.update({ ...styled, styleRules: [{ when: true, style: { strokeWidth: 8 } }] })
       const thick = await kinds()
-      await line.setRequest({ ...styled, styleRules: [{ when: { field: "id", eq: "1/1" }, style: { dataState: "projected" } }] })
+      await line.update({ ...styled, styleRules: [{ when: { field: "id", eq: "1/1" }, style: { dataState: "projected" } }] })
       const provisional = (await line.annotationScene()).annotations.map(n => n.text)
       line.dispose()
       return { plain, enlarged, thick, provisional, first, lines, domain, name, prior, late, duplicate, after, pushed, failed, preserved, restarted, boundary,

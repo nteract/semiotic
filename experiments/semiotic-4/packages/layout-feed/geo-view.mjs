@@ -45,7 +45,7 @@ function arrow(Path, points, width) {
 function siteLabels(ctx, items, visible, scene, look) {
   const sites = items.filter(i => i.mark.shape === "point" && i.index !== undefined)
   if (sites.length > 256 || Math.min(scene.width, scene.height) < 100) return
-  const routes = items.filter(i => i.mark.shape === "path")
+  const routes = items.filter(i => i.mark.shape === "path" && i.mark.role !== "graticule")
   const occupied = sites.map(i => i.box)
   ctx.save()
   ctx.font = "600 13px " + look.font("sans-serif")
@@ -146,7 +146,7 @@ export async function mountGeography(container, request, options, component, cus
     if (mark.role === "region") {
       item.color = item.region === undefined ? look.ink("neutral", "#d8dedb") : look.heat(item.region, item.plain)
       item.style = { stroke: look.ink("surface", "#fff"), strokeWidth: 1, ...style }
-    } else if (mark.role === "cost-ring") {
+    } else if (mark.role === "cost-ring" || mark.role === "graticule") {
       item.color = look.ink("grid", "#afbdc2")
       item.style = { strokeWidth: 1 }
     } else if (mark.role === "leader") {
@@ -268,7 +268,7 @@ export async function mountGeography(container, request, options, component, cus
       contributorFrame: () => members.byId(scene.rows),
       ...owner,
       push: data => change(component === "GeoFrame" || component === "GeoCustomChart" ? "push" : "replace", data), reset: data => change("reset", data),
-      setView: camera => change("setView", camera), fit: () => change("fit"),
+      setView: camera => change("setView", camera), setProjection: (value, camera) => change("setProjection", value, camera), fit: () => change("fit"),
       pan: (x, y) => change("pan", x, y), zoomBy: (d, p) => change("zoomBy", d, p),
       resize: plot => change("resize", plot),
       subscribeView(fn) { listeners.add(fn); return () => listeners.delete(fn) },

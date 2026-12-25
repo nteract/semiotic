@@ -66,7 +66,7 @@ export interface SemanticRow<Id extends string | number = string | number> {
     | { category?: string; size: number | null; sizeLabel: string; coincident: number | null }
     | { barTrace: BarContributionTrace | MatrixBarTrace }
     | { window: { start: number; end: number; count: number; partial: boolean
-    sampleRange?: { minimum: number; maximum: number } } } |
+    sampleRange?: { minimum: number; maximum: number }; sourceIds?: string[] } } |
     { bin: SemanticBin } | { change: { before: number; after: number } }
   rowIndex: number
   cells: [string | number | null, string | number | null]

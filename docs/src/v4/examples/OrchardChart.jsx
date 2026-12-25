@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react"
 import { annotateMark, arrowPath } from "../../../../experiments/semiotic-4/packages/static-host/dist/index.js"
-import { createTooltip } from "../../../../experiments/semiotic-4/packages/static-host/dist/core/tooltip.js"
+import { createTooltip } from "../../../../experiments/semiotic-4/packages/host-core/dist/core/tooltip.js"
 import { Fruit } from "../OrchardArt.jsx"
 import {
   caption, families, fruitOf, leaves, monday, palette, signed, zero

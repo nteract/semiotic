@@ -1,12 +1,14 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { once } from "node:events"
+import { readFileSync } from "node:fs"
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { extname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
+import { withDependencies } from "./packed-dependencies.mjs"
 
 const playwright = createRequire(import.meta.url)("playwright")
 export async function auditMountedChart(page, selector) {
@@ -33,6 +35,17 @@ async function serveConsumer(consumer, entry, pkg, extra) {
     const prefix = "/optional-" + i + "/"
     imports[specifier] = prefix + relative(root, file).split(sep).join("/")
     mounts.push({ prefix, root })
+  }
+  // A host imports the package it shares with the other hosts by name. On a page with no bundler that
+  // name is one import-map prefix, the line an author writes: "<name>/" to the package's dist folder.
+  const shared = new Set([pkg, ...extra.map(({ name }) => name)].flatMap(name =>
+    Object.keys(JSON.parse(readFileSync(join(consumer, "node_modules", name, "package.json"), "utf8")).dependencies ?? {})))
+  for (const [i, name] of [...shared].entries()) {
+    const root = join(consumer, "node_modules", name)
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
+    assert.equal(manifest.exports?.["./*.js"]?.import, "./dist/*.js", name + " must map every module to its dist folder")
+    imports[name + "/"] = "/shared-" + i + "/"
+    mounts.push({ prefix: "/shared-" + i + "/", root: join(root, "dist") })
   }
   const html = `<!DOCTYPE html><html lang="en"><head><title>External chart host consumer</title>
     <script type="importmap">${JSON.stringify({ imports })}</script></head><body>
@@ -140,7 +153,7 @@ export async function withPackedBrowser(tarball, check, pkg = "@semiotic-experim
   try {
     await writeFile(join(consumer, "package.json"), JSON.stringify({ name: "consumer", private: true, type: "module" }))
     execFileSync("npm", ["install", "--offline", "--cache", join(consumer, "npm-cache"), "--ignore-scripts", "--no-audit", "--no-fund",
-      "--package-lock=false", resolve(tarball), ...extra.map(e => resolve(e.tarball))], { cwd: consumer })
+      "--package-lock=false", ...withDependencies([tarball, ...extra.map(e => e.tarball)])], { cwd: consumer })
     const entry = resolveEntry(consumer, pkg)
     const site = await serveConsumer(consumer, entry, pkg, extra)
     server = site.server

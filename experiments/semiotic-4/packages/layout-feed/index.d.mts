@@ -1,10 +1,10 @@
-export * from "./dist/marks.js"
-export * from "./dist/partition.js"
-import type { AnimationSpec, AnimationSource, AnimationFrame, AnimationMark, AnimationController, TransitionEnd } from "./dist/animation.js"
-import type { SemanticMeasure, SemanticScene } from "./dist/semantic.js"
-export type { SemanticScene } from "./dist/semantic.js"
-export type { AnimationSpec, AnimationFrame, AnimationMark, AnimationController, TransitionEnd } from "./dist/animation.js"
-export { paintAnimationOverlay } from "./dist/animation.js"
+export * from "@semiotic-experiment/host-core/core/marks.js"
+export * from "@semiotic-experiment/host-core/core/partition.js"
+import type { AnimationSpec, AnimationSource, AnimationFrame, AnimationMark, AnimationController, TransitionEnd } from "@semiotic-experiment/host-core/animation.js"
+import type { SemanticMeasure, SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
+export type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
+export type { AnimationSpec, AnimationFrame, AnimationMark, AnimationController, TransitionEnd } from "@semiotic-experiment/host-core/animation.js"
+export { paintAnimationOverlay } from "@semiotic-experiment/host-core/animation.js"
 export interface EngineOptions {
   source?: string | URL | WebAssembly.Module | BufferSource
 }

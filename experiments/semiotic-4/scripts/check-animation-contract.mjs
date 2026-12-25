@@ -143,9 +143,10 @@ for (const reduced of [false,true]) {
   assert.deepEqual([instant.status,instant.nextMs],["expired",null])
 }
 
-// Two independently published hosts must share one compile/fetch for the same asset.
-const browserHost = await import("../packages/browser/dist/animation.js")
-const staticHost = await import("../packages/static-host/dist/animation.js")
+// The hosts' shared package and the standalone animation package each ship the client.
+// A page that holds both must share one compile/fetch for the same asset.
+const sharedHosts = await import("../packages/host-core/dist/animation.js")
+const standalone = await import("../packages/animation/dist/animation.js")
 const realFetch = globalThis.fetch
 let fetches = 0
 let owners = []
@@ -154,9 +155,9 @@ try {
     fetches++
     return new Response(readFileSync("packages/animation/dist/semiotic_motion.wasm"), {headers:{"Content-Type":"application/wasm"}})
   }
-  owners = [browserHost,staticHost].map(host => host.attachAnimation(null,{changes:true},{paint(){}}))
+  owners = [sharedHosts,standalone].map(host => host.attachAnimation(null,{changes:true},{paint(){}}))
   await Promise.all(owners.map(owner => owner.ready))
-  assert.equal(fetches,1,"one compile for identical WASM in different host packages")
+  assert.equal(fetches,1,"one compile for identical WASM in different packages")
 } finally {
   globalThis.fetch = realFetch
   for (const owner of owners) owner.dispose()
@@ -311,7 +312,7 @@ plain.dispose()
 // same fault, which shows that the engine was not entered again.
 const { trappingPort } = await import("../packages/host-core/test/trapping-engine.mjs")
 const faults = []
-const halted = attachAnimation(null,{changes:true},{source:await WebAssembly.compile(trappingPort("motion",{traps:["motion_call"]})),paint(){},onError:error => faults.push(error)})
+const halted = attachAnimation(null,{changes:true},{source:await WebAssembly.compile(trappingPort("motion",{traps:["motion_call"],constants:{motion_close:0}})),paint(){},onError:error => faults.push(error)})
 await assert.rejects(halted.ready,{code:"engineFault",message:/^The animation engine stopped and cannot continue: /})
 halted.commit([{id:"a",x:1,y:1}])
 halted.commit([{id:"a",x:2,y:1}])
@@ -322,6 +323,7 @@ const stoppedEnds = []
 const active = attachAnimation(null, {transition:true}, {
   source: trappingPort("motion", {
     trapAfterFirst: "motion_call",
+    constants: { motion_close: 0 },
     reply: JSON.stringify({ transitions: [{ event: "start", entrance: true }], nextMs: null })
   }),
   paint() {},
@@ -338,4 +340,43 @@ assert.equal(active.transitioning, false)
 assert.deepEqual(await interrupted, { reason: "interrupted", entrance: true })
 active.dispose()
 assert.deepEqual(stoppedEnds, [{ reason: "interrupted", entrance: true }])
-console.log("Author schema, native and WASM admission, a stopped engine and ordinary network, physics, count and time chart animation verified.")
+// Charts that play one module share one instance of it. This module stops at its second call,
+// and it is the second chart that makes it. The first carries on in a fresh instance.
+const made = [], { Instance } = WebAssembly
+WebAssembly.Instance = new Proxy(Instance, { construct(target, given) { made.push(given[0]); return new target(...given) } })
+try {
+  const instances = module => made.filter(used => used === module).length
+  const still = JSON.stringify({ nextMs: null })
+  const twice = await WebAssembly.compile(trappingPort("motion", { trapAfterFirst: "motion_call", constants: { motion_close: 0 }, reply: still }))
+  const one = attachAnimation(null, { changes: true }, { source: twice, paint() {}, onError() {} })
+  await one.ready
+  const two = attachAnimation(null, { changes: true }, { source: twice, paint() {}, onError() {} })
+  await assert.rejects(two.ready, { code: "engineFault" })
+  assert.equal(instances(twice), 1)
+  one.commit([{ id: "a", x: 1, y: 1 }])
+  assert.equal(one.error, null)
+  assert.equal(instances(twice), 2)
+  two.commit([{ id: "a", x: 1, y: 1 }])
+  assert.equal(two.error.code, "engineFault")
+  one.dispose()
+  two.dispose()
+  // A chart whose marks were in an instance that stopped opens again where they came to rest.
+  // Here the instance stops as another chart leaves it.
+  const leaving = await WebAssembly.compile(trappingPort("motion", { traps: ["motion_close"], constants: { motion_call: 0 }, reply: still }))
+  const staying = attachAnimation(null, { changes: true }, { source: leaving, paint() {}, onError() {} })
+  const gone = attachAnimation(null, { changes: true }, { source: leaving, paint() {}, onError() {} })
+  await Promise.all([staying.ready, gone.ready])
+  staying.commit([{ id: "a", x: 1, y: 1 }])
+  gone.dispose()
+  assert.equal(instances(leaving), 1)
+  staying.commit([{ id: "a", x: 2, y: 1 }])
+  assert.equal(staying.error, null)
+  assert.equal(staying.lastTransfer.operation, "commit")
+  assert.equal(instances(leaving), 2)
+  staying.dispose()
+  // A module from before charts shared an instance would play every chart's marks as one.
+  const single = attachAnimation(null, { changes: true }, { source: trappingPort("motion", { constants: { motion_call: 0 } }), paint() {}, onError() {} })
+  await assert.rejects(single.ready, /Incompatible animation WASM/)
+  single.dispose()
+} finally { WebAssembly.Instance = Instance }
+console.log("Author schema, native and WASM admission, a stopped engine, a shared engine and ordinary network, physics, count and time chart animation verified.")

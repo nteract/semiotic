@@ -232,7 +232,7 @@ test("aggregate summaries distinguish occupied bins from retained observations",
   page.evidence.presentation.presentedRevision = 3
   assert.equal(verifyChartAnswer(lookup, page, "weekly"), false)
   page.evidence.presentation.presentedRevision = 1
-  assert.equal(overview.chart.labels.yLabel, "occupied bins")
+  assert.equal(overview.chart.axes.y.label, "occupied bins")
   page.evidence.observations.omitted = 11
   assert.equal(verifyChartAnswer(overview, page, "weekly"), false)
   assert.throws(() => answerChart(page, request({ kind: "table" })), /observation counts/)

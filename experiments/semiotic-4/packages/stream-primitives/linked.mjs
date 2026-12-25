@@ -6,23 +6,48 @@ function identity(scope, value) {
   return Object.freeze({ scope, id: value.id })
 }
 
+const isDate = value => typeof value === "object" && Object.prototype.toString.call(value) === "[object Date]"
+/** A finite number as it is, a valid Date as its epoch milliseconds, and anything else as NaN. */
+const ordinal = value => typeof value === "number" ? value : isDate(value) ? Number(value) : NaN
+
+// The members of each published list, read once. A Date in the list stays
+// mutable even when the list is frozen, so nothing reads it back from there.
+const members = new WeakMap()
+
+function membership(given) {
+  const plain = new Set(), times = new Set(), values = []
+  for (const value of given) {
+    const time = isDate(value) ? Number(value) : undefined
+    if (time === undefined ? !validId(value) : !Number.isFinite(time)) return null
+    const seen = time === undefined ? plain : times
+    if (seen.has(time ?? value)) continue
+    seen.add(time ?? value)
+    values.push(time === undefined ? value : new Date(time))
+  }
+  const clause = Object.freeze({ values: Object.freeze(values) })
+  members.set(clause, { plain, times })
+  return clause
+}
+
 function filterClause(value) {
   if (value === null) return null
   if (Array.isArray(value.values) && !("min" in value || "max" in value)) {
-    const values = [...new Set(value.values)]
-    if (values.every(validId)) return Object.freeze({ values: Object.freeze(values) })
-  } else if (!("values" in value) && Number.isFinite(value.min) && Number.isFinite(value.max) && value.min <= value.max) {
-    return Object.freeze({ min: value.min, max: value.max })
+    const clause = membership(value.values)
+    if (clause) return clause
+  } else if (!("values" in value)) {
+    const min = ordinal(value.min), max = ordinal(value.max)
+    if (Number.isFinite(min) && Number.isFinite(max) && min <= max) return Object.freeze({ min, max })
   }
   throw TypeError("Expected a list of source values or an inclusive finite range")
 }
 
+const sameSet = (a, b) => a.size === b.size && [...a].every(value => b.has(value))
+
 function sameClause(a, b) {
   if (!a || !b) return a === b
-  if (!a.values) return a.min === b.min && a.max === b.max
-  if (a.values.length !== b.values?.length) return false
-  const values = new Set(b.values)
-  return a.values.every(value => values.has(value))
+  if (!a.values || !b.values) return !a.values && !b.values && a.min === b.min && a.max === b.max
+  const left = members.get(a), right = members.get(b)
+  return sameSet(left.plain, right.plain) && sameSet(left.times, right.times)
 }
 
 function fields(value) {
@@ -69,10 +94,15 @@ function patchFields(previous, patch, read, equal) {
 function compile(filters) {
   const tests = Object.entries(filters).map(([name, clause]) => {
     if (clause.values) {
-      const values = new Set(clause.values)
-      return row => values.has(row[name])
+      const { plain, times } = members.get(clause)
+      return times.size
+        ? row => isDate(row[name]) ? times.has(Number(row[name])) : plain.has(row[name])
+        : row => plain.has(row[name])
     }
-    return row => Number.isFinite(row[name]) && row[name] >= clause.min && row[name] <= clause.max
+    return row => {
+      const at = ordinal(row[name])
+      return Number.isFinite(at) && at >= clause.min && at <= clause.max
+    }
   })
   return row => tests.every(test => test(row))
 }

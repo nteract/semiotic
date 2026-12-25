@@ -24,6 +24,9 @@ export function retainSeries(previous: readonly NamedSeries[], incoming: readonl
   })
 }
 
+const entryStyle = "display:inline-flex;max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;align-items:center;gap:.45em;padding:4px 8px;font:inherit;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent);border:2px solid transparent;border-radius:4px;cursor:pointer"
+const swatchStyle = "flex:none;width:.8em;height:.8em;box-sizing:border-box;border:1px solid currentColor"
+
 export interface LegendControls {
   focus?: ButtonFocus
   state(): { locked: readonly string[]; preview: string | undefined; hovered?: boolean }
@@ -153,10 +156,10 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
           button = doc.createElement("button")
           button.type = "button"
           button.value = label
-          button.style.cssText = "display:inline-flex;max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;align-items:center;gap:.45em;padding:4px 8px;font:inherit;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent);border:2px solid transparent;border-radius:4px;cursor:pointer"
+          button.style.cssText = entryStyle
           const swatch = doc.createElement("span")
           swatch.setAttribute("aria-hidden", "true")
-          swatch.style.cssText = "flex:none;width:.8em;height:.8em;box-sizing:border-box;border:1px solid currentColor"
+          swatch.style.cssText = swatchStyle
           button.append(swatch, label)
           // A redraw under a stationary pointer also fires pointerenter.
           // Wait for real motion, and let a click dismiss the preview until exit.
@@ -217,6 +220,98 @@ export function seriesLegend(plot: HTMLElement, title: string, repaint: () => vo
       locked.clear()
       indices.clear()
       dismissed = pointer = keyboard = preview = undefined
+      buttons.clear()
+      group.remove()
+    }
+  }
+}
+
+/**
+ * What a reader has taken out of a drawing, settled against the names there
+ * are now. A name that left the data is forgotten, and a drawing is never
+ * left with nothing in it: hiding the last series shows them all.
+ */
+export function settleHidden(hidden: Iterable<string>, names: readonly string[]) {
+  const there = new Set(names)
+  const kept = new Set<string>()
+  for (const name of hidden) if (there.has(name)) kept.add(name)
+  return kept.size < there.size ? kept : new Set<string>()
+}
+
+/**
+ * A category legend that takes series out of the drawing. The mount owns
+ * what is hidden and solves again without it. These buttons show that state
+ * and ask for a change: one label to turn, or nothing to show every series.
+ */
+export function seriesFilter(plot: HTMLElement, title: string, ask: (label?: string) => void) {
+  const doc = plot.ownerDocument
+  const group = doc.createElement("div")
+  group.setAttribute("role", "toolbar")
+  group.setAttribute("aria-label", "Show or hide a series in " + title)
+  group.setAttribute("aria-description", "Enter or Space shows or hides a series. Escape shows every series.")
+  const roving = rovingMarks(group, "button", "value")
+  group.style.cssText = "display:flex;flex-wrap:wrap;gap:4px;margin-block:4px"
+  const buttons = new Map<string, HTMLButtonElement>()
+  let hiding = false
+
+  group.onkeydown = event => {
+    const intent = navigationIntent(event)
+    if (!intent) return
+    if (intent.kind === "dismiss") {
+      if (!hiding) return
+      event.preventDefault()
+      ask()
+    } else if (roving.move(intent, doc.activeElement)) event.preventDefault()
+  }
+  return {
+    element: group,
+    update(series: readonly NamedSeries[], color: (index: number, fallback: string) => string, hidden: ReadonlySet<string>) {
+      const names = new Set(series.map(s => s.label))
+      hiding = series.some(s => hidden.has(s.label))
+      const focused = doc.activeElement
+      const hadFocus = group.contains(focused)
+      for (const [name, button] of buttons) {
+        if (names.has(name)) continue
+        button.onclick = null
+        button.remove()
+        buttons.delete(name)
+      }
+      series.forEach(({ label, fill }, i) => {
+        let button = buttons.get(label)
+        if (!button) {
+          button = doc.createElement("button")
+          button.type = "button"
+          button.value = label
+          button.style.cssText = entryStyle
+          const swatch = doc.createElement("span")
+          swatch.setAttribute("aria-hidden", "true")
+          swatch.style.cssText = swatchStyle
+          const name = doc.createElement("span")
+          name.textContent = label
+          button.append(swatch, name)
+          button.onclick = () => ask(label)
+          buttons.set(label, button)
+        }
+        // A hidden series keeps its place and its name. Its swatch is hollow
+        // and its name is struck through, so the state does not rest on color.
+        const shown = !hidden.has(label)
+        button.setAttribute("aria-pressed", String(shown))
+        const swatch = button.firstElementChild as HTMLElement, name = button.lastElementChild as HTMLElement
+        swatch.style.backgroundColor = shown ? color(i, fill) : "transparent"
+        name.style.textDecorationLine = shown ? "none" : "line-through"
+        if (group.children[i] !== button) group.insertBefore(button, group.children[i] ?? null)
+      })
+      group.style.display = series.length ? "flex" : "none"
+      roving.refresh()
+      if (!hadFocus || focused === doc.activeElement) return
+      // Reordering can take focus from a button that is still there. A button that left hands it on.
+      const next = focused instanceof doc.defaultView!.HTMLElement && group.contains(focused) ? focused : group.firstElementChild ?? plot
+      if (next instanceof doc.defaultView!.HTMLElement) next.focus({ preventScroll: true })
+    },
+    dispose() {
+      roving.dispose()
+      group.onkeydown = null
+      for (const button of buttons.values()) button.onclick = null
       buttons.clear()
       group.remove()
     }

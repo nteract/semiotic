@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest"
-import networkFamilies from "../../../experiments/semiotic-4/fixtures/network-author/families.json"
-import networkFlows from "../../../experiments/semiotic-4/fixtures/network-author/flows.json"
 import physicsCases from "../../../experiments/semiotic-4/fixtures/physics/review.json"
 import { nativeCharts, styledNativeCharts } from "../../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
 import { fromV3Chart } from "../../../experiments/semiotic-4/packages/dashboard/migrate/v3-profile.ts"
@@ -26,50 +24,50 @@ describe("chart report", () => {
       ["RealtimeSwarmChart", "scatter"], ["TemporalHistogram", "histogram"],
       ["RealtimeLineChart", "line"], ["ParallelCoordinatesRecipe", "parallel-coordinates"],
       ["RealtimeHistogram", "histogram"], ["RealtimeHeatmap", "heatmap"], ["RealtimeWaterfallChart", "waterfall"],
-      ["MinimapChart", "minimap"], ["CalendarHeatmapRecipe", "calendar-heatmap"], ["RidgelinePlot", "ridgeline"]
+      ["MinimapChart", "plot"], ["CalendarHeatmapRecipe", "plot"], ["RidgelinePlot", "violin"]
     ]) {
       expect(reportRows(charts, checks, new URLSearchParams({ q: name }))).toEqual([chart(id)])
     }
-    for (const id of ["calendar-heatmap", "minimap", "ridgeline", "big-number"]) {
+    for (const id of ["big-number"]) {
       expect(chart(id).surface).toBe("V3 only")
       expect(ratings(id)["consumer-read-react"].state).toBe("gap")
     }
   })
   it("counts browser destinations separately from migration work for each tool", () => {
     expect(report.migration).toEqual({
-      tools: 65, browserTools: 50, browserViews: 44, conversions: 5, requests: 45, layouts: 10, retained: 5
+      tools: 65, browserTools: 52, browserViews: 45, conversions: 5, requests: 47, prepared: 12, retained: 1
     })
     for (const c of charts) {
       expect(c.migrations.map(r => r.name)).toEqual(c.v3Names)
       for (const route of c.migrations) {
         if (route.action === "request") expect(route.api).toBe(c.mount)
-        if (route.action === "layout") expect(c.surface).toBe("Headless")
+        if (route.action === "prepare") expect(c.surface).toBe(route.api === "settledView" ? "Headless" : "Mounted")
         if (route.action === "retain") expect(route).not.toHaveProperty("api")
       }
     }
     const routes = charts.flatMap(c => c.migrations)
-    expect(routes.filter(r => r.action === "retain").map(r => r.name).sort()).toEqual([
-      "BigNumber", "CalendarHeatmapRecipe", "FlowCircuitChart", "MinimapChart", "RidgelinePlot"
+    expect(routes.filter(r => r.action === "retain").map(r => r.name).sort()).toEqual(["FlowCircuitChart"])
+    // Three v3 tools are prepared for the plot. The value's own profile stays a comparison peer.
+    expect(chart("plot").migrations.map(r => [r.name, r.api]).sort()).toEqual([
+      ["BigNumber", "valueView"], ["CalendarHeatmapRecipe", "calendarView"], ["MinimapChart", "rangeView"]
     ])
+    expect(charts.some(c => c.id === "minimap")).toBe(false)
+    expect(chart("big-number").migrations).toEqual([])
     expect(chart("FlowCircuitChart").surface).toBe("Headless")
-    expect(chart("process").migrations[0].api).toBe("createNetworkChart")
-    expect(chart("CollisionSwarmChart").migrations[0].api).toBe("createPhysicsChart")
+    expect(chart("process").migrations[0].api).toBe("mountProcess")
+    expect(chart("CollisionSwarmChart").migrations[0].api).toBe("settledView")
     expect(chart("swarm").migrations[0].api).toBe("mountSwarm")
     expect(chart("scatter").migrations.find(r => r.name === "RealtimeSwarmChart")).toMatchObject({
       action: "request", api: "mountScatterplot", module: "@semiotic/scatter-host"
     })
     expect(chart("histogram").migrations.map(r => r.api)).toEqual(Array(3).fill("mountHistogram"))
   })
-  it("only recommends layout recipes exercised by the stream-family checks", () => {
-    const network = [...networkFamilies, ...networkFlows].map(c => c.input.kind)
+  it("only recommends still views of the recipes whose projection they are compared with", () => {
     const physics = physicsCases.map(c => c.source.recipe.chart)
     for (const c of charts) {
-      for (const route of c.migrations.filter(r => r.action === "layout")) {
-        if (route.api === "createNetworkChart") expect(network).toContain(c.id)
-        else {
-          expect(route.api).toBe("createPhysicsChart")
-          expect(physics).toContain(route.name)
-        }
+      for (const route of c.migrations.filter(r => r.api === "settledView")) {
+        expect(route.action).toBe("prepare")
+        expect(physics).toContain(route.name)
       }
     }
   })
@@ -103,7 +101,7 @@ describe("chart report", () => {
     expect(group.checks).toHaveLength(group.runtimes.length * group.measures.length)
     const met = (check, runtime) => charts.filter(c => c.outcomes["consumer-" + check + "-" + runtime].state === "met")
     for (const name of ["javascript", "react", "vue", "angular"]) {
-      expect(met("read", name)).toHaveLength(54)
+      expect(met("read", name)).toHaveLength(55)
       expect(met("keys", name)).toEqual(met("read", name))
       expect(met("push", name)).toHaveLength(8)
       expect(met("cue", name).map(c => c.id).sort()).toEqual(["connected-scatterplot", "line"])
@@ -143,7 +141,7 @@ describe("chart report", () => {
   })
   it("counts retained samples, leaves and journeys independently of explicit application mappings", () => {
     const retained = charts.filter(c => c.outcomes.contributors.state === "met")
-    expect(retained).toHaveLength(53)
+    expect(retained).toHaveLength(54)
     expect(retained.map(c => c.id)).toEqual(charts.filter(c => c.mount && c.id !== "tile-map").map(c => c.id))
     expect(ratings("tile-map").contributors.state).toBe("limited")
     for (const id of ["scatter", "waterfall"]) expect(ratings(id).contributors.note).toContain("idField")
@@ -152,7 +150,7 @@ describe("chart report", () => {
     for (const id of ["box", "dot", "swarm", "violin"]) expect(ratings(id).contributors.note).toContain("unique across groups")
     for (const id of ["tree", "circlepack", "orbit", "treemap"]) expect(ratings(id).contributors.note).toContain("leaves")
     expect(ratings("motif-braid").contributors.note).toContain("trajectories")
-    for (const id of ["sankey", "chord"]) {
+    for (const id of ["sankey", "chord", "process"]) {
       expect(ratings(id).contributors).toMatchObject({ state: "met", note: expect.stringContaining("incident transfer IDs") })
     }
   })
@@ -165,7 +163,7 @@ describe("chart report", () => {
   })
   it("covers every interactive mount while keeping the limits of each renderer visible", () => {
     const mounted = charts.filter(c => c.surface === "Mounted")
-    expect(mounted).toHaveLength(54)
+    expect(mounted).toHaveLength(55)
     expect(ratings("scatter").geometry.state).toBe("limited")
     expect(chart("network").migrations[0]).toMatchObject({ name: "ForceDirectedGraph", api: "mountNetwork" })
     for (const id of ["network", "plot"]) {
@@ -229,8 +227,11 @@ describe("chart report", () => {
     for (const id of network) expect(ratings(id).server.note).toBe("semiotic4-network svg")
     for (const id of ["force", "process"]) {
       expect(ratings(id).artifact.note).toMatch(/headless/)
-      expect(ratings(id).canvas.state).toBe("gap")
+      expect(ratings(id).canvas.state).toBe(id === "force" ? "gap" : "met")
     }
+    // The mounted table and the native table answer different questions about a process.
+    expect(ratings("process")["consumer-match-javascript"].state).toBe("gap")
+    expect(ratings("process")["consumer-match-python"].state).toBe("met")
     expect(passing("emit")).toEqual(["bar", "line", "scatter"])
     expect(charts.filter(c => c.nativeSource).map(c => c.id).sort()).toEqual(native)
     for (const id of native) {

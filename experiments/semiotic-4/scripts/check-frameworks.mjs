@@ -140,7 +140,7 @@ async function checkBrowser(browser, kind, url) {
 const work = await realpath(await mkdtemp(join(tmpdir(), "semiotic4-frameworks-")))
 let browser
 try {
-  const declarationsTarball = await packStaticDeclarations(experiment, work)
+  const declarationsTarball = await packStaticDeclarations(experiment, work, tarball)
   browser = await chromium.launch()
   for (const kind of ["react", "vue", "angular"]) {
     const { app, adapterTarball } = await buildFrameworkConsumer(kind, experiment, work, tarball, { declarationsTarball })

@@ -8,7 +8,7 @@ import "./choice.css"
 const plots = {
   histogram: {
     data: days, xField: "rides", idField: "id", x: { start: 50, step: 50, bins: 5 },
-    title: "Days by trip count", labels: { xLabel: "Trips", yLabel: "Days" }, capacity: days.length
+    title: "Days by trip count", axes: { x: { label: "Trips" }, y: { label: "Days" } }, capacity: days.length
   }
 }
 for (const chart of ["scatter", "connected-scatterplot", "line"]) {
@@ -16,10 +16,9 @@ for (const chart of ["scatter", "connected-scatterplot", "line"]) {
   plots[chart] = {
     data: days.map(d => ({ id: d.id, x: line ? d.day : d.temperature, y: d.rides })),
     animation: false,
-    labels: {
-      title: line ? "Daily bike trips" : "Temperature and bike trips",
-      xLabel: line ? "Day" : "Temperature (°C)", yLabel: "Trips", seriesLabel: "Days"
-    }
+    title: line ? "Daily bike trips" : "Temperature and bike trips",
+    axes: { x: { label: line ? "Day" : "Temperature (°C)" }, y: { label: "Trips" } },
+    ...(chart !== "connected-scatterplot" && { seriesLabel: "Days" })
   }
 }
 const findings = {

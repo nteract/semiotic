@@ -1,6 +1,6 @@
-import type { SemanticEvidence, SemanticScene } from "./dist/semantic.js"
+import type { SemanticEvidence, SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { TreemapNode } from "./treemap-view.mjs"
-import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
 export type TreeLayout = "tree" | "cluster"
 export interface TreeRequest extends ChartFrameRequest {
@@ -12,7 +12,7 @@ export interface TreeRequest extends ChartFrameRequest {
   plot?: { width: number; height: number }
   nodes?: TreemapNode[]
   data?: TreemapNode | TreemapNode[]
-  title?: string
+  title?: TitleRequest
   description?: string
   animation?: false
   layout?: TreeLayout

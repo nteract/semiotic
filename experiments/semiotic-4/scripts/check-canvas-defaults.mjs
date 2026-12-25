@@ -37,7 +37,7 @@ await withPackedBrowser(
         const entries = {
           line: [
             host.mountChart,
-            { version: 3, chart: "line", plot, rows: points },
+            { version: 4, chart: "line", plot, rows: points },
             { id: "later", x: 3, y: 2 }
           ],
           regions: [
@@ -55,12 +55,12 @@ await withPackedBrowser(
           ],
           bar: [
             host.mountChart,
-            { version: 3, chart: "bar", plot, rows: bars },
+            { version: 4, chart: "bar", plot, rows: bars },
             { id: "later", category: "New", value: 7 }
           ],
           horizontal: [
             host.mountChart,
-            { version: 3, chart: "bar", plot, rows: bars, orientation: "horizontal", sort: "value-asc" },
+            { version: 4, chart: "bar", plot, rows: bars, orientation: "horizontal", sort: "value-asc" },
             { id: "later", category: "New", value: -7 }
           ],
           histogram: [
@@ -94,6 +94,19 @@ await withPackedBrowser(
           ],
           treemap: [feeds.mountTreemap, { nodes: tree }, { id: "c", parent: "root", value: 2 }]
         }
+        // On a fresh page no headless owner has loaded the exported painter.
+        for (const kind of ["histogram", "heatmap", "waterfall", "treemap"]) {
+          const [mount, request] = entries[kind]
+          const overlay = document.createElementNS("http://www.w3.org/2000/svg", "g")
+          const chart = await mount(document.querySelector("main"), request, {
+            renderer: kind === "heatmap" ? "svg" : "canvas",
+            animation: { changes: true },
+            onAnimation: frame => feeds.paintAnimationOverlay(overlay, frame)
+          })
+          await chart.animation.ready
+          if (!overlay.querySelector("[data-animation-overlay]")) throw Error(kind + " did not paint its first frame")
+          chart.dispose()
+        }
         window.openPair = async (kind) => {
           const [mount, request, row] = entries[kind]
           const normal = await mount(document.querySelector("main"), request, { animation: false })
@@ -109,7 +122,7 @@ await withPackedBrowser(
             ref.dispose()
           }
           window.toggle = (enabled) =>
-            kind === "heatmap" ? normal.setShowValues(enabled) : normal.setConnectors(enabled)
+            normal.update(kind === "heatmap" ? { showValues: enabled } : { connectors: enabled })
         }
         window.readPixels = () => document.querySelector("main canvas").toDataURL()
       },
@@ -280,11 +293,11 @@ await withPackedBrowser(
         }
       }
       if (["waterfall", "heatmap"].includes(kind)) {
-        const [plain, withInk, again] = await page.evaluate(() => {
+        const [plain, withInk, again] = await page.evaluate(async () => {
           const a = readPixels()
-          toggle(true)
+          await toggle(true)
           const b = readPixels()
-          toggle(false)
+          await toggle(false)
           return [a, b, readPixels()]
         })
         assert.ok(plain !== withInk, kind + " optional ink appears")
@@ -300,8 +313,8 @@ await withPackedBrowser(
     await page.evaluate(async () => {
       const { mountChart } = await import("@semiotic-experiment/static-host")
       const request = {
-        version: 3, chart: "line", plot: { width: 320, height: 160 }, animation: false,
-        labels: { yLabel: "Y" },
+        version: 4, chart: "line", plot: { width: 320, height: 160 }, animation: false,
+        axes: { y: { label: "Y" } },
         theme: { version: 1, marks: { line: { pointRadius: 32 } }, colors: { primary: "#1058c8", text: "#c82051" } },
         rows: [{ id: "high", x: 0, y: 4 }, { id: "low", x: 2, y: 1 }],
         annotations: [
@@ -376,7 +389,7 @@ await withPackedBrowser(
           kind === "bar"
             ? (await import("@semiotic-experiment/static-host")).mountChart(
                 root,
-                { chart: "bar", version: 3, plot, data: rows },
+                { chart: "bar", version: 4, plot, data: rows },
                 opts
               )
             : await (

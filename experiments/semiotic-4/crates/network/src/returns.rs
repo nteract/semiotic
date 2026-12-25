@@ -319,7 +319,9 @@ impl ReturnRouting {
             .collect();
         // Stable IDs break ties even when an author changes input edge order.
         let mut ranked: Vec<usize> = (0..edges.len()).collect();
-        ranked.sort_by_key(|&i| (std::cmp::Reverse(edges[i].value), &edges[i].id));
+        crate::sort_by_key(&mut ranked, |&i| {
+            (std::cmp::Reverse(edges[i].value), &edges[i].id)
+        });
         let full = ranked
             .iter()
             .take(limit)
@@ -339,7 +341,9 @@ impl ReturnRouting {
         }
         // Reserve pinned full paths first, since later links must respect them.
         // Faded links have no horizontal span to reserve.
-        ranked.sort_by_key(|&i| (links[i].mark.mode == Mode::Fade, links[i].pinned.is_none()));
+        crate::sort_by_key(&mut ranked, |&i| {
+            (links[i].mark.mode == Mode::Fade, links[i].pinned.is_none())
+        });
         let column_sizes: Vec<_> = graph.blocks.iter().map(Vec::len).collect();
         Ok(Self {
             max_rows: *column_sizes.iter().max().unwrap(),
@@ -563,7 +567,7 @@ fn pack(returns: &mut [Return], side: Side, gap: u32) -> (Vec<Track>, Witness) {
     let mut ids: Vec<usize> = (0..returns.len())
         .filter(|&i| returns[i].side == side && returns[i].mode == Mode::Full)
         .collect();
-    ids.sort_by_key(|&i| {
+    crate::sort_by_key(&mut ids, |&i| {
         (
             returns[i].start_column,
             returns[i].end_column,

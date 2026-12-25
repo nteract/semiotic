@@ -62,9 +62,9 @@ if (row) {
 }
 ```
 
-Inspect `view.intent` for the fixed choices the view reports. Call `view.setTheme(theme, styleRules)` to change the look without replacing the record frame. The callout scrolls and scales with the SVG. A committed data change clears it and the chart refuses answers to an older revision. Use [layout checkpoints](temporal-stability.md) to measure changes in group positions.
+Inspect `view.intent` for the fixed choices the view reports. Call `view.update({ theme, styleRules })` to change the look without replacing the record frame. The callout scrolls and scales with the SVG. A committed data change clears it and the chart refuses answers to an older revision. Use [layout checkpoints](temporal-stability.md) to measure changes in group positions.
 
-For exact coverage, pass each handle to [the continuity reader](continuity.md). The retained `contributorFrame()` joins each drawn mark to its members at the same revision. The existing scatterplot matrix now supplies that join too. Use the same namespace and generation for views of one source. Keep a pin before reading the next view. The Rust query distinguishes absent records, covered records and those only inside mixed marks. A record can have multiple marks, so adding up highlights overcounts people.
+For exact coverage, pass each handle to [the continuity reader](continuity.md). The retained `contributorFrame()` joins each drawn mark to its members at the same revision. The scatterplot matrix supplies that join too, with one mark for each row in each plot. Use the same namespace and generation for views of one source. Keep a pin before reading the next view. The Rust query distinguishes absent records, covered records and those only inside mixed marks. A record can have multiple marks, so adding up highlights overcounts people.
 
 ## Intersections
 
@@ -72,7 +72,7 @@ For exact coverage, pass each handle to [the continuity reader](continuity.md). 
 
 ## Parallel coordinates
 
-`mountParallelCoordinates` and `ParallelCoordinates` use two to twelve ordered `dimensions` such as `[{ name: "Hours", domain: [0, 10] }, { name: "Pieces", domain: [0, 25] }]`. A row supplies `values: [3, 7]`. Each axis keeps its domain. Measurements outside the domain, nonfinite values and missing axes fail the batch. A segment connects two properties of one record. Compare values within an axis.
+`mountParallelCoordinates` and `ParallelCoordinates` use two to twelve ordered `dimensions` such as `[{ name: "Hours", domain: [0, 10] }, { name: "Pieces", domain: [0, 25] }]`. A row supplies `values: [3, 7]`. Each axis keeps its domain. Measurements outside the domain, nonfinite values and missing axes fail the batch. A segment connects two properties of one record. Compare values within an axis. `axes: { y: { brush: true } }` in the request gives every measure a [brush](interaction.md#brushing-a-chart) of its own, reported in `state().brushed` under the measure's name. Each measure has its own units, so a first span is set with `view.brush({ Hours: [2, 6] })` and not in the request. `axes: { x: { brush: true } }` on `mountIntersections` brushes its counts. A record view draws its axes from its records and refuses any other axis member.
 
 ## Trajectories
 

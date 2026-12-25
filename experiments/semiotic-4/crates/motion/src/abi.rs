@@ -1,9 +1,11 @@
 use crate::{Motion, MAX_INPUT_BYTES};
 use std::cell::RefCell;
 
+/// The charts on a page share one instance. Each chart's motion is kept at
+/// its handle. A host that plays one chart leaves the handle zero.
 #[derive(Default)]
 struct Host {
-    motion: Motion,
+    motions: Vec<Option<Motion>>,
     input: Vec<u8>,
     output: Vec<u8>,
 }
@@ -22,11 +24,13 @@ pub extern "C" fn motion_input(len: u32) -> *mut u8 {
     })
 }
 #[no_mangle]
-pub extern "C" fn motion_call() -> u32 {
+pub extern "C" fn motion_call(handle: u32) -> u32 {
     HOST.with_borrow_mut(|host| {
         // The host has read the last reply. Free it before the next is built.
         host.output = Vec::new();
-        let result = host.motion.command(&host.input);
+        let Host { motions, input, .. } = host;
+        let result = semiotic_chart_core::seat(motions, handle)
+            .and_then(|motion| motion.get_or_insert_with(Motion::default).command(input));
         semiotic_chart_core::release_input(&mut host.input);
         match result {
             Ok(frame) => {
@@ -39,6 +43,11 @@ pub extern "C" fn motion_call() -> u32 {
             }
         }
     })
+}
+/// Let go of the motion chart `handle` played. The handle can be used again.
+#[no_mangle]
+pub extern "C" fn motion_close(handle: u32) {
+    HOST.with_borrow_mut(|host| semiotic_chart_core::vacate(&mut host.motions, handle))
 }
 #[no_mangle]
 pub extern "C" fn motion_output_ptr() -> *const u8 {

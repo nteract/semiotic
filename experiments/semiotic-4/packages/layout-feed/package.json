@@ -6,15 +6,16 @@
   "license": "Apache-2.0",
   "description": "Retained Rust owners for network, physics, histogram, heatmap and waterfall charts",
   "files": ["*.mjs", "*.d.mts", "dist"],
+  "sideEffects": false,
+  "dependencies": { "@semiotic-experiment/host-core": "0.0.0-experiment" },
   "exports": {
-    "./animation.schema.json": "./dist/animation.schema.json",
-    "./motion.wasm": "./dist/semiotic_motion.wasm",
     ".": { "types": "./index.d.mts", "import": "./index.mjs" },
     "./transaction": { "types": "./transaction.d.mts", "import": "./transaction.mjs" },
     "./framework": { "types": "./framework.d.mts", "import": "./framework.mjs" },
     "./time": { "types": "./time.d.mts", "import": "./time.mjs" },
     "./solvers": { "types": "./solvers.d.mts", "import": "./solvers.mjs" },
-    "./counts": { "types": "./count.d.mts", "import": "./count.mjs" }
+    "./counts": { "types": "./count.d.mts", "import": "./count.mjs" },
+    "./linked": { "types": "./linked.d.mts", "import": "./linked.mjs" }
   },
   "scripts": { "build": "node ../../scripts/build-chart-feeds.mjs" }
 }

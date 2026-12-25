@@ -7,8 +7,10 @@
   "files": [
     "dist"
   ],
+  "dependencies": {
+    "@semiotic/host-core": "4.0.0-preview.1"
+  },
   "exports": {
-    "./motion.wasm": "./dist/semiotic_motion.wasm",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"

@@ -404,6 +404,110 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.match(disposed.scene, /disposed/)
   assert.equal(disposed.canvas, false)
   assert.equal(disposed.keep, true)
+
+  // Categories color the points, name a legend and dim from it. They never move a point.
+  {
+    const request = { plot: { width: 240, height: 160 }, data: { rows: [
+      { id: "one", x: -1, y: -1, category: "East" }, { id: "two", x: 1, y: 1, category: "West" }, { id: "three", x: 2, y: 2, category: "West" }] } }
+    const seen = await page.evaluate(async request => {
+      const { mountQuadrant: mount } = await import("@semiotic-experiment/chart-feeds")
+      const host = document.querySelector("main")
+      window.chart = await mount(host, { ...request, title: "Regions", legend: { interaction: "highlight" } })
+      window.ink = id => {
+        const canvas = host.querySelector("canvas"), shot = window.chart.snapshot()
+        const mark = shot.marks.find(mark => mark.id === id || mark.sourceId === id)
+        return [...canvas.getContext("2d").getImageData(Math.min(canvas.width - 1, Math.round(mark.x / shot.width * canvas.width)),
+          Math.min(canvas.height - 1, Math.round(mark.y / shot.height * canvas.height)), 1, 1).data]
+      }
+      const plain = await mount(document.querySelector("aside"), { ...request,
+        data: { ...request.data, rows: request.data.rows.map(({ category, ...row }) => row) } })
+      const places = shot => shot.marks.map(mark => [mark.id, mark.x, mark.y, mark.radius])
+      const same = JSON.stringify(places(plain.snapshot())) === JSON.stringify(places(window.chart.snapshot()))
+      plain.dispose()
+      let mixed
+      try { window.chart.push([request.data.rows[0], { ...request.data.rows[1], category: undefined }]) } catch (error) { mixed = error.message }
+      return { same, mixed, one: window.ink("one"), two: window.ink("two"),
+        headers: [...host.querySelectorAll("thead th")].map(cell => cell.textContent) }
+    }, request)
+    assert.equal(seen.same, true)
+    assert.equal(seen.mixed, "expected a category on every point or on none")
+    near(seen.one, [38, 117, 130, 255], "first category")
+    near(seen.two, [166, 83, 37, 255], "second category")
+    assert.equal(seen.headers.at(-1), "Category")
+    const keys = page.locator('main [role="toolbar"] button')
+    assert.deepEqual(await keys.allTextContents(), ["East", "West"])
+    await keys.first().hover()
+    const dimmed = await page.evaluate(() => [window.ink("one"), window.ink("two")])
+    near(dimmed[0], seen.one, "the chosen category keeps its color")
+    assert.ok(dimmed[1][3] < 200, "the other category steps back: " + dimmed[1])
+    const box = await page.locator("main canvas").boundingBox()
+    const at = await page.evaluate(() => { const s = window.chart.snapshot(), m = s.marks.find(m => m.id === "two" || m.sourceId === "two"); return [m.x / s.width, m.y / s.height] })
+    await page.mouse.move(box.x + at[0] * box.width, box.y + at[1] * box.height)
+    const words = page.locator("main").getByRole("tooltip")
+    await words.waitFor()
+    assert.match(await words.innerText(), / · West$/)
+    // The first category leaves. The survivor keeps its color, and without categories the key goes too.
+    const later = await page.evaluate(rows => {
+      window.chart.push(rows.map(row => ({ ...row, category: "West" })))
+      const kept = window.ink("two")
+      window.chart.push(rows.map(({ category, ...row }) => row))
+      const bar = document.querySelector('main [role="toolbar"]')
+      const result = { kept, plain: window.ink("two"), shown: getComputedStyle(bar).display }
+      window.chart.dispose()
+      return result
+    }, request.data.rows)
+    near(later.kept, seen.two, "a surviving category keeps its color")
+    near(later.plain, [38, 117, 130, 255], "points without categories share one color")
+    assert.equal(later.shown, "none")
+  }
+
+  // A region's name is drawn in its corner when it fits, and read with every point in it.
+  {
+    const seen = await page.evaluate(async () => {
+      const { mountQuadrant } = await import("@semiotic-experiment/chart-feeds")
+      const host = document.querySelector("main")
+      const data = { threshold: [0, 0], rows: [{ id: "one", x: -1, y: -1 }, { id: "two", x: 0, y: 0 }, { id: "three", x: 1, y: 1 }] }
+      const chart = window.chart = await mountQuadrant(host, { plot: { width: 240, height: 160 }, title: "Named", data })
+      const canvas = host.querySelector("canvas")
+      const pixels = (x, y, w, h) => {
+        const data = canvas.getContext("2d").getImageData(x * 2, y * 2, w * 2, h * 2).data
+        const seen = new Set()
+        for (let i = 0; i < data.length; i += 4) seen.add(data.slice(i, i + 4).join())
+        return seen.size
+      }
+      const corners = () => [pixels(4, 4, 60, 16), pixels(170, 4, 60, 16), pixels(4, 140, 60, 16), pixels(170, 140, 60, 16)].map(count => count > 1)
+      const line = () => pixels(110, 30, 20, 1) > 2
+      const before = [corners(), line()]
+      const labels = { topLeft: "Watch", topRight: "Lead", bottomRight: "A name with far more words than its corner holds" }
+      chart.push({ rows: data.rows, quadrants: labels, centerLines: true })
+      const named = [corners(), line()]
+      // A plain push keeps what the data said of the regions. A reset does not.
+      chart.push(data.rows)
+      const kept = [corners(), line(), chart.snapshot().quadrants]
+      const rows = [...host.querySelectorAll("tbody tr")].map(row => row.lastElementChild.textContent)
+      const refusals = [{ middle: "A" }, { topLeft: 3 }, { topLeft: " " }].map(quadrants => {
+        try { chart.push({ rows: data.rows, quadrants }) } catch (error) { return error.message }
+      })
+      return { before, named, kept, rows, refusals }
+    })
+    assert.deepEqual(seen.before, [[false, false, false, false], false])
+    assert.deepEqual(seen.named, [[true, true, false, false], true])
+    assert.deepEqual(seen.kept.slice(0, 2), seen.named)
+    assert.equal(seen.kept[2].topRight, "Lead")
+    assert.deepEqual(seen.rows, ["", "Lead", "Lead"], "a value on the threshold belongs to the right and the top")
+    assert.deepEqual(seen.refusals, ["Unknown quadrant label middle", "Expected quadrants.topLeft to be a string",
+      "expected nonempty quadrant labels of at most 256 bytes"])
+    await page.getByRole("group", { name: "Named" }).focus()
+    await page.keyboard.press("End")
+    assert.equal(await page.locator("main").getByRole("tooltip").innerText(), "three · 1, 1 · Lead")
+    const cleared = await page.evaluate(() => {
+      const shot = window.chart.reset({ rows: [] })
+      window.chart.dispose()
+      return shot
+    })
+    assert.equal(cleared.quadrants, undefined)
+    assert.equal(cleared.centerLines, undefined)
+  }
   // Each module is fetched once: the solver, and the furniture view that places the axes.
   assert.deepEqual(wasmRequests.map(request => request.file.split("/").pop()).sort(), ["chart-solvers.wasm", "rect-view.wasm"])
   console.log(browserEngine + " painted the quadrant split at x=60, read d's source coordinates 1 and 1, kept rejected pushes, and checked hover, resize, keys and dismissal.")

@@ -1,23 +1,30 @@
-import { chartObservations } from "./dist/observations.js"
+import { chartObservations } from "@semiotic-experiment/host-core/core/observations.js"
 import { chartAnswers } from "./chart-answers.mjs"
-import { readAxes, readLabels, readTicks } from "./chart-frame.mjs"
+import { readAxes, readLegend, requestBrushes, updateInPlace } from "./chart-frame.mjs"
 
 /**
  * What a rect presentation opens with besides its chart: the request's
- * `axes`, `legend` and `labels`, checked, with only what differs from a
- * chart that was given none. The engine decides the margins they need.
+ * `axes` and `legend`, checked, with only what differs from a chart that was
+ * given none. The engine decides the margins they need. `asked` holds what
+ * the mount itself answers: the brush each axis asked for and its label.
  */
-export function rectFurniture({ axes, legend, labels }) {
+export function rectFurniture({ axes, legend }, scaled = false) {
   const drawn = readAxes(axes)
-  if (Object.keys(readTicks(axes)).length) throw TypeError("A chart whose ticks stand at its bins takes no ticks")
-  if (legend !== undefined && typeof legend !== "boolean") throw TypeError("Expected legend to be a boolean")
-  const { xLabel, yLabel, y2Label } = readLabels(labels)
-  if (y2Label !== undefined) throw TypeError("A chart with one value axis takes no y2Label")
+  if (Object.keys(drawn.ticks).length) throw TypeError("A chart whose ticks stand at its bins takes no ticks")
+  if (Object.keys(drawn.extents).length) throw TypeError("This chart sets the limits of its own axes")
+  const key = readLegend(legend)
+  if (key.interaction !== undefined) throw TypeError("This chart's legend takes no interaction")
+  const { x: xLabel, y: yLabel } = drawn.labels
+  if (drawn.labels.y2 !== undefined || drawn.brushes.y2) throw TypeError("A chart with one value axis has no y2 axis")
   return {
-    ...(legend === false && { legend }),
-    ...(!(drawn.x && drawn.y) && { axes: drawn }),
-    ...((xLabel !== undefined || yLabel !== undefined) && {
-      labels: { ...(xLabel !== undefined && { xLabel }), ...(yLabel !== undefined && { yLabel }) } })
+    furniture: {
+      // A heatmap has no legend unless it is asked for one. Then it lists its color scale.
+      ...((key.shown === false || (key.shown === true && scaled)) && { legend: key.shown }),
+      ...(!(drawn.x && drawn.y) && { axes: { x: drawn.x, y: drawn.y } }),
+      ...((xLabel !== undefined || yLabel !== undefined) && {
+        labels: { ...(xLabel !== undefined && { xLabel }), ...(yLabel !== undefined && { yLabel }) } })
+    },
+    asked: { brushes: drawn.brushes, labels: drawn.labels }
   }
 }
 
@@ -65,13 +72,25 @@ export function rectObservations({ tooltip, onChange, annotations }) {
  * The part of a handle a rect chart shares with every other mount, and the
  * bookkeeping of a change of data. `revision` reads the source revision the
  * chart is drawing, and `restyle(theme, styleRules)` repaints it in a new
- * look and resolves with the theme's diagnostics.
+ * look and resolves with the theme's diagnostics. `own` holds the look the
+ * chart was mounted with, what its axes asked for (`asked`, from
+ * `rectFurniture`), `ground()` for what a brush is drawn on, the mount's
+ * `format`, and a function for each setting it can change in place.
  */
-export function rectMembers(view, observations, revision, restyle, setting) {
-  let generation = 0, geometryRevision = 0
+export function rectMembers(view, observations, revision, restyle, setting, own = {}) {
+  let generation = 0, geometryRevision = 0, look = own.look ?? {}, diagnostics = []
   const answers = chartAnswers(view, revision, () => generation)
   return {
     handle(extra) {
+      let brushes
+      try {
+        brushes = requestBrushes(own.asked?.brushes ?? {}, own.asked?.labels ?? {}, own.format ?? {},
+          second => second ? undefined : own.ground?.(), observations)
+      } catch (error) {
+        // A brush the chart has no axis for is refused once the chart is drawn. Take the drawing back down.
+        extra.dispose?.()
+        throw error
+      }
       return Object.defineProperties({
         /** How the chart was fitted to its plot, and what the request or its mode left out. */
         get sizes() { return rectFit(view, setting) },
@@ -81,12 +100,25 @@ export function rectMembers(view, observations, revision, restyle, setting) {
         subscribe(listener) { return observations.subscribe(listener) },
         /** Select the mark with this id, or clear the selection with null. Returns whether the mark is drawn. */
         select(id) { return view.select(id) },
-        highlightSurface() { return { ...view.highlightSurface(), subscribeGeometry: observations.subscribeGeometry } },
-        /** Replace the theme and style rules. Resolves with the theme's diagnostics after the chart is redrawn. */
-        async setTheme(theme, styleRules) {
-          const diagnostics = restyle(theme, styleRules)
-          geometryRevision++
-          observations.geometryChanged()
+        highlightSurface() {
+          return { ...view.highlightSurface(), subscribeGeometry: observations.subscribeGeometry, brushRegions: () => brushes.regions() }
+        },
+        /**
+         * Brush these spans, each under the key of its axis as `state().brushed`
+         * reports them, or clear every brush with null. What is left out is cleared.
+         */
+        brush(next) { brushes.set(next) },
+        /**
+         * Change the chart in place: its `theme` and `styleRules`, and the settings
+         * of its own that it names. A member left out stays as it is. Resolves with
+         * the theme's diagnostics after the chart is redrawn.
+         */
+        async update(change) {
+          look = await updateInPlace(change, look, (theme, styleRules) => {
+            diagnostics = restyle(theme, styleRules)
+            geometryRevision++
+            observations.geometryChanged()
+          }, own.settings)
           return diagnostics
         },
         get geometryRevision() { return geometryRevision },

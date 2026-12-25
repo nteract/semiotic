@@ -2,7 +2,7 @@ import { outline } from "./outline.js"
 import { fields, size } from "./author-data.js"
 import type { Position } from "./author-data.js"
 
-export type Paint = "series" | "text" | "muted" | "surface" | "edge" | "rise" | "fall" | "none" | `#${string}`
+export type Paint = "series" | "text" | "muted" | "surface" | "edge" | "rise" | "fall" | "caution" | "note" | "none" | `#${string}`
 export type Vertex = readonly [number, number]
 export interface Stroke {
   stroke?: Paint
@@ -27,7 +27,7 @@ const shapes = {
   path: ["points", "closed", "curve"],
   text: ["x", "y", "text", "fontSize", "anchor"]
 }
-const colors = new Set(["series", "text", "muted", "surface", "edge", "rise", "fall", "none"])
+const colors = new Set(["series", "text", "muted", "surface", "edge", "rise", "fall", "caution", "note", "none"])
 function paint(value: Paint | undefined, path: string) {
   if (value === undefined || colors.has(value) ||
       typeof value === "string" && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value)) return value
@@ -40,7 +40,7 @@ export function coordinate(n: number, path: string) {
 }
 
 // Include the interior extrema of a Bézier, not its off-plot control points.
-function span(points: readonly Vertex[], axis: 0 | 1, curve: string) {
+export function span(points: readonly Vertex[], axis: 0 | 1, curve: string) {
   if (curve === "linear") {
     let low = Infinity, high = -Infinity
     for (const point of points) {
@@ -55,8 +55,14 @@ function span(points: readonly Vertex[], axis: 0 | 1, curve: string) {
   const u = cubic ? d - 3 * c + 3 * b - a : 0
   const v = (cubic ? 2 : 1) * (c - 2 * b + a)
   const w = b - a
-  const det = Math.sqrt(v * v - 4 * u * w)
-  for (const t of u === 0 ? [-w / v] : [(-v + det) / (2 * u), (-v - det) / (2 * u)]) {
+  const turns = [-w / v]
+  if (u !== 0) {
+    // Taking the root from the larger sum keeps the turn of a curve that is
+    // almost quadratic, which subtracting two nearly equal numbers loses.
+    const q = -(v + (v < 0 ? -1 : 1) * Math.sqrt(v * v - 4 * u * w)) / 2
+    turns.splice(0, 1, q / u, w / q)
+  }
+  for (const t of turns) {
     if (!(t > 0 && t < 1)) continue
     const s = 1 - t
     ends.push(cubic ? a * s ** 3 + 3 * b * t * s * s + 3 * c * t * t * s + d * t ** 3 :

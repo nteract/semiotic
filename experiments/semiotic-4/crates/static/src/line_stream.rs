@@ -63,6 +63,9 @@ pub(crate) struct Aggregate {
     stat: Stat,
     #[serde(default, deserialize_with = "crate::input::present")]
     retain: Option<usize>,
+    /// Publish the source IDs behind each window.
+    #[serde(default)]
+    contributors: bool,
 }
 
 impl Aggregate {
@@ -154,7 +157,7 @@ pub(crate) struct Progress {
     pub held: usize,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct WindowInfo {
     start: f64,
     end: f64,
@@ -162,6 +165,9 @@ pub(crate) struct WindowInfo {
     partial: bool,
     #[serde(rename = "sampleRange")]
     sample_range: SampleRange,
+    /// In the order they were counted.
+    #[serde(rename = "sourceIds", skip_serializing_if = "Option::is_none")]
+    source_ids: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -297,6 +303,13 @@ impl LineStream {
     pub(crate) fn aggregated(&self) -> bool {
         self.aggregate.is_some()
     }
+    fn contributors(&self) -> bool {
+        self.aggregate.is_some_and(|cfg| cfg.contributors)
+    }
+    /// Readers can look up single observations, so each ID has to be distinct.
+    fn identified(&self) -> bool {
+        self.aggregate.is_none() || self.contributors()
+    }
     pub(crate) fn checkpoint(&self) -> Undo {
         Undo(self.state.checkpoint())
     }
@@ -315,7 +328,7 @@ impl LineStream {
                 break;
             }
             let row = self.state.held.write(&mut undo.0.held, &key, None).unwrap();
-            if self.aggregate.is_none() {
+            if self.identified() {
                 self.state
                     .held_ids
                     .write(&mut undo.0.held_ids, &row.id, None);
@@ -338,6 +351,7 @@ impl LineStream {
         time: f64,
         value: f64,
         undo: &mut Undo,
+        mut counted: impl FnMut(i64),
     ) -> Result<(), Error> {
         self.state.scalars.latest_value = Some(
             self.state
@@ -374,6 +388,7 @@ impl LineStream {
                 .copied()
                 .unwrap_or_default();
             stats.add(value, stat)?;
+            counted(key);
             self.state
                 .windows
                 .write(&mut undo.0.windows, &key, Some(stats));
@@ -393,14 +408,24 @@ impl LineStream {
     ) -> Result<Vec<LineRow>, Error> {
         let mut released = Vec::new();
         // Raw IDs remain inspectable after emission. Reject a duplicate before it can poison the deferred tail.
-        let mut seen: HashSet<String> =
-            if !input.is_empty() && self.event.is_some() && self.aggregate.is_none() {
-                visible.iter().map(|r| r.id.clone()).collect()
-            } else {
-                HashSet::new()
-            };
+        let contributors = self.contributors();
+        let mut seen: HashSet<String> = if input.is_empty() {
+            HashSet::new()
+        } else if contributors {
+            let windows = visible.iter().filter_map(|row| row.window.as_ref());
+            windows
+                .flat_map(|window| window.source_ids.iter().flatten().cloned())
+                .collect()
+        } else if self.event.is_some() && self.aggregate.is_none() {
+            visible.iter().map(|r| r.id.clone()).collect()
+        } else {
+            HashSet::new()
+        };
         for row in input {
             let Some(event) = self.event else {
+                if contributors && !seen.insert(row.id.clone()) {
+                    return Err("duplicateId");
+                }
                 released.push(row);
                 continue;
             };
@@ -419,6 +444,13 @@ impl LineStream {
                         .is_some_and(|frontier| t < frontier)
             });
             if late {
+                // A repeat is refused even when it would be dropped as late:
+                // its first copy is still counted in a drawn window.
+                if contributors
+                    && (self.state.held_ids.read().contains(&row.id) || seen.contains(&row.id))
+                {
+                    return Err("duplicateId");
+                }
                 self.state.scalars.progress.late_count = self
                     .state
                     .scalars
@@ -430,7 +462,7 @@ impl LineStream {
                     continue;
                 }
             }
-            if self.aggregate.is_none()
+            if self.identified()
                 && (self.state.held_ids.read().contains(&row.id) || !seen.insert(row.id.clone()))
             {
                 return Err("duplicateId");
@@ -453,7 +485,7 @@ impl LineStream {
                 .order
                 .checked_add(1)
                 .ok_or("sequenceOverflow")?;
-            if self.aggregate.is_none() {
+            if self.identified() {
                 self.state
                     .held_ids
                     .write(&mut undo.0.held_ids, &row.id, Some(()));
@@ -475,17 +507,49 @@ impl LineStream {
         self.state.scalars.progress.held = self.state.held.read().len();
         if let Some(cfg) = self.aggregate {
             let grid = WindowGrid::new(cfg);
+            let mut arrivals: BTreeMap<i64, Vec<String>> = BTreeMap::new();
             for row in released.drain(..) {
                 if let (Some(t), Some(v)) = (row.x, row.y) {
-                    self.push_window(grid, cfg.stat, t, v, undo)?;
+                    self.push_window(grid, cfg.stat, t, v, undo, |index| {
+                        if contributors {
+                            arrivals.entry(index).or_default().push(row.id.clone());
+                        }
+                    })?;
                 }
             }
+            // The frame before this push still names what each window held, so
+            // the windows need no list of their own to keep or to roll back.
+            let earlier: BTreeMap<&str, &Vec<String>> = if contributors {
+                let windows = visible
+                    .iter()
+                    .filter_map(|row| Some((row, row.window.as_ref()?)));
+                windows
+                    .filter_map(|(row, window)| {
+                        Some((row.id.as_str(), window.source_ids.as_ref()?))
+                    })
+                    .collect()
+            } else {
+                BTreeMap::new()
+            };
+            let mut published = 0;
             for (&index, stats) in self.state.windows.read() {
                 let start = grid.start(index);
                 let end = grid.end(index);
+                let id = format!("window:{start}");
+                let source_ids = contributors.then(|| {
+                    let mut ids = earlier
+                        .get(id.as_str())
+                        .map_or_else(Vec::new, |ids| ids.to_vec());
+                    ids.append(&mut arrivals.remove(&index).unwrap_or_default());
+                    ids
+                });
+                published += source_ids.as_ref().map_or(0, Vec::len);
+                if published > LIMIT {
+                    return Err("tooManyContributors");
+                }
                 released.push(LineRow {
                     series: None,
-                    id: format!("window:{start}"),
+                    id,
                     x: Some(start + (end - start) / 2.),
                     y: Some(stats.value(cfg.stat)),
                     lower_bounds: None,
@@ -499,6 +563,7 @@ impl LineStream {
                             minimum: stats.min,
                             maximum: stats.max,
                         },
+                        source_ids,
                     }),
                 });
             }

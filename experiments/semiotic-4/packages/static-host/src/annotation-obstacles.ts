@@ -1,5 +1,5 @@
 import type { StaticScene } from "./types.js"
-import { stepX } from "./svg-marks.js"
+import { stepX } from "@semiotic-experiment/host-core/svg-marks.js"
 
 export interface AnnotationRect { x: number; y: number; width: number; height: number }
 

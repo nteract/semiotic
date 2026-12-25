@@ -1,12 +1,12 @@
 import type { ScatterHit } from "./types.js"
 import type { ScatterDelta, ScatterFrame, ScatterScene } from "./types.js"
-import type { AnimationMark, AnimationFrame, AnimationSpec } from "./animation.js"
-import { animatedSvg } from "./svg-marks.js"
+import type { AnimationMark, AnimationFrame, AnimationSpec } from "@semiotic-experiment/host-core/animation.js"
+import { animatedSvg } from "@semiotic-experiment/host-core/svg-marks.js"
 import { animatedCanvas } from "./canvas-animation.js"
-import { clippedMark } from "./core/clip-hit.js"
-import { containsPoint, markClip, paintCanvas, paintMarks } from "./core/scatter-canvas.js"
-import { themeValue } from "./core/theme.js"
-import { admitSvg } from "./core/svg-admission.js"
+import { clippedMark } from "@semiotic-experiment/host-core/core/clip-hit.js"
+import { containsPoint, markClip, paintCanvas, paintMarks } from "@semiotic-experiment/host-core/core/scatter-canvas.js"
+import { themeValue } from "@semiotic-experiment/host-core/core/theme.js"
+import { admitSvg } from "@semiotic-experiment/host-core/core/svg-admission.js"
 
 export type ScatterRenderer = "svg" | "canvas"
 interface Bounds { left: number, width: number, top: number, bottom: number }

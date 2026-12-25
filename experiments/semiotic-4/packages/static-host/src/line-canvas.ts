@@ -1,9 +1,9 @@
-import { paintAnimationOverlay, type AnimationFrame, type AnimationSpec } from "./animation.js"
-import { bitmapLimits, canvasLook } from "./core/scatter-canvas.js"
-import { canvasInk as ink } from "./core/theme.js"
+import { paintAnimationOverlay, type AnimationFrame, type AnimationSpec } from "@semiotic-experiment/host-core/animation.js"
+import { bitmapLimits, canvasLook } from "@semiotic-experiment/host-core/core/scatter-canvas.js"
+import { canvasInk as ink } from "@semiotic-experiment/host-core/core/theme.js"
 import { positionCanvas } from "./canvas-viewport.js"
 import type { StaticScene } from "./types.js"
-import { linePaths, traceLine } from "./svg-marks.js"
+import { linePaths, traceLine } from "@semiotic-experiment/host-core/svg-marks.js"
 
 type Point = StaticScene["segments"][number][number]
 type Sample = AnimationFrame["marks"][number]

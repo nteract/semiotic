@@ -35,7 +35,8 @@ export function project(scene, camera, Path) {
   }
   const rows = scene.rows.map(row => {
     const parts = row.parts.map(place)
-    const items = row.separate ? row.items.map(place) : parts.filter(part => part.d)
+    // A shadow or a guide line is drawn, never pointed at.
+    const items = row.separate ? row.items.map(place) : parts.filter(part => part.d && !part.aside)
     return { ...row, parts, items }
   })
   return { ...scene, rows, background: scene.background.map(place), foreground: scene.foreground.map(place) }

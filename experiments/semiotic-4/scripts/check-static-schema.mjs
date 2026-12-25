@@ -25,13 +25,30 @@ for (const chart of ["dot", "swarm", "violin", "box"]) {
   for (const extra of [{ valueExtent: [0] }, { orientation: "across" }, { bins: 129 }])
     assert.equal(solver({ ...source, data: { ...data, ...extra } }), false)
   assert.equal(solver({ ...source, data: { ...data, bins: 25, showIQR: true } }), chart === "violin")
+  assert.equal(solver({ ...source, data: { ...data, ridge: 2, orientation: "horizontal" } }), chart === "violin")
+  assert.equal(solver({ ...source, data: { ...data, ridge: 2 } }), false)
   assert.equal(solver({ ...source, data: { ...data, outlierRadius: 7, showOutliers: true } }), chart === "box")
 }
 assert.equal(solver({ ...solverCharts.WordCloud, data: [{ id: "a", text: "One", fontSize: 16, weight: 1 }] }), false)
+const { BubbleChart, QuadrantChart, CandlestickChart, ScatterplotMatrix, AreaChart } = solverCharts
+const eachRow = (source, change) => ({ ...source, data: { ...source.data, rows: source.data.rows.map(change) } })
+const grouped = row => ({ ...row, category: "East" })
+const range = ({ open, close, ...row }) => row
+for (const valid of [eachRow(BubbleChart, grouped), eachRow(QuadrantChart, grouped), eachRow(ScatterplotMatrix, grouped), eachRow(CandlestickChart, range),
+  { ...QuadrantChart, data: { ...QuadrantChart.data, quadrants: { topLeft: "Watch" }, centerLines: true } }])
+  assert.ok(solver(valid), valid.chart + " " + ajv.errorsText(solver.errors))
+for (const invalid of [eachRow(AreaChart, grouped), eachRow(CandlestickChart, grouped), eachRow(CandlestickChart, ({ open, ...row }) => row),
+  eachRow(BubbleChart, row => ({ ...row, category: "" })), { ...BubbleChart, data: { ...BubbleChart.data, centerLines: true } },
+  { ...QuadrantChart, data: { ...QuadrantChart.data, quadrants: { middle: "A" } } }])
+  assert.equal(solver(invalid), false, JSON.stringify(invalid))
 const { GeoFrame, GeoCustomChart, WeightedMatrix } = solverCharts
+for (const projection of ["equalEarth", "orthographic", { type: "naturalEarth", meridian: 150 }, { type: "albersUsa" }])
+  assert.ok(solver({ ...GeoFrame, projection, graticule: true }), ajv.errorsText(solver.errors))
 for (const invalid of [
   { ...WeightedMatrix, plot: GeoFrame.plot }, { ...WeightedMatrix, theme: "midnight" },
   { ...GeoFrame, axes: { x: { ticks: 0 } } }, { ...GeoFrame, view: { center: [0, 20] } },
+  { ...GeoFrame, projection: { type: "mercator", meridian: 10 } }, { ...GeoFrame, projection: { type: "equalEarth", meridian: 181 } },
+  { ...GeoFrame, projection: "peirce" }, { ...WeightedMatrix, graticule: true },
   { ...GeoFrame, layout: GeoCustomChart.layout }, { ...GeoFrame, chart: "geo-custom-chart" },
   { ...GeoCustomChart, layout: { nodes: [{ ...GeoCustomChart.layout.nodes[0], svg: "<path/>" }] } }
 ]) assert.equal(solver(invalid), false, JSON.stringify(invalid))
@@ -40,7 +57,7 @@ const bar = read("../examples/bar.json")
 function check(input, valid) {
   assert.equal(validate(input), valid, ajv.errorsText(validate.errors))
 }
-for (const { input } of read("../fixtures/static-breadth-v3.json")) check(input, true)
+for (const { input } of read("../fixtures/static-breadth-v4.json")) check(input, true)
 check(line, true)
 for (const curve of ["linear", "step", "stepBefore", "stepAfter", "monotoneX", "monotoneY", "basis", "cardinal", "catmullRom"]) {
   check({ ...line, curve }, true)
@@ -74,7 +91,7 @@ for (const invalid of [{ series: undefined }, { series: ["North", "North"] }, { 
   check({ ...named, ...invalid }, false)
 }
 check({ ...bar, series: ["North"] }, false)
-check({ ...line, xExtent: [-3, 8], direction: true }, true)
+check({ ...line, axes: { x: { extent: [-3, 8] } }, direction: true }, true)
 check({ ...line, direction: false }, true)
 check(bar, true)
 
@@ -114,33 +131,38 @@ check({ ...line, orientation: "vertical" }, false)
 check({ ...line, sort: "value-asc" }, false)
 check({ ...bar, sort: "x" }, false)
 check({ ...bar, sort: "desc" }, false)
-check({ ...bar, orientation: "horizontal", yExtent: [-5, 10] }, false)
+check({ ...bar, orientation: "horizontal", axes: { y: { extent: [-5, 10] } } }, false)
 for (const sort of ["value-asc", "value-desc", "magnitude-asc", "magnitude-desc"]) {
-  check({ ...bar, orientation: "horizontal", sort, xExtent: [-5, 10] }, true)
-  check({ ...bar, orientation: "vertical", sort, yExtent: [-5, 10] }, true)
+  check({ ...bar, orientation: "horizontal", sort, axes: { x: { extent: [-5, 10] } } }, true)
+  check({ ...bar, orientation: "vertical", sort, axes: { y: { extent: [-5, 10] } } }, true)
 }
 assert(evidence(bar))
 for (const { name, input } of [...directionCases, ...orderingCases]) assert(evidence(input), name + " " + ajv.errorsText(evidence.errors))
 const connected = directionCases.find(c => c.component === "ConnectedScatterplot").input
 check(connected, false)
+for (const input of [line, bar, connected]) {
+  assert(evidence({ ...input, seriesLabel: "Route" }), ajv.errorsText(evidence.errors))
+  for (const seriesLabel of [null, 1, "", "x".repeat(121)])
+    assert.equal(evidence({ ...input, seriesLabel }), false)
+}
 for (const invalid of [{ annotations: [] }, { rows: [{ id: "a", x: 1 }] }, { rows: [{ id: "a", x: 1, y: null }] },
   { rows: [{ id: "a", x: 1, y: 2, lowerBounds: 0 }] }, { orderField: "date" }, { sort: "x" }, { curve: "step" }, { orientation: "horizontal" },
   { eventTime: { lateness: 0 } }, { aggregate: { size: 1 } }, { forecastSteps: 1 }])
   assert.equal(evidence({ ...connected, ...invalid }), false)
 for (const chart of [line, bar]) {
   for (const axes of [true, false, {}, { x: false }, { y: false }, { x: false, y: true }])
-    check({ ...chart, axes, legend: false, drawTitle: false }, true)
-  for (const fields of [{ axes: null }, { axes: [] }, { axes: { z: true } }, { axes: { y: 0 } }, { legend: null }, { drawTitle: 0 }])
+    check({ ...chart, axes, legend: false, title: { draw: false } }, true)
+  for (const fields of [{ axes: null }, { axes: [] }, { axes: { z: true } }, { axes: { y: 0 } }, { legend: null }, { title: { draw: 0 } }])
     check({ ...chart, ...fields }, false)
 }
-check({ ...line, forecastSteps: 2, yExtent: [-5, 10], rows: [{id: "a", x: 1, y: 4, lowerBounds: 2, upperBounds: 6}] }, true)
-check({ ...bar, labels: {title: "🐚".repeat(120)} }, true)
+check({ ...line, forecastSteps: 2, axes: { y: { extent: [-5, 10] } }, rows: [{id: "a", x: 1, y: 4, lowerBounds: 2, upperBounds: 6}] }, true)
+check({ ...bar, title: "🐚".repeat(120) }, true)
 check({ ...line, rows: [{id: "🐚".repeat(64)}] }, true)
-check({ ...line, eventTime: {lateness: 0, latePolicy: "keep"}, aggregate: {window: "hopping", size: 2.5, hop: 0.5, retain: 50000} }, true)
+check({ ...line, eventTime: {lateness: 0, latePolicy: "keep"}, aggregate: {window: "hopping", size: 2.5, hop: 0.5, retain: 50000, contributors: true} }, true)
 for (const stat of ["mean", "sum", "min", "max", "count"]) check({ ...line, aggregate: {size: 1, stat} }, true)
 for (const invalid of [
-  { ...bar, direction: false }, { ...bar, xExtent: [1, 2] },
-  { ...line, direction: null }, { ...line, direction: "yes" }, { ...line, xExtent: [1] },
+  { ...bar, direction: false }, { ...bar, axes: { x: { extent: [1, 2] } } },
+  { ...line, direction: null }, { ...line, direction: "yes" }, { ...line, axes: { x: { extent: [1] } } },
   { ...bar, eventTime: {lateness: 0} }, { ...bar, aggregate: {size: 1} },
   { ...line, eventTime: null }, { ...line, aggregate: null },
   { ...line, eventTime: {} }, { ...line, eventTime: {lateness: -1} },
@@ -150,14 +172,14 @@ for (const invalid of [
   { ...line, aggregate: {size: 10, hop: 5} }, { ...line, aggregate: {window: "tumbling", size: 10, hop: 5} },
   { ...line, aggregate: {window: "hopping", size: 10, hop: 0} }, { ...line, aggregate: {size: 10, hop: null} },
   { ...line, aggregate: {size: 1, stat: "median"} }, { ...line, aggregate: {size: 1, retain: 50001} },
-  { ...line, aggregate: {size: 1, retain: null} }, { ...line, aggregate: {size: 1, start: 0} },
-  { ...bar, forecastSteps: 1 }, { ...line, forecastSteps: 257 }, { ...line, yExtent: [1] },
-  { ...line, radius: 4 }, { ...line, chart: "area" }, { ...bar, version: 2 },
+  { ...line, aggregate: {size: 1, retain: null} }, { ...line, aggregate: {size: 1, contributors: "yes"} }, { ...line, aggregate: {size: 1, start: 0} },
+  { ...bar, forecastSteps: 1 }, { ...line, forecastSteps: 257 }, { ...line, axes: { y: { extent: [1] } } },
+  { ...line, radius: 4 }, { ...line, chart: "area" }, { ...bar, version: 3 },
   { ...bar, rows: [["a", "A", 2]] }, { ...line, rows: bar.rows }, { ...bar, rows: line.rows },
   { ...line, rows: [{id: "a", x: "5"}] }, { ...bar, rows: [{id: 1, category: "A"}] },
-  { ...bar, rows: [{id: "A", category: "\u0080"}] }, { ...bar, labels: {title: "\u2003"} },
+  { ...bar, rows: [{id: "A", category: "\u0080"}] }, { ...bar, title: "\u2003" },
   { ...bar, rows: [{id: "\ud800", category: "A"}] }, { ...line, rows: [{id: "a".repeat(257)}] },
-  { ...line, labels: {title: "🐚".repeat(121)} }, { ...line, labels: {title: null} },
+  { ...line, title: "🐚".repeat(121) }, { ...line, title: null },
   { ...line, plot: {width: 0, height: 1} }, { ...bar, plot: {width: 1, height: 16385} },
   { ...line, rows: Array(50001).fill({id: "x"}) }
 ]) check(invalid, false)

@@ -1,26 +1,29 @@
-import { selectAnimation, attachAnimation, type AnimationController, type AnimationFrame, type AnimationMark, type AnimationSource, type AnimationSpec } from "./animation.js"
+import { selectAnimation, attachAnimation, type AnimationController, type AnimationFrame, type AnimationMark, type AnimationSource, type AnimationSpec } from "@semiotic-experiment/host-core/animation.js"
 import { splitForeground } from "./canvas-viewport.js"
 import { barCanvas } from "./bar-canvas.js"
 import { lineCanvas } from "./line-canvas.js"
 import { observePlotResize } from "./resize-paint.js"
-import { valueKey } from "./core/request-key.js"
-import { clippedMark } from "./core/clip-hit.js"
-import { animatedSvg, animationStatus, linePaths } from "./svg-marks.js"
+import { valueKey } from "@semiotic-experiment/host-core/core/request-key.js"
+import { clippedMark } from "@semiotic-experiment/host-core/core/clip-hit.js"
+import { animatedSvg, animationStatus, linePaths } from "@semiotic-experiment/host-core/svg-marks.js"
 import { staticTable } from "./presentation.js"
 import { loadRowFeed } from "./runtime.js"
-import { HostError } from "./core/errors.js"
-import { cursorIndex, focusControl, navigationIntent, previewOnFocus, readingInput, rovingMarks } from "./core/keyboard.js"
-import { keyedTable, type LinkRow, type LinkSnapshot } from "./core/keyed-table.js"
-import { chartObservations, type ChartState, type ObservedMark } from "./core/observations.js"
-import { watchDisplay } from "./core/display.js"
-import { statusRegion } from "./core/status.js"
-import { admitSvg } from "./core/svg-admission.js"
-import { createTooltip } from "./core/tooltip.js"
+import { HostError } from "@semiotic-experiment/host-core/core/errors.js"
+import { cursorIndex, focusControl, navigationIntent, previewOnFocus, readingInput, rovingMarks } from "@semiotic-experiment/host-core/core/keyboard.js"
+import { keyedTable, type LinkRow, type LinkSnapshot } from "@semiotic-experiment/host-core/core/keyed-table.js"
+import { chartObservations, type ChartState, type ObservedMark } from "@semiotic-experiment/host-core/core/observations.js"
+import { watchDisplay } from "@semiotic-experiment/host-core/core/display.js"
+import { brushOverlay } from "@semiotic-experiment/host-core/core/brush-surface.js"
+import { loadBrushes, requestBrushes } from "@semiotic-experiment/host-core/core/furniture-request.js"
+import { changeRequest, readFurniture, type Furniture } from "./request-shape.js"
+import { statusRegion } from "@semiotic-experiment/host-core/core/status.js"
+import { admitSvg } from "@semiotic-experiment/host-core/core/svg-admission.js"
+import { createTooltip } from "@semiotic-experiment/host-core/core/tooltip.js"
 import type { staticAnnotations } from "./static-annotations.js"
 import type { AnswerCallout, ChartFit, ChartRequest, MountedChart, StaticFrame, StaticRequest, StaticRow, StaticWasmSource } from "./types.js"
 
-import { keyboardTarget, type PlacedAnnotationScene, type SemanticScene } from "./core/semantic.js"
-import type { StyleRule, Theme } from "./core/theme.js"
+import { keyboardTarget, type PlacedAnnotationScene, type SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
+import type { StyleRule, Theme, ThemeDiagnostic } from "@semiotic-experiment/host-core/core/theme.js"
 
 /** What a host is told about a reading before it words the tooltip itself. */
 export interface StaticReading { id: string; cells: string[]; columns: string[]; text: string }
@@ -228,6 +231,13 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   if (surface && foreground) plot.append(surface.canvas, foreground.frame)
   plot.append(ring)
   if (tooltip.element) plot.append(tooltip.element)
+  // A brush lies over the plot, under the selection ring and the tooltip. A bar chart's categories give it no axis.
+  const brush = brushOverlay(plot, node => plot.insertBefore(node, ring), () => {
+    const { chart, orientation, viewport, plotRect, xDomain, yDomain, theme } = frame.scene
+    const line = chart === "line", horizontal = orientation === "horizontal"
+    return { viewport, plot: plotRect, x: line || horizontal ? xDomain : null, y: line || !horizontal ? yDomain : null,
+      accent: theme?.selection.color ?? "#121d28" }
+  }, () => behaviour.observations?.geometryChanged())
   // The engine writes every mark focusable. One of them is the chart's tab stop; a chart nobody reads has none.
   const roving: ReturnType<typeof rovingMarks> = readable ? rovingMarks(plot, "[data-source-id]", "data-source-id")
     : { refresh() {}, marks: () => [], move: () => null, dispose() {} }
@@ -643,6 +653,13 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       if (id !== selected) choose(id)
       return true
     },
+    /** What a brush is drawn on and reads: the plot's box and the chart's numeric axes. */
+    brushSurface() {
+      const { chart, orientation } = frame.scene
+      return brush.surface(chart === "line" ? ["x", "y"] : orientation === "horizontal" ? ["x"] : ["y"])
+    },
+    /** Brushed parts of the plot in the units the marks are measured in, however large the page draws the chart. */
+    brushRegions: brush.inUnits,
     focusMark(id: string, preview = true) {
       if (!readable) return false
       if (surface) {
@@ -772,6 +789,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         if (savedPointer) showTarget(hit(doc.elementFromPoint(savedPointer.x, savedPointer.y), savedPointer.x, savedPointer.y), savedPointer)
       }
       placeSelection()
+      brush.placed()
       if (newStream) say("New stream loaded from a snapshot. Previous selections cleared.")
       // Retire an obsolete announcement silently during continuous ingestion.
       // On resume, tell the keyboard reader the changed value once.
@@ -786,7 +804,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     },
     dispose() {
       runCleanup(() => painter?.dispose(), () => annotations?.dispose(), stopResize, () => stopDisplay.dispose(),
-        () => spoken.remove(),
+        () => brush.dispose(), () => spoken.remove(),
         () => annotationError?.remove(), () => ingestionStatus?.remove(),
         () => motionStatus.remove(), () => roving.dispose(), () => tooltip.dispose(), () => plot.remove(),
         () => table?.element.remove(), () => table?.controls?.remove(), () => table?.dispose())
@@ -806,8 +824,10 @@ type MountOptions = {
   onChartError?: (error: unknown) => void
   /** `false` shows no tooltip. A function words it; what it returns is shown as text. */
   tooltip?: false | ((reading: StaticReading) => string)
-  /** Called with `state()` after the hovered, focused or selected mark, or the data, changed. */
+  /** Called with `state()` after the hovered, focused or selected mark, what is brushed, or the data, changed. */
   onChange?: (state: ChartState) => void
+  /** Words for the ends of a brush on each axis, as its sliders read them out. A time axis reads as ISO times without one. */
+  format?: { x?(value: number): string; y?(value: number): string }
 }
 export function mountChart(element: HTMLElement, request: Extract<ChartRequest, { chart: "line" }>, options?: MountOptions): MountedChart & { flush(): Promise<StaticFrame>; clear(): Promise<StaticFrame> }
 export function mountChart(element: HTMLElement, request: ChartRequest, options?: MountOptions): MountedChart
@@ -815,12 +835,17 @@ export function mountChart(element: HTMLElement, request: ChartRequest, options:
   return createStaticMount(element, request, options).handle
 }
 
+/** A request without the members a change set to undefined. */
+function withoutAbsent(request: ChartRequest): ChartRequest {
+  return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined)) as ChartRequest
+}
+
 /**
  * What a request's `mode` and `inline` ask of the host. A sparkline is a
  * shorthand: each member it sets gives way to the one the request states.
  * Returns the members it sets for the engine as well.
  */
-function readSetting(request: Partial<Record<"mode" | "inline" | "plot" | "axes" | "legend" | "drawTitle", unknown>>, wording: Behaviour["tooltip"]) {
+function readSetting(request: Partial<Record<"mode" | "inline" | "plot" | "axes" | "legend" | "title" | "seriesLabel", unknown>>, wording: Behaviour["tooltip"]) {
   const { mode, inline: stated } = request
   if (mode !== undefined && mode !== "sparkline") throw new TypeError("Unknown mode " + String(mode))
   if (stated !== undefined && typeof stated !== "boolean") throw new TypeError("Expected inline to be a boolean")
@@ -828,21 +853,20 @@ function readSetting(request: Partial<Record<"mode" | "inline" | "plot" | "axes"
   const inline = stated ?? sparkline
   // A chart in a line of text is read, not explored, unless its host words a tooltip for it.
   const reading = !inline || typeof wording === "function"
-  const axes = request.axes ?? (sparkline ? false : undefined)
-  const legend = request.legend ?? (sparkline ? false : undefined)
-  const each = axes && typeof axes === "object" ? axes as { x?: unknown; y?: unknown } : undefined
-  const noAxes = axes === false || (each?.x === false && each.y === false)
-  const leftOut = ([noAxes && "axes", legend === false && "legend", (inline || request.drawTitle === false) && "title",
-    inline && "table", !reading && "reading"]
-    .filter(Boolean)) as ChartFit["leftOut"]
-  const engine = {
+  // What the request says of itself once the mode has had its say.
+  const given = {
     ...(sparkline && request.plot === undefined && { plot: { ...sparklinePlot } }),
     ...(sparkline && request.axes === undefined && { axes: false }),
-    ...(sparkline && request.legend === undefined && { legend: false }),
-    // An inline chart's title is its name, not words above it.
-    ...(inline && { drawTitle: false })
+    ...(sparkline && request.legend === undefined && { legend: false })
   }
-  return { setting: { sparkline, inline, reading, leftOut } satisfies Setting, engine }
+  const furniture = readFurniture({ ...request, ...given })
+  // An inline chart's title is its name, not words above it.
+  if (inline) furniture.title.draw = false
+  const leftOut = ([!furniture.axes.x && !furniture.axes.y && "axes", furniture.legend === false && "legend", !furniture.title.draw && "title",
+    inline && "table", !reading && "reading"]
+    .filter(Boolean)) as ChartFit["leftOut"]
+  const engine = { ...given, ...(inline && { title: { ...(furniture.title.text !== undefined && { text: furniture.title.text }), draw: false } }) }
+  return { setting: { sparkline, inline, reading, leftOut } satisfies Setting, engine, furniture }
 }
 
 export function createStaticMount(element: HTMLElement, request: ChartRequest, options: MountOptions) {
@@ -915,6 +939,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   let published = false
   let presentation: ReturnType<typeof display> | undefined
   let owner: Awaited<ReturnType<typeof loadRowFeed>> | undefined
+  // The loaded feed, kept from before the chart is ready so a failed or early disposal releases it.
+  let feed: Awaited<ReturnType<typeof loadRowFeed>> | undefined
   let annotationLayer: ReturnType<typeof staticAnnotations> | undefined
   let pendingOffered = 0
   let presentedRevision = 0
@@ -970,9 +996,14 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
       throw new TypeError("Only line paths take a boolean direction cue")
     if (direction && input.chart === "line" && input.curve !== undefined && input.curve !== "linear")
       throw new TypeError("Direction cues require a linear path")
-    const { setting, engine } = readSetting(input, wording)
+    const { setting, engine, furniture } = readSetting(input, wording)
+    // A band axis has no span to brush, and a chart nobody points at has no brush at all.
+    const asked = furniture.axes.brushes
+    const numeric = input.chart === "line" ? ["x", "y"] : "orientation" in input && input.orientation === "horizontal" ? ["x"] : ["y"]
+    for (const key of ["x", "y"] as const) if (asked[key] && !numeric.includes(key)) throw new TypeError("This chart has no numeric " + key + " axis to brush")
+    if ((asked.x || asked.y) && (setting.inline || !setting.reading)) throw new TypeError("A chart in a line of text has no brush")
     const native = { ...stated, ...engine, ...(direction && { direction }) }
-    const { data, ...config } = native as Extract<ChartRequest, { data?: unknown }>
+    const { data, ...config } = native as { data?: unknown; rows?: unknown }
     const initial = structuredClone("rows" in native ? native : { ...config, rows: data === undefined ? [] : data }) as StaticRequest
     if (initial.chart === "line" && annotations) {
       if (initial.forecastSteps !== undefined && (!Number.isInteger(initial.forecastSteps) || initial.forecastSteps < 1 || initial.forecastSteps > 256)) {
@@ -987,16 +1018,34 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
         initial.forecastSteps = Math.max(initial.forecastSteps ?? steps, steps)
       }
     }
-    return { initial, annotations, direction, setting }
+    return { initial, annotations, direction, setting, furniture }
+  }
+  // The brushes the request's axes asked for, laid over the plot once it is drawn.
+  let brushes: ReturnType<typeof requestBrushes> | undefined
+  let brushKey: unknown
+  function openBrushes({ axes }: Furniture) {
+    const key = valueKey([axes.brushes, axes.labels])
+    if (brushes && key === brushKey) return
+    brushes?.dispose()
+    brushes = undefined
+    brushKey = key
+    observations.update({ brushed: null, brushing: false })
+    const time = request.chart === "line" && request.units?.x !== undefined
+    const format = { x: options.format?.x ?? (time ? (value: number) => new Date(value).toISOString().replace(".000Z", "Z") : undefined), y: options.format?.y }
+    brushes = requestBrushes(axes.brushes, axes.labels, format, () => presentation!.brushSurface(),
+      (brushed, brushing) => { observations.update({ brushed, brushing }) })
   }
 
   const ready = (async () => {
     const first = prepare(request)
     const { annotations, direction } = first
     setting = first.setting
+    // The code that draws a brush is fetched only for a request that asks for one.
     const [loaded, annotationModule] = await Promise.all([loadRowFeed(options.source),
-      annotations?.length || direction ? import("./static-annotations.js") : undefined])
-    if (!active) throw disposed()
+      annotations?.length || direction ? import("./static-annotations.js") : undefined, loadBrushes(first.furniture.axes.brushes)])
+    // The feed holds this chart's rows in the engine every chart shares, so it is let go of by name.
+    if (!active) { loaded.dispose(); throw disposed() }
+    feed = loaded
     const initial = first.initial
     const layer = annotationLayer = annotationModule?.staticAnnotations(element.ownerDocument, loaded.placeAnnotations, annotations ?? [], direction)
     const inspect = loaded.semanticScene
@@ -1005,7 +1054,10 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
       { tooltip: wording, onInspect, observations, inline: setting.inline, reading: setting.reading })
     if (!active) { mounted.dispose(); throw disposed() }
     presentation = mounted
-    try { mounted.initial() } catch (error) {
+    try {
+      mounted.initial()
+      openBrushes(first.furniture)
+    } catch (error) {
       if (presentation === mounted) {
         presentation = undefined
         mounted.dispose()
@@ -1033,10 +1085,11 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const motion = animation
     const mounted = presentation
     published = false
-    owner = undefined
+    const rows = feed
+    owner = feed = undefined
     animation = undefined
     presentation = undefined
-    runCleanup(() => stopFit?.(), () => motion?.dispose(), () => mounted?.dispose(), () => observations.dispose(), () => status.element.remove(),
+    runCleanup(() => stopFit?.(), () => brushes?.dispose(), () => motion?.dispose(), () => mounted?.dispose(), () => rows?.dispose(), () => observations.dispose(), () => status.element.remove(),
       () => { if (fallback) fallback.hidden = false },
       () => { if (notify) options.onChartChange?.(null) })
   }
@@ -1045,7 +1098,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const first = frame.scene.rows[0]
     if (first && "barTrace" in first) return structuredClone(frame)
     if (frame.scene.chart !== "line") return frame
-    return { ...frame, scene: { ...frame.scene, rows: frame.scene.rows.map(row => ({ ...row })) } } as StaticFrame
+    const rows = frame.scene.rows.map(row => ({ ...row, ...("window" in row && row.window && { window: structuredClone(row.window) }) }))
+    return { ...frame, scene: { ...frame.scene, rows } } as StaticFrame
   }
   async function change(batch: StaticRow[] | "flush" | "clear") {
     await ready
@@ -1069,17 +1123,24 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     return publicFrame(frame)
   }
   async function push(input: StaticRow | StaticRow[]) { return change(structuredClone(Array.isArray(input) ? input : [input])) }
-  async function setTheme(theme?: Theme, styleRules?: StyleRule[]) {
+  const diagnostics = () => [...(presentation?.scene().theme?.diagnostics ?? [])]
+  /** Replace the theme and style rules, keeping the chart's rows. A member the change leaves out stays as it is. */
+  async function restyle(change: { theme?: Theme; styleRules?: StyleRule[] }) {
     await ready
     if (!active || !owner || !presentation) throw disposed()
-    const styled = owner.restyle({ theme, styleRules })
+    const look = { theme: request.theme, styleRules: request.styleRules, ...change }
+    const styled = owner.restyle(look)
     measuredText = undefined
     const frame = fit(owner, styled)
     pendingStyle = true
     // A paused animation presents the restyled frame when it resumes.
     if (animation?.paused) unpresentedCommits++
     else present(frame, 0, true)
-    return publicFrame(frame)
+    // The look is part of the request a later change is laid over.
+    request = withoutAbsent({ ...request, ...look })
+    acceptedKey = valueKey(request)
+    if (!pendingRequests) requestedKey = acceptedKey
+    return [...(frame.scene.theme?.diagnostics ?? [])]
   }
   // Only a successfully opened request can stand in for the current configuration.
   let acceptedKey = valueKey(request)
@@ -1089,10 +1150,11 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     await ready
     if (!active || !owner || !presentation) throw disposed()
     if (next?.chart !== request.chart) throw new TypeError("A mounted chart keeps its type. Mount a new chart to change it")
-    const { initial, annotations, direction, setting: nextSetting } = prepare(next)
+    const { initial, annotations, direction, setting: nextSetting, furniture } = prepare(next)
     if (nextSetting.inline !== setting.inline) throw new TypeError("A mounted chart keeps its inline setting. Mount a new chart to change it")
     const annotationsChanged = direction !== request.direction || valueKey(annotations) !== valueKey(request.annotations)
     const module = annotationsChanged && (annotations?.length || direction) ? await import("./static-annotations.js") : undefined
+    await loadBrushes(furniture.axes.brushes)
     if (!active || !owner || !presentation) throw disposed()
     if (newStream && animation?.paused) throw Error("Resume presentation before changing streams")
     // The engine keeps the open chart when it refuses the new one.
@@ -1112,6 +1174,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     else {
       present(frame, 0, true, newStream)
     }
+    openBrushes(furniture)
   }
   /**
    * Show another request in the mounted chart. The plot, table, focus and
@@ -1143,16 +1206,37 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   // Adapters observe the promise itself to report a rejection once per request.
   // Keep that answer separately from the key of the data still on screen.
   let requestedKey = acceptedKey
-  let answer = ready
-  function setRequest(next: ChartRequest): Promise<void> {
+  let answer: Promise<ThemeDiagnostic[]> = ready.then(diagnostics)
+  void answer.catch(() => {})
+  // The request as the last change left it, which the next change is laid over before the chart has caught up.
+  let wanted = request
+  function update(change: Partial<ChartRequest>): Promise<ThemeDiagnostic[]> {
     if (!active) return Promise.reject(disposed())
+    if (!change || typeof change !== "object" || Array.isArray(change)) return Promise.reject(new TypeError("Expected the members to change as an object"))
+    const stated = Object.keys(change)
+    const next = changeRequest(wanted, change)
+    // The look alone changes in place, under the rows the chart already holds.
+    if (stated.length > 0 && stated.every(key => key === "theme" || key === "styleRules")) {
+      const before = wanted
+      wanted = next
+      const styled = requestSettled.catch(() => {}).then(() => restyle(change))
+      requestSettled = styled.then(() => {}, () => { if (wanted === next) wanted = before })
+      return styled
+    }
     const key = valueKey(next)
     if (key !== requestedKey) {
       requestedKey = key
-      answer = updateRequest(next, false, key).then(() => {})
-      void answer.catch(() => {})
+      wanted = next
+      answer = updateRequest(next, false, key).then(diagnostics)
+      // A refused change is not part of what the next one is laid over.
+      void answer.catch(() => { if (wanted === next) wanted = request })
     }
     return answer
+  }
+  function brush(next: Readonly<Record<string, readonly [number, number]>> | null) {
+    if (!active) throw Error("Chart is disposed")
+    if (!brushes) throw Error("Wait for the chart to be ready before brushing it")
+    brushes.set(next as Parameters<typeof brushes.set>[0])
   }
   async function semanticFrames() {
     await ready
@@ -1217,6 +1301,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   function highlightSurface() {
     if (!presentation) throw Error("Wait for the chart to be ready before linking it")
     return { ...presentation.highlightSurface(), subscribeGeometry: observations.subscribeGeometry,
+      brushRegions: () => presentation?.brushRegions(brushes?.regions() ?? []) ?? [],
       focusMark(id: string | number, preview?: boolean) { if (typeof id === "string") presentation?.focusMark(id, preview) } }
   }
   // Membership follows the displayed frame while a paused owner accepts later updates.
@@ -1225,9 +1310,10 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const { rows, chart } = presentation.scene()
     const sourceRevision = presentedRevision
     if (chart === "line") {
-      // Ingested windows and generated arrival positions are not record IDs.
-      if (rows.some(row => ("window" in row && row.window) || row.id.startsWith("@semiotic:line:"))) return
-      return () => ({ sourceRevision, marks: rows.map(({ id }) => ({ id, members: [id] })) })
+      // A window's own ID names no record, and neither does a generated arrival position.
+      const marks = rows.map(row => ({ id: row.id, members: "window" in row && row.window ? row.window.sourceIds : [row.id] }))
+      if (marks.some(({ members }) => !members || members.some(id => id.startsWith("@semiotic:line:")))) return
+      return () => ({ sourceRevision, marks: marks.map(({ id, members }) => ({ id, members: [...members!] })) })
     }
     if (rows.length && !("barTrace" in rows[0])) return
     return () => ({
@@ -1243,7 +1329,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   const subscribe = (listener: (state: ChartState) => void) => observations.subscribe(listener)
   const flush = () => change("flush")
   const clear = () => change("clear")
-  const members = Object.assign(dispose, { dispose, push, focusMark, select, highlightSurface, state, subscribe, setTheme, setRequest, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
+  const members = Object.assign(dispose, { dispose, push, focusMark, select, highlightSurface, brush, state, subscribe, update, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
     request.chart === "line" ? { flush, clear } : {})
   Object.defineProperty(members, "contributorFrame", { get: displayedContributors })
   Object.defineProperty(members, "animation", { get: () => animation })
@@ -1256,5 +1342,5 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
       options.onChartChange?.(handle)
     }
   }, () => {})
-  return { handle, updateRequest, flush, clear }
+  return { handle, updateRequest, restyle, diagnostics, flush, clear }
 }

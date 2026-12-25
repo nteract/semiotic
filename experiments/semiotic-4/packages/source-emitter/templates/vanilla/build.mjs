@@ -22,5 +22,9 @@ if (runtime) files.push("client.js", "chart.js")
 await mkdir(dirname(out), { recursive: true })
 await mkdir(out)
 for (const file of files) await cp(join(source, file), join(out, file))
-if (runtime)
-  await cp(runtime, join(out, "runtime"), { recursive: true, filter: (path) => !path.endsWith(".d.ts") })
+const browserFiles = { recursive: true, filter: (path) => !path.endsWith(".d.ts") }
+if (runtime) await cp(runtime, join(out, "runtime"), browserFiles)
+if (profile === "dynamic") {
+  const motion = fileURLToPath(import.meta.resolve("@semiotic-experiment/host-core/motion.wasm"))
+  await cp(dirname(motion), join(out, "host-core"), browserFiles)
+}

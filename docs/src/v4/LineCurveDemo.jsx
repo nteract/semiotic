@@ -31,8 +31,8 @@ const explanations = {
 function request(curve, missing, compare = false) {
   const data = missing ? readings.map(row => row.id === "Delivery" ? { ...row, value: null } : row) : readings
   return {
-    curve, fitWidth: true, animation: false, yExtent: [10, 20],
-    labels: { title: "Station inventory", xLabel: "Minute", yLabel: "Bikes" },
+    curve, fitWidth: true, animation: false, title: "Station inventory",
+    axes: { x: { label: "Minute" }, y: { label: "Bikes", extent: [10, 20] } },
     ...(compare ? {
       series: ["Station", "Park"], directLabel: true, fillArea: ["Station"], areaOpacity: 0.18,
       data: [...data.map(row => ({ ...row, series: "Station" })), ...nearby.map(row => ({ ...row, series: "Park" }))],
@@ -69,7 +69,9 @@ export default function LineCurveDemo() {
     if (!owner) return
     let active = true
     setError("")
-    owner.setRequest(request(curve, missing, compare)).catch(reason => {
+    // A member set to undefined leaves the chart's request, so turning the comparison off drops its members.
+    owner.update({ series: undefined, directLabel: undefined, fillArea: undefined, areaOpacity: undefined,
+      ...request(curve, missing, compare) }).catch(reason => {
       if (active) setError(reason.message)
     })
     return () => { active = false }

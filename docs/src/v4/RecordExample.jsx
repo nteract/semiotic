@@ -23,18 +23,24 @@ function Panel({ frame, kind, revision, selection }) {
   const [mount, title, description] = views[kind]
   useEffect(() => {
     let live = true
-    let chart
+    let chart, pair
     mount(host.current, { frame, title, description }).then(handle => {
       if (!live) return handle.dispose()
       chart = handle
       return loadContinuity("open-studio").then(reader => {
-        if (live) setChart({ reader, chart })
+        if (!live) return reader.dispose()
+        setChart(pair = { reader, chart, live: true })
       })
     }).catch(() => { if (live) fail(true) })
-    return () => { live = false; chart?.dispose() }
+    // The pair stays in state until the next one is ready, so it says that it was let go.
+    return () => {
+      live = false
+      chart?.dispose()
+      if (pair) { pair.live = false; pair.reader.dispose() }
+    }
   }, [mount, frame, title, description])
   useEffect(() => {
-    if (!mounted || !selection) return
+    if (!mounted?.live || !selection) return
     let live = true
     const { reader, chart } = mounted
     const pin = reader.publish({ generation: selection.generation, sourceRevision: selection.sourceRevision,

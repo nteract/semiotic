@@ -93,7 +93,7 @@ export async function checkNativeViews(bin: string) {
       ]
       const [lead] = regionalLead(rows)
       const capture = async (label: string) => {
-        const nativeSource = { version: 3, chart: "bar", plot: { width: 360, height: 180 },
+        const nativeSource = { version: 4, chart: "bar", plot: { width: 360, height: 180 },
           orientation: "horizontal", sort: "value-desc", rows,
           annotations: [{ ...lead, label, placement: "fixed", noWrap: true }] }
         const image = await render({ component: "BarChart", nativeSource, format: "png" })

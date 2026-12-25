@@ -2,7 +2,7 @@ import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
 import { measurePage, treemapLeafMeasure } from "./measures.mjs"
 import { createNetworkChart } from "./index.mjs"
 import { chartMembers, openChartFrame, openTogether, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
-import { createRectView } from "./rect-view.mjs"
+import { createRectView, loadRectAnimation } from "./rect-view.mjs"
 import { fitPage, layoutSpace, networkFit, networkPlot } from "./network-fit.mjs"
 
 const leafFill = "#267582"
@@ -106,6 +106,7 @@ export async function mountTreemap(container, request = {}, options = {}) {
   }
   function active() { if (disposed) throw Error("Chart is disposed") }
   try {
+    await loadRectAnimation(policy ? false : { animation, ...options }.animation)
     view = createRectView(container, { title, description, animation, ...options,
       ...(policy && { animation: false, partition: { right: plot.width * 582 / 600, bottom: plot.height * 382 / 400 } }), inline: frame.inline, reading: frame.reading,
       observations: frame.observations, contributors: contributorFrame,

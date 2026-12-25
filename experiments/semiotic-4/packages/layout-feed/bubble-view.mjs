@@ -1,9 +1,9 @@
 import { readingPage } from "./readings.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
-import { chartMembers, framePlot, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk,
-  usualSizes } from "./chart-frame.mjs"
-import { xyAxes } from "./solver-furniture.mjs"
+import { chartMembers, framePlot, legendInteractionOf, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk, usualSizes } from "./chart-frame.mjs"
+import { categoryOf, dimmed, hiddenNote, legendFilter, pointGroups, shownPoints, xyAxes } from "./solver-furniture.mjs"
+import { seriesColor } from "./solver-geometry.mjs"
 
 const fill = "#267582"
 const cursorStroke = "#16323d"
@@ -13,9 +13,9 @@ function copyRows(rows) {
   if (!Array.isArray(rows)) throw new TypeError("Expected bubble rows")
   return rows.map(row => {
     if (!row || typeof row !== "object" || Array.isArray(row)) throw new TypeError("Expected a bubble row")
-    const { id, x, y, size, ...rest } = row
+    const { id, x, y, size, category, ...rest } = row
     if (Object.keys(rest).length) throw new TypeError("Unknown bubble field " + Object.keys(rest)[0])
-    return { id, x, y, size }
+    return { id, x, y, size, ...categoryOf(category) }
   })
 }
 
@@ -37,36 +37,42 @@ export async function mountBubble(container, request = {}, options = {}) {
   const { plot, data, title = "Bubble chart", description, animation, ...unknown } = own
   if (Object.keys(unknown).length) throw new TypeError("Unknown bubble option " + Object.keys(unknown)[0])
   if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
+  const legendInteraction = legendInteractionOf(shared, true)
   const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
   let { rows, maxRadius } = readData(data)
-  const [frame, engine] = await openTogether(openChartFrame("bubble", shared, options, { furnished: true, plot: { width, height } }),
+  const [frame, engine] = await openTogether(openChartFrame("bubble", shared, options, { furnished: true, plot: { width, height }, interaction: legendInteraction }),
     loadChartSolvers(options.source))
   let view
   let members
   let revision = 0
   let points = []
   let scales = []
+  let groups = pointGroups([])
+  // The categories a reader has taken out of the drawing through the legend.
+  let hidden = new Set()
   let disposed = false
   function guard() {
     if (disposed) throw new Error("Chart is disposed")
   }
   // The largest bubble is the plot's largest sized mark unless the data says how large.
   const fitted = frame.sizes({ width, height }).mark
-  function solve(nextRows, nextRadius) {
+  function solve(givenRows, nextRadius, wanted = hidden) {
+    const { groups: nextGroups, hidden: nextHidden, rows: nextRows } = shownPoints(givenRows, wanted)
     const payload = { rows: nextRows }
     if (nextRadius !== undefined) payload.maxRadius = nextRadius
     else if (fitted !== usualSizes.mark) payload.maxRadius = fitted
     const scene = engine.solve({ chart: "bubble", plot: { width, height }, data: payload })
     const sources = new Map(nextRows.map(row => [row.id, row]))
     if (scene.marks.length !== nextRows.length) throw new Error("Bubble scene does not match the submitted rows")
-    return { scales: scene.scales ?? [], points: scene.marks.map(mark => {
+    return { groups: nextGroups, hidden: nextHidden, scales: scene.scales ?? [], points: scene.marks.map(mark => {
       const id = mark.key?.[0]
       const source = sources.get(id)
       if (!source || mark.role !== "observation" || mark.shape !== "point" || mark.key.length !== 1)
         throw new Error("Bubble scene has no source row for " + JSON.stringify(mark.key))
       return {
         id, role: mark.role, key: mark.key, x: mark.x, y: mark.y, radius: mark.radius, size: source.size,
-        label: id, value: source.size, r: mark.radius, sourceX: source.x, sourceY: source.y
+        label: id, value: source.size, r: mark.radius, sourceX: source.x, sourceY: source.y,
+        category: source.category, series: nextGroups.place(source)
       }
     }) }
   }
@@ -77,15 +83,15 @@ export async function mountBubble(container, request = {}, options = {}) {
       shape: { kind: "point", x: point.x, y: point.y, radius: point.radius }
     }))
     return readingPage({
-      component: "BubbleChart", frameType: "xy", title, basis: "render", scope: "source rows",
+      component: "BubbleChart", frameType: "xy", title, basis: "render", scope: "source rows" + (hidden.size ? ", " + hiddenNote(hidden, groups.names.length) + " in the legend" : ""),
       columns, width, height, revision, ...members?.place
     }, pageRows, offset, limit)
   }
-  function disk(context, index, look, emphasis) {
-    const point = points[index], style = look.style(index)
+  function disk(context, index, look, emphasis, highlighted) {
+    const point = points[index], style = dimmed(look.style(index), points[index].series, look, highlighted)
     context.beginPath()
     if (!traceDisk(context, point.x, point.y, style?.radius ?? point.radius)) return
-    paintStyled(context, look.series(0, fill), style)
+    paintStyled(context, look.series(point.series ?? 0, fill), style)
     if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
   }
   function clipped(context, paint) {
@@ -96,17 +102,17 @@ export async function mountBubble(container, request = {}, options = {}) {
     paint()
     context.restore()
   }
-  function draw(context, cursor, { look }) {
-    clipped(context, () => { for (const index of points.keys()) disk(context, index, look, index === cursor && "cursor") })
+  function draw(context, cursor, { look, highlighted }) {
+    clipped(context, () => { for (const index of points.keys()) disk(context, index, look, index === cursor && "cursor", highlighted) })
   }
   function emphasize(context, index, kind, look) {
     clipped(context, () => disk(context, index, look, kind))
   }
   function present() {
-    view.present(points, summary(points.length), {
-      axes: xyAxes(scales), series: [{ label: title, fill }],
+    view.present(points, summary(points.length) + (hidden.size ? " · " + hiddenNote(hidden, groups.names.length) : ""), {
+      axes: xyAxes(scales), ...(groups.names.length ? { series: groups.series, legend: true, swatch: "circle" } : { keyless: true, series: [{ label: title, fill }] }),
       records: ruledRecords(frame, () => points.map(point => ({ id: point.id, value: point.size, x: point.sourceX,
-        y: point.sourceY, mark: "point", radius: point.radius })))
+        y: point.sourceY, mark: "point", radius: point.radius, ...categoryOf(point.category) })))
     }, members.source)
   }
   function snapshot() {
@@ -115,10 +121,10 @@ export async function mountBubble(container, request = {}, options = {}) {
       chart: "bubble",
       width, height,
       sourceRevision: revision,
-      rows: rows.map(row => ({ id: row.id, x: row.x, y: row.y, size: row.size })),
+      rows: rows.map(row => ({ id: row.id, x: row.x, y: row.y, size: row.size, ...categoryOf(row.category) })),
       marks: points.map(point => ({
         role: point.role, key: [...point.key], id: point.id,
-        x: point.x, y: point.y, radius: point.radius, size: point.size
+        x: point.x, y: point.y, radius: point.radius, size: point.size, ...categoryOf(point.category)
       }))
     }
   }
@@ -142,24 +148,37 @@ export async function mountBubble(container, request = {}, options = {}) {
     maxRadius = next.maxRadius
     points = solved.points
     scales = solved.scales
+    groups = solved.groups
+    hidden = solved.hidden
     revision++
     members.changed(whole)
     present()
     return snapshot()
   }
+  const filter = legendInteraction === "filter" ? legendFilter({
+    names: () => groups.names, hidden: () => hidden, guard, say: text => view.say(text),
+    turn(next) {
+      ({ points, scales, groups, hidden } = solve(rows, maxRadius, next))
+      revision++
+      members.changed(true)
+      present()
+    }
+  }) : undefined
   try {
-    ({ points, scales } = solve(rows, maxRadius))
+    ({ points, scales, groups } = solve(rows, maxRadius))
     view = networkCanvasView(container, {
       name: "bubble", title, description, width, height, semantics, draw, emphasize, columns, frame,
+      palette: seriesColor, legendInteraction, filter: filter?.view,
       cells: mark => [mark.id, frame.word("value", mark.size)],
-      tip: mark => mark.id + " · " + frame.word("value", mark.size),
-      dataTable: { columns: ["Point", "X", "Y", "Size"], cells: mark =>
-        [mark.id, frame.word("x", mark.sourceX), frame.word("y", mark.sourceY), frame.word("value", mark.size)] }
+      tip: mark => [mark.id, frame.word("value", mark.size), mark.category].filter(part => part !== undefined).join(" · "),
+      dataTable: { columns: () => ["Point", "X", "Y", "Size", ...(groups.names.length ? ["Category"] : [])], cells: mark =>
+        [mark.id, frame.word("x", mark.sourceX), frame.word("y", mark.sourceY), frame.word("value", mark.size),
+          ...(mark.category === undefined ? [] : [mark.category])] }
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })
     present()
-    return members.handle({
-      contributorFrame: () => members.byId(rows),
+    const mounted = {
+      contributorFrame: () => members.byId(hidden.size ? points : rows),
       semanticScene(offset, limit) {
         guard()
         return semantics(offset, limit)
@@ -182,7 +201,9 @@ export async function mountBubble(container, request = {}, options = {}) {
         engine.dispose()
         frame.dispose()
       }
-    })
+    }
+    if (filter) Object.defineProperties(mounted, filter.members)
+    return members.handle(mounted)
   } catch (error) {
     view?.dispose()
     engine.dispose()

@@ -24,7 +24,8 @@ test("every mount the chart feeds export has one row, and every row names an exp
   assert.equal(new Set(frameworkCharts.map(([, , component]) => component)).size, kinds.length, "each component is named once")
   for (const [kind] of frameworkCharts) assert.match(kind, /^[a-z]+(-[a-z]+)*$/, kind + " is a lowercase element name")
   // A solver mount states its chart and its Semiotic 3 name where it is defined.
-  const stated = new Map(all(solvers, /^export const (mount\w+) = mount\("([^"]+)", "([^"]+)"/gm).map(([mount, kind, component]) => [mount, [kind, component]]))
+  // It is marked pure there, so a bundler drops the mounts a page does not import.
+  const stated = new Map(all(solvers, /^export const (mount\w+) = \/\* @__PURE__ \*\/ mount(?:OnMap)?\("([^"]+)", "([^"]+)"/gm).map(([mount, kind, component]) => [mount, [kind, component]]))
   assert.equal(stated.size, 27)
   for (const [kind, mount, component] of frameworkCharts) {
     if (stated.has(mount)) assert.deepEqual(stated.get(mount), [kind, component], mount)
@@ -48,28 +49,38 @@ test("a chart is named as the communication package names it", () => {
   }
 })
 
-test("each adapter has one component for each row", () => {
+test("each adapter has one component for each row, attached with that row's mount", () => {
   const drawings = new Set(["network", "plot"])
   const ordinary = frameworkCharts.filter(([kind]) => !drawings.has(kind))
   const authored = frameworkCharts.filter(([kind]) => drawings.has(kind))
   const quoted = (kind: string) => JSON.stringify(kind)
-  assert.deepEqual(all(read("packages/react/src/charts.ts"), /^export const (\w+): FeedComponent<("[^"]+")> = component\(("[^"]+")\)$/gm),
-    ordinary.map(([kind, , component]) => [component, quoted(kind), quoted(kind)]), "React")
-  assert.deepEqual(all(read("packages/vue/src/charts.ts"), /^export const (\w+): FeedComponent<("[^"]+")> = component\(("[^"]+"), "(\w+)"\)$/gm),
-    ordinary.map(([kind, , component]) => [component, quoted(kind), quoted(kind), "Semiotic" + component]), "Vue")
+  // React and Vue make a component with a call, which is marked pure so an unused chart is dropped.
+  // The call states its kind as a type, so the compiler does not infer it from the declared component.
+  assert.deepEqual(all(read("packages/react/src/charts.ts"), /^export const (\w+): FeedComponent<("[^"]+")> = \/\* @__PURE__ \*\/ component<("[^"]+")>\(("[^"]+"), (mount\w+)\)$/gm),
+    ordinary.map(([kind, mount, component]) => [component, quoted(kind), quoted(kind), quoted(kind), mount]), "React")
+  assert.deepEqual(all(read("packages/vue/src/charts.ts"), /^export const (\w+): FeedComponent<("[^"]+")> = \/\* @__PURE__ \*\/ component<("[^"]+")>\(("[^"]+"), "(\w+)", (mount\w+)\)$/gm),
+    ordinary.map(([kind, mount, component]) => [component, quoted(kind), quoted(kind), quoted(kind), "Semiotic" + component, mount]), "Vue")
   const angular = all(read("packages/angular/src/charts.ts"),
-    /^@Component\(\{ selector: "semiotic-([a-z-]+)", standalone: true, template: '<div #host data-semiotic-chart="([a-z-]+)"><\/div>' \}\)\nexport class (\w+) extends OrdinaryChart<FeedChartInputs<("[^"]+")>, ChartHandles\[("[^"]+")\]> \{\n(?: {2}override readonly renderer = input<"canvas" \| "svg">\(\)\n)? {2}protected readonly attach: FeedAttachment<("[^"]+")> = feed\(("[^"]+")\)\n\}$/gm)
-  assert.deepEqual(angular, ordinary.map(([kind, , component]) =>
-    [kind, kind, component, quoted(kind), quoted(kind), quoted(kind), quoted(kind)]), "Angular")
+    /^@Component\(\{ selector: "semiotic-([a-z-]+)", standalone: true, template: '<div #host data-semiotic-chart="([a-z-]+)"><\/div>' \}\)\nexport class (\w+) extends OrdinaryChart<FeedChartInputs<("[^"]+")>, ChartHandles\[("[^"]+")\]> \{\n(?: {2}override readonly renderer = input<"canvas" \| "svg">\(\)\n)? {2}protected readonly attach: FeedAttachment<("[^"]+")> = feed<("[^"]+")>\((mount\w+)\)\n\}$/gm)
+  assert.deepEqual(angular, ordinary.map(([kind, mount, component]) =>
+    [kind, kind, component, quoted(kind), quoted(kind), quoted(kind), quoted(kind), mount]), "Angular")
+  // Every adapter imports each mount by name from the framework entry, and nothing reads a mount by its kind.
+  const entry = read("packages/layout-feed/framework.mjs")
+  assert.match(entry, /^export \* from "\.\/charts\.mjs"$/m)
+  assert.doesNotMatch(entry, /import \* as/)
+  for (const adapter of ["react", "vue", "angular"]) {
+    const [[imported]] = all(read("packages/" + adapter + "/src/charts.ts"), /^import \{\n([^}]+)\} from "@semiotic-experiment\/chart-feeds\/framework"$/gm)
+    assert.deepEqual(imported.match(/\bmount\w+/g), frameworkCharts.map(([, mount]) => mount), adapter + " imports")
+  }
 
   // The generic components keep row types through their props and handles.
   // The packed consumer compiles actual callbacks in all three templates.
-  const pairs = authored.map(([kind, , name]) => [name, quoted(kind), quoted(kind)])
+  const pairs = authored.map(([kind, mount, name]) => [name, quoted(kind), quoted(kind), mount, quoted(kind)])
   assert.deepEqual(all(read("packages/react/src/charts.ts"),
-    /^export const (\w+) = component\(("[^"]+")\) as [^\n]+\n  props: Props<("[^"]+"),/gm), pairs, "React generics")
+    /^export const (\w+) = \/\* @__PURE__ \*\/ component<("[^"]+")>\(("[^"]+"), (mount\w+)\) as [^\n]+\n  props: Props<("[^"]+"),/gm), pairs, "React generics")
   assert.deepEqual(all(read("packages/vue/src/charts.ts"),
-    /^export const (\w+) = component\(("[^"]+"), "Semiotic\1"\) as [^\n]+\n  .+props: DrawingProps<("[^"]+"),/gm), pairs, "Vue generics")
+    /^export const (\w+) = \/\* @__PURE__ \*\/ component<("[^"]+")>\(("[^"]+"), "Semiotic\1", (mount\w+)\) as [^\n]+\n  .+props: DrawingProps<("[^"]+"),/gm), pairs, "Vue generics")
   assert.deepEqual(all(read("packages/angular/src/charts.ts"),
-    /^@Component\(\{ selector: "semiotic-([a-z-]+)", standalone: true, template: '<div #host data-semiotic-chart="\1"><\/div>' \}\)\nexport class (\w+)<.+> extends OrdinaryChart<FeedChartInputs<("\1"), .+>, ChartHandles<.+>\[\3\]> \{\n  override readonly renderer = input<"canvas" \| "svg">\(\)\n  protected readonly attach: FeedAttachment<\3, .+> = feed<\3, .+>\(\3\)\n\}$/gm),
-    authored.map(([kind, , name]) => [kind, name, quoted(kind)]), "Angular generics")
+    /^@Component\(\{ selector: "semiotic-([a-z-]+)", standalone: true, template: '<div #host data-semiotic-chart="\1"><\/div>' \}\)\nexport class (\w+)<.+> extends OrdinaryChart<FeedChartInputs<("\1"), .+>, ChartHandles<.+>\[\3\]> \{\n  override readonly renderer = input<"canvas" \| "svg">\(\)\n  protected readonly attach: FeedAttachment<\3, .+> = feed<\3, .+>\((mount\w+)\)\n\}$/gm),
+    authored.map(([kind, mount, name]) => [kind, name, quoted(kind), mount]), "Angular generics")
 })

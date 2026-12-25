@@ -1,6 +1,23 @@
-import { attachAnimation, selectAnimation } from "./dist/animation.js"
+import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
 
-export { paintAnimationOverlay } from "./dist/animation.js"
+// The animation player, fetched the first time a chart animates.
+let player
+
+// Both mounted and headless owners await this before delivering the first frame.
+export async function loadAnimation() {
+  player ??= await import("@semiotic-experiment/host-core/animation.js")
+  return player
+}
+
+/**
+ * Paint a frame's decorative cues in plot coordinates, on an SVG group or a
+ * Canvas context. A frame only exists once a chart animates, which is when
+ * the player is fetched, so this stays an ordinary call inside `onAnimation`.
+ */
+export function paintAnimationOverlay(root, frame, spec, foreground) {
+  if (!player) throw new TypeError("paintAnimationOverlay paints a frame from a chart that animates, and none has started")
+  player.paintAnimationOverlay(root, frame, spec, foreground)
+}
 
 // Geometry is in the Rust scene's plot coordinates. Retain stable source IDs across layout changes.
 export function networkMarks(output) {
@@ -110,6 +127,7 @@ export function animationOptions(options, animation) {
 
 export async function animateOwner(options, getMarks, snapshot) {
   if (options.animation === undefined || options.animation === false) return undefined
+  const { attachAnimation } = await loadAnimation()
   const project = !needsMarks(options.animation) ? () => [] : options.projectAnimation ? () => options.projectAnimation(snapshot()) : getMarks
   const initial = project()
   let projectionError = null

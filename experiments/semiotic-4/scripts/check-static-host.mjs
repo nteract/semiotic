@@ -9,12 +9,12 @@ assert.ok(tarball && binary, "Usage: node scripts/check-static-host.mjs <static-
 const pkg = "@semiotic-experiment/static-host"
 const plot = { width: 540, height: 260 }
 const line = {
-  version: 3, chart: "line", plot, labels: { title: "Hourly temperature", xLabel: "Hour", yLabel: "Degrees" },
+  version: 4, chart: "line", plot, title: "Hourly temperature", axes: { x: { label: "Hour" }, y: { label: "Degrees" } },
   rows: [{ id: "start", x: 0, y: 1 }, { id: "mid", x: 2, y: 4 }, { id: "end", x: 3, y: 8 },
     { id: "gap", x: 4, y: null }, { id: "tail", x: 5, y: 2 }]
 }
 const bar = {
-  version: 3, chart: "bar", plot, labels: { title: "Account changes", xLabel: "Account", yLabel: "Change" },
+  version: 4, chart: "bar", plot, title: "Account changes", axes: { x: { label: "Account" }, y: { label: "Change" } },
   rows: [{ id: "one", category: "West & South", value: 7 }, { id: "two", category: "East", value: -2 },
     { id: "zero", category: "North", value: 0 }, { id: "missing", category: "Other" }]
 }
@@ -65,7 +65,7 @@ async function checkFrame(page, request) {
   assert.deepEqual(stops, stops.map((_, i) => i === 0 ? "0" : "-1"), "a freshly mounted chart is one tab stop, on its first mark")
   assert.ok((frame.svg.match(/data-source-id="[^"]*"[^>]*tabindex="0"|tabindex="0"[^>]*data-source-id=/g) ?? []).length === stops.length,
     "the engine still writes every mark focusable for a reader without the host")
-  const columns = [request.labels.xLabel, request.labels.yLabel]
+  const columns = [request.axes.x.label, request.axes.y.label]
   if (request.orientation === "horizontal") columns.reverse()
   if (request.series) {
     columns.unshift("Series")
@@ -82,7 +82,7 @@ async function checkFit(page, request, id, expression) {
   const host = page.locator("#first")
   await host.evaluate(async (el, request) => {
     el.style.cssText = "width:320px;padding:0 12px;box-sizing:content-box"
-    await window.detach.setRequest({ ...request, fitWidth: true })
+    await window.detach.update({ ...request, fitWidth: true })
   }, request)
   const initial = await page.evaluate(async id => {
     const chart = window.detach
@@ -208,7 +208,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.match(interaction.duplicate, /duplicateInteractionId/)
 
   const daily = { ...line, units: { x: { time: "utc" }, y: { currency: "USD" } },
-    labels: { title: "Receipts", xLabel: "Date", yLabel: "Revenue" },
+    title: "Receipts", axes: { x: { label: "Date" }, y: { label: "Revenue" } },
     rows: line.rows.map(r => ({ ...r, x: Date.UTC(2026, 2, 6 + r.x) })) }
   await checkFrame(page, daily)
   const readings = await page.evaluate(frame => window.api.staticFallback(frame).rows.map(row => row.cells), native(daily))
@@ -301,8 +301,8 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.ok(changed, "a consumer cannot join pages across source revisions")
   // A tooltip inspected on the wide plot can still be open when the same mark
   // moves during resize. Its previous left offset must not alter its wrap width.
-  const tall = { ...bar, plot: { width: 320, height: 120 }, labels: {
-    title: "Daily net change", xLabel: "Day", yLabel: "Change (units)" },
+  const tall = { ...bar, plot: { width: 320, height: 120 },
+    title: "Daily net change", axes: { x: { label: "Day" }, y: { label: "Change (units)" } },
     rows: [-3, 0, null, 9, 17].map((value, i) => ({ id: "record-" + i, category: i === 4 ? "Additional" : String(i), value })) }
   await checkFrame(page, tall)
   const container = page.locator("#first"), edge = container.locator('[data-source-id="record-4"]'), edgeTip = container.getByRole("tooltip")
@@ -329,7 +329,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
         ? { id: "d" + i, category: String(i), value: 5 }
         : { id: "d" + i, x: i, y: i === 0 ? 0 : i === 59 ? 10 : 5 })
       window.detach = window.api.mountChart(document.querySelector("#first"), {
-        version: 3, chart, plot: { width: 260, height: 156 }, rows
+        version: 4, chart, plot: { width: 260, height: 156 }, rows
       }, { renderer: "svg" })
       return window.detach.ready
     }, kind)
@@ -350,8 +350,8 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     await page.keyboard.press("Escape")
     await tooltip.waitFor({ state: "hidden" })
   }
-  const ranked = { ...bar, orientation: "horizontal", sort: "value-asc", capacity: 4, xExtent: [-10, 10],
-    labels: { ...bar.labels, xLabel: "Change", yLabel: "Account" } }
+  const ranked = { ...bar, orientation: "horizontal", sort: "value-asc", capacity: 4,
+    axes: { x: { label: "Change", extent: [-10, 10] }, y: { label: "Account" } } }
   await checkFrame(page, { ...ranked, units: { value: { currency: "KWD", minimumFractionDigits: 3 } } })
   await checkTooltip(page, "two", /Account: East.*Change: KWD -2\.000/)
   assert.deepEqual((await page.locator("#first tbody td:nth-child(3)").allTextContents()).slice(0, 3),
@@ -459,7 +459,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   }, { bar, fallback })
   await page.getByRole("alert").waitFor()
   assert.match(await page.getByRole("alert").innerText(), /Interactive chart unavailable.*404/)
-  assert.equal(await page.getByRole("img", { name: bar.labels.title }).isVisible(), true)
+  assert.equal(await page.getByRole("img", { name: bar.title }).isVisible(), true)
   await page.evaluate(() => window.detach())
   assert.equal(await page.getByRole("alert").count(), 0)
 
@@ -498,13 +498,20 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
       const id = chart.state().selected?.id
       const pressed = button.getAttribute("aria-pressed")
       const rows = request.rows.map(row => row.id !== id ? row : { ...row, [request.chart === "line" ? "y" : "value"]: null })
-      await chart.setRequest({ ...request, rows })
+      await chart.update({ ...request, rows })
       const kept = chart.state().selected
       const disabled = button.getAttribute("aria-disabled")
+      await chart.update({ data: request.rows })
+      const restored = (await chart.semanticScene()).table.rows[0].shape !== null
+      await chart.update({ rows })
+      const omitted = (await chart.semanticScene()).table.rows[0].shape === null
+      let refusal
+      try { await chart.update({ rows, data: request.rows }) } catch (error) { refusal = error.message }
       chart.dispose()
-      return { id, pressed, kept, disabled }
+      return { id, pressed, kept, disabled, restored, omitted, refusal }
     }, request)
-    assert.deepEqual(result, { id: request.rows[0].id, pressed: "true", kept: null, disabled: "true" })
+    assert.deepEqual(result, { id: request.rows[0].id, pressed: "true", kept: null, disabled: "true",
+      restored: true, omitted: true, refusal: "Supply one dataset per chart" })
   }
 
   // A request can change in place, which is what a framework re-render asks
@@ -521,11 +528,11 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     const row = id => Array.from(table.tBodies[0].rows).find(tr => tr.cells[0].textContent === id)
     const before = { svg: svg(), row: row("mid") }
     mount.querySelector('[data-source-id="mid"]').focus()
-    await chart.setRequest(structuredClone(line))
+    await chart.update(structuredClone(line))
     const equal = svg() === before.svg
-    const next = { ...line, labels: { ...line.labels, title: "Hourly temperature, revised" },
+    const next = { ...line, title: "Hourly temperature, revised",
       rows: [...line.rows.slice(0, 3), { id: "added", x: 6, y: 5 }] }
-    await chart.setRequest(next)
+    await chart.update(next)
     const changed = {
       plot: mount.querySelector(":scope > div") === plot, table: mount.querySelector("table") === table,
       redrawn: svg() !== before.svg, row: row("mid") === before.row,
@@ -538,15 +545,15 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     const refusals = []
     const answers = []
     for (const bad of [{ ...next, chart: "bar" }, { ...next, plot: { width: -1, height: 10 } }, { ...next, plot: { width: -1, height: 10 } }]) {
-      const answer = chart.setRequest(bad)
+      const answer = chart.update(bad)
       answers.push(answer)
       refusals.push(await answer.then(() => "accepted", error => error.name))
     }
     const kept = { ids: ids(), label: svg().getAttribute("aria-label") }
-    await chart.setRequest(line)
+    await chart.update(line)
     const restored = ids()
     chart.dispose()
-    const late = await chart.setRequest(next).then(() => "accepted", error => error.name)
+    const late = await chart.update(next).then(() => "accepted", error => error.name)
     return { equal, changed, refusals, sameRefusal: answers[1] === answers[2], kept, restored, late, errors, next }
   }, line)
   assert.equal(inPlace.equal, true, "an equal request in a new object redraws nothing")
@@ -570,7 +577,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     await owner.ready
     const ids = () => Array.from(mount.querySelectorAll("tbody tr"), row => row.cells[0].textContent)
     await owner.push({x: 2, y: 3})
-    await owner.setRequest({data})
+    await owner.update({data})
     await owner.push({x: 3, y: 4})
     const streamed = ids()
     const old = await owner.semanticScene()
@@ -582,11 +589,11 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     owner.dispose()
     const rows = [{id: "a", x: 1, y: null}]
     const plot = {width: 200, height: 160}
-    const chart = window.api.mountChart(mount, {chart: "line", version: 3, plot, rows})
+    const chart = window.api.mountChart(mount, {chart: "line", version: 4, plot, rows})
     await chart.ready
     await chart.push({id: "b", x: 2, y: 3})
-    const refusal = await chart.setRequest({chart: "line", version: 3, plot, rows: [{...rows[0], y: NaN}]}).then(() => null, error => error.code)
-    await chart.setRequest({rows, plot: {height: 160, width: 200}, version: 3, chart: "line"})
+    const refusal = await chart.update({chart: "line", version: 4, plot, rows: [{...rows[0], y: NaN}]}).then(() => null, error => error.code)
+    await chart.update({rows, plot: {height: 160, width: 200}, version: 4, chart: "line"})
     const reordered = ids()
     chart.dispose()
     return {streamed, reset, stale, appended, refusal, reordered}
@@ -601,7 +608,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     const chart = window.api.mountChart(document.querySelector("#first"), bar, { source: "./unavailable.wasm",
       onChartError: error => errors.push([error.name, error.code, error.diagnostic?.status, error.message]) })
     const ready = await chart.ready.then(() => "ready", error => error.code)
-    const later = await chart.setRequest({ ...bar, rows: [] }).then(() => "accepted", error => error.code)
+    const later = await chart.update({ ...bar, rows: [] }).then(() => "accepted", error => error.code)
     chart.dispose()
     // Disposal during a load is the caller's own doing and is not reported.
     const gone = window.api.mountChart(document.querySelector("#first"), bar, { source: "./unavailable.wasm",
@@ -620,7 +627,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     ["bar", "vertical", { category: "One", value: 1, dy: 20 }, { category: "One", value: 2, dy: 120 }],
     ["bar", "horizontal", { category: "One", value: 0, dx: 20 }, { category: "One", value: -1, dx: 120 }]
   ]) {
-    const request = { version: 3, chart, ...(orientation && { orientation }), plot: { width: 100, height: 100 },
+    const request = { version: 4, chart, ...(orientation && { orientation }), plot: { width: 100, height: 100 },
       rows: chart === "line" ? [{ id: "a", x: 0, y: 0 }, { id: "b", x: 1, y: 1 }] : [{ id: "a", category: "One", value: 1 }],
       annotations: [inside, outside].map((anchor, i) => ({
         id: i ? "outside" : "edge", label: "Note", type: "label", placement: "fixed", noWrap: true, ...anchor
@@ -644,7 +651,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
     const rows = [{ id: "low", x: 0, y: 0 }, { id: "gap1" }, { id: "high", x: 10, y: 10 },
       { id: "gap2" }, { id: "anchor", x: 5, y: 5 }, { id: "gap3" }]
     const mount = document.querySelector("#first")
-    const request = { version: 3, chart: "line", rows, plot: { width: 320, height: 160 },
+    const request = { version: 4, chart: "line", rows, plot: { width: 320, height: 160 },
       annotations: [{ id: "crossing", type: "label", pointId: "anchor", label: "Inspect", connector: { type: "curve", end: "arrow" } },
         { id: "interval", type: "band", y0: 3, y1: 4, layer: "under", fill: "#f8c" }] }
     const chart = window.api.mountChart(mount, request)
@@ -683,7 +690,7 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.ok(passage.retained, "A line annotation with enough allowedDataOverlap keeps its side during the same sweep")
 
   await page.evaluate(async () => {
-    window.detach = window.api.mountChart(document.querySelector("#first"), { version: 3, chart: "bar",
+    window.detach = window.api.mountChart(document.querySelector("#first"), { version: 4, chart: "bar",
       plot: { width: 540, height: 240 }, data: [{ id: "west", category: "West", value: 3 }],
       annotations: [{ id: "caption", type: "frame-text", position: "bottom-right", dx: -7, dy: -9, label: "Source: survey" }] })
     await window.detach.ready

@@ -1,18 +1,21 @@
-import type { AnimationSpec, AnimationSource, AnimationController } from "./animation.js"
+import type { AnimationSpec, AnimationSource, AnimationController } from "@semiotic-experiment/host-core/animation.js"
 import type { ChartAnnotation } from "./annotation-spec.js"
-import type { LineCurve, LinePoint } from "./svg-marks.js"
-export type { LineCurve } from "./svg-marks.js"
+import type { LineCurve, LinePoint } from "@semiotic-experiment/host-core/svg-marks.js"
+export type { LineCurve } from "@semiotic-experiment/host-core/svg-marks.js"
 
-export type * from "./core/semantic.js"
-export type * from "./core/theme.js"
-export type * from "./core/intent.js"
-import type { ResolvedTheme, StyleRule, Theme } from "./core/theme.js"
-import type { Intent, IntentReceipt } from "./core/intent.js"
-import type { ChartState } from "./core/observations.js"
+export type * from "@semiotic-experiment/host-core/core/semantic.js"
+export type * from "@semiotic-experiment/host-core/core/theme.js"
+export type * from "@semiotic-experiment/host-core/core/intent.js"
+import type { ResolvedTheme, StyleRule, Theme, ThemeDiagnostic } from "@semiotic-experiment/host-core/core/theme.js"
+import type { AxisRequest, TitleRequest } from "@semiotic-experiment/host-core/core/furniture-request.js"
+export type { AxisRequest, BrushRequest, TitleRequest } from "@semiotic-experiment/host-core/core/furniture-request.js"
+import type { Intent, IntentReceipt } from "@semiotic-experiment/host-core/core/intent.js"
+import type { ChartState } from "@semiotic-experiment/host-core/core/observations.js"
 
-export type { ChartState, ObservedMark } from "./core/observations.js"
-import type { AnswerCallout, BarContributionTrace, PlacedAnnotationScene, SemanticScene } from "./core/semantic.js"
+export type { ChartState, ObservedMark } from "@semiotic-experiment/host-core/core/observations.js"
+import type { AnswerCallout, BarContributionTrace, PlacedAnnotationScene, SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 
+/** The words the engine drew a chart with, as its scene reports them. */
 export interface StaticLabels {
   title: string
   xLabel: string
@@ -20,13 +23,25 @@ export interface StaticLabels {
   seriesLabel: string
 }
 
+/**
+ * One axis of a line or a bar chart: whether it is drawn, its label, its
+ * limits and whether a reader can brush it. The engine places its ticks. A
+ * band axis, as a bar chart's categories are, takes no limits and no brush.
+ */
+export type StaticAxis = boolean | (Omit<AxisRequest, "ticks" | "extent"> & {
+  /** Widen the axis past what the data covers. No observation is dropped. */
+  extent?: readonly [number, number]
+})
+
 interface Size { width: number; height: number }
 interface LineRow { id: string; series?: string; x: number | null; y: number | null; lowerBounds?: number | null; upperBounds?: number | null
-  window?: { start: number; end: number; count: number; partial: boolean; sampleRange?: { minimum: number; maximum: number } } }
+  window?: { start: number; end: number; count: number; partial: boolean; sampleRange?: { minimum: number; maximum: number }
+    /** The observations counted, in the order they were counted. Needs `aggregate.contributors`. */
+    sourceIds?: string[] } }
 interface BarRow { id: string; category: string; value: number | null; barTrace?: BarContributionTrace }
 
 interface StaticOptions {
-  version: 3
+  version: 4
   capacity?: number
   /** The plot's width and height. Required unless `mode` is `"sparkline"`. */
   plot?: Size
@@ -43,14 +58,22 @@ interface StaticOptions {
    * is given a `tooltip` function. A mounted chart keeps this setting.
    */
   inline?: boolean
-  /** `false` draws neither axis, and `{ x, y }` chooses each. Both are drawn unless the request says not. */
-  axes?: boolean | { x?: boolean; y?: boolean }
+  /**
+   * The chart's title, drawn above the plot. `{ text, draw: false }` names the
+   * chart to assistive technology and its table without drawing it. An
+   * `inline` chart's is not drawn.
+   */
+  title?: TitleRequest
+  /**
+   * `false` draws neither axis, and `{ x, y }` says of each whether it is
+   * drawn, its `label`, its `extent` and whether a reader can `brush` it.
+   * Both are drawn unless the request says not.
+   */
+  axes?: boolean | { x?: StaticAxis; y?: StaticAxis }
   /** `false` draws no legend. */
   legend?: boolean
-  /** `false` draws no title above the plot; the title still names the chart. An `inline` chart's is not drawn. */
-  drawTitle?: boolean
-  yExtent?: [number, number]
-  labels?: Partial<StaticLabels>
+  /** What the series are, as the legend and the data table head them. */
+  seriesLabel?: string
   /** A preset name or a version 1 theme. */
   theme?: Theme
   /** Per-record style, evaluated by the engine against each row. */
@@ -106,8 +129,6 @@ type BaseRequest = StaticOptions & (
       areaOpacity?: number
       /** Ordered palette and legend keys. Each observation must name one key. */
       series?: string[]
-      /** Expand the observed horizontal domain without dropping observations. */
-      xExtent?: [number, number]
       /** Mark the latest step once if there is room. Independent of playback. */
       direction?: boolean
       forecastSteps?: number
@@ -122,10 +143,9 @@ type BaseRequest = StaticOptions & (
       sort?: BarSort
       /** Supplying barTrace publishes source IDs and values in scene, semantic and SVG output. */
       rows: Array<{ id: string; category: string; value?: number | null; barTrace?: BarContributionTrace }>
-    } & (
-      | { orientation?: "vertical"; xExtent?: never }
-      | { orientation: "horizontal"; xExtent?: [number, number]; yExtent?: never }
-    ))
+      /** Horizontal bars run along x, which is then the axis that takes limits and a brush. */
+      orientation?: "vertical" | "horizontal"
+    })
 )
 
 export type StaticRequest = BaseRequest & (
@@ -137,14 +157,15 @@ export type StaticRequest = BaseRequest & (
 export type StaticEvidenceRequest = StaticRequest | (Omit<StaticOptions, "mode" | "inline" | "plot"> & {
   chart: "connected-scatterplot"
   plot: Size
-  xExtent?: [number, number]
   direction?: boolean
   rows: Array<{ id: string; x: number; y: number }>
 })
 
 export interface LineIngestionOptions<Duration = number> {
   eventTime?: { lateness: Duration; latePolicy?: "drop" | "keep" }
-  aggregate?: { size: Duration; stat?: "mean" | "sum" | "min" | "max" | "count"; retain?: number } & (
+  aggregate?: { size: Duration; stat?: "mean" | "sum" | "min" | "max" | "count"; retain?: number
+    /** Keep the source IDs behind each window, for linked charts and traces. Every observation then needs a distinct ID. */
+    contributors?: boolean } & (
     { window?: "tumbling"; hop?: never } | { window: "hopping"; hop?: Duration }
   )
 }
@@ -176,26 +197,35 @@ export interface MountedChart {
   readonly ready: Promise<void>
   /** Focus a displayed source mark and read its tooltip. Returns false if it is unavailable. */
   focusMark(id: string): boolean
-  /** What the reader is doing: the hovered, focused and selected marks. The record is frozen. */
+  /** What the reader is doing: the hovered, focused and selected marks, and what is brushed. The record is frozen. */
   state(): ChartState
   /** Hear every later change of `state()`. Returns the function that stops it. */
   subscribe(listener: (state: ChartState) => void): () => void
   /** Select the mark with this source ID, or clear the selection with null.
    * Returns whether that mark is drawn; false until the chart is ready. */
   select(id: string | null): boolean
-  highlightSurface(): import("./core/keyed-table.js").HighlightSurface
+  highlightSurface(): import("@semiotic-experiment/host-core/core/keyed-table.js").HighlightSurface
+  /**
+   * Set what is brushed, or clear the brush with null. Each key is an axis
+   * whose request asked for a brush; the two axes of a rectangle are given
+   * together. Throws until the chart is ready, and on a chart with no brush.
+   */
+  brush(extent: Readonly<Record<string, readonly [number, number]>> | null): void
   /** Available for individual line observations with authored IDs and for bars with published traces. */
-  contributorFrame?(): Omit<import("./core/continuity.js").ContributorFrame, "generation">
+  contributorFrame?(): Omit<import("@semiotic-experiment/host-core/core/continuity.js").ContributorFrame, "generation">
   push(rows: StaticRow | StaticRow[]): Promise<StaticFrame>
-  /** Replace the theme and style rules, keeping the chart's rows. Either
-   * argument left out returns to the built-in default. Rejects with a
-   * `ThemeError` naming the refused field, and leaves the chart unchanged. */
-  setTheme(theme?: Theme, styleRules?: StyleRule[]): Promise<StaticFrame>
-  /** Show another request of the same chart type in place: the plot, table,
-   * focus and tooltip are kept, as across a push. A request equal to the last
-   * one asked for does nothing. A refused request rejects and leaves the
-   * chart as it was. */
-  setRequest(request: ChartRequest): Promise<void>
+  /**
+   * Change members of the request in place. The plot, table, focus and
+   * tooltip are kept, as across a push. A change of `theme` and `styleRules`
+   * alone keeps the chart's rows, the pushed ones too. Any other member shows
+   * the request anew with that member changed: its data is the request's
+   * own, and `state().generation` moves on. A change that leaves the request
+   * equal to the last one asked for does nothing, so a framework can pass the
+   * whole request on every render. Resolves with the theme's diagnostics. A
+   * refused change rejects and leaves the chart as it was. The chart keeps
+   * its type and its `inline` setting.
+   */
+  update(change: Partial<ChartRequest>): Promise<ThemeDiagnostic[]>
   semanticScene(offset?: number, limit?: number): Promise<SemanticScene<string>>
   /**
    * Paint up to two answer callouts. Resolves false when the chart has moved

@@ -1,5 +1,6 @@
 //! Plot-relative geometry used by both accessible readings and SVG ink.
 use super::*;
+use crate::scene::frame::text_width;
 use crate::svg::frame::{chrome, label};
 use ir::{Rect, Shape as Anchor};
 use semiotic_chart_core::theme::Painted;
@@ -83,6 +84,10 @@ pub fn bounds(shape: &Shape) -> Rect {
     }
 }
 
+/// A region's name, and how far it stands in from the plot's corner, in pixels.
+const REGION_TEXT: f64 = 12.;
+const REGION_PAD: f64 = 6.;
+
 impl Drawing<'_> {
     pub fn shape(&self, m: &Mark) -> Option<Anchor> {
         let point = self.size("point");
@@ -144,6 +149,8 @@ impl Drawing<'_> {
         {
             let pad = if m.role == "tile" {
                 0.
+            } else if m.role == "range" {
+                point
             } else {
                 self.size("stroke") / 2.
             };
@@ -179,15 +186,22 @@ impl Drawing<'_> {
                         )
                         .attr(theme.paint)
                 }
-                "observation" if self.chart == "quadrant" => return ink(look, "text", ""),
+                "observation" if self.chart == "quadrant" && !self.grouped => {
+                    return ink(look, "text", "")
+                }
                 "distribution" => return ink(look, "grid", ""),
                 "axis" => return ink(look, "edge", ""),
                 "rise" | "fall" => return ink(look, m.role, ""),
                 "wick" => return ink(look, "text", ""),
+                "range" => return ink(look, "series", ""),
                 "track" | "cost-ring" => return ink(look, "neutral", ""),
                 "tile" => return ink(look, if index == 0 { "surface" } else { "grid" }, ""),
                 _ => {
-                    let slot = if m.role == "observation" { 0 } else { index };
+                    let slot = if m.role == "observation" && !self.grouped {
+                        0
+                    } else {
+                        index
+                    };
                     if let Some(color) = layout.series.get(slot) {
                         return color.clone();
                     }
@@ -201,7 +215,8 @@ impl Drawing<'_> {
                 (_, "upper") => "#c9d4e4",
                 _ => "#e4d0c9",
             },
-            "observation" => "#267582",
+            "observation" if !self.grouped => "#267582",
+            "range" => "#267582",
             "distribution" => "#c5d5dc",
             "axis" => "#829da1",
             "rise" => "#1f7a4d",
@@ -228,6 +243,74 @@ impl Drawing<'_> {
         .to_owned()
     }
 
+    /// The lines where the four regions meet, and the name of each region in
+    /// its outer corner. A name its region has no room for is left out.
+    pub fn divide(&self, out: &mut String, look: &Look, layout: &Layout) {
+        let Shape::Rect { width, height, .. } = self.scene.marks[0].shape else {
+            return;
+        };
+        let Size {
+            width: right,
+            height: bottom,
+        } = self.plot;
+        if self.data["centerLines"].as_bool().unwrap_or(self.grouped) {
+            write!(
+                out,
+                r#"<path data-role="center-lines" d="M{width} 0L{width} {bottom}M0 {height}L{right} {height}" fill="none" stroke="{}" stroke-width="{}"/>"#,
+                ink(look, "edge", "#829da1"),
+                self.size("stroke").min(1.)
+            )
+            .unwrap();
+        }
+        for (key, x, y, w, h, anchor, baseline) in [
+            (
+                "topLeft", REGION_PAD, REGION_PAD, width, height, "start", "hanging",
+            ),
+            (
+                "topRight",
+                right - REGION_PAD,
+                REGION_PAD,
+                right - width,
+                height,
+                "end",
+                "hanging",
+            ),
+            (
+                "bottomLeft",
+                REGION_PAD,
+                bottom - REGION_PAD,
+                width,
+                bottom - height,
+                "start",
+                "auto",
+            ),
+            (
+                "bottomRight",
+                right - REGION_PAD,
+                bottom - REGION_PAD,
+                right - width,
+                bottom - height,
+                "end",
+                "auto",
+            ),
+        ] {
+            let text = name(&self.data["quadrants"][key]);
+            if text.is_empty()
+                || h < REGION_TEXT + 2. * REGION_PAD
+                || text_width(text, REGION_TEXT, layout.metrics.fixed_ticks) > w - 2. * REGION_PAD
+            {
+                continue;
+            }
+            write!(
+                out,
+                r#"<text data-role="quadrant-label" x="{x}" y="{y}" fill="{}" font-size="{REGION_TEXT}" text-anchor="{anchor}" dominant-baseline="{baseline}">{}</text>"#,
+                ink(look, "text", "#182831"),
+                label(text)
+            )
+            .unwrap();
+        }
+    }
+
     pub fn paint(
         &self,
         out: &mut String,
@@ -238,11 +321,16 @@ impl Drawing<'_> {
         look: &Look,
     ) -> Result<()> {
         let Some(anchor) = anchor else { return Ok(()) };
+        // A hue on the chart means a category, so the regions carry none.
+        if m.role == "quadrant" && self.grouped {
+            return Ok(());
+        }
         let rule = paint.rule;
 
         let stroke = match m.role {
             "axis" => self.size("stroke").min(1.),
             "wick" => self.size("edge").min(self.candle_width),
+            "range" => self.size("edge"),
             _ => self.size("stroke"),
         };
         let open = m.role == "cost-ring"
@@ -256,6 +344,9 @@ impl Drawing<'_> {
             0.65
         } else if m.role == "density" && self.data["showIQR"] == true && !open {
             0.35
+        } else if m.role == "density" && !self.data["ridge"].is_null() && !open {
+            // A ridge in front lets the one behind it show.
+            0.7
         } else if m.role == "quartiles" {
             // Keep the median visible in the same series ink as the box.
             0.2
@@ -348,6 +439,18 @@ impl Drawing<'_> {
                 out.push_str("<path d=\"");
                 trace(out, points, *closed);
                 out.push_str("\"/>");
+                if m.role == "range" {
+                    // Each end is a dot, so an interval of no length is still seen.
+                    let r = rule.and_then(|r| r.radius).unwrap_or(self.size("point"));
+                    let fill = paint.fill();
+                    for [x, y] in points {
+                        write!(
+                            out,
+                            r#"<circle cx="{x}" cy="{y}" r="{r}" fill="{fill}" stroke="none"/>"#
+                        )
+                        .unwrap();
+                    }
+                }
             }
             (Shape::Polygon { rings }, _) => {
                 out.push_str("<path d=\"");

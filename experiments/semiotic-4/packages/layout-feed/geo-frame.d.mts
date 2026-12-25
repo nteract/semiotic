@@ -1,6 +1,6 @@
 import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
-import type { SemanticScene } from "./dist/semantic.js"
-import type { ReadingBindings, ReadingFact } from "./dist/marks.js"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
+import type { ReadingBindings, ReadingFact } from "@semiotic-experiment/host-core/core/marks.js"
 import type { SolverMark, Point } from "./solvers.mjs"
 
 type Plot = { width: number; height: number }
@@ -28,11 +28,18 @@ export interface GeoData {
   lines?: GeoLine[]
 }
 export interface GeoView { center: Point; zoom: number }
+/** Equal Earth and Natural Earth show one world around a meridian, 0 unless given.
+ * An orthographic globe turns to face the center of its view. */
+export type GeoProjection = "mercator" | "equirectangular" | "equalEarth" | "naturalEarth" | "orthographic" | "albersUsa"
+  | { type: "equalEarth" | "naturalEarth"; meridian?: number }
+  | { type: "mercator" | "equirectangular" | "orthographic" | "albersUsa"; meridian?: never }
 export interface GeoRequest {
   plot?: Plot
   title?: string
   data?: GeoData
-  projection?: "mercator" | "equirectangular"
+  projection?: GeoProjection
+  /** Draw lines of longitude and latitude behind the records. */
+  graticule?: boolean
   view?: GeoView
   fitPadding?: number
   tiles?: boolean
@@ -72,7 +79,7 @@ export interface GeoLayoutContext<C> extends GeoSource {
   nodes: GeoNode[]
   dimensions: Plot
   view: GeoView
-  scales: { project(position: Point): Point; invert(pixel: Point): Point }
+  scales: { project(position: Point): Point | null; invert(pixel: Point): Point | null }
   config: C
 }
 export type GeoCustomLayout<C = unknown> = (context: GeoLayoutContext<C>) => { nodes: GeoNode[] }
@@ -87,7 +94,7 @@ export function mountGeoCustomChart<C = unknown>(container: HTMLElement, request
 export interface GeoSnapshot extends Plot {
   version: 1
   chart: "geo-frame"
-  projection: "mercator" | "equirectangular" | "distance"
+  projection: GeoProjection | "distance"
   sourceRevision: number
   data: GeoSource
   origin?: Point
@@ -102,10 +109,13 @@ export interface GeoFrameOwner {
   push(patch: GeoData & { remove?: string[] }): GeoSnapshot
   reset(data: GeoData): GeoSnapshot
   resize(plot: Plot): GeoSnapshot
-  project(position: Point): Point
-  invert(pixel: Point): Point
+  /** Null for a place this map does not show, such as the far side of a globe. */
+  project(position: Point): Point | null
+  invert(pixel: Point): Point | null
   fit(): GeoSnapshot
   setView(view: GeoView): GeoSnapshot
+  /** Redraw the same records on another map. Fits them unless you give a view. */
+  setProjection(projection: GeoProjection, view?: GeoView): GeoSnapshot
   pan(dx: number, dy: number): GeoSnapshot
   zoomBy(delta: number, anchor?: Point): GeoSnapshot
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
@@ -117,7 +127,7 @@ export interface GeoFrameOwner {
 export type GeoFrameHandle = GeoFrameOwner & ChartFrameHandle<GeoData> & {
   subscribeView(listener: (view: GeoView) => void): () => void
 }
-export type GeoLayerOptions = Pick<GeoFrameRequest, "view" | "fitPadding" | "projection" | "tiles" |
+export type GeoLayerOptions = Pick<GeoFrameRequest, "view" | "fitPadding" | "projection" | "graticule" | "tiles" |
   "pointLabels" | "zoomable" | "tileURL" | "tileAttribution"> & { context?: GeoData }
 export function createGeoFrame(request?: GeoRequest, options?: { source?: Source }): Promise<GeoFrameOwner>
 export function mountGeoFrame(container: HTMLElement, request?: GeoFrameRequest, options?: GeoFrameOptions): Promise<GeoFrameHandle>

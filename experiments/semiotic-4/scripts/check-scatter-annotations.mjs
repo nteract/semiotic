@@ -39,7 +39,7 @@ await withPackedBrowser(scatter, async ({ page }) => {
       const [a, b, id] = renderer === "svg" ? ["a", "b", "last"] : [3, 4, 0]
       const root = document.querySelector("main")
       const last = { id, x: 5, y: 5, size: null }
-      const request = { version: 2, capacity: 4, plot: { width: 320, height: 160 },
+      const request = { version: 3, capacity: 4, plot: { width: 320, height: 160 },
         idType: typeof id === "string" ? "string" : "u32",
         points: { size: { label: "Weight", domain: [0, 1], range: [2, 6] } },
         data: [{ id: a, x: 0, y: 0, size: 1 }, { id: b, x: 10, y: 10, size: 1 }, last] }
@@ -68,7 +68,7 @@ await withPackedBrowser(scatter, async ({ page }) => {
         ]
       })
       const root = document.querySelector("main")
-      const request = { version: 2, capacity: 6, idType: typeof ids[2] === "string" ? "string" : "u32",
+      const request = { version: 3, capacity: 6, idType: typeof ids[2] === "string" ? "string" : "u32",
         plot: { width: 360, height: 200 }, data: [{ id: ids[0], x: 0, y: 0 }, { id: ids[1], x: 10, y: 10 }, { id: ids[2], x: 5, y: 5 }] }
       window.chart = worker ? mountWorkerScatter(root, request, { renderer, annotations })
         : mountScatter(root, await loadScatterRuntime(), request, { renderer, annotations })

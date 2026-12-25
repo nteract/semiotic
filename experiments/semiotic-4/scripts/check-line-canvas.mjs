@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
-import { traceLine } from "../packages/static-host/dist/svg-marks.js"
+import { traceLine } from "../packages/host-core/dist/svg-marks.js"
 
 // The near-vertical middle span doubles back, so its endpoints alone
 // underestimate the reveal dash. Compare with the browser's own SVG metric.
@@ -103,8 +103,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   // The first two readings project to (40,90) and (80,30). Only one vertical leg
   // has ink, and the gap between the high readings stays blank in all three modes.
   for (const [curve, leg] of [["stepBefore", 40], ["step", 60], ["stepAfter", 80]]) {
-    await page.evaluate(curve => window.chart.setRequest({
-      ...window.lineRequest, curve, xExtent: [-1, 5], yExtent: [-1, 3]
+    await page.evaluate(curve => window.chart.update({
+      curve, axes: { x: { extent: [-1, 5] }, y: { extent: [-1, 3] } }
     }), curve)
     const { pixels, point } = await page.evaluate(() => ({
       pixels: [[40,60], [60,60], [80,60], [50,90], [70,30], [120,30]].map(([x, y]) => window.probe(x, y).rgba[3] > 0),
@@ -120,9 +120,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     const { zonedTime } = await import("@semiotic-experiment/static-host")
     const start = Date.parse("2026-11-01T06:00Z")
     const x = zonedTime("America/Chicago", start, start + 10800000)
-    await window.chart.setRequest({ ...window.lineRequest, curve: "monotoneX", directLabel: true,
+    await window.chart.update({ curve: "monotoneX", directLabel: true,
       fillArea: ["North"], areaOpacity: 0.4, series: ["North","South"], units: { x },
-      yExtent: [0, 4], data: [
+      axes: { y: { extent: [0, 4] } }, data: [
         {id: "a", series: "North", x: start, y: 1}, {id: "b", series: "North", x: start+1800000, y: 3},
         {id: "c", series: "North", x: start+3600000, y: 1}, {id: "d", series: "South", x: start, y: 2},
         {id: "e", series: "South", x: start+5400000, y: 1}
@@ -140,25 +140,28 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   await page.mouse.move(zoned.point.x, zoned.point.y)
   assert.match(await tip.innerText(), /North.*01:30-05:00/)
   await page.mouse.move(1, 1)
-  await page.evaluate(() => window.chart.setRequest(window.lineRequest))
+  await page.evaluate(() => window.chart.update({ ...window.lineRequest, axes: undefined, curve: undefined,
+    directLabel: undefined, fillArea: undefined, areaOpacity: undefined, series: undefined, units: undefined }))
   const scaledWidth = await page.evaluate(async () => {
     const canvas = document.querySelector("main canvas")
     canvas.style.transform = "scaleX(500)"
-    await window.chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#336644", radius: 6 } }])
+    await window.chart.update({ styleRules: [{ when: { field: "y", gte: 2 }, style: { fill: "#336644", radius: 6 } }] })
     const width = canvas.width
     canvas.style.removeProperty("transform")
     return width
   })
   assert.ok(scaledWidth > 32000 && scaledWidth <= 32767, "Backing bitmap respects the browser dimension budget")
-  await page.evaluate(() => window.chart.setTheme(undefined, [{ when: { field: "y", gte: 2 }, style: { fill: "#a93344", radius: 6 } }]))
+  await page.evaluate(() => window.chart.update({ styleRules: [{ when: { field: "y", gte: 2 }, style: { fill: "#a93344", radius: 6 } }] }))
   const styled = await page.evaluate(() => window.probe(63, 1).rgba)
   assert.deepEqual(styled, [169, 51, 68, 255], "The themed point uses its source rule and radius")
   const fallbackRow = await page.evaluate(async () => {
     const { staticFallback } = await import("@semiotic-experiment/static-host")
-    const frame = await window.chart.setTheme(undefined, [
+    await window.chart.update({ styleRules: [
       { when: { field: "id", eq: "P0" }, style: { dataState: "pending" } },
       { when: { field: "id", eq: "P1" }, style: { dataState: "projected", radius: 3, strokeWidth: 20, stroke: "#4433aa", strokeDasharray: [] } }
-    ])
+    ] })
+    // An empty push returns the frame in view and leaves its revision alone.
+    const frame = await window.chart.push([])
     return staticFallback(frame).rows.find(row => row.id === "P1").cells.at(-1)
   })
   assert.match(fallbackRow, /projected/)
@@ -172,7 +175,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.ok(edge.rgba[3] > 0, "The pointer fixture is on the thick point outline")
   await page.mouse.move(edge.x, edge.y)
   assert.match(await tip.innerText(), /P1.*projected/, "Hover reads the source at the outer edge of the point stroke")
-  await page.evaluate(() => window.chart.setTheme())
+  await page.evaluate(() => window.chart.update({ styleRules: undefined }))
   assert.doesNotMatch(await root.getByRole("row").filter({ hasText: "P1" }).innerText(), /projected/)
   await page.locator("#after-line").focus()
   const [ink, gap, point] = await page.evaluate(() => [window.probe(30,60), window.probe(120,0), window.probe(60,0)])
@@ -237,5 +240,52 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   await page.evaluate(() => window.chart.dispose())
   assert.equal(await root.locator("canvas").count(), 0)
   assert.equal(await page.evaluate(() => window.fallback.hidden), false)
+
+  // One stream of two regions takes a late reading and a second reading at a time it already holds,
+  // then a reader hides a region and brings it back. Canvas and SVG must agree at every step.
+  const replay = await page.evaluate(async () => {
+    const { mountLine } = await import("@semiotic-experiment/static-host")
+    const request = { plot: { width: 240, height: 120 }, animation: false, sort: "x", series: ["North", "South"],
+      seriesField: "region", axes: { x: { extent: [0, 5] }, y: { extent: [0, 10] } } }
+    const start = [["n0", "North", 0, 8], ["s0", "South", 0, 2], ["n1", "North", 1, 8], ["n2", "North", 2, null],
+      ["s2", "South", 2, 4], ["n3", "North", 3, 6], ["n4", "North", 4, 6], ["s4", "South", 4, 4]]
+    const row = ([id, region, x, y]) => ({ id, region, x, y })
+    const hosts = ["main", "aside"].map(name => document.querySelector(name))
+    const charts = ["canvas", "svg"].map((renderer, i) => mountLine(hosts[i], { ...request, data: start.map(row) }, { renderer }))
+    await Promise.all(charts.map(chart => chart.ready))
+    // An empty push returns the frame in view and leaves its revision alone.
+    const show = async (chart, data) => { await chart.update({ ...request, data }); return chart.push([]) }
+    // The painted segments of each region, as runs of source IDs.
+    const read = frames => {
+      const runs = frames.map(({ scene }) => scene.segments.map(points => points.map(p => p.id)))
+      if (JSON.stringify(runs[0]) !== JSON.stringify(runs[1])) throw Error("Canvas and SVG disagree on a path")
+      const strokes = [...frames[1].svg.matchAll(/<path data-layer="line" stroke="([^"]+)"/g)].map(match => match[1])
+      return { runs: runs[0], strokes, gap: window.probe(96, 24).rgba[3], north: window.probe(24, 24).rgba, south: window.probe(168, 72).rgba }
+    }
+    const steps = {}
+    steps.start = read(await Promise.all(charts.map(chart => show(chart, start.map(row)))))
+    const late = [["s1", "South", 1, 6], ["n1b", "North", 1, 5]]
+    let frames
+    for (const next of late) frames = await Promise.all(charts.map(chart => chart.push(row(next))))
+    steps.late = read(frames)
+    const all = [...start, ...late].map(row)
+    steps.hidden = read(await Promise.all(charts.map(chart => show(chart, all.filter(row => row.region === "South")))))
+    steps.shown = read(await Promise.all(charts.map(chart => show(chart, all))))
+    const refused = await charts[0].push(row(["s1", "South", 3, 1])).then(() => null, error => String(error.code ?? error.message))
+    charts.forEach(chart => chart.dispose())
+    return { ...steps, refused }
+  })
+  const [north, south] = ["#2468ac", "#b3541e"]
+  assert.deepEqual([replay.start.runs, replay.start.strokes], [[["n0", "n1"], ["n3", "n4"], ["s0", "s2", "s4"]], [north, north, south]])
+  assert.equal(replay.start.gap, 0, "The default break stays open")
+  // Late readings take their place in time. North's second reading at 1 arrived after the gap at 2.
+  // It joins the run before the gap, beside the first reading at that time, and both are kept.
+  assert.deepEqual([replay.late.runs, replay.late.strokes], [[["n0", "n1", "n1b"], ["n3", "n4"], ["s0", "s1", "s2", "s4"]], [north, north, south]])
+  assert.equal(replay.late.gap, 0, "No path crosses the missing observation")
+  // South keeps its own color while it is alone, and the hidden region returns with the paths it had.
+  assert.deepEqual([replay.hidden.runs, replay.hidden.strokes], [[["s0", "s1", "s2", "s4"]], [south]])
+  assert.deepEqual([replay.hidden.north[3], replay.hidden.south], [0, [179, 84, 30, 255]])
+  assert.deepEqual(replay.shown, replay.late)
+  assert.equal(replay.refused, "duplicateId")
   console.log(browserEngine + " verified Canvas step curves, gaps, intermediate geometry, hover, keyboard, resize, revision and fallback")
 }, "@semiotic-experiment/static-host", [], { deviceScaleFactor: 2 })

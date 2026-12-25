@@ -47,7 +47,7 @@ async function run() {
   if (command === "finding") return bindExternalFinding(input.scene, input.sourceId, input.finding)
   if (Object.hasOwn(input, "scene") === Object.hasOwn(input, "nativeSource")) throw Error("Supply either scene or nativeSource")
   if (Object.hasOwn(input, "scene")) return answerChart(input.scene, input.request)
-  const scatter = [1, 2].includes(input.nativeSource?.version) && !Object.hasOwn(input.nativeSource, "chart")
+  const scatter = [1, 3].includes(input.nativeSource?.version) && !Object.hasOwn(input.nativeSource, "chart")
   const binary = typeof input.nativeSource?.kind === "string" ? native("SEMIOTIC_NETWORK_BINARY", "semiotic4-network")
     : scatter ? native("SEMIOTIC_SCATTER_BINARY", "semiotic4-scatter")
     : native("SEMIOTIC_STATIC_BINARY", "semiotic4-static")

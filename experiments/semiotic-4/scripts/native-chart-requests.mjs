@@ -76,19 +76,19 @@ export const directionCases = directions.flatMap(([name, points, status, options
   (lineOnly ? ["line"] : ["line", "connected-scatterplot"]).map(chart => ({
     name: chart + " " + name, status,
     component: chart === "line" ? "LineChart" : "ConnectedScatterplot",
-    input: { version: 3, chart, plot: { width: 180, height: 96 }, direction: true,
-      xExtent: [0, 180], yExtent: [0, 96], rows: points, ...options }
+    input: { version: 4, chart, plot: { width: 180, height: 96 }, direction: true,
+      axes: { x: { extent: [0, 180] }, y: { extent: [0, 96] } }, rows: points, ...options }
   })))
 
 export const nativeCharts = {
   ...solverCharts,
   ...networkCharts,
-  LineChart: { version: 3, chart: "line", plot, rows },
-  BarChart: { version: 3, chart: "bar", plot, rows: [
+  LineChart: { version: 4, chart: "line", plot, rows },
+  BarChart: { version: 4, chart: "bar", plot, rows: [
     { id: "A", category: "North", value: 4 }, { id: "B", category: "South", value: -2 }
   ] },
-  ConnectedScatterplot: { version: 3, chart: "connected-scatterplot", plot, rows },
-  Scatterplot: { version: 2, plot, idType: "string", capacity: 10,
+  ConnectedScatterplot: { version: 4, chart: "connected-scatterplot", plot, rows },
+  Scatterplot: { version: 3, plot, idType: "string", capacity: 10,
     commands: [{ op: "replace", expectedRevision: 0, rows }] },
   Histogram: {
     source: { chart: "histogram", x: axis, data: rows.map(({ x }) => ({ x })) },
@@ -134,7 +134,7 @@ export const styledNativeCharts = [...styledCharts, ...Object.entries(nativeChar
 
 export const orderingCases = [
   { name: "ranked horizontal change", component: "BarChart", input: {
-    ...nativeCharts.BarChart, orientation: "horizontal", sort: "value-asc", xExtent: [-5, 5],
+    ...nativeCharts.BarChart, orientation: "horizontal", sort: "value-asc", axes: { x: { extent: [-5, 5] } },
     rows: [...nativeCharts.BarChart.rows, { id: "flat", category: "West", value: 0 }]
   } },
   { name: "out of order line with gap", component: "LineChart", input: {

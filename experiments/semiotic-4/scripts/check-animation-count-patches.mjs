@@ -1,11 +1,11 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { performance as clock } from "node:perf_hooks"
-import { attachAnimation } from "../packages/layout-feed/dist/animation.js"
+import { attachAnimation } from "../packages/host-core/dist/animation.js"
 import { createCountChart } from "../packages/layout-feed/count.mjs"
 
-const asset = name => new URL("../packages/layout-feed/dist/" + name, import.meta.url)
-const [source, animationSource] = await Promise.all(["count-feed.wasm", "semiotic_motion.wasm"].map(async file =>
+const asset = path => new URL("../packages/" + path, import.meta.url)
+const [source, animationSource] = await Promise.all(["layout-feed/dist/count-feed.wasm", "host-core/dist/semiotic_motion.wasm"].map(async file =>
   WebAssembly.compile(await readFile(asset(file)))))
 const histogram = { chart: "histogram", capacity: 3, x: { start: 0, step: 1, bins: 3 }, data: [{ x: 0 }, { x: 1 }] }
 const options = { source, animationSource }

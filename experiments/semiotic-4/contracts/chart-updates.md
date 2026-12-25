@@ -20,7 +20,7 @@ Choose the chart by the question the reader wants to answer. When adding a chart
 | RealtimeHeatmap | `mountHeatmap` | Bin two dimensions. Color each cell by count, sum or mean. A categorical axis preserves the order of its supplied labels. |
 | RealtimeLineChart | `mountLine` | Use `series` and `seriesField` to keep each group’s path and gaps separate. On a single line, set `eventTime` to reorder late readings or `aggregate` to plot summaries over tumbling or hopping windows. [Line ingestion options](line-ingestion.md) |
 | GroupedBarChart and StackedBarChart | `mountGroupedBar`, `mountStackedBar` | Pass `data.series` and one `data.rows` entry per category with values in series order. Set `data.orientation` to `"horizontal"` for horizontal groups or stacks. Use [prepareV3Bars](v3-react-profile.md) for long tables and the IDs behind each cell. |
-| ConnectedScatterplot | `mountConnectedScatterplot` | Draw one series in arrival order or by `orderField`. Each point has a unique string ID and finite `x` and `y`. A later point may move left. The path shares the line host’s `yExtent`, `annotations`, title control and frozen direction cue. Function accessors and automatic order coloring remain separate. |
+| ConnectedScatterplot | `mountConnectedScatterplot` | Draw one series in arrival order or by `orderField`. Each point has a unique string ID and finite `x` and `y`. A later point may move left. The path shares the line host’s `axes.y.extent`, `annotations`, title control and frozen direction cue. Function accessors and automatic order coloring remain separate. |
 | Chord | `mountChord` | Paint one arc for each group with outgoing value, and a dot for a group with none. One ribbon collects both directions between a pair. The network owner retains the graph. This mount has no separate capacity window and does not evict nodes or edges. |
 | Sankey | `mountSankey` | Paint each node as a rectangle and each forward link as a stroke whose width follows its value. The network owner retains the graph. This mount has no separate capacity window and does not evict nodes or edges. |
 | RealtimeSwarmChart | `mountScatterplot` | Place each reading at its actual time (`x`) and value (`y`). `points` controls radius, opacity, fallback fill and colors by category. Coincident readings can overlap. The categorical Beeswarm uses a different placement rule. |
@@ -30,10 +30,10 @@ Choose the chart by the question the reader wants to answer. When adding a chart
 | Tree | `mountTree` | Paint a tree or a cluster on Canvas. `layout: "cluster"` aligns every leaf; omission paints the depth tree. Each parent link is a straight branch, and each node is a disk. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
 | Circle pack | `mountCirclePack` | Paint one disk for each node on Canvas. Leaf area follows the leaf value, and a parent disk encloses its children. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
 | Radar | `mountRadar` | Paint one closed polygon per row and a spoke for each series. The chart retains the submitted rows and joins each polygon to its source values. A push replaces the whole frame. |
-| Scatterplot matrix | `mountScatterplotMatrix` | Paint one point per row in each off-diagonal panel and an eight-bin histogram on each diagonal. The chart retains the submitted rows and joins each point to the source values of its two series. A push replaces the whole frame. |
-| Bubble | `mountBubble` | Paint one disk per row on Canvas. Radius follows the square root of nonnegative size. The chart retains the submitted rows and joins each disk to that source size. A push replaces the whole frame. |
-| Candlestick | `mountCandlestick` | Paint a high-low wick and an open-close body for each row on Canvas. The chart retains the submitted rows and joins each candle to its source OHLC. A push replaces the whole frame. |
-| Quadrant | `mountQuadrant` | Paint four rectangles at a numeric threshold and one point per row on Canvas. The chart retains the submitted rows and joins each point to its source coordinates. A push replaces the whole frame. |
+| Scatterplot matrix | `mountScatterplotMatrix` | Mount a plot for each pair of fields and a histogram for each field, linked so that a highlight, the legend and a brush reach every panel. The matrix retains the submitted rows. A push draws the given rows in place of the ones drawn. [Scatterplot matrix](#scatterplot-matrix) |
+| Bubble | `mountBubble` | Paint one disk per row on Canvas. Radius follows the square root of nonnegative size. An optional category colors it. The chart retains the submitted rows and joins each disk to that source size. A push replaces the whole frame. |
+| Candlestick | `mountCandlestick` | Paint a high-low wick and an open-close body for each row on Canvas, or a high-low range when no row has an open and a close. The chart retains the submitted rows and joins each candle to its source OHLC. A push replaces the whole frame. |
+| Quadrant | `mountQuadrant` | Paint four rectangles at a numeric threshold and one point per row on Canvas. Regions can be named and points colored by category. The chart retains the submitted rows and joins each point to its source coordinates. A push replaces the whole frame. |
 
 For a Heatmap, each observation with a numeric `value` contributes that amount. An observation without a value field contributes one. Set `aggregation: "count"` to count every observation at a valid position regardless of its value. For a Waterfall, `{ step: "Sales", value: 40 }` creates a labeled step. Use `xField` and `valueField` for other column names. Scatterplot accepts `{ x, y }` and `{ time, value }`, including a JavaScript Date on the horizontal axis. Supply IDs when other interactions need to refer to specific records.
 
@@ -73,7 +73,7 @@ A connected scatterplot requires each point's ID. The example visits A, then B t
 
 Both `mountLine` and `mountConnectedScatterplot` accept `orderField`. Each snapshot or batch sorts by that column before the window is applied. Use unique finite numbers or valid JavaScript dates. New batches must advance beyond the previous maximum. Use `setData` to correct history or `clear` to begin again. Without `orderField`, arrival order remains the default. The field determines sequence only. Keep meaningful IDs for tooltips and the table. Line event-time buffering and aggregation use x as their clock and cannot be combined with this separate ordering option.
 
-Keep a shared scale across snapshots with `xExtent` and `yExtent`. In the [inventory example](/charts/connected-scatterplot), Monday has the highest stock. When it leaves the window, the other days keep their positions because the ranges still include them. An observation outside the stated limits expands the domain. Inspect `semanticScene()` for the actual domains.
+Keep a shared scale across snapshots with `axes.x.extent` and `axes.y.extent`. In the [inventory example](/charts/connected-scatterplot), Monday has the highest stock. When it leaves the window, the other days keep their positions because the ranges still include them. An observation outside the stated limits expands the domain. Inspect `semanticScene()` for the actual domains.
 
 The [frozen chevron](motion-annotations.md) is optional. Read `annotationScene()` after a commit to learn whether it fit. A short step, missing endpoint, crossing or label can leave too little room. Changing the display size can change the answer without changing any source rows.
 
@@ -93,10 +93,10 @@ const chart = await mountWaterfall(element, {
     { id: "C", step: "Rise", value: 8 }
   ]
 })
-chart.setConnectors(false)
+await chart.update({ connectors: false })
 ```
 
-With capacity 2, Dip and Rise remain. The evicted Open change stays in the starting balance, so Dip runs from 26 to 23 and Rise from 23 to 31. The connector crosses their gap at 23. `setConnectors(false)` removes that line and leaves the bars, table rows and hit targets. An empty chart or a single bar draws no connector. `chart.push` reports an invalid batch by throwing. It does not return a rejected promise.
+With capacity 2, Dip and Rise remain. The evicted Open change stays in the starting balance, so Dip runs from 26 to 23 and Rise from 23 to 31. The connector crosses their gap at 23. `update({ connectors: false })` removes that line and leaves the bars, table rows and hit targets. An empty chart or a single bar draws no connector. `chart.push` reports an invalid batch by throwing. It does not return a rejected promise.
 
 `mountWaterfall` paints this in the browser, including through the framework attachment that calls it. `createTimeChart` returns the same bars and does not paint connectors. Build `@semiotic-experiment/chart-feeds` from this checkout with `npm --prefix packages/layout-feed run build`. The preview packages published at `8cb6f1b` do not include chart-feeds. Use the mount’s `tooltip(reading)` option for custom text. The v3 chart also exposes connector color and width and horizontal time-axis orientation. [Tooltip options](chart-furniture.md#mount-options)
 
@@ -110,13 +110,13 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Line and bar | `mountLine(element, request)` or `mountChart(element, barRequest)`, `await chart.push(rowOrRows)` | Rust parses the new records and updates its typed dataset. [Display order](static-chart.md) applies after retention. A new row can move the selected mark without changing its identity or the next record due for eviction. Global geometry and axis labels are calculated once per batch. The host updates the keyed table, refreshes the axes and repaints the marks. |
 | Connected scatterplot | `mountConnectedScatterplot(element, request)`, `await chart.push(rowOrRows)` | The same line owner retains the points and replaces the path and point marks. Setting `capacity` keeps the newest arrivals. |
 | Histogram and heatmap | `mountHistogram(element, request)` or `mountHeatmap(element, request)`, `chart.push(rowOrRows)` | Rust retains the bounded observations and updates the bins touched by arrivals and evictions. When fixed-width trailing intervals advance, Rust moves the occupied cell totals. A backward shift can bring earlier retained observations into view. Rust then names the rectangles that changed and the host updates those elements in place. `chart.reset(rows)` replaces every retained observation. |
-| Waterfall | `mountWaterfall(element, request)`, `chart.push(rowOrRows)` | Rust maintains an opening balance and computes bar geometry from the retained window. Every bar's place depends on the whole window, so Rust names all of them after a push and the host moves the elements it already holds. `await chart.reset(rows)` replaces every retained change. Use `chart.setConnectors(enabled)` to show or hide the gaps at shared balances. |
+| Waterfall | `mountWaterfall(element, request)`, `chart.push(rowOrRows)` | Rust maintains an opening balance and computes bar geometry from the retained window. Every bar's place depends on the whole window, so Rust names all of them after a push and the host moves the elements it already holds. `await chart.reset(rows)` replaces every retained change. Use `chart.update({ connectors })` to show or hide the gaps at shared balances. |
 | Treemap | `mountTreemap(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns leaf rectangles. A duplicate id is rejected and the previous leaves stay. There is no capacity window. |
 | Orbit | `mountOrbit(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns parent-centered rings, node positions and straight parent links. A duplicate id is rejected and the previous orbit stays. There is no capacity window. |
 | Tree | `mountTree(element, request)`, `chart.push(nodeOrNodes)` | `layout` selects `tree` or `cluster`. Rust retains the hierarchy and returns node positions and straight parent links. A duplicate id is rejected and the previous drawing stays. There is no capacity window. |
 | Circle pack | `mountCirclePack(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns every disk. A duplicate id is rejected and the previous disks stay. There is no capacity window. |
 | Radar | `mountRadar(element, request)`, `chart.push(rows)` | The chart retains the submitted rows and solves a fresh frame. An empty push and a rejected batch leave the previous polygons, source values and revision. |
-| Scatterplot matrix | `mountScatterplotMatrix(element, request)`, `chart.push(rows)` | The chart retains the submitted rows and solves a fresh frame. An empty push and a rejected batch leave the previous points, histograms, source values and revision. |
+| Scatterplot matrix | `mountScatterplotMatrix(element, request)`, `await matrix.push(rows)` | The matrix retains the submitted rows and gives them to its linked panels. The panels are kept while the fields and their bins are, and built again otherwise. An empty push leaves the matrix as it is, and a malformed batch throws before anything changes. |
 | Bubble | `mountBubble(element, request)`, `chart.push(rows)` | The chart retains the submitted rows and solves a fresh frame. An empty push and a rejected batch leave the previous disks, source sizes and revision. |
 | Candlestick | `mountCandlestick(element, request)`, `chart.push(rows)` | The chart retains the submitted rows and solves a fresh frame. An empty push and a rejected batch leave the previous candles, source OHLC and revision. |
 | Quadrant | `mountQuadrant(element, request)`, `chart.push(rows)` | The chart retains the submitted rows and solves a fresh frame. An empty push and a rejected batch leave the previous rectangles, source coordinates and revision. |
@@ -157,7 +157,7 @@ const graph = await createNetworkChart({ kind: "force" })
 const report = graph.push({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ id: "a-b", source: "a", target: "b", value: 1 }] })
 ```
 
-Set `showValues: true` to print the committed value of an occupied heatmap cell when that cell has room for the short text. For `aggregation: "count"`, the text is the observation count. Labels change with the cells. A contrasting outline keeps the numbers readable when Canvas selection fades the other cells or a style rule makes a fill translucent. The labels share the cells’ evidence rows. `setShowValues(false)` removes the text and leaves the cells, table and hit targets.
+Set `showValues: true` to print the committed value of an occupied heatmap cell when that cell has room for the short text. For `aggregation: "count"`, the text is the observation count. Labels change with the cells. A contrasting outline keeps the numbers readable when Canvas selection fades the other cells or a style rule makes a fill translucent. The labels share the cells’ evidence rows. `update({ showValues: false })` removes the text and leaves the cells, table and hit targets.
 
 ```js
 const counts = await mountHeatmap(element, {
@@ -170,7 +170,7 @@ counts.push([{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: 1, y: 0 }])
 // The occupied cells read 2 and 1.
 counts.push({ x: 0, y: 1 })
 // The oldest x = 1 observation was evicted. The occupied cells read 1 and 2.
-counts.setShowValues(false)
+await counts.update({ showValues: false })
 ```
 
 Build this chart with `npm --prefix packages/layout-feed run build`. The downloadable preview at `8cb6f1b` does not include chart-feeds.
@@ -222,31 +222,7 @@ const replaced = bubbles.push([
 ])
 ```
 
-`mountBubble` paints the bubble solver's disks on Canvas. At 240 by 160, North has radius 6 and South has radius 12. The chart keeps the submitted rows, so inspecting South reads its source size of 4 rather than the painted radius. The plot is one tab stop; arrow keys move a cursor over the disks. A push replaces the whole frame. `push([])` and a rejected batch, including a negative size or a duplicate id, leave the previous disks and revision in place. The solver itself keeps no source history. Use `styleRules` to set fill and stroke per reading. Both numeric axes accept explicit tick values or a count. The v3 chart also supports custom size accessors, a category legend, regression lines and brushing. [Numeric ticks](chart-furniture.md#ticks-a-request-asks-for)
-
-```js
-import { mountScatterplotMatrix } from "@semiotic-experiment/chart-feeds"
-
-const matrix = await mountScatterplotMatrix(element, {
-  plot: { width: 240, height: 160 },
-  data: {
-    series: ["A", "B"],
-    rows: [
-      { id: "morning", values: [1, 3] },
-      { id: "evening", values: [3, 1] },
-      { id: "night", values: [2, 2] }
-    ]
-  }
-})
-const replaced = matrix.push([
-  { id: "dawn", values: [2, 2] },
-  { id: "morning", values: [1, 3] },
-  { id: "evening", values: [3, 1] },
-  { id: "night", values: [2, 2] }
-])
-```
-
-`mountScatterplotMatrix` paints the scatterplot-matrix solver on Canvas. At 240 by 160, morning in the B-by-A panel sits at (238, 78) and reads source values B 3 and A 1. Night, with values 2 and 2, sits inside that panel at (180, 40). Each diagonal is eight bins wide, so an occupied bin is 15 pixels on a 120-pixel panel. The chart keeps the submitted rows, so the tooltip and table read those source values rather than the painted pixel. The plot is one tab stop; arrow keys move a cursor over the points. Histogram bars are drawn and are not separate keyboard rows. A push replaces the whole frame. `push([])` and a rejected batch, including a short values list or a duplicate id, leave the previous points, histograms and revision in place. The solver itself keeps no source history. The chart names each dimension along the matrix edges and exposes the source values through its tooltip. Cell size and gap, diagonal density and brushing are options on the v3 chart.
+`mountBubble` paints the bubble solver's disks on Canvas. At 240 by 160, North has radius 6 and South has radius 12. The chart keeps the submitted rows, so inspecting South reads its source size of 4 rather than the painted radius. The plot is one tab stop; arrow keys move a cursor over the disks. A push replaces the whole frame. `push([])` and a rejected batch, including a negative size or a duplicate id, leave the previous disks and revision in place. The solver itself keeps no source history. Use `styleRules` to set fill and stroke per reading. Both numeric axes accept explicit tick values or a count, and a [brush](interaction.md#brushing-a-chart). Rows can name a [category](#color-points-by-category). The v3 chart also supports custom size accessors and regression lines. [Numeric ticks](chart-furniture.md#ticks-a-request-asks-for)
 
 ```js
 import { mountRadar } from "@semiotic-experiment/chart-feeds"
@@ -323,7 +299,23 @@ const replaced = quadrants.push([
 ])
 ```
 
-`mountQuadrant` paints the quadrant solver's four rectangles and points on Canvas. At 240 by 160 with threshold `[0, 0]`, rows `a` (-1, -2) and `b` (3, 2) put the vertical split at 60 rather than the plot center. The chart keeps the submitted rows, so inspecting `d` reads source coordinates 1 and 1 rather than its painted pixel. The plot is one tab stop; arrow keys move a cursor over the points. A push replaces the whole frame. `push([])` and a rejected batch, including an unknown field or a duplicate id, leave the previous rectangles, points and revision in place. The solver itself keeps no source history. Both numeric axes accept tick values or a count. Use `format.x` and `format.y` to word their labels. Custom quadrant names, center lines and a category legend are options on the v3 chart. [Numeric ticks](chart-furniture.md#ticks-a-request-asks-for)
+`mountQuadrant` paints the quadrant solver's four rectangles and points on Canvas. At 240 by 160 with threshold `[0, 0]`, rows `a` (-1, -2) and `b` (3, 2) put the vertical split at 60 rather than the plot center. The chart keeps the submitted rows, so inspecting `d` reads source coordinates 1 and 1 rather than its painted pixel. The plot is one tab stop; arrow keys move a cursor over the points. A push replaces the whole frame. `push([])` and a rejected batch, including an unknown field or a duplicate id, leave the previous rectangles, points and revision in place. The solver itself keeps no source history. Both numeric axes accept tick values or a count. Use `format.x` and `format.y` to word their labels. [Numeric ticks](chart-furniture.md#ticks-a-request-asks-for)
+
+Name the regions with `data.quadrants`, an object with any of `topLeft`, `topRight`, `bottomLeft` and `bottomRight`. Each name is drawn in its region's outer corner, and the table and tooltip give it for every point in the region. A value on the threshold belongs to the right or the top. A name wider or taller than its region is left off the plot and stays in the readings. The browser measures a name in its font and the native renderer estimates it, so a name that only just fits can differ between them. `data.centerLines` draws the lines where the regions meet. A push of rows keeps the threshold, names and lines already set. `push({ rows, quadrants })` replaces the names, and `reset` replaces all of it.
+
+```js
+await mountQuadrant(element, {
+  legend: { interaction: "highlight" },
+  data: {
+    threshold: [50, 20],
+    quadrants: { topRight: "Keep", bottomLeft: "Review" },
+    rows: [
+      { id: "search", x: 72, y: 31, category: "Paid" },
+      { id: "referral", x: 24, y: 9, category: "Organic" }
+    ]
+  }
+})
+```
 
 ```js
 import { mountCandlestick } from "@semiotic-experiment/chart-feeds"
@@ -340,7 +332,9 @@ const replaced = prices.push([
 ])
 ```
 
-`mountCandlestick` paints the candlestick solver's wicks and bodies on Canvas. At 240 by 160, the rise candle's body runs from open 2 to close 4, so its height is 80 while the source close stays 4. Adding the fall candle narrows both bodies to the closest x gap. The chart keeps the submitted rows, so inspecting rise reads open 2, high 5, low 1 and close 4 rather than the painted height. The plot is one tab stop; arrow keys move a cursor over the candles. A push replaces the whole frame. `push([])` and a rejected batch, including an invalid OHLC interval or a duplicate x, leave the previous candles and revision in place. The solver itself keeps no source history. The theme’s success and danger roles color rises and falls. Both numeric axes accept tick requests. Custom accessors, high/low range mode and explicit body width are options on the v3 chart. [Chart furniture](chart-furniture.md#what-each-chart-draws)
+`mountCandlestick` paints the candlestick solver's wicks and bodies on Canvas. At 240 by 160, the rise candle's body runs from open 2 to close 4, so its height is 80 while the source close stays 4. Adding the fall candle narrows both bodies to the closest x gap. The chart keeps the submitted rows, so inspecting rise reads open 2, high 5, low 1 and close 4 rather than the painted height. The plot is one tab stop; arrow keys move a cursor over the candles. A push replaces the whole frame. `push([])` and a rejected batch, including an invalid OHLC interval or a duplicate x, leave the previous candles and revision in place. The solver itself keeps no source history. The theme’s success and danger roles color rises and falls. Both numeric axes accept tick requests. Custom accessors and explicit body width are options on the v3 chart.
+
+Leave `open` and `close` off every row to draw a range from `low` to `high` with a dot at each end. The table, tooltip and semantic cells then read low and high. A chart holds candles or ranges, so a batch that mixes them is refused. [Chart furniture](chart-furniture.md#what-each-chart-draws)
 
 The browser packages load WASM on demand. A network or physics source can also supply a compiled module. Disposing a chart releases its owner. A fixed chart can still be delivered as native SVG with its table or as a compiled snapshot when the application only needs to display a fixed result. [Delivery profiles](../examples/delivery/README.md)
 
@@ -390,11 +384,54 @@ const sankeySnapshot = sankey.push({
 })
 ```
 
-`mountSankey` paints the forward Sankey from the sankey owner on Canvas. Each node is a rectangle and each forward link is a straight stroke whose width follows its value. The plot is one tab stop. Arrow keys visit the links and then the nodes in paint order. Semantic row IDs use `link:<source ID>` and `node:<source ID>` so a node and link can share an authored ID. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous rectangles and strokes in place. The network owner retains the graph up to its existing limit of 128 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Circular returns, orientation, alignment and flow particles remain outside this mount.
+`mountSankey` paints the forward Sankey from the sankey owner on Canvas. Each node is a rectangle and each forward link is a straight stroke whose width follows its value. The plot is one tab stop. Arrow keys visit the links and then the nodes in paint order. [L and N](custom-charts.md#following-links) follow a node's links to the other end. Semantic row IDs use `link:<source ID>` and `node:<source ID>` so a node and link can share an authored ID. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous rectangles and strokes in place. The network owner retains the graph up to its existing limit of 128 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Circular returns, orientation, alignment and flow particles remain outside this mount.
 
 Build chart-feeds from the v4 checkout with `npm --prefix packages/layout-feed run build` in `experiments/semiotic-4`. The downloadable preview tarball at `8cb6f1b` does not include chart-feeds.
 
 The other 27 chart solver mounts accept the native `data` shape at construction and on every `push(data)`. Each push replaces the chart's complete frame. The [browser mount reference](chart-solvers.md#browser-mounts) lists the exports and shows a rank chart replacement.
+
+### Scatterplot matrix
+
+```js
+import { mountScatterplotMatrix } from "@semiotic-experiment/chart-feeds"
+
+const matrix = await mountScatterplotMatrix(element, {
+  plot: { width: 240, height: 160 },
+  brush: "crossfilter",
+  data: {
+    series: ["A", "B"],
+    rows: [
+      { id: "morning", values: [1, 3] },
+      { id: "evening", values: [3, 1] },
+      { id: "night", values: [2, 2] }
+    ]
+  }
+})
+matrix.subscribe(({ brushed, passing }) => {
+  // brushed: { '["A","B"]': { x: [1, 2], y: [2, 3.25] } }, passing: the ids of morning and night
+})
+matrix.cell("A", "B").brush({ x: [1, 2], y: [2, 3.25] })
+const replaced = await matrix.push([
+  { id: "dawn", values: [2, 2] },
+  { id: "morning", values: [1, 3] },
+  { id: "evening", values: [3, 1] },
+  { id: "night", values: [2, 2] }
+])
+```
+
+`mountScatterplotMatrix` is a composition of linked charts and not a chart of its own. It mounts a plot for each pair of fields and a histogram for each field, and joins them with [`linkCharts`](interaction.md#linked-brushes). A panel's x axis is its column's field and its y axis is its row's field, so the histograms run down the diagonal. `plot` is the plots of all the panels together, 480 by 360 unless stated, with 8 pixels between panels. At 240 by 160 with two fields each panel's plot is 116 by 76. A plot too small to give every panel 24 pixels a side is refused.
+
+Each field has about eight bins on round edges, and every panel of the field is drawn between the first edge and the last. Values from 1 to 3 make nine bins of 0.25, from 1 to 3.25. Ticks are drawn along the bottom row and the left column. A histogram names its field inside its plot.
+
+The link does the reading across panels. A row hovered, focused or pinned in one plot is highlighted in every other, and a histogram bar highlights the rows it counts. The matrix has one legend, one summary line, one data table and one status region. Activating a table row pins that row in every panel. Each panel is a chart with a tab stop of its own, read with the same keys as any chart, and `matrix.cell(x, y)` returns it. `matrix.cell(x)` is a field's histogram.
+
+`brush` is a member of the matrix's request and not of an axis. `"crossfilter"`, `"intersect"` or `"union"` gives every panel a brush and says how the brushes combine. Left out or `false`, the panels take no brush. The other panels wash out the rows a brush leaves out, and a histogram washes each bar by the share of its rows that are left out. `axes` takes `ticks` and `draw` for `x` and `y` alone, because a panel's axes are named by its fields and run to their limits. `legend` is one legend for every panel, drawn when rows name a category: `{ interaction: "highlight" }`, the default, brings a category forward in every panel and `{ interaction: "filter" }` takes it out of them. Points wear their category's color. A histogram bar counts the rows of every category together, so beside colored points it wears the theme's neutral ink, and a style rule written for the bars still wins. `mode` and `inline` are refused.
+
+`state()` is the link's state with the matrix's own: `highlight`, `brushed`, `brushing`, `passing`, `hidden`, `generation` and `sourceRevision`. `brushed` names each brushed panel as the JSON of its `[x, y]` fields. `clear()` lets go of every brush, pin and legend highlight. `checkpoint()` saves what the reader chose, and `options.resume` hands it to a matrix of the same data.
+
+`push(rows)` draws these rows in place of the ones drawn and resolves with the new snapshot. The panels are kept while the fields and their bins stay the same, and built again otherwise. Brushes are carried over while the fields are the same. `push([])` leaves the matrix as it is. A malformed batch, including a short values list or a duplicate id, throws before anything changes. `reset(data)` replaces the fields too, and `update({ theme, styleRules })` restyles every panel and the legend. `snapshot()` lists the rows and each panel's place, with a plot's `extent` and a histogram's `bins`. `semanticScene()` gives one reading for each row in each plot, named by the JSON of `[x, y, id]`.
+
+A matrix takes up to 6 fields, 4,096 rows and 30,000 points across its plots, which is its rows times its ordered pairs of fields. The Rust [`scatterplot-matrix` solver](chart-solvers.md) stays the native and static rendering of the same data. Cell size and gap and diagonal density are options on the v3 chart. [Matrix check](../scripts/check-scatterplot-matrix.mjs)
 
 ## Tracing a bin
 
@@ -471,7 +508,7 @@ A histogram with a category field draws its categories stacked or side by side. 
 
 Tick labels are thinned by the same label solver the line and bar axes use, so neighboring labels never overlap. A tick label and the ends of a heatmap's color scale are written at twelve significant digits, so the rounding noise of a computed bin edge reads as `0.3`. Digits left of the decimal point are never rounded away, so a thirteen-digit timestamp in milliseconds keeps every digit. The interval label of a bin, such as `[0.2, 0.30000000000000004)`, states its edges exactly.
 
-The view module exports `view_abi()`, `view_input(len)`, `view_open()`, `view_apply()`, `view_present()`, `view_semantics(offset, limit)`, `view_restyle()`, `view_output_ptr()` and `view_output_len()`. A host writes JSON into the input buffer and reads JSON from the output. `view_open` takes `{ "view", "snapshot" }`, `view_apply` takes the owner's receipt, and `view_restyle` takes `{ "theme", "styleRules" }` and repaints every rectangle on the next presentation without reopening the owner. A call returns 0, or 1 with a refusal in the output. `loadRectPresentation(source?)` wraps these calls. A mount accepts `viewSource` beside `source` in its options when the application serves the module itself or has compiled it already. The React, Vue and Angular components take it as the `viewSource` prop or input.
+The view module exports `view_abi()`, `view_input(len)`, `view_open(handle)`, `view_apply(handle)`, `view_present(handle)`, `view_semantics(handle, offset, limit)`, `view_restyle(handle)`, `view_close(handle)`, `view_output_ptr()` and `view_output_len()`, and `view_abi()` is 2. One instance of the module serves every chart on the page. A `handle` is a whole number the host chooses for one chart and passes on each of its calls, and `view_close` gives the handle back when the chart is disposed. The furniture presentation is in the same module, as `frame_open`, `frame_present`, `frame_sizes`, `frame_restyle` and `frame_close`, each with a handle of its own numbering. A host writes JSON into the input buffer and reads JSON from the output. `view_open` takes `{ "view", "snapshot" }`, `view_apply` takes the owner's receipt, and `view_restyle` takes `{ "theme", "styleRules" }` and repaints every rectangle on the next presentation without reopening the owner. A call returns 0, or 1 with a refusal in the output. `loadRectPresentation(source?)` wraps these calls. A mount accepts `viewSource` beside `source` in its options when the application serves the module itself or has compiled it already. The React, Vue and Angular components take it as the `viewSource` prop or input.
 
 The native writer draws the same scene. Each rectangle in the file can take focus and has an accessible name, as a line or bar mark does:
 
@@ -496,3 +533,9 @@ Revisit a second implementation only if repeated, matched tests show a user-visi
 To run the five-chart comparison offline, run `npm --prefix packages/browser run build`, `npm --prefix packages/static-host run build`, `node scripts/build-chart-feeds.mjs --plots-only` and `node scripts/pack-chart-updates.mjs` from `experiments/semiotic-4`. Open `target/chart-updates/index.html`. The same page ships in the CI streaming-review artifact.
 
 The interactive examples compare a pushed chart with a fresh chart containing the same history. They include missing measurements, eviction, changing domains, graph edges and physical bodies. The proof record states the exact model, packet representation and cases linked to production Rust. [Examples and build commands](../examples/stream-updates/README.md) · [Lean proofs and replay](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/streaming/README.md) · [Measurements and limitations](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/stream-updates.md)
+
+## Color points by category
+
+Bubble, quadrant and scatterplot matrix rows accept a `category`. The chart colors each category in order of first appearance, lists them in its legend and adds the category to the table and tooltip. Give every row a category or none. A request can name up to 32. Categories keep their colors through later pushes, as [series do](chart-furniture.md#follow-a-series), and `legend: { interaction: "highlight" }` makes the legend a set of buttons. A scatterplot matrix's one legend is a set of buttons unless the request says otherwise. Style rules can match `category`.
+
+On a quadrant chart, categories take over color. The regions are then left untinted and the center lines divide them unless `centerLines` is `false`.

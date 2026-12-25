@@ -5,8 +5,10 @@ import { networkCanvasView } from "./network-canvas-view.mjs"
 import { indexedReadings, strokeBox } from "./readings.mjs"
 import { solverGeometry, paintSolverMark, inside, seriesColor } from "./solver-geometry.mjs"
 import { solverObservations } from "./solver-observations.mjs"
-import { canFitWidth, readingFormat, hasSeriesKey, regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
-import { chartMembers, framePlot, openChartFrame, openTogether, ruledRecords, splitFrameRequest, usualSizes } from "./chart-frame.mjs"
+import { canFitWidth, readingFormat, hiddenNote, legendFilter, regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
+import { hasSeriesKey } from "./solver-series.mjs"
+import { chartMembers, framePlot, legendInteractionOf, openChartFrame, openTogether, ruledRecords, splitFrameRequest, usualSizes } from "./chart-frame.mjs"
+import { settleHidden } from "@semiotic-experiment/host-core/core/series.js"
 
 const plainFamily = "sans-serif"
 function measure(ctx, text, size, family) {
@@ -77,6 +79,8 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
     item.plain = seriesColor(item.series)
     if (chart === "area") item.alpha = .65
     // The median uses the same series ink as the box.
+    // A ridge in front lets the one behind it show.
+    if (mark.role === "density" && data.ridge && mark.closed) item.alpha = .7
     if (mark.role === "density" && data.showIQR && mark.closed) item.alpha = .35
     if (mark.role === "quartiles") item.alpha = .2
     if (mark.role === "track" || mark.role === "cost-ring") item.plain = "#a9b7bc"
@@ -173,17 +177,28 @@ function sizeScale(chart, plot, sizes) {
   return largest > 0 ? Math.min(1, sizes.symbol / largest) : 1
 }
 
+/** The data with the hidden series taken out: a column of a matrix, or a part of a whole. */
+function withoutSeries(data, hidden) {
+  if (Array.isArray(data.series)) {
+    const kept = data.series.map(name => !hidden.has(String(name)))
+    return { ...data, series: data.series.filter((_, i) => kept[i]),
+      rows: data.rows.map(row => ({ ...row, values: row.values.filter((_, i) => kept[i]) })) }
+  }
+  return { ...data, rows: data.rows.filter(row => !hidden.has(String(row.id))) }
+}
+
 function mount(chart, component, frameType) {
   return async (container, request, options = {}) => {
-    if (frameType === "geo" && request.geo !== undefined)
-      return mountGeoLayer(container, chart, component, request, options)
     const [shared, own] = splitFrameRequest(request)
-    const { data, plot: stated, title = component, description, animation = false, legendInteraction, fitWidth, ...rest } = own
+    const { data, plot: stated, title = component, description, animation = false, fitWidth, ...rest } = own
     if (fitWidth !== undefined && (typeof fitWidth !== "boolean" || !canFitWidth(chart)))
       throw TypeError("fitWidth expects a boolean on a resizable chart with axes")
     const palette = hasSeriesKey(chart) ? seriesColor : undefined
-    if (legendInteraction !== undefined && (!palette || legendInteraction !== "highlight"))
-      throw TypeError("Expected a categorical legend with highlight interaction")
+    const legendInteraction = legendInteractionOf(shared, true)
+    const filtering = legendInteraction === "filter"
+    if (legendInteraction !== undefined && !palette) throw TypeError("This chart's legend takes no interaction")
+    // Its two series are one comparison. Either alone leaves nothing to compare.
+    if (filtering && chart === "difference") throw TypeError("A difference chart needs both of its series")
     if (Object.keys(rest).length) throw TypeError("Unknown " + chart + " option " + Object.keys(rest)[0])
     if (animation !== false) throw TypeError("This mount supports immediate updates only")
     const plot = framePlot(shared, stated, { width: 240, height: 160 })
@@ -194,10 +209,12 @@ function mount(chart, component, frameType) {
     const ctx = chart === "word-cloud" ? doc.createElement("canvas").getContext("2d") : undefined
     const stack = solverStack(chart)
     const [frame, engine] = await openTogether(openChartFrame(chart, shared, options,
-      { furnished: solverFurnished(chart), normalize: stack ? initial?.normalize : undefined, plot }), loadChartSolvers(options.source))
+      { furnished: solverFurnished(chart), normalize: stack ? initial?.normalize : undefined, plot, interaction: legendInteraction }), loadChartSolvers(options.source))
     const fitted = frame.sizes(plot)
     const sizes = { point: fitted.point, stroke: fitted.stroke, scale: sizeScale(chart, plot, fitted) }
     let current, view, members, revision = 0, disposed = false
+    // Nothing hidden: every frame of a chart whose legend does not filter.
+    const none = new Set()
     let family = plainFamily
     function active() { if (disposed) throw Error("Chart is disposed") }
     let observer, available, pendingFit
@@ -212,6 +229,42 @@ function mount(chart, component, frameType) {
       const format = stack && asked.normalize ? undefined : readingFormat(chart, frame.format)
       return prepare(chart, scene, input, win, ctx, family, sizes, format)
     }
+    /**
+     * Solve what is shown. The legend lists every series, so the names and
+     * their colors come from the whole data, and the drawing from the rest.
+     * What is hidden travels with the solved frame, so a refusal changes neither.
+     */
+    function shown(input, innerWidth = width, wanted = current?.hidden ?? none) {
+      // A trace states each bar's share of its whole group. Hiding a series would change that whole.
+      if (filtering && input?.barTraces) throw TypeError("A filtered legend cannot hide traced bars")
+      const whole = solve(input, innerWidth)
+      if (!filtering) return whole
+      const names = whole.series.map(entry => entry.label)
+      const hidden = settleHidden(wanted, names)
+      if (!hidden.size) return whole
+      const part = solve(withoutSeries(input, hidden), innerWidth)
+      // Marks keep their place in the whole list, where a hidden series keeps its color.
+      const at = part.series.map(entry => names.indexOf(entry.label))
+      if (at.includes(-1)) throw Error("Filtered series changed names")
+      for (const item of part.items) {
+        const index = at[item.series]
+        if (item.plain === seriesColor(item.series)) item.color = item.plain = seriesColor(index)
+        item.series = index
+      }
+      return { ...part, data: input, series: whole.series, hidden }
+    }
+    const hidden = () => current.hidden ?? none
+    const filter = filtering ? legendFilter({
+      names: () => current.series.map(entry => entry.label), hidden, guard: active, say: text => view.say(text),
+      turn(next) {
+        current = shown(current.data, width, next)
+        // What is drawn changed, so answers about the earlier drawing no longer stand.
+        revision++
+        members.changed(true)
+        present()
+      }
+    }) : undefined
+    const hiding = () => hiddenNote(hidden(), current.series.length)
     function snapshot() {
       active()
       return structuredClone({ ...current.scene, chart, data: current.data, sourceRevision: revision })
@@ -220,7 +273,7 @@ function mount(chart, component, frameType) {
     function semanticScene(offset, limit) {
       active()
       return structuredClone(current.read({ component, frameType, title, basis: "render", columns, width, height,
-        ...members.place, scope: "solver mark readings", revision }, offset, limit))
+        ...members.place, scope: "solver mark readings" + (hidden().size ? ", " + hiding() + " in the legend" : ""), revision }, offset, limit))
     }
     function dot(context, row, emphasis, look) {
       const style = row.style ?? {}
@@ -270,14 +323,15 @@ function mount(chart, component, frameType) {
         const space = Math.floor(available - (outer - width))
         const next = space > 0 ? Math.min(plot.width, space) : plot.width
         if (next !== width) {
-          current = solve(current.data, next)
+          current = shown(current.data, next)
           width = next
           view.resize(width, height)
         }
       }
       const furniture = solverFurniture(chart, current.scene, current.data, current.series)
       furniture.records = ruledRecords(frame, () => records(current, sizes))
-      view.present(current.rows, current.items.length + " marks · " + current.rows.length + " readings", furniture, members.source)
+      view.present(current.rows, current.items.length + " marks · " + current.rows.length + " readings" + (hidden().size ? " · " + hiding() : ""),
+        furniture, members.source)
     }
     /** Solve again in the look now in force. A word cloud is measured in the theme's font. */
     function refresh() {
@@ -285,13 +339,13 @@ function mount(chart, component, frameType) {
       const next = frame.theme?.typography.fontFamily ?? plainFamily
       if (chart === "word-cloud" && next !== family) {
         family = next
-        current = solve(current.data)
+        current = shown(current.data)
       }
       present()
     }
     function replace(input, whole) {
       active()
-      current = solve(structuredClone(input))
+      current = shown(structuredClone(input))
       revision++
       members.changed(whole)
       present()
@@ -299,10 +353,10 @@ function mount(chart, component, frameType) {
     }
     try {
       family = frame.theme?.typography.fontFamily ?? plainFamily
-      current = solve(initial)
+      current = shown(initial)
       view = networkCanvasView(container, { name: chart.replace(/-([a-z])/g, (_, c) => c.toUpperCase()),
         title, description, width, height, draw, emphasize, pick, palette, legendInteraction, semantics: semanticScene, columns, frame,
-        cells: displayCells, tip: tooltip })
+        cells: displayCells, tip: tooltip, filter: filter?.view })
       members = chartMembers(frame, view, () => revision, refresh)
       if (fitWidth) {
         const style = win.getComputedStyle(container)
@@ -330,7 +384,7 @@ function mount(chart, component, frameType) {
       frame.dispose()
       throw error
     }
-    return members.handle({
+    const mounted = {
       snapshot, semanticScene,
       get contributorFrame() {
         if (disposed) return undefined
@@ -370,34 +424,47 @@ function mount(chart, component, frameType) {
         frame.dispose()
         current = undefined
       }
-    })
+    }
+    if (filter) Object.defineProperties(mounted, filter.members)
+    return members.handle(mounted)
   }
 }
 
-export const mountBump = mount("bump", "BumpChart", "xy")
-export const mountArea = mount("area", "AreaChart", "xy")
-export const mountDifference = mount("difference", "DifferenceChart", "xy")
-export const mountStackedArea = mount("stacked-area", "StackedAreaChart", "xy")
-export const mountMultiAxisLine = mount("multi-axis-line", "MultiAxisLineChart", "xy")
-export const mountGroupedBar = mount("grouped-bar", "GroupedBarChart", "ordinal")
-export const mountStackedBar = mount("stacked-bar", "StackedBarChart", "ordinal")
-export const mountLikert = mount("likert", "LikertChart", "ordinal")
-export const mountSwimlane = mount("swimlane", "SwimlaneChart", "ordinal")
-export const mountDot = mount("dot", "DotPlot", "ordinal")
-export const mountSwarm = mount("swarm", "SwarmPlot", "ordinal")
-export const mountBox = mount("box", "BoxPlot", "ordinal")
-export const mountViolin = mount("violin", "ViolinPlot", "ordinal")
-export const mountPie = mount("pie", "PieChart", "ordinal")
-export const mountDonut = mount("donut", "DonutChart", "ordinal")
-export const mountGauge = mount("gauge", "GaugeChart", "ordinal")
-export const mountFunnel = mount("funnel", "FunnelChart", "ordinal")
-export const mountChoropleth = mount("choropleth", "ChoroplethMap", "geo")
-export const mountProportionalSymbolMap = mount("proportional-symbol-map", "ProportionalSymbolMap", "geo")
-export const mountFlowMap = mount("flow-map", "FlowMap", "geo")
-export const mountTileMap = mount("tile-map", "TileMap", "geo")
-export const mountDistanceCartogram = mount("distance-cartogram", "DistanceCartogram", "geo")
-export const mountWordCloud = mount("word-cloud", "WordCloud", "ordinal")
-export const mountMotifBraid = mount("motif-braid", "MotifBraidChart", "network")
-export const mountDependencyForest = mount("dependency-forest", "DependencyForestChart", "network")
-export const mountResolutionAtlas = mount("resolution-atlas", "ResolutionAtlasChart", "network")
-export const mountBoundaryLoom = mount("boundary-loom", "BoundaryLoomChart", "network")
+/**
+ * A map chart is drawn on a map when its request states one, and as the solver placed it when not.
+ * Only these five reach the map code, so a page that mounts none of them does not carry it.
+ */
+function mountOnMap(chart, component) {
+  const placed = mount(chart, component, "geo")
+  return async (container, request, options = {}) => request.geo !== undefined
+    ? mountGeoLayer(container, chart, component, request, options) : placed(container, request, options)
+}
+
+// Each mount is marked pure, so a bundler drops the ones a page does not import.
+export const mountBump = /* @__PURE__ */ mount("bump", "BumpChart", "xy")
+export const mountArea = /* @__PURE__ */ mount("area", "AreaChart", "xy")
+export const mountDifference = /* @__PURE__ */ mount("difference", "DifferenceChart", "xy")
+export const mountStackedArea = /* @__PURE__ */ mount("stacked-area", "StackedAreaChart", "xy")
+export const mountMultiAxisLine = /* @__PURE__ */ mount("multi-axis-line", "MultiAxisLineChart", "xy")
+export const mountGroupedBar = /* @__PURE__ */ mount("grouped-bar", "GroupedBarChart", "ordinal")
+export const mountStackedBar = /* @__PURE__ */ mount("stacked-bar", "StackedBarChart", "ordinal")
+export const mountLikert = /* @__PURE__ */ mount("likert", "LikertChart", "ordinal")
+export const mountSwimlane = /* @__PURE__ */ mount("swimlane", "SwimlaneChart", "ordinal")
+export const mountDot = /* @__PURE__ */ mount("dot", "DotPlot", "ordinal")
+export const mountSwarm = /* @__PURE__ */ mount("swarm", "SwarmPlot", "ordinal")
+export const mountBox = /* @__PURE__ */ mount("box", "BoxPlot", "ordinal")
+export const mountViolin = /* @__PURE__ */ mount("violin", "ViolinPlot", "ordinal")
+export const mountPie = /* @__PURE__ */ mount("pie", "PieChart", "ordinal")
+export const mountDonut = /* @__PURE__ */ mount("donut", "DonutChart", "ordinal")
+export const mountGauge = /* @__PURE__ */ mount("gauge", "GaugeChart", "ordinal")
+export const mountFunnel = /* @__PURE__ */ mount("funnel", "FunnelChart", "ordinal")
+export const mountChoropleth = /* @__PURE__ */ mountOnMap("choropleth", "ChoroplethMap")
+export const mountProportionalSymbolMap = /* @__PURE__ */ mountOnMap("proportional-symbol-map", "ProportionalSymbolMap")
+export const mountFlowMap = /* @__PURE__ */ mountOnMap("flow-map", "FlowMap")
+export const mountTileMap = /* @__PURE__ */ mountOnMap("tile-map", "TileMap")
+export const mountDistanceCartogram = /* @__PURE__ */ mountOnMap("distance-cartogram", "DistanceCartogram")
+export const mountWordCloud = /* @__PURE__ */ mount("word-cloud", "WordCloud", "ordinal")
+export const mountMotifBraid = /* @__PURE__ */ mount("motif-braid", "MotifBraidChart", "network")
+export const mountDependencyForest = /* @__PURE__ */ mount("dependency-forest", "DependencyForestChart", "network")
+export const mountResolutionAtlas = /* @__PURE__ */ mount("resolution-atlas", "ResolutionAtlasChart", "network")
+export const mountBoundaryLoom = /* @__PURE__ */ mount("boundary-loom", "BoundaryLoomChart", "network")

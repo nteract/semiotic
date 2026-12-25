@@ -52,7 +52,7 @@ The released network entry exports eight high-level charts plus NetworkCustomCha
 | Dagre and flextree recipe adapters | The released recipes fit externally positioned nodes. The producer supplies candidate coordinates with the same node dimensions and connections. |
 | NetworkCustomChart and registered custom layout plugins | The author owns the drawing and knows which spatial positions carry data meaning. Its candidates can use `rank` after the producer computes comparable measurements on the same data revision. |
 
-These specialized paths apart from DependencyMatrix have no dedicated v4 candidate generator in this profile. The first-class native chart and layout names are listed above. Additional projections and view transforms such as pan, zoom and perspective have separate display contracts. [Network recipe exports](../../../src/components/semiotic-recipes-core.ts) · [Prepared atlas readers](../../../src/components/semiotic-atlas.ts)
+These specialized paths apart from DependencyMatrix have no dedicated v4 candidate generator in this profile. The first-class native chart and layout names are listed above. Additional projections and view transforms such as pan, zoom and [perspective](custom-charts.md#perspective) have separate display contracts. [Network recipe exports](../../../src/components/semiotic-recipes-core.ts) · [Prepared atlas readers](../../../src/components/semiotic-atlas.ts)
 
 ## Ranking a supplied comparison
 

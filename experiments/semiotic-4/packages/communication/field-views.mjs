@@ -114,7 +114,7 @@ function pointViews(table, plot, audience, ordered, tabular, diagnostics) {
   if (ordered) caveats.push("Segments show succession. A chevron marks the latest step when there is room. Read exact order and intervals in the table")
   else caveats.push("The plot shows association. It cannot establish a cause")
   const [xLabel, yLabel, orderLabel] = table.columns
-  const request = { data, plot, labels: { xLabel, yLabel }, ...(ordered && { direction: true }) }
+  const request = { data, plot, axes: { x: { label: xLabel }, y: { label: yLabel } }, ...(ordered && { direction: true }) }
   checkBytes(JSON.stringify(request))
   const visual = { component: ordered ? "ConnectedScatterplot" : "Scatterplot", request, caveats,
     reasons: [ordered ? "Follow both measurements in increasing " + orderLabel + " order, including reversals on either axis"
@@ -270,7 +270,7 @@ export function suggestFields(options) {
     const chart = intent === "trend" ? "line" : "bar"
     let request
     try {
-      request = staticProfile({ version: 3, chart, plot, labels: { xLabel: columns[0], yLabel: columns[1] },
+      request = staticProfile({ version: 4, chart, plot, axes: { x: { label: columns[0] }, y: { label: columns[1] } },
         rows: tableRows.map(({ id, cells }) => ({ id, [roles[0]]: cells[0], [roles[1]]: cells[1] })) })
     } catch (error) {
       if (!(error instanceof ProfileError)) throw error

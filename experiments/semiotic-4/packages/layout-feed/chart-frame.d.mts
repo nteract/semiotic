@@ -1,25 +1,13 @@
-import type { AnswerCallout, PlacedAnnotation, PlacedAnnotationScene } from "./dist/semantic.js"
-import type { Intent, IntentReceipt } from "./dist/intent.js"
-import type { ChartState, ObservedMark } from "./dist/observations.js"
-import type { ResolvedTheme, StyleRule, Theme, ThemeDiagnostic } from "./dist/theme.js"
+import type { AnswerCallout, PlacedAnnotation, PlacedAnnotationScene } from "@semiotic-experiment/host-core/core/semantic.js"
+import type { Intent, IntentReceipt } from "@semiotic-experiment/host-core/core/intent.js"
+import type { ChartState, ObservedMark } from "@semiotic-experiment/host-core/core/observations.js"
+import type { AxesRequest, LegendRequest } from "@semiotic-experiment/host-core/core/furniture-request.js"
+import type { ResolvedTheme, StyleRule, Theme, ThemeDiagnostic } from "@semiotic-experiment/host-core/core/theme.js"
 
-export type { ChartState, ObservedMark } from "./dist/observations.js"
-export type { Theme, StyleRule, ThemeDiagnostic, ResolvedTheme } from "./dist/theme.js"
-export type { Intent, IntentReceipt } from "./dist/intent.js"
-
-/** What a request asks of one dimension's axis beyond drawing it. */
-export interface AxisRequest {
-  /**
-   * The ticks of a numeric axis in place of its two ends and its middle.
-   * A list names the values: they are drawn in the order of the scale, one
-   * outside the domain is not drawn, and where they cannot all fit the most
-   * are kept, the ends of the domain first. A whole number from 1 asks for
-   * about that many round values, and a coarser step where they do not fit.
-   * At most 256 either way. A band axis lists its own categories and ignores
-   * it; a histogram, heatmap or waterfall refuses it.
-   */
-  ticks?: number | readonly number[]
-}
+export type { ChartState, ObservedMark } from "@semiotic-experiment/host-core/core/observations.js"
+export type { Theme, StyleRule, ThemeDiagnostic, ResolvedTheme } from "@semiotic-experiment/host-core/core/theme.js"
+export type { Intent, IntentReceipt } from "@semiotic-experiment/host-core/core/intent.js"
+export type { AxesRequest, AxisRequest, BrushRequest, LegendRequest, TitleRequest } from "@semiotic-experiment/host-core/core/furniture-request.js"
 
 /**
  * What every chart mount reads besides its own data. Rust decides every tick,
@@ -27,15 +15,14 @@ export interface AxisRequest {
  */
 export interface ChartFrameRequest {
   /**
-   * Whether the chart draws its axes. They are drawn unless this is false, or
-   * the one dimension is. A chart with no axes of its own ignores it. A
-   * dimension given as `{ ticks }` is drawn with the ticks it asks for.
+   * The chart's axes. They are drawn unless this is false, or the one axis
+   * is. A chart with no axes of its own ignores `true` and `false` and
+   * refuses an axis it does not have. `y2` is the right-hand axis of a chart
+   * with two.
    */
-  axes?: boolean | { x?: boolean | AxisRequest; y?: boolean | AxisRequest }
-  /** Whether the chart draws its legend. It is drawn unless this is false. */
-  legend?: boolean
-  /** The title of each axis. `y2Label` names the right-hand axis of a chart that has two. */
-  labels?: { xLabel?: string; yLabel?: string; y2Label?: string }
+  axes?: AxesRequest
+  /** The chart's legend. It is drawn unless this is false. */
+  legend?: boolean | LegendRequest
   /**
    * A theme object, or the name of a preset. A refused theme rejects the
    * mount with a `ThemeError` that carries `code`, `path` and `detail`.
@@ -136,34 +123,47 @@ export interface ChartFrameOptions {
    * shares only. Semantic cells and raw totals keep their original units.
    */
   format?: { x?(value: number): string; y?(value: number): string; value?(value: number): string }
-  /** Called with `state()` after the hovered, focused or selected mark, or the data, changed. */
+  /** Called with `state()` after the hovered, focused or selected mark, what is brushed or hidden, or the data, changed. */
   onChange?(state: ChartState): void
   /** The layer answers are painted with. Without one a chart answers in text only. */
   annotations?: ChartAnswerLayer
 }
 
-/** The handle members every chart shares. */
-export interface ChartFrameHandle<Data> {
+/** What `update()` takes: the look, and the settings a chart can change without being mounted again. */
+export type ChartUpdate<Settings = {}> = { theme?: Theme; styleRules?: readonly StyleRule[] } & Partial<Settings>
+
+/** The handle members every chart shares. `Settings` are the members its `update()` takes besides the look. */
+export interface ChartFrameHandle<Data, Settings = {}> {
   contributorFrame?(): { sourceRevision: number; marks: readonly { id: string; members: readonly (string | number)[] }[] }
   /** Advances on restyling that can change geometry without changing the data. */
   readonly geometryRevision?: number
-  /** What the reader is doing: the hovered, focused and selected marks. The record is frozen. */
+  /** What the reader is doing: the hovered, focused and selected marks, what is brushed and what the legend holds out. The record is frozen. */
   state(): ChartState
   /** Hear every later change of `state()`. Returns the function that stops it. */
   subscribe(listener: (state: ChartState) => void): () => void
   /** Select the mark with this source ID, or clear the selection with null. Returns whether that mark is drawn. */
   select(id: string | null): boolean
-  highlightSurface(): import("./dist/keyed-table.js").HighlightSurface
+  highlightSurface(): import("@semiotic-experiment/host-core/core/keyed-table.js").HighlightSurface
+  /**
+   * Set what is brushed, or clear every brush with null. Each key is an axis
+   * whose request asked for a brush; the two axes of a rectangle are given
+   * together. An extent is fitted to its axis. Throws on a chart with no brush.
+   */
+  brush(extent: Readonly<Record<string, readonly [number, number]>> | null): void
   /**
    * Replace the data whole. The view, its table and the reader's place in it
    * are kept, and `state().generation` moves on.
    */
   reset(data: Data): unknown
   /**
-   * Replace the theme and style rules. Resolves with the theme's diagnostics
-   * once the chart is redrawn; a refused look rejects and leaves the one in force.
+   * Change settings in place: the theme and style rules, and whatever else
+   * the chart names as changeable. Resolves with the theme's diagnostics once
+   * the chart is redrawn. A member the chart cannot change in place is refused
+   * by name, and a refused look rejects and leaves the one in force. Data
+   * goes through `reset`, and what a reader chose through `select`, `brush`
+   * and `hide`.
    */
-  setTheme(theme?: Theme, styleRules?: readonly StyleRule[]): Promise<ThemeDiagnostic[]>
+  update(change: ChartUpdate<Settings>): Promise<ThemeDiagnostic[]>
   /** Present when the request stated an intent: what each aim chose or why it chose nothing. */
   readonly intent?: IntentReceipt
   /** How the chart was fitted to its plot: the sizes it is drawn with, the ones it had no room for, and what was left out. */
@@ -184,7 +184,7 @@ export interface CanvasLook {
   readonly themed: boolean
   readonly forced: boolean
   readonly theme: ResolvedTheme | null
-  ink(role: "series" | "text" | "muted" | "edge" | "neutral" | "grid" | "cursor" | "selection" | "rise" | "fall" | "surface",
+  ink(role: "series" | "text" | "muted" | "edge" | "neutral" | "grid" | "cursor" | "selection" | "rise" | "fall" | "caution" | "note" | "surface",
     fallback: string): string
   series(index: number, fallback: string): string
   heat(index: number, fallback: string): string

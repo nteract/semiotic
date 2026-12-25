@@ -26,7 +26,7 @@ button.disabled = false
 button.onclick = async () => {
   button.disabled = true
   const next = reports[Number(!corrected)]
-  await Promise.all([daily.setRequest(next.daily.request), regional.setRequest(next.regional.request)])
+  await Promise.all([daily.update(next.daily.request), regional.update(next.regional.request)])
   const receipt = posted.setData(next.posted.data)
   if ("error" in receipt) throw Error(receipt.error)
   document.querySelector("#refund").textContent = next.refund

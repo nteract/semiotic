@@ -4,7 +4,7 @@ A chart request can carry a `theme` and, for line and bar charts and every chart
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "chart": "bar",
   "plot": { "width": 320, "height": 140 },
   "rows": [{ "id": "mon", "category": "Mon", "value": 3 }, { "id": "tue", "category": "Tue", "value": 9 }],
@@ -175,20 +175,20 @@ echo '{"theme": "high-contrast"}' | cargo run --locked -p semiotic4-static -- th
 cargo run --locked -p semiotic4-static -- svg < themed-chart.json > chart.svg
 ```
 
-`theme` reads `{ "theme", "styleRules", "chart" }` and prints the resolved theme without drawing. The static WASM module adds two exports to ABI version 1: `static_theme()` answers the same query, and `static_restyle()` replaces the theme and rules of an open chart while keeping its rows.
+`theme` reads `{ "theme", "styleRules", "chart" }` and prints the resolved theme without drawing. The static WASM module has two exports for this: `static_theme()` answers the same query, and `static_restyle(handle)` replaces the theme and rules of the open chart at that handle while keeping its rows.
 
 ```ts
 import { mountChart, resolveTheme, tooltipStyle, defineTheme } from "@semiotic-experiment/static-host"
 
 const theme = defineTheme({ version: 1, extends: "semiotic", mode: "dark" })
-const chart = mountChart(element, { version: 3, chart: "bar", plot: { width: 320, height: 140 }, data, theme })
-await chart.setTheme({ ...theme, mode: "light" }, rules)
+const chart = mountChart(element, { version: 4, chart: "bar", plot: { width: 320, height: 140 }, data, theme })
+await chart.update({ theme: { ...theme, mode: "light" }, styleRules: rules })
 const resolved = await resolveTheme(theme)
 ```
 
 | Helper | Purpose |
 | --- | --- |
-| `chart.setTheme(theme?, styleRules?)` | Replace the theme and rules of a mounted line or bar chart, keeping its rows. An argument left out returns to the built-in default. A refusal rejects and leaves the chart as it was |
+| `chart.update({ theme, styleRules })` | Replace the theme, the rules or both on a mounted line or bar chart, keeping its rows. A member left out stays as it is, and one given as `undefined` returns to the built-in default. Resolves with the theme's diagnostics. A refusal rejects and leaves the chart as it was |
 | `resolveTheme(theme?, { styleRules, chart })` | Resolve or validate without mounting |
 | `defineTheme(theme)` | Type a theme where it is written and drop `undefined` members |
 | `themeValue(resolved, "--semiotic-text")` | One role's CSS value under the theme's paint mode |
@@ -196,7 +196,7 @@ const resolved = await resolveTheme(theme)
 | `applyThemeVariables(element, resolved)` | Publish the custom properties for page chrome that should match its charts |
 | `categoryColors(resolved, categories)` | Assign the categorical palette to a category order, as a scatterplot's `points.colors` |
 
-React, Vue and Angular pass `theme` and `styleRules` on the request and reach `setTheme` through the chart handle. Python passes both members through to the native engine and raises a `ValueError` carrying the full refusal.
+React, Vue and Angular pass `theme` and `styleRules` on the request and reach `update` through the chart handle. Python passes both members through to the native engine and raises a `ValueError` carrying the full refusal.
 
 ## Scatterplot
 
@@ -230,11 +230,11 @@ The theme also sets the axis group: backdrop, grid lines on a histogram or water
 
 A rule's `when` reads `field`: `id`, `category`, `value` (the displayed value of the rectangle) or `index` (its place in reading order). `fill` replaces the chart's own color. `stroke`, `strokeWidth`, `strokeDasharray`, `fillOpacity` and `dataState` are carried as the rectangle's `paint`. A rule's `opacity` is folded into the fill and stroke opacities, because the animation painter owns the `opacity` attribute during a transition. A texture is not drawn on these rectangles; a data state still appears as `data-state` and in the accessible name.
 
-A refused theme or rule rejects the mount with a `ThemeError` carrying `error`, `code`, `path` and `detail`, and no chart is created. `setTheme(theme, styleRules)` on the handle replaces the look of a mounted chart, and a look it refuses leaves the one in force. The tooltip takes the theme's `tooltip` colors; without a theme it keeps its built-in ones.
+A refused theme or rule rejects the mount with a `ThemeError` carrying `error`, `code`, `path` and `detail`, and no chart is created. `update({ theme, styleRules })` on the handle replaces the look of a mounted chart, and a look it refuses leaves the one in force. The tooltip takes the theme's `tooltip` colors; without a theme it keeps its built-in ones.
 
 ## The other chart-feeds mounts
 
-The treemap and the 37 mounts that share one Canvas view take `theme` and `styleRules` on the request and `setTheme` on the handle, as the three charts above do. The Rust view module resolves the theme and returns the colors each view paints with, so a view holds no color of its own once a theme is in force.
+The treemap and the 36 mounts that share one Canvas view take `theme` and `styleRules` on the request and `update({ theme, styleRules })` on the handle, as the three charts above do. A scatterplot matrix takes the same two members and gives them to every panel and to its one legend. The Rust view module resolves the theme and returns the colors each view paints with, so a view holds no color of its own once a theme is in force.
 
 | Part of a chart | Under a theme |
 | --- | --- |

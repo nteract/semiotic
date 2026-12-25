@@ -4,6 +4,7 @@ import { verifyCustomCharts } from "./lib/check-v4-custom-charts.mjs"
 import { verifyRecords } from "./lib/check-v4-records.mjs"
 import { verifyReportCard } from "./lib/v4-docs-report-browser.mjs"
 import { verifyShifts } from "./lib/check-v4-shifts.mjs"
+import { verifyMatrix } from "./lib/check-v4-matrix.mjs"
 import { verifyMetaphors } from "./lib/check-v4-metaphors.mjs"
 import { verifyStacks } from "./lib/check-v4-stacks.mjs"
 import { verifyEvidence } from "./lib/check-v4-evidence.mjs"
@@ -826,6 +827,7 @@ try {
   await verifyCustomCharts(page)
   await verifyRecords(page)
   await verifyShifts(page)
+  await verifyMatrix(page)
   await verifyReportCard(page)
   await verifyMotion(page)
   await verifyEvidence(page)
@@ -934,13 +936,16 @@ try {
   await filter.fill("no such chart")
   await page.getByRole("button", { name: "Clear filters" }).click()
   await page.waitForURL("**/catalog/charts")
-  await page.getByLabel("Filter by v4 support").selectOption("planned")
-  const onlyV3 = page.locator(".hb-directory-list a")
-  await onlyV3.first().waitFor()
-  await page.waitForURL("**/catalog/charts?status=planned")
-  assert.ok((await onlyV3.count()) > 0)
+  // Every chart page has a v4 path, so the chart catalog offers no V3-only filter.
+  const support = page.getByLabel("Filter by v4 support")
+  assert.equal(await support.locator('option[value="planned"]').count(), 0)
+  await support.selectOption("partial")
+  const partial = page.locator(".hb-directory-list a")
+  await partial.first().waitFor()
+  await page.waitForURL("**/catalog/charts?status=partial")
+  assert.ok((await partial.count()) > 0)
   assert.ok(
-    (await onlyV3.allTextContents()).every((text) => text.includes("V3 only"))
+    (await partial.allTextContents()).every((text) => text.includes("Partial in v4"))
   )
   await page.keyboard.press("Control+k")
   const search = page.getByRole("dialog", { name: "Search documentation" })

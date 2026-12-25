@@ -37,6 +37,30 @@ pub fn release_input(input: &mut Vec<u8>) {
     }
 }
 
+/// The most charts one WASM instance holds. A handle past it is refused
+/// before any room is made for it.
+pub const MAX_CHARTS: usize = 1 << 16;
+
+/// Where chart `handle` keeps its state among the charts that share one WASM
+/// instance. The room is made the first time a handle is used.
+pub fn seat<T>(seats: &mut Vec<Option<T>>, handle: u32) -> Result<&mut Option<T>, &'static str> {
+    let index = handle as usize;
+    if index >= MAX_CHARTS {
+        return Err("unknownChart");
+    }
+    if index >= seats.len() {
+        seats.resize_with(index + 1, || None);
+    }
+    Ok(&mut seats[index])
+}
+
+/// Let go of what chart `handle` kept. A handle that kept nothing is left alone.
+pub fn vacate<T>(seats: &mut [Option<T>], handle: u32) {
+    if let Some(seat) = seats.get_mut(handle as usize) {
+        *seat = None;
+    }
+}
+
 pub fn extend_bounds([lo, hi]: [f64; 2], value: f64) -> [f64; 2] {
     [lo.min(value), hi.max(value)]
 }

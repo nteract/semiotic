@@ -1,28 +1,28 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Semiotic live scatter request, version 2",
+  "title": "Semiotic live scatter request, version 3",
   "description": "One native scene, SVG or trace request, starting with an empty engine at revision zero. This authoring profile describes well-formed inputs. Trace can also replay rejected commands and record their diagnostics.",
   "$comment": "The native reader admits at most 4 MiB of UTF-8 input, 50,000 offered rows across all commands, 50,000 dictionary entries and 16 MiB of output. It requires unsigned integer fields to use decimal integer literals and checks UTF-8 byte length of string IDs. JSON Schema validates parsed values. Binary64 conversion, current revisions, identity collisions, membership, selection and atomic state transitions are runtime checks.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "capacity", "plot", "commands"],
   "properties": {
-    "version": { "const": 2 },
+    "version": { "const": 3 },
     "capacity": { "$ref": "#/$defs/capacity" },
     "plot": { "$ref": "#/$defs/plot" },
     "idType": { "enum": ["u32", "string"], "default": "u32" },
-    "labels": { "$ref": "#/$defs/labels", "default": {} },
+    "title": { "$ref": "#/$defs/title" },
+    "seriesLabel": { "$ref": "#/$defs/label", "default": "Records" },
     "axes": {
       "oneOf": [
         { "type": "boolean" },
         {
           "type": "object", "additionalProperties": false,
-          "properties": { "x": { "type": "boolean" }, "y": { "type": "boolean" } }
+          "properties": { "x": { "$ref": "#/$defs/axis" }, "y": { "$ref": "#/$defs/axis" } }
         }
       ]
     },
     "legend": { "type": "boolean" },
-    "drawTitle": { "type": "boolean" },
     "points": {
       "type": "object",
       "additionalProperties": false,
@@ -103,15 +103,32 @@
       "pattern": "[^ ]",
       "not": { "pattern": "[\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff\\ufffe\\uffff]" }
     },
-    "labels": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "title": { "$ref": "#/$defs/label", "default": "Scatterplot" },
-        "xLabel": { "$ref": "#/$defs/label", "default": "X" },
-        "yLabel": { "$ref": "#/$defs/label", "default": "Y" },
-        "seriesLabel": { "$ref": "#/$defs/label", "default": "Records" }
-      }
+    "title": {
+      "description": "The chart's name, \"Scatterplot\" when none is given, or { text, draw } for a chart that is named and draws no name.",
+      "oneOf": [
+        { "$ref": "#/$defs/label" },
+        { "type": "object", "additionalProperties": false, "properties": { "text": { "$ref": "#/$defs/label" }, "draw": { "type": "boolean" } } }
+      ]
+    },
+    "axis": {
+      "description": "Whether the axis is drawn, or its label (\"X\" or \"Y\" when none is given), whether it is drawn and whether a reader can brush along it. The points set its limits.",
+      "oneOf": [
+        { "type": "boolean" },
+        { "type": "object", "additionalProperties": false, "properties": {
+          "label": { "$ref": "#/$defs/label" }, "draw": { "type": "boolean" }, "brush": { "$ref": "#/$defs/brush" }
+        } }
+      ]
+    },
+    "brush": {
+      "description": "A reader's control, drawn by a host that mounts the chart. The engine checks it and draws nothing for it.",
+      "oneOf": [
+        { "type": "boolean" },
+        { "type": "object", "additionalProperties": false, "properties": {
+          "step": { "type": "number", "exclusiveMinimum": 0 }, "largeStep": { "type": "number", "exclusiveMinimum": 0 },
+          "snap": { "type": "boolean" }, "minSpan": { "type": "number", "minimum": 0 },
+          "extent": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }
+        } }
+      ]
     },
     "row": {
       "type": "object",

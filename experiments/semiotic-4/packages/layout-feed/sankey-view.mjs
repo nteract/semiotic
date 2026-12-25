@@ -1,4 +1,4 @@
-import { readingPage, selectedNetworkScene } from "./readings.mjs"
+import { linkLabel, readingPage, selectedNetworkScene } from "./readings.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis } from "./chart-frame.mjs"
 import { openNetwork } from "./network-mount.mjs"
@@ -39,7 +39,7 @@ function linksOf(scene, fit) {
     const x = (x1 + x2) / 2, y = (y1 + y2) / 2
     links.push({
       id: "link:" + edge.id, source: edge.source, target: edge.target, value: edge.value, kind: "link", width,
-      label: edge.id + " · " + edge.source + " → " + edge.target,
+      label: linkLabel(edge),
       x1, y1, x2, y2, x, y,
       box: { left: x - half, top: y - half, width, height: width }
     })
@@ -154,13 +154,11 @@ export async function mountSankey(container, request = {}, options = {}) {
     place(sceneOf(network.owner.snapshot()))
     view = networkCanvasView(container, {
       name: "sankey", title, description, width, height, semantics, draw, emphasize, contains, columns: ["Mark", "Value"],
-      frame: network.frame
+      frame: network.frame, relations: id => network.place.relationships?.(id)
     })
-    const handle = network.handle(view, present, commits, {
+    return network.handle(view, present, commits, {
       semanticScene: semantics, contributorFrame: () => network.transferFrame(drawn)
     })
-    present(network.owner.snapshot())
-    return handle
   } catch (error) {
     view?.dispose()
     network.dispose()

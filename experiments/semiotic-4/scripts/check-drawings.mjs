@@ -128,6 +128,6 @@ export async function verifyDrawings({ renderNetwork, renderPlot }, options) {
   assert.equal(hidden.scene.evidence.markCount, 0)
   assert.equal(hidden.scene.table.totalRows, 2)
   await assert.rejects(renderPlot({ ...request, radius: "type" }, options), /Invalid size/)
-  await assert.rejects(renderPlot({ ...request, xExtent: [0, 2] }, options), /band axis/)
+  await assert.rejects(renderPlot({ ...request, axes: { x: { extent: [0, 2] } } }, options), /band axis/)
   await assert.rejects(renderPlot({ ...request, layout: () => [] }, options), /per record/)
 }

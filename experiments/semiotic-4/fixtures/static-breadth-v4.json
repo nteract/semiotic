@@ -2,8 +2,8 @@
   {
     "name": "line follows source order across repeated x and missing pairs",
     "input": {
-      "version": 3, "chart": "line", "plot": { "width": 120, "height": 80 },
-      "labels": { "title": "Readings <outdoors> & indoors" },
+      "version": 4, "chart": "line", "plot": { "width": 120, "height": 80 },
+      "title": "Readings <outdoors> & indoors",
       "rows": [
         { "id": "right", "x": 5, "y": 10 },
         { "id": "left&\"<", "x": -1, "y": 2 },
@@ -28,8 +28,8 @@
   {
     "name": "signed bars leave a band for missing and preserve zero",
     "input": {
-      "version": 3, "chart": "bar", "plot": {"width":200,"height":120},
-      "labels": {"title":"Profit <net>", "seriesLabel":"A & B"},
+      "version": 4, "chart": "bar", "plot": {"width":200,"height":120},
+      "title": "Profit <net>", "seriesLabel": "A & B",
       "rows": [
         {"id":"loss","category":"Z","value":-2},
         {"id":"unknown","category":"A < B"},
@@ -49,37 +49,37 @@
   },
   {
     "name":"all missing categories still have names and table rows",
-    "input":{"version":3,"chart":"bar","plot":{"width":10,"height":10},"rows":[{"id":"one","category":"Unmeasured","value":null}]},
+    "input":{"version":4,"chart":"bar","plot":{"width":10,"height":10},"rows":[{"id":"one","category":"Unmeasured","value":null}]},
     "expect":{"xDomain":null,"yDomain":null,"baseline":null,"categories":["Unmeasured"],"segments":[],"bars":[],"navigation":[],"omissions":[{"id":"one","fields":["value"]}]}
   },
   {
     "name":"single negative bar ends at the top baseline",
-    "input":{"version":3,"chart":"bar","plot":{"width":100,"height":40},"rows":[{"id":"only","category":"A","value":-4}]},
+    "input":{"version":4,"chart":"bar","plot":{"width":100,"height":40},"rows":[{"id":"only","category":"A","value":-4}]},
     "expect":{"yDomain":[-4,0],"baseline":0,"bars":[{"id":"only","category":"A","value":-4,"x":10,"y":0,"width":80,"height":40}]}
   },
   {
     "name":"single positive bar ends at the bottom baseline",
-    "input":{"version":3,"chart":"bar","plot":{"width":100,"height":40},"rows":[{"id":"only","category":"A","value":4}]},
+    "input":{"version":4,"chart":"bar","plot":{"width":100,"height":40},"rows":[{"id":"only","category":"A","value":4}]},
     "expect":{"yDomain":[0,4],"baseline":40,"bars":[{"id":"only","category":"A","value":4,"x":10,"y":0,"width":80,"height":40}]}
   },
   {
     "name":"all zero bars are centered and accessible",
-    "input":{"version":3,"chart":"bar","plot":{"width":100,"height":40},"rows":[{"id":"only","category":"A","value":0}]},
+    "input":{"version":4,"chart":"bar","plot":{"width":100,"height":40},"rows":[{"id":"only","category":"A","value":0}]},
     "expect":{"yDomain":[0,0],"baseline":20,"bars":[{"id":"only","category":"A","value":0,"x":10,"y":20,"width":80,"height":0}],"omissions":[],"navigation":["only"]}
   },
   {
     "name":"single line point has centered coordinates",
-    "input":{"version":3,"chart":"line","plot":{"width":9,"height":7},"rows":[{"id":"point","x":9,"y":8}]},
+    "input":{"version":4,"chart":"line","plot":{"width":9,"height":7},"rows":[{"id":"point","x":9,"y":8}]},
     "expect":{"xDomain":[9,9],"yDomain":[8,8],"segments":[[{"id":"point","x":4.5,"y":3.5}]],"navigation":["point"],"omissions":[]}
   },
   {
     "name":"line watermark releases two inputs into one ten-unit sum",
-    "input":{"version":3,"chart":"line","plot":{"width":100,"height":40},"eventTime":{"lateness":4},"aggregate":{"size":10,"stat":"sum"},"rows":[{"id":"a","x":1,"y":2},{"id":"b","x":3,"y":4},{"id":"c","x":10,"y":9}]},
+    "input":{"version":4,"chart":"line","plot":{"width":100,"height":40},"eventTime":{"lateness":4},"aggregate":{"size":10,"stat":"sum"},"rows":[{"id":"a","x":1,"y":2},{"id":"b","x":3,"y":4},{"id":"c","x":10,"y":9}]},
     "expect":{"rows":[{"id":"window:0","x":5,"y":6,"window":{"start":0,"end":10,"count":2,"partial":true,"sampleRange":{"minimum":2,"maximum":4}}}],"ingestion":{"latestEventTime":10,"releasedThrough":3,"lateCount":0,"held":1},"navigation":["window:0"]}
   },
   {
     "name":"finite coordinates with overflowing mathematical span",
-    "input":{"version":3,"chart":"line","plot":{"width":100,"height":40},"rows":[{"id":"low","x":-1.7e308,"y":-1.7e308},{"id":"mid","x":0,"y":0},{"id":"high","x":1.7e308,"y":1.7e308}]},
+    "input":{"version":4,"chart":"line","plot":{"width":100,"height":40},"rows":[{"id":"low","x":-1.7e308,"y":-1.7e308},{"id":"mid","x":0,"y":0},{"id":"high","x":1.7e308,"y":1.7e308}]},
     "expect":{"segments":[[{"id":"low","x":0,"y":40},{"id":"mid","x":50,"y":20},{"id":"high","x":100,"y":0}]]}
   }
 ]

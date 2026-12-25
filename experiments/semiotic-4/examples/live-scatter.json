@@ -1,14 +1,11 @@
 {
-  "version": 2,
+  "version": 3,
   "capacity": 7,
   "idType": "string",
   "plot": { "width": 460, "height": 240 },
-  "labels": {
-    "title": "Morning bike trips",
-    "xLabel": "Distance (km)",
-    "yLabel": "Travel time (min)",
-    "seriesLabel": "Recorded trips"
-  },
+  "title": "Morning bike trips",
+  "axes": { "x": { "label": "Distance (km)" }, "y": { "label": "Travel time (min)" } },
+  "seriesLabel": "Recorded trips",
   "commands": [
     {
       "op": "replace", "expectedRevision": 0,

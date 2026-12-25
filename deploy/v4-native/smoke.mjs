@@ -69,7 +69,7 @@ const render = tools.tools.find((tool) => tool.name === "renderChart")
 assert(render?.inputSchema.properties.nativeSource)
 assert(render.inputSchema.properties.nativeAnswer.properties.question)
 const nativeSource = {
-  version: 3,
+  version: 4,
   chart: "bar",
   plot: { width: 320, height: 100 },
   rows: [

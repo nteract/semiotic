@@ -1,17 +1,22 @@
 import { createStaticMount, type mountChart } from "./host.js"
 import type { ChartRequest, LineIngestionOptions, MountedChart, StaticFrame, StaticRequest } from "./types.js"
-import { valueKey } from "./core/request-key.js"
+import { valueKey } from "@semiotic-experiment/host-core/core/request-key.js"
 import { parseWindowDuration } from "./line-duration.js"
+import { changeRequest } from "./request-shape.js"
 
 type DataLine = Extract<ChartRequest, {chart: "line", data?: unknown, rows?: never}>
 export interface LineObservation { id?: string; [field: string]: unknown }
-export type MountedLine = Omit<MountedChart, "push" | "setRequest"> & {
+export type MountedLine = Omit<MountedChart, "push" | "update"> & {
   (): void
   push(input: LineObservation | readonly LineObservation[]): Promise<StaticFrame>
   /** Replace the series in place. A new stream retires selections and annotations, even if IDs repeat. */
   setData(rows: readonly LineObservation[], options?: { newStream?: boolean }): Promise<void>
-  /** Show another line request in place. An equal request does nothing. */
-  setRequest(request: LineRequest): Promise<void>
+  /**
+   * Change members of the line's request in place, as a chart's `update`
+   * does. A change of `theme` and `styleRules` alone keeps the rows the line
+   * holds; any other member shows the request anew, from its own data.
+   */
+  update(change: Partial<LineRequest>): ReturnType<MountedChart["update"]>
   flush(): Promise<StaticFrame>
   clear(): Promise<StaticFrame>
 }
@@ -116,12 +121,12 @@ export function mountPath(element: HTMLElement, request: LineRequest,
   function native(next: LineRequest) {
     if ("chart" in next) {
       if ("data" in next) throw TypeError("Supply one dataset per chart")
-      if (next.chart !== "line" || next.version !== 3 || !Array.isArray(next.rows))
-        throw TypeError("Expected a version 3 line request with rows")
+      if (next.chart !== "line" || next.version !== 4 || !Array.isArray(next.rows))
+        throw TypeError("Expected a version 4 line request with rows")
       // Leave canonical rows intact for the same validation as mountChart.
       return { count: next.rows.length, last: -Infinity, request: next }
     }
-    if ("rows" in next || "version" in next) throw TypeError("Expected a version 3 line request with rows")
+    if ("rows" in next || "version" in next) throw TypeError("Expected a version 4 line request with rows")
     const { eventTime, aggregate, xField, yField, seriesField, orderField, data = [], ...chart } = next
     if (seriesField !== undefined && !chart.series) throw TypeError("seriesField requires an ordered series list")
     for (const field of [xField, yField, seriesField, orderField]) {
@@ -132,7 +137,7 @@ export function mountPath(element: HTMLElement, request: LineRequest,
     if (orderField && (eventTime !== undefined || aggregate !== undefined))
       throw TypeError("A path ordered by another field cannot use x-time ingestion windows")
     const { rows, last } = capture(data, next)
-    return { count: rows.length, last, request: { version: 3 as const, chart: "line" as const,
+    return { count: rows.length, last, request: { version: 4 as const, chart: "line" as const,
         // A sparkline brings its own plot unless the request states one.
         ...(chart.mode === "sparkline" ? {} : { plot: {width: 540, height: 240} }), ...chart, data: identify(rows,0),
         ...(eventTime === undefined ? {} : { eventTime: { ...eventTime, lateness: duration(eventTime.lateness, true) } }),
@@ -141,7 +146,7 @@ export function mountPath(element: HTMLElement, request: LineRequest,
   const first = native(request)
   let last = first.last
   let current = structuredClone(request)
-  const { handle, updateRequest, flush: nativeFlush, clear: nativeClear } = createStaticMount(element, first.request,
+  const { handle, updateRequest, restyle, diagnostics, flush: nativeFlush, clear: nativeClear } = createStaticMount(element, first.request,
     { ...options, renderer: options.renderer ?? "canvas", animation: options.animation ?? request.animation ?? { transition: true, changes: true } })
   const nativePush = handle.push
   let sequence = first.count
@@ -179,9 +184,19 @@ export function mountPath(element: HTMLElement, request: LineRequest,
         return frame
       })
     },
-    async setRequest(next: LineRequest) {
-      const captured = structuredClone(next)
-      await replace(() => captured)
+    async update(change: Partial<LineRequest>) {
+      if (!change || typeof change !== "object" || Array.isArray(change)) throw new TypeError("Expected the members to change as an object")
+      const captured = structuredClone(change), stated = Object.keys(captured)
+      // The look changes under the rows the line holds. Anything else shows the request anew.
+      if (stated.length > 0 && stated.every(key => key === "theme" || key === "styleRules")) {
+        return enqueue(async () => {
+          const found = await restyle(captured as Parameters<typeof restyle>[0])
+          current = { ...current, ...captured } as LineRequest
+          return found
+        })
+      }
+      await replace(() => changeRequest(current, captured, true))
+      return diagnostics()
     },
     async setData(rows: readonly LineObservation[], options?: { newStream?: boolean }) {
       const data = structuredClone(rows)

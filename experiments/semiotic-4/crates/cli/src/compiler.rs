@@ -56,8 +56,12 @@ struct CompileRequest<'a> {
     spatial_navigation: bool,
     #[serde(default, deserialize_with = "object::objects")]
     variants: Vec<View>,
-    #[serde(default, deserialize_with = "object::object")]
-    labels: chart::Labels,
+    #[serde(default, deserialize_with = "chart::title")]
+    title: Option<chart::TitleInput>,
+    #[serde(default, deserialize_with = "chart::present")]
+    axes: Option<chart::FlagOr<chart::AxesInput>>,
+    #[serde(default, deserialize_with = "chart::present")]
+    series_label: Option<String>,
 }
 
 fn digest(tag: &[u8], bytes: &[u8]) -> String {
@@ -134,8 +138,11 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
     if request.version != 1 || input_version(request.source.get().as_bytes())? != 1 {
         return Err(json!({"error":"unsupportedVersion"}));
     }
-    chart::validate_labels(&request.labels)
-        .map_err(|field| json!({"error":"invalidLabel","field":field}))?;
+    // A compiled snapshot draws all of its surroundings and has no brush.
+    let (labels, chrome) = chart::around(request.title, request.axes, None, request.series_label)?;
+    if chrome != chart::Chrome::default() {
+        return Err(json!({"error":"invalidCompileRequest"}));
+    }
     let scene = prepare(request.source.get().as_bytes())?;
     let original = Size {
         width: scene.plot.width,
@@ -170,7 +177,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
         } else {
             reproject(&scene.rows, scene.source_revision, first)
         };
-        let presentation = chart::snapshot_presentation(&frame, &request.labels);
+        let presentation = chart::snapshot_presentation(&frame, &labels);
         let mut output = Vec::new();
         chart::write_svg(
             &mut semiotic_chart_core::BoundedOutput(&mut output),
@@ -187,7 +194,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
         }
         return Ok(output);
     }
-    let presentation = chart::snapshot_presentation(&scene, &request.labels);
+    let presentation = chart::snapshot_presentation(&scene, &labels);
     let projected = project_snapshot(scene);
     let mut variants = Vec::new();
     for (i, view) in views.iter().enumerate() {
@@ -205,7 +212,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
                 projected.source_revision,
                 view.plot,
             );
-            let presentation = chart::snapshot_presentation(&adjusted, &request.labels);
+            let presentation = chart::snapshot_presentation(&adjusted, &labels);
             variants.push(variant(
                 &project_snapshot(adjusted).layer,
                 &presentation,
@@ -217,7 +224,7 @@ pub fn compile(input: &[u8], svg: bool) -> Result<Vec<u8>, Value> {
     }
     let ids: Vec<_> = projected.layer.points.iter().map(|p| p.0).collect();
     let semantics = json!({"sourceRevision":projected.source_revision,"plot":size(projected.layer.clip),
-        "labels":request.labels,"rows":table_json(&projected.semantics.table),"omissions":projected.semantics.omissions,
+        "labels":labels,"rows":table_json(&projected.semantics.table),"omissions":projected.semantics.omissions,
         "navigation":ids,"xDomain":projected.layer.x_domain,"yDomain":projected.layer.y_domain});
     let source_id = digest(
         SOURCE_TAG,

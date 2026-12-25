@@ -272,12 +272,14 @@ fn orders(graph: &Graph) -> Vec<(&'static str, Vec<usize>)> {
     }
     let degree: Vec<u64> = neighbors.iter().map(|n| n.values().sum()).collect();
     let mut groups = input.clone();
-    groups.sort_by_key(|&i| (&graph.nodes[i].group, i));
+    crate::sort_by_key(&mut groups, |&i| (&graph.nodes[i].group, i));
     add("Group neighbors", groups.clone());
-    groups.sort_by_key(|&i| (&graph.nodes[i].group, Reverse(degree[i]), i));
+    crate::sort_by_key(&mut groups, |&i| {
+        (&graph.nodes[i].group, Reverse(degree[i]), i)
+    });
     add("Group and connection strength", groups);
     let mut connected = input.clone();
-    connected.sort_by_key(|&i| (Reverse(degree[i]), i));
+    crate::sort_by_key(&mut connected, |&i| (Reverse(degree[i]), i));
     add("Most connected first", connected.clone());
     let mut route = Vec::new();
     let mut used = vec![false; n];
@@ -299,7 +301,7 @@ fn orders(graph: &Graph) -> Vec<(&'static str, Vec<usize>)> {
     }
     add("Follow strong connections", route);
     let mut mass = input.clone();
-    mass.sort_by_key(|&i| (Reverse(graph.values[i]), i));
+    crate::sort_by_key(&mut mass, |&i| (Reverse(graph.values[i]), i));
     add("Largest values first", mass);
     add("Reverse authored order", input.into_iter().rev().collect());
     candidates

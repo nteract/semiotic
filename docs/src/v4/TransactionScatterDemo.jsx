@@ -106,8 +106,8 @@ function Transactions({ renderer, distributions, linked, restored, revision, boo
         const width = Math.max(180, Math.min(530, distribution.current.clientWidth - 90))
         box = await mountBox(distribution.current, {
           data: startView.boxes.data, plot: { width, height: linked ? 176 : 260 },
-          title: "Order amounts by region", labels: { yLabel: "Amount (USD)" },
-          axes: { y: { ticks: 6 } },
+          title: "Order amounts by region",
+          axes: { y: { label: "Amount (USD)", ticks: 6 } },
           styleRules: Object.entries(colors).map(([eq, fill]) => ({
             when: { field: "category", eq }, style: { fill, stroke: fill },
           })),
@@ -121,7 +121,7 @@ function Transactions({ renderer, distributions, linked, restored, revision, boo
         plot: linked ? { width: 265, height: 146 } : plot, ...(linked && { legend: false }),
         data: startView.points, idField: "id", xField: "day", yField: "items", categoryField: "region", sizeField: "magnitude",
         ...(!linked && !distributions && { customMark: row => row.id === "Refund" ? "diamond" : "circle" }),
-        labels: { title: "Orders by day", xLabel: "Day", yLabel: "Items", seriesLabel: "Orders" },
+        title: "Orders by day", axes: { x: { label: "Day" }, y: { label: "Items" } }, seriesLabel: "Orders",
         points: {
           colors, fill: "#475561",
           size: { label: "Absolute amount (USD)", domain: [0, 80], range: [3, 16] },
@@ -131,7 +131,7 @@ function Transactions({ renderer, distributions, linked, restored, revision, boo
       const data = drawnOrders(chart)
       heatmap = await mountHeatmap(grid.current, {
         data, idField: "id", aggregation: "count", showValues: true, plot: { width: 300, height: 156 },
-        title: "Orders per cell", labels: { xLabel: "Day", yLabel: "Items" },
+        title: "Orders per cell", axes: { x: { label: "Day" }, y: { label: "Items" } },
         xField: "day", x: { start: 1, step: 1, bins: 4 },
         yField: "items", y: { start: 1, step: 2, bins: 3 },
       }, {

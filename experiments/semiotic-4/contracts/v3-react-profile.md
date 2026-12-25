@@ -7,8 +7,9 @@ These are the fixed import paths for the dashboard pilot. Install the local `4.0
 | Import | What it provides | Install alongside it |
 | --- | --- | --- |
 | `@semiotic/migrate/v3` | `fromV3Chart`, `prepareV3Bars` and `V3ProfileError` | None. Includes TypeScript declarations and no WASM |
-| `@semiotic/static-host` | `mountChart`, `mountLine`, `staticFallback` and the static engine | None |
-| `@semiotic/scatter-host` | `mountScatterplot` and the scatter engine | None |
+| `@semiotic/static-host` | `mountChart`, `mountLine`, `staticFallback` and the static engine | `@semiotic/host-core` |
+| `@semiotic/scatter-host` | `mountScatterplot` and the scatter engine | `@semiotic/host-core` |
+| `@semiotic/host-core` | What both hosts share, with the animation client and its engine. The hosts import it. An application does not | None |
 | `@semiotic/react/static` | `StaticChart` for line and bar | React and `@semiotic/static-host` |
 | `@semiotic/react/scatter` | `Scatterplot` with a request and replaceable data | React and `@semiotic/scatter-host` |
 
@@ -52,7 +53,7 @@ export function RegionalChange() {
 
 Lines default to a straight path with a break at a missing or null y. The [smooth curves, endpoint labels and area options](line-ingestion.md#smooth-curves-and-direct-labels) work on the converted request. The [step modes](line-ingestion.md#when-a-value-changes) control when the line changes height. The adapter applies the gap strategy before sorting or checking extents. With `interpolate`, it leaves missing rows out of the converted request and table, joining the remaining readings within each series. With `zero`, it keeps the ID and substitutes a numeric zero in the chart and table. Use that option only when a missing value means zero. Neither option changes the original data. For incremental pushes, apply the same conversion to incoming rows or convert the full snapshot again.
 
-To carry a scale across snapshots, pass two increasing finite bounds that include every drawable observation. A bar's `valueExtent` must also include zero. The adapter maps it to `yExtent` for vertical bars and `xExtent` for horizontal bars. The table always reads category first. A partial, clipping or empty-data range raises `V3ProfileError` because an expanding v4 domain would change the comparison.
+To carry a scale across snapshots, pass two increasing finite bounds that include every drawable observation. A bar's `valueExtent` must also include zero. The adapter maps it to `axes.y.extent` for vertical bars and `axes.x.extent` for horizontal bars. The table always reads category first. A partial, clipping or empty-data range raises `V3ProfileError` because an expanding v4 domain would change the comparison.
 
 ### Moving a narrow plot
 
@@ -63,6 +64,18 @@ With `lineBy`, `directLabel: true` replaces the default legend and reserves spac
 To preserve a measured inner plot directly, pass the width and height from `evidence.plot` as `options.plot` and leave off the outer dimensions and margins. V4 lays out its own labels around the resulting plot. Use [`fitWidth`](static-chart.md#fitting-the-container) on supported browser charts to adapt to later container changes. Configure motion separately on the host.
 
 On both 3.15.2 and 3.15.3, the [two-series reference](../scripts/check-v3-profile.mjs) at 320 by 210 reserves 113 pixels on the right. Both an omitted margin and `"auto"` leave 137 by 100 for the plot. With `margin: 18`, the same key leaves 189 by 174. At 180 by 210 with default margins the legend leaves an 8-pixel plot. The converter limits the extra legend space while preserving the original margins. If the margins themselves consume the available space, each inner dimension has a one-pixel minimum. Outer dimensions must be positive. On treemaps the reference checks both `nodeIdAccessor` and `nodeIDAccessor` against the same three node names. For v4 map the chosen key to each node’s `id` and to its children’s `parent`.
+
+### Options that arrived in 3.15.3
+
+Charts that leave these options out draw the same SVG in 3.15.2 and 3.15.3. The older release ignores the ones it does not know, so remove them before rolling back.
+
+| v3 option | 3.15.2 | 3.15.3 | In v4 |
+| --- | --- | --- | --- |
+| `animate.travelDuration` | Ignored | Sets the duration from how far marks move. The settled frame is unchanged | The converter refuses `animate`. Set [`transition.travel`](animation.md) on the host. Its steps take `durationMs`. A function has no equivalent |
+| `edgePortGap` on force and orbit charts | Ignored | Values above zero spread the link ends around each node. Zero changes nothing | No equivalent option |
+| `paddingTop` on treemaps | A number of pixels | A number, or a function of each container and its depth | No equivalent option. The v4 mount paints leaf rectangles without parent strips |
+
+[Checked on both releases](../scripts/check-v3-profile.mjs)
 
 ## Testing a staged upgrade
 
@@ -94,11 +107,11 @@ Open [React](http://127.0.0.1:4176/) or [plain JavaScript](http://127.0.0.1:4176
 
 ## Compatibility across releases
 
-To test independent builds, pass the four tarball paths directly after `--packages` in the order shown. The check installs those bytes without rebuilding. Omit `--out` for tests alone. Run `npm ls --all` as well as the live tests. Optional peers can be absent after a successful installation. A separate metadata test installs deliberately incompatible peers to verify npm reports each mismatch.
+To test independent builds, pass the four tarball paths directly after `--packages` in the order shown, with the `host-core` tarball in the same folder as the hosts'. The check installs those bytes without rebuilding. Omit `--out` for tests alone. Run `npm ls --all` as well as the live tests. Optional peers can be absent after a successful installation. A separate metadata test installs deliberately incompatible peers to verify npm reports each mismatch.
 
 The [release replay](../scripts/check-released-hosts.mjs) downloads the static hosts from [8cb6f1b](https://github.com/nteract/semiotic/releases/tag/semiotic4-preview-8cb6f1bb95d0f94b9eb48430e917aec165561a7f) and [2e1b5e3](https://github.com/nteract/semiotic/releases/tag/semiotic4-preview-2e1b5e30b77e2e7d9762f98214b8b7b430ca4605). Both report `0.0.0-experiment`. The check pins each SHA-256 digest, installs each archive offline and loads its own WASM. For an offline replay append the two downloaded host files in that order.
 
-Both released hosts accept a plain vertical bar from the new converter with an explicit plot. They reject step curves, currency units and sorting, including the line converter’s explicit x ordering. **Upgrade the host before converting lines or ranked totals.** Replay the saved version 3 requests on the new host, compare the readings, then replace the inputs. The test repeats the comparison after removing the old host. Neither release shipped the dashboard adapter, converter or scatter host. Their first independent public release pairs still need verification.
+Both released hosts read version 3 of the wire alone. They refuse what the converter writes today, which is version 4, and they reject step curves and currency units. **Upgrade the host before converting.** The test replays the recorded version 3 requests on the released host, sends the same members as version 4 to the new host and compares the readings with the converted inputs. The test repeats the comparison after removing the old host. Neither release shipped the dashboard adapter, converter or scatter host. Their first independent public release pairs still need verification.
 
 ## Carrying a label through server rendering
 
@@ -256,7 +269,8 @@ The [clinic example](../../../docs/src/v4/ShiftExample.jsx) uses the same visit 
 
 | v3 input | Portable request | What the reader sees |
 | --- | --- | --- |
-| LineChart | `sort: "x"` | Order by x inside each run. Ties retain their order. No line crosses a gap |
+| LineChart | `sort: "x"` | Order by x. Ties retain their order. No line crosses a gap |
+| LineChart with a reading that arrives after a later gap | Rows in the v3 order, without `sort` | The late reading stays after the gap, as in v3. Set `sort: "x"` on the request to place it in time |
 | BarChart, omitted sort or `false` | Omit sort | Input order |
 | BarChart, `"desc"`, `true` or `"auto"` with static data | `sort: "magnitude-desc"` | Biggest absolute change first. A loss of 9 precedes a gain of 4 |
 | BarChart, `"asc"` | `sort: "magnitude-asc"` | Smallest absolute change first |

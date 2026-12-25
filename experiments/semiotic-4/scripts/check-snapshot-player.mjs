@@ -117,7 +117,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     const narrow = expected.variants[0]
     const inspect = () => page.evaluate(() => window.session.semanticScene())
     const pageData = await inspect()
-    const authored = { version: 2, capacity: sample.source.rows.length, labels: sample.labels, plot: wide.plot,
+    const authored = { version: 3, capacity: sample.source.rows.length, plot: wide.plot,
+      title: sample.title, axes: sample.axes, seriesLabel: sample.seriesLabel,
       commands: [{ op: "replace", expectedRevision: 0, rows: sample.source.rows }] }
     const nativeScene = JSON.parse(execFileSync(resolve(binary), ["semantics"], { input: JSON.stringify(authored) }))
     assert.deepEqual(pageData, { ...nativeScene, sourceRevision: sample.source.sourceRevision })

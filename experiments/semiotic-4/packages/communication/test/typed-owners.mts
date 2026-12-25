@@ -1,6 +1,6 @@
-import { explainTotalChange, type TotalTrace, suggestChartViews, answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
+import { explainTotalChange, joinTraces, rankTrace, readTrace, traceRecords, traceWindows, type TotalTrace, suggestChartViews, answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
   type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
-import { createLinkedDashboard, createLineReplay, type LineSnapshot, linkCharts, loadContinuity, loadInteraction, mountChart, mountLine, mountConnectedScatterplot } from "@semiotic-experiment/static-host"
+import { createLinkedDashboard, createLineReplay, type LineSnapshot, linkCharts, loadContinuity, loadInteraction, mountChart, mountLine, mountConnectedScatterplot, type LinkedChart } from "@semiotic-experiment/static-host"
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
 import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
 import { mountScatterplot, mountWorkerScatter } from "@semiotic-experiment/scatter-host"
@@ -93,7 +93,7 @@ export async function replaceSales(element: HTMLElement, snapshot: LineSnapshot)
     if (keep.remaining < 2) throw Error("Insufficient room for the comparison")
     const chart = keep(mountLine(root, { data: snapshot.rows, units: { x: { time: "utc" }, y: { currency: "USD" } } }))
     const log = await createLineReplay(chart, snapshot.stream)
-    const bar = keep(mountChart(root, { version: 3, chart: "bar", plot: { width: 300, height: 120 },
+    const bar = keep(mountChart(root, { version: 4, chart: "bar", plot: { width: 300, height: 120 },
       rows: [], units: { value: { currency: "USD", minimumFractionDigits: 2 } } }))
     return { sales: { chart, log, members: "id" }, totals: { chart: bar, members: "id" } }
   })
@@ -106,14 +106,14 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
   const request = { sourceId: "shift", question: { kind: "extreme", operation: "max", column: 1 } } satisfies ChartAnswerRequest
   const annotations = await scatterAnnotations([])
   const scatter = await mountScatterplot(element, {}, { annotations })
-  const worker = mountWorkerScatter(element, { version: 2, plot: { width: 200, height: 100 }, capacity: 12 }, { annotations })
-  const line = mountLine(element, { version: 3, chart: "line", plot: { width: 240, height: 80 }, rows: [] })
+  const worker = mountWorkerScatter(element, { version: 3, plot: { width: 200, height: 100 }, capacity: 12 }, { annotations })
+  const line = mountLine(element, { version: 4, chart: "line", plot: { width: 240, height: 80 }, rows: [] })
   const log = await createLineReplay(line, "first")
   const initial: LineSnapshot = { stream: "second", rows: [{ id: "a", x: 1, y: 2 }] }
   await log.resync(initial)
   await log.apply({ stream: log.stream, offset: 1, op: "flush" })
   const connected = mountConnectedScatterplot(element)
-  const bars = mountChart(element, { version: 3, chart: "bar", plot: { width: 240, height: 80 }, rows: [] })
+  const bars = mountChart(element, { version: 4, chart: "bar", plot: { width: 240, height: 80 }, rows: [] })
   const histogram = await mountHistogram(element, { idField: "ticket" })
   const heatmap = await mountHeatmap(element, { idField: "ticket" })
   const waterfall = await mountWaterfall(element)
@@ -140,12 +140,12 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
     } }, waterfall: { chart: waterfall, members: "id" },
   }, { styles: { "part-of": { dash: [3, 4] } } })
   linked.setStyles(({ shared, total }) => ({ opacity: shared / total }))
-  linked.state()?.legendMatches.map(({ relation, sourceTotal }) => [relation, sourceTotal])
+  linked.state().highlight?.legendMatches.map(({ relation, sourceTotal }) => [relation, sourceTotal])
   linked.clearLegends()
   linked.dispose()
   const { captureLayout, layoutStability } = await loadInteraction()
   const checkpoint = await captureLayout(intersections)
-  await intersections.setTheme("semiotic-dark")
+  await intersections.update({ theme: "semiotic-dark" })
   layoutStability(checkpoint, await captureLayout(intersections)).unchanged
   intersections.dispose()
   const sankey = await mountSankey(element, {}, { annotations: callouts })
@@ -210,4 +210,55 @@ export async function suggestWithReader() {
   } }, await loadInteraction())
   if (result.best === null) return result.reason
   return result.best?.minimum.essential
+}
+
+export function findPatterns(rows: Record<string, unknown>[]) {
+  const visit = { skills: ["bars", "lines"], budget: 2 }
+  const result = suggestChartViews({
+    rows, fields: { id: "id", time: "day", value: "riders" },
+    insight: { kind: "trend", source: "ridership", visits: [{ ...visit, weights: { step: 8, spike: 3 } }] }
+  })
+  // @ts-expect-error a trend has no groups to compare
+  suggestChartViews({ rows, fields: { id: "id", time: "day", value: "riders", group: "line" }, insight: { kind: "trend", source: "ridership", visits: [] } })
+  // @ts-expect-error clusters belong to a distribution
+  suggestChartViews({ rows, fields: { id: "id", time: "day", value: "riders" }, insight: { kind: "trend", source: "ridership", visits: [{ ...visit, weights: { clusters: 1 } }] } })
+  if (!result.history) return result.diagnostics
+  const component: string | undefined = result.views[0]?.component
+  for (const claim of result.claims) if (claim.id === "step") return [component, claim.facts.before.high, claim.ids]
+  return result.history[0].best?.plan?.views.includes("line")
+}
+
+export async function followWindows(element: HTMLElement, readings: { id: string; at: Date; ms: number | null }[]) {
+  const line = mountLine(element, { eventTime: { lateness: "5s" },
+    aggregate: { window: "hopping", size: "1m", hop: "30s", stat: "max", contributors: true } })
+  const { scene } = await line.push(readings.map(({ id, at, ms }) => ({ id, x: at.getTime(), y: ms })))
+  const trace = traceWindows(readings, { scene, time: "at", value: "ms", aggregate: "max", unit: "ms", revision: 0, lateness: 5_000 })
+  // @ts-expect-error a line has no median windows
+  traceWindows(readings, { scene, time: "at", value: "ms", aggregate: "median", unit: "ms", revision: 0 })
+  const found = readTrace(trace).follow("r1")
+  if (found.status !== "counted") return found.status === "omitted" && found.reason === "held"
+  return found.groups.map(group => [group.window?.partial, group.witnessIds])
+}
+
+export async function followTotals(trips: { id: string; from: string; to: string; tons: number | null }[],
+    chart: LinkedChart, bars: LinkedChart) {
+  const tons = { value: "tons", unit: "tons", revision: 1 } as const
+  const lanes = traceRecords(trips, { ...tons, by: ["from", "to"] })
+  const senders = joinTraces(traceRecords(lanes.groups,
+    { ...tons, id: "markId", by: lane => lane.keys![0], value: "value" }), lanes)
+  // @ts-expect-error trips have no such field
+  traceRecords(trips, { ...tons, by: "town" })
+  // @ts-expect-error name the unit of a total
+  traceRecords(trips, { by: "from", value: "tons", revision: 1 })
+  const top = readTrace(senders), found = top.follow("t1")
+  if (found.status === "omitted") return found.reason
+  const change = explainTotalChange({ before: senders, after: senders, left: "Mill", right: "Barn" })
+  if (change.status === "answered") return change.changes.map(row => row.sourceId satisfies string | number)
+  if (found.status === "counted") return [found.unit, found.group?.value, found.groups.length, found.via]
+  const best = rankTrace(lanes, { sort: "magnitude-desc", limit: 3, rest: "Other" }).groups[0]
+  if (best.rank !== undefined) return [best.rank, best.of, traceRecords(trips, { ...tons, by: "from", aggregate: "median" }).groups[0].witnessIds]
+  return linkCharts("trips", {
+    flow: { chart, records: id => readTrace(lanes).recordsOf(id) },
+    bars: { chart: bars, members: "id", records: id => top.recordsOf(id) }
+  })
 }

@@ -1,7 +1,7 @@
-import type { AnimationMark, AnimationFrame, AnimationSpec } from "./animation.js"
-import { paintAnimationOverlay } from "./animation.js"
+import type { AnimationMark, AnimationFrame, AnimationSpec } from "@semiotic-experiment/host-core/animation.js"
+import { paintAnimationOverlay } from "@semiotic-experiment/host-core/animation.js"
 import type { ScatterScene } from "./types.js"
-import { canvasLook, markClip, paintCanvas, tracePoint } from "./core/scatter-canvas.js"
+import { canvasLook, markClip, paintCanvas, tracePoint } from "@semiotic-experiment/host-core/core/scatter-canvas.js"
 
 /** Cache stationary chrome. Hit testing and painting consume the same sample. */
 export function animatedCanvas(canvas: HTMLCanvasElement, scene: ScatterScene, marks: AnimationMark[], spec: AnimationSpec, outlines: Map<string, [number, number][]>) {

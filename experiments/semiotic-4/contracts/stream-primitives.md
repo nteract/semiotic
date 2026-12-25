@@ -33,7 +33,7 @@ const acceptedReport = feed.snapshot()
 feed.dispose()
 ```
 
-The supplied network or physics WASM engine must implement the retained `feed_open` / `feed_push` ABI, including Rust-side validate-before-commit or rollback. The wrapper shares compiled modules while each feed gets a separate instance. The wrapper keeps the last accepted serialized report and guards use after disposal. Rust owns the rollback guarantee for engine state. Network and physics chart constructors use this same path.
+The supplied network or physics WASM engine must implement the retained `feed_open(handle)` / `feed_push(handle)` / `feed_close(handle)` ABI, including Rust-side validate-before-commit or rollback. The wrapper shares one instance of a compiled module between its feeds. Each feed has its own handle, which `dispose` gives back, and a module without `feed_close` is refused as `incompatibleWasm`. If a call stops the engine, every feed that shared it reports `engineFault` and is opened again. The wrapper keeps the last accepted serialized report and guards use after disposal. Rust owns the rollback guarantee for engine state. Network and physics chart constructors use this same path.
 
 ## Transport and lifecycle
 

@@ -34,7 +34,7 @@ async function display(chart, result, detail) {
       ? { fill: "#5524a8", radius: 6 }
       : { stroke: whole ? "#5524a8" : "#c34600", strokeWidth: 4 }
   }))
-  await chart.setTheme(undefined, rules)
+  await chart.update({ styleRules: rules })
   if (detail) return result.matches.map(m => m.id).join(", ")
   return result.matches.map(({ id, shared, total }) => {
     const label = labelOf(chart, id)
@@ -55,6 +55,7 @@ export default function ContinuityExample() {
     let active = true
     let stop
     const charts = []
+    let readers = []
     let step = 0
     let pin
     let running = false
@@ -69,8 +70,9 @@ export default function ContinuityExample() {
       }
     }
     async function start() {
-      const readers = await Promise.all(titles.map(() => loadContinuity("ticket-queue")))
-      if (!active) return
+      const loaded = await Promise.all(titles.map(() => loadContinuity("ticket-queue")))
+      if (!active) return loaded.forEach(reader => reader.dispose())
+      readers = loaded
       const data = tickets.slice(0, 4)
       const base = { data, idField: "id", capacity: 6 }
       const plot = { width: Math.min(390, Math.max(215, plots.current[0].clientWidth - 83)), height: 145 }
@@ -88,8 +90,8 @@ export default function ContinuityExample() {
       if (!active) return heat.dispose()
       charts.push(heat)
       const line = mountLine(plots.current[2], {
-        data: data.map(point), plot, drawTitle: false, legend: false,
-        labels: { title: "Wait by arrival", xLabel: "Arrival", yLabel: "Minutes" }
+        data: data.map(point), plot, title: { text: "Wait by arrival", draw: false }, legend: false,
+        axes: { x: { label: "Arrival" }, y: { label: "Minutes" } }
       }, { renderer: "svg", animation: false })
       charts.push(line)
       await line.ready
@@ -136,6 +138,7 @@ export default function ContinuityExample() {
       actions.current = null
       stop?.()
       charts.forEach(chart => chart.dispose())
+      readers.forEach(reader => reader.dispose())
     }
   }, [round])
 

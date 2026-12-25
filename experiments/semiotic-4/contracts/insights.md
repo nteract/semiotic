@@ -135,7 +135,7 @@ Bind two groups and two strata. The adapter sums counts within each cell, then d
 
 In the ferry example, a stack can itself be a chart. A hull represents one crossing. Reading across a row gives the share of trips on each route. Counting rows gives the relative size of the two fleets’ schedules. Filled and hollow hulls show how many arrived on time or late. They are grouped by outcome without implying departure order. The rate bar and the block of hulls highlight together because their counts come from the same logbook entries.
 
-## What the table can tell us
+## What a rate table can tell us
 
 | Question | Evidence to show | Strength |
 | --- | --- | --- |
@@ -149,6 +149,100 @@ The reversal requires both conditional rankings to strictly oppose the pooled ra
 Each of `overall-bars`, `exception-bars` and `paired-bars` costs one unit and needs the `bars` skill. `share-stacks` costs one and needs `shares`. Together the overall, paired and share views explain the reversal. Give a group the same name, shape and color throughout. Highlight all views from the same selection. A share uses the group’s own total as its denominator.
 
 A single `mix-lines` view costs two and needs the `mix-lines` skill. If the route rates are A and B, the line’s height at share x is (1 − x)A + xB. Its endpoints reproduce the paired bars. The horizontal position of the observed point reproduces a share, and its height reproduces the overall rate. Reading both lines at a common x answers a hypothetical question under fixed route rates. Give these hypothetical marks a distinct shape and label. Keep the actual points anchored. See [how a mark can change jobs](visual-literacy.md).
+
+## Find other patterns
+
+Add a `kind` to the `insight` form to look for something other than a rate reversal. The response has the same `claims`, `history` and `suggestions`.
+
+```js
+import { suggestChartViews } from "@semiotic-experiment/communication/interop"
+
+const rows = [20, 21, 20, 22, 41, 40, 42, 41].map((riders, i) => ({ id: "day-" + i, day: i, riders }))
+const result = suggestChartViews({
+  rows,
+  fields: { id: "id", time: "day", value: "riders" },
+  insight: {
+    kind: "trend",
+    source: "April ridership",
+    visits: [{ weights: { step: 9, change: 4 }, skills: ["bars", "lines"], budget: 2 }]
+  }
+})
+if (result.history) {
+  const best = result.history[0].best
+  console.log(best.id, best.plan.views)
+  // step ["line"]
+  console.log(result.claims.find(claim => claim.id === best.id).facts)
+  // { before: { low: 20, high: 22 }, after: { low: 40, high: 42 }, at: 4, gap: 18 }
+}
+```
+
+Each finding is an exact statement about the rows you supply. The rule in the last column is what keeps a look-alike out.
+
+| `kind` and fields | Finding | Holds when |
+| --- | --- | --- |
+| `trend`: `time`, `value` | `change` | The last reading differs from the first |
+| | `turn` | Readings rise then fall, or fall then rise. The turn lasts for two readings in a row. `size` is how far both sides reach. Take off every move against the turn on the way there and on the way back, and more than half the full range has to remain. One stray reading, a ripple or a zigzag does not count |
+| | `step` | At least three readings sit on each side, and the space between the two levels is wider than either level. A steady climb does not count |
+| | `spike` | One of at least four readings is farther from every other reading than the others are from each other. `latest: true` warns that it could be the start of a new level |
+| | `repeats` | Readings follow a cycle. One part of it is always high and another always low, with a space between them wider than any part varies from cycle to cycle. Every part needs three readings. `drift` is a steady change per cycle, which is allowed for first, so a seasonal pattern on a rising line counts and a steady climb does not |
+| `series`: `series`, `time`, `value`, with at least six times that every series has | `trade-places` | Two series change order once and for good, with at least three readings on each side. A momentary crossing does not count |
+| | `gap-changes` | The distance from the highest series to the lowest at least doubles or halves, and every distance in the later half is on the same side of all the earlier ones. One wide reading does not count |
+| | `against-the-rest` | One of at least three series moves against all the others. Each series has every reading in its later half above, or below, its whole earlier half. A low last reading does not count |
+| | `step-together` | Every series has a `step` at the same time, up or down |
+| `distribution`: `group`, `value` | `typical` | The highest and lowest group medians differ |
+| | `average-misleads` | Two groups rank one way by average and the other way by median |
+| | `clusters` | A group splits into two sets of three or more, with a space between them wider than either set. The average can fall where there are no readings |
+| `comparison`: `item`, `before`, `after` | `largest` | One item leads now |
+| | `overtake` | A different item led before |
+| | `growth-misleads` | The largest increase and the fastest increase belong to different items. Not offered when an item grew from zero, which has no percentage |
+| | `total-misleads` | The total moved one way and most items moved the other way |
+| `hierarchy`: `parent`, `value` | `largest-branch` | One top-level branch leads |
+| | `largest-leaf-elsewhere` | The largest leaf is outside the largest branch |
+| | `one-leaf-carries` | One of at least three leaves makes up more than half of the largest branch |
+| `network`: `source`, `target`, optional `value` | `busiest` | One node has the most volume, counting both directions. A link from a node to itself counts once |
+| | `busiest-not-best-connected` | A different node has the most distinct partners. Repeated links add volume, not partners |
+| | `only-connector` | Removing one node separates others that were connected. The node that separates the most pairs is reported |
+| `map`: `region`, `count`, `base`, optional `area` and `neighbors` | `most`, `highest-rate` | One region leads by count, or by count divided by base |
+| | `count-misleads` | Those are different regions |
+| | `area-misleads` | More than half of the area is on one side of the overall rate, and more than half of the base is on the other |
+| | `one-block` | The widest break in the ranking of rates sets apart at least three regions, no more than half of them, that all connect through shared borders. Scattered regions with the same rates do not count |
+| | `unlike-neighbors` | A region between the highest and lowest rates differs from each of at least three neighbors by more than any other two neighbors on the map differ. A patchwork has no such region |
+| | `sharpest-border` | One border has the largest difference in rate |
+| `relationship`: `x`, `y`, optional `group` | `association` | The two measures have a nonzero linear correlation |
+| | `groups-reverse` | Every group has at least three records, and each correlates in the opposite direction to the whole |
+| | `one-record-decides` | Removing one record reverses the direction |
+
+The [example tables](../examples/insight-tables.mjs) pair 24 findings with tables that look similar and lack them.
+
+**A shared first place has no leader.** Nothing is reported, so the order of the rows never picks a winner. Three findings are about a difference that holds whichever example shows it: `typical`, `trade-places` and `only-connector`. Where several groups, pairs or nodes show it equally, the first by name is the one reported, in JavaScript string order, whatever order the rows came in. Amounts are compared in decimal as they are written. In binary, 0.1 + 0.2 is greater than 0.3, which would turn a tie into a finding. A table whose amounts need more than 30 digits to line up is refused.
+
+**A missing amount can hide the leader.** Comparisons, hierarchies, networks and maps refuse a row without its amount. Trends, series, distributions and relationships leave out incomplete rows and name them in `omitted`. Their findings describe the readings that are there.
+
+`claims` lists only what holds. Each claim has its `facts`, the source `ids` behind it and a `strength` in whole points from 0 to 100, rounded down. Strength is a share of the full range, the leader or the whole. For a finding that depends on two contrasts, it is the smaller one. Compare strengths within a kind. A 40-point step and a 40-point share are different things. A small base can produce the highest rate in a map, so show `base` with the finding.
+
+These are descriptions. They make no claim about significance, causes or what comes next. A short table can hold a pattern by chance. In 1,500 tables of random readings with six readings each, `spike` held in 13%, `turn` in 7%, `repeats` in 3% and `step` in 1%. With 24 readings, `repeats` held in 0.3% and `turn` in none. Ask for more readings before acting on a pattern in a short table.
+
+**Series are compared at the times they share.** A series that skips a time could have led there, so readings at times that some series lack are listed in `omitted`. Fewer than six shared times is refused with `TOO_FEW_READINGS`, since every series finding compares two stretches of three. Compare up to 12 series in one unit. `gap-changes` measures amounts. Two series that grow by the same percentage also move apart. Use a `trend` request for a finding about one line.
+
+**A cycle needs an even beat.** Times can skip a reading, but at least half of the evenly spaced times need one. Number the months from 1 instead of using their timestamps, because months have different lengths. The shortest cycle that passes is reported, up to 366 steps.
+
+**Say which regions touch.** Give each row a list of the regions it borders, or an empty list for an island.
+
+```js
+const rows = [
+  { id: "a", region: "Coast", cases: 30, people: 1000, borders: ["Hills"] },
+  { id: "b", region: "Hills", cases: 12, people: 1000, borders: ["Coast"] }
+]
+const fields = { id: "id", region: "region", count: "cases", base: "people", neighbors: "borders" }
+```
+
+List each border on both of its regions. A border listed once is refused, because a missing one could split a block or join two. You decide whether a bridge or a shared corner counts. Borders are not worked out from map shapes, since neighboring outlines often fail to line up exactly.
+
+### Draw the views
+
+`views` names a v4 chart for each view, together with the facts it shows. `colorBy` appears when the chart hides its facts unless color separates the groups. Give each parent its own [style rule](theming.md#style-rules) in a treemap. Set `colorBy` on `mountPlot` for grouped points, because its legend names the groups. For several series, pass `series` to `mountLine`. The `gap-line` view is one line of the distance between the highest and lowest series, which your application works out.
+
+A view is listed only for facts it draws. A box plot can span the empty space between two clusters, so it never counts as showing them. A chord diagram's arcs measure what leaves each node, so it is not offered for total volume. The [browser check](../scripts/check-insights.mjs) draws the recommended charts for all 24 examples and reads each finding back from the result. For borders it uses the regions that touch in the drawn map.
 
 ## What changes between visits
 
@@ -189,7 +283,7 @@ const plans = planInsightViews({
 })
 ```
 
-You supply the detector, evidence keys and the truth of every `shows` declaration in a custom catalog. Give facts from different scopes or transformations distinct names. Only combine panels that can be linked on the same evidence. A map of stations from another year cannot witness this year’s links. The built-in detector covers the two-by-two count profile only.
+You supply the detector, evidence keys and the truth of every `shows` declaration in a custom catalog. Give facts from different scopes or transformations distinct names. Only combine panels that can be linked on the same evidence. A map of stations from another year cannot witness this year’s links. The built-in detectors cover the two-by-two count profile and the eight kinds above.
 
 ## Where Lean helps
 

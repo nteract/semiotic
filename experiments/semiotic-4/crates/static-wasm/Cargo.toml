@@ -7,6 +7,11 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+# The whole engine. `--no-default-features` builds the record index alone.
+default = ["render"]
+render = []
+
 [dependencies]
 semiotic4-static = { path = "../static" }
 serde_json.workspace = true

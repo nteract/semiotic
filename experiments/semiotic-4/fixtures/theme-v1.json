@@ -3,18 +3,22 @@
     {
       "name": "the dark preset recolors every layer",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "theme": "semiotic-dark",
         "rows": [
           {
@@ -70,18 +74,22 @@
     {
       "name": "tokens, a named mode and the page's own custom properties",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "bar",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Daily net change",
-          "xLabel": "Day",
-          "yLabel": "Change (units)",
-          "seriesLabel": "Warehouse inventory"
+        "title": "Daily net change",
+        "axes": {
+          "x": {
+            "label": "Day"
+          },
+          "y": {
+            "label": "Change (units)"
+          }
         },
+        "seriesLabel": "Warehouse inventory",
         "theme": {
           "version": 1,
           "mode": "dusk",
@@ -202,18 +210,22 @@
     {
       "name": "a versioned theme with an explicit classic base",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "theme": {
           "version": 1,
           "extends": "classic",
@@ -308,18 +320,22 @@
     {
       "name": "rules color a threshold and draw a forecast as a projected run",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "styleRules": [
           {
             "when": {
@@ -413,18 +429,22 @@
     {
       "name": "bars carry their state as texture",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "bar",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Daily net change",
-          "xLabel": "Day",
-          "yLabel": "Change (units)",
-          "seriesLabel": "Warehouse inventory"
+        "title": "Daily net change",
+        "axes": {
+          "x": {
+            "label": "Day"
+          },
+          "y": {
+            "label": "Change (units)"
+          }
         },
+        "seriesLabel": "Warehouse inventory",
         "styleRules": [
           {
             "when": {
@@ -524,18 +544,22 @@
     {
       "name": "contrast is enforced on request",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "theme": {
           "version": 1,
           "colors": {
@@ -596,18 +620,22 @@
     {
       "name": "the high-contrast preset in its dark mode",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "bar",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Daily net change",
-          "xLabel": "Day",
-          "yLabel": "Change (units)",
-          "seriesLabel": "Warehouse inventory"
+        "title": "Daily net change",
+        "axes": {
+          "x": {
+            "label": "Day"
+          },
+          "y": {
+            "label": "Change (units)"
+          }
         },
+        "seriesLabel": "Warehouse inventory",
         "theme": {
           "version": 1,
           "extends": "high-contrast",
@@ -675,19 +703,23 @@
     {
       "name": "the dark preset with categories painted from theme roles",
       "input": {
-        "version": 2,
+        "version": 3,
         "capacity": 8,
         "idType": "string",
         "plot": {
           "width": 320,
           "height": 180
         },
-        "labels": {
-          "title": "Morning bike trips",
-          "xLabel": "Distance (km)",
-          "yLabel": "Travel time (min)",
-          "seriesLabel": "Recorded trips"
+        "title": "Morning bike trips",
+        "axes": {
+          "x": {
+            "label": "Distance (km)"
+          },
+          "y": {
+            "label": "Travel time (min)"
+          }
         },
+        "seriesLabel": "Recorded trips",
         "theme": "semiotic-dark",
         "points": {
           "radius": 5,
@@ -758,19 +790,23 @@
     {
       "name": "cascade paint keeps the page's custom property",
       "input": {
-        "version": 2,
+        "version": 3,
         "capacity": 8,
         "idType": "string",
         "plot": {
           "width": 320,
           "height": 180
         },
-        "labels": {
-          "title": "Morning bike trips",
-          "xLabel": "Distance (km)",
-          "yLabel": "Travel time (min)",
-          "seriesLabel": "Recorded trips"
+        "title": "Morning bike trips",
+        "axes": {
+          "x": {
+            "label": "Distance (km)"
+          },
+          "y": {
+            "label": "Travel time (min)"
+          }
         },
+        "seriesLabel": "Recorded trips",
         "theme": {
           "version": 1,
           "paint": "cascade",
@@ -850,19 +886,23 @@
     {
       "name": "a versioned theme with an explicit classic base",
       "input": {
-        "version": 2,
+        "version": 3,
         "capacity": 8,
         "idType": "string",
         "plot": {
           "width": 320,
           "height": 180
         },
-        "labels": {
-          "title": "Morning bike trips",
-          "xLabel": "Distance (km)",
-          "yLabel": "Travel time (min)",
-          "seriesLabel": "Recorded trips"
+        "title": "Morning bike trips",
+        "axes": {
+          "x": {
+            "label": "Distance (km)"
+          },
+          "y": {
+            "label": "Travel time (min)"
+          }
         },
+        "seriesLabel": "Recorded trips",
         "theme": {
           "version": 1,
           "extends": "classic",
@@ -962,18 +1002,22 @@
       "engine": "static",
       "name": "an unknown member is refused where it stands",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "theme": {
           "version": 1,
           "colors": {
@@ -1026,18 +1070,22 @@
       "engine": "static",
       "name": "a color outside the grammar",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "theme": {
           "version": 1,
           "colors": {
@@ -1090,18 +1138,22 @@
       "engine": "static",
       "name": "a token that is not defined",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "theme": {
           "version": 1,
           "colors": {
@@ -1154,18 +1206,22 @@
       "engine": "static",
       "name": "tokens that only name each other",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "theme": {
           "version": 1,
           "tokens": {
@@ -1222,18 +1278,22 @@
       "engine": "static",
       "name": "a mode the theme does not define",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "theme": {
           "version": 1,
           "mode": "dusk"
@@ -1284,18 +1344,22 @@
       "engine": "static",
       "name": "an unused mode is still checked",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "theme": {
           "version": 1,
           "modes": {
@@ -1352,18 +1416,22 @@
       "engine": "static",
       "name": "a rule that tests a field the chart lacks",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "styleRules": [
           {
             "when": {
@@ -1421,18 +1489,22 @@
       "engine": "static",
       "name": "a rule style outside its range",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "bar",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Daily net change",
-          "xLabel": "Day",
-          "yLabel": "Change (units)",
-          "seriesLabel": "Warehouse inventory"
+        "title": "Daily net change",
+        "axes": {
+          "x": {
+            "label": "Day"
+          },
+          "y": {
+            "label": "Change (units)"
+          }
         },
+        "seriesLabel": "Warehouse inventory",
         "styleRules": [
           {
             "when": true,
@@ -1482,18 +1554,22 @@
       "engine": "static",
       "name": "a rule member the engine does not know",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "bar",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Daily net change",
-          "xLabel": "Day",
-          "yLabel": "Change (units)",
-          "seriesLabel": "Warehouse inventory"
+        "title": "Daily net change",
+        "axes": {
+          "x": {
+            "label": "Day"
+          },
+          "y": {
+            "label": "Change (units)"
+          }
         },
+        "seriesLabel": "Warehouse inventory",
         "styleRules": [
           {
             "when": true,
@@ -1543,18 +1619,22 @@
       "engine": "static",
       "name": "a value of the wrong kind inside a mode",
       "input": {
-        "version": 3,
+        "version": 4,
         "chart": "line",
         "plot": {
           "width": 320,
           "height": 140
         },
-        "labels": {
-          "title": "Sensor readings",
-          "xLabel": "Minute",
-          "yLabel": "Temperature (°C)",
-          "seriesLabel": "Outdoor sensor"
+        "title": "Sensor readings",
+        "axes": {
+          "x": {
+            "label": "Minute"
+          },
+          "y": {
+            "label": "Temperature (°C)"
+          }
         },
+        "seriesLabel": "Outdoor sensor",
         "theme": {
           "version": 1,
           "modes": {
@@ -1613,19 +1693,23 @@
       "engine": "scatter",
       "name": "a theme the scatterplot cannot read",
       "input": {
-        "version": 2,
+        "version": 3,
         "capacity": 8,
         "idType": "string",
         "plot": {
           "width": 320,
           "height": 180
         },
-        "labels": {
-          "title": "Morning bike trips",
-          "xLabel": "Distance (km)",
-          "yLabel": "Travel time (min)",
-          "seriesLabel": "Recorded trips"
+        "title": "Morning bike trips",
+        "axes": {
+          "x": {
+            "label": "Distance (km)"
+          },
+          "y": {
+            "label": "Travel time (min)"
+          }
         },
+        "seriesLabel": "Recorded trips",
         "theme": {
           "version": 2
         },
@@ -1680,19 +1764,23 @@
       "engine": "scatter",
       "name": "a point color outside the theme grammar",
       "input": {
-        "version": 2,
+        "version": 3,
         "capacity": 8,
         "idType": "string",
         "plot": {
           "width": 320,
           "height": 180
         },
-        "labels": {
-          "title": "Morning bike trips",
-          "xLabel": "Distance (km)",
-          "yLabel": "Travel time (min)",
-          "seriesLabel": "Recorded trips"
+        "title": "Morning bike trips",
+        "axes": {
+          "x": {
+            "label": "Distance (km)"
+          },
+          "y": {
+            "label": "Travel time (min)"
+          }
         },
+        "seriesLabel": "Recorded trips",
         "theme": "semiotic",
         "points": {
           "fill": "nope"

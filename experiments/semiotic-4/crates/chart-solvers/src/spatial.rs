@@ -127,7 +127,14 @@ fn regions(p: Plot, rows: Vec<Region>, s: &mut Scene) -> Result<()> {
                 point[0] += shift;
             }
         }
-        for tile in (lo.floor() as i32)..=(hi.floor() as i32) {
+        // An east edge that lies on the seam belongs to the world it closes. The
+        // next one would get a twin with no width.
+        let end = if hi > lo && hi == hi.floor() {
+            hi - 1.
+        } else {
+            hi.floor()
+        };
+        for tile in (lo.floor() as i32)..=(end as i32) {
             let left = tile as f64;
             let mut parts = Vec::new();
             for ring in &rings {

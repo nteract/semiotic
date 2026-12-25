@@ -4,9 +4,9 @@ import { chartCapabilities } from "./capabilities.mjs"
 import { chartFromArrow, suggestChartViews, translateChart } from "./interop.mjs"
 
 const plot = { width: 120, height: 80 }
-const line = { version: 3, chart: "line", plot, labels: { title: "Orders", xLabel: "Stock", yLabel: "Orders", seriesLabel: "Shops" },
+const line = { version: 4, chart: "line", plot, title: "Orders", axes: { x: { label: "Stock" }, y: { label: "Orders" } }, seriesLabel: "Shops",
   rows: [{ id: "Tue", x: 2, y: 0 }, { id: "Wed", x: 0, y: 2 }, { id: "Thu", x: 1, y: 1.5 }, { id: "gap", x: 100, y: null }, { id: "Fri", x: 0, y: 1 }] }
-const bar = { version: 3, chart: "bar", plot, labels: { title: "Sales", xLabel: "Region", yLabel: "Change", seriesLabel: "Shops" },
+const bar = { version: 4, chart: "bar", plot, title: "Sales", axes: { x: { label: "Region" }, y: { label: "Change" } }, seriesLabel: "Shops",
   rows: [{ id: "empty", category: "Zulu", value: null }, { id: "south", category: "South", value: -2 }, { id: "east", category: "East", value: 0 }] }
 const transfer = (from, to, input, options) => translateChart({ from, to, input, ...options })
 const importVega = (input, options) => transfer("vega-lite", "semiotic-static", input, { allowLoss: true, ...options })
@@ -40,8 +40,8 @@ test("the registered portable owners round trip native JSON, row order, nulls an
 
 test("malformed, duplicate, executable, nonfinite and unsupported wire members yield no artifact", () => {
   const raw = JSON.stringify(line)
-  refused(transfer("semiotic-json", "semiotic-static", raw.replace('"version":3', '"version":3.0')), "UNSUPPORTED_VERSION")
-  refused(transfer("semiotic-json", "semiotic-static", raw.replace('"version":3', '"version":2,"v\\u0065rsion":3')), "DUPLICATE_FIELD")
+  refused(transfer("semiotic-json", "semiotic-static", raw.replace('"version":4', '"version":4.0')), "UNSUPPORTED_VERSION")
+  refused(transfer("semiotic-json", "semiotic-static", raw.replace('"version":4', '"version":3,"v\\u0065rsion":4')), "DUPLICATE_FIELD")
   refused(transfer("semiotic-json", "semiotic-static", "{} trash"), "INVALID_JSON")
   refused(transfer("semiotic-static", "semiotic-json", { ...line, rows: [{ id: "a", x: Infinity }] }), "INVALID_NUMBER")
   refused(transfer("semiotic-static", "semiotic-json", { ...line, rows: new Array(1) }), "INVALID_ROW")
@@ -52,6 +52,13 @@ test("malformed, duplicate, executable, nonfinite and unsupported wire members y
   refused(transfer("semiotic-static", "semiotic-json", { ...line, rows: [{ id: "a" }, { id: "a" }] }), "DUPLICATE_ID")
   refused(transfer("semiotic-static", "semiotic-json", { ...line, rows: [{ id: "😀".repeat(65) }] }), "INVALID_TEXT")
   refused(transfer("semiotic-static", "semiotic-json", { ...line, capacity: 4 }), "UNSUPPORTED_FIELD")
+  for (const [path, code, change] of [["/title", "INVALID_TEXT", { title: " " }], ["/seriesLabel", "INVALID_TEXT", { seriesLabel: "a\nb" }],
+    ["/axes/x/label", "INVALID_TEXT", { axes: { x: { label: "" } } }], ["/axes/y/ticks", "UNSUPPORTED_FIELD", { axes: { y: { ticks: 4 } } }],
+    ["/axes/x", "INVALID_OBJECT", { axes: { x: false } }], ["/axes/y2", "UNSUPPORTED_FIELD", { axes: { y2: { label: "Rate" } } }]]) {
+    const result = transfer("semiotic-static", "semiotic-json", { ...line, ...change })
+    refused(result, code)
+    assert.equal(result.diagnostics.at(-1).path, path)
+  }
   refused(transfer("semiotic-json", "semiotic-static", " ".repeat(4 * 1024 * 1024 + 1)), "INPUT_LIMIT")
 })
 
@@ -89,7 +96,7 @@ test("unsupported Vega semantics never become a renderable approximation and dro
   assert.deepEqual(accepted.artifact.rows.map(row => row.category), ["A", "Z"])
   assert.deepEqual(accepted.artifact.rows.map(row => row.id), ["row:0", "row:0#1"])
   assert.deepEqual(accepted.lossReport.find(v => v.code === "UNENCODED_FIELDS").fields, ["payload"])
-  assert.equal(accepted.artifact.labels.xLabel, "Region")
+  assert.equal(accepted.artifact.axes.x.label, "Region")
   const x = spec.encoding.x, y = spec.encoding.y
   for (const input of [
     { ...spec, transform: [{ filter: "datum.net < 2" }] }, { ...spec, data: { url: "https://example.org/data" } },
@@ -114,6 +121,8 @@ test("only mapped Arrow vectors are materialized, with exact integers, source id
   assert.equal(out.status, "success")
   assert.deepEqual(out.artifact.rows, [{ id: "a", category: "a", value: Number.MAX_SAFE_INTEGER }, { id: "b", category: "b", value: null }])
   assert.equal(reads, 4)
+  const words = { title: "Trips", axes: { x: { label: "Stop" }, y: { label: "Riders" } }, seriesLabel: "Routes" }
+  assert.deepEqual(chartFromArrow(decoded, { ...options, ...words }).artifact, { ...out.artifact, ...words })
   columns.value[0] = 9007199254740992n
   refused(chartFromArrow(decoded, options), "PRECISION_LOSS")
   refused(chartFromArrow(decoded, { ...options, fields: { ...options.fields, id: "absent" } }), "MISSING_COLUMN")
@@ -212,7 +221,7 @@ test("10000 deterministically generated chart datasets survive native wire trans
       const v = ((k >>> i) & 15) === 0 ? null : (k % 123 - 61) * (i - 3)
       return chart === "line" ? { id, x: i - 1, y: v } : { id, category: "C" + i, value: v }
     })
-    const input = { version: 3, chart, plot, rows }
+    const input = { version: 4, chart, plot, rows }
     const wire = transfer("semiotic-static", "semiotic-json", input)
     assert.deepEqual(transfer("semiotic-json", "semiotic-static", wire.artifact).artifact, input)
   }

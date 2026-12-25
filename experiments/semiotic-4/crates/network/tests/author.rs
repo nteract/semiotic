@@ -149,3 +149,31 @@ fn a_shared_sentence_does_not_make_an_invalid_request_pending() {
         assert!(matches!(error, Refusal::Invalid(_)));
     }
 }
+
+#[test]
+fn a_link_named_after_its_ends_is_not_named_twice() {
+    let source = |id: &str| {
+        json!({"kind":"sankey","plot":{"width":300,"height":130},
+            "nodes":[{"id":"Mill","layer":0},{"id":"Shop","layer":1}],
+            "edges":[{"id":id,"source":"Mill","target":"Shop","value":7}]})
+    };
+    for (id, label) in [
+        (r#"["Mill","Shop"]"#, "Mill → Shop"),
+        ("bread", "bread · Mill → Shop"),
+        (r#"["Shop","Mill"]"#, r#"["Shop","Mill"] · Mill → Shop"#),
+    ] {
+        let bytes = serde_json::to_vec(&source(id)).unwrap();
+        let page = semiotic4_network::delivery::render(
+            &bytes,
+            semiotic4_network::delivery::Output::Page(0, 10),
+        )
+        .unwrap();
+        let page: serde_json::Value = serde_json::from_slice(&page).unwrap();
+        let rows = page["table"]["rows"].as_array().unwrap();
+        let link = rows
+            .iter()
+            .find(|row| row["id"] == format!("link:{id}"))
+            .unwrap();
+        assert_eq!(link["cells"], json!([label, 7]), "{id}");
+    }
+}

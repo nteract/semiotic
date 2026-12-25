@@ -120,14 +120,12 @@ struct Envelope<'a, Name = Chart> {
     direction: Option<bool>,
     #[serde(default, deserialize_with = "present")]
     annotations: Option<Vec<Object<FixedLabel>>>,
-    #[serde(default, rename = "xExtent", deserialize_with = "extent")]
-    x_extent: Option<[f64; 2]>,
-    #[serde(default, rename = "yExtent", deserialize_with = "extent")]
-    y_extent: Option<[f64; 2]>,
     #[serde(deserialize_with = "object")]
     plot: Size,
-    #[serde(default, deserialize_with = "object")]
-    labels: LabelInput,
+    #[serde(default, deserialize_with = "title")]
+    title: Option<TitleInput>,
+    #[serde(default, rename = "seriesLabel", deserialize_with = "label")]
+    series_label: Option<String>,
     #[serde(default, deserialize_with = "present")]
     units: Option<Object<Units>>,
     #[serde(default, borrow, deserialize_with = "present")]
@@ -137,66 +135,148 @@ struct Envelope<'a, Name = Chart> {
     #[serde(default, borrow, deserialize_with = "present")]
     intent: Option<&'a RawValue>,
     #[serde(default, deserialize_with = "present")]
-    axes: Option<AxesInput>,
+    axes: Option<FlagOr<AxesInput>>,
     #[serde(default, deserialize_with = "present")]
     legend: Option<bool>,
-    #[serde(default, rename = "drawTitle", deserialize_with = "present")]
-    draw_title: Option<bool>,
     #[serde(borrow)]
     rows: &'a RawValue,
 }
 
-/// `axes` as a request writes it: one flag for both, or `{ x, y }` with a
-/// flag for each. Read by hand: an untagged enum would buffer the value.
-pub struct AxesInput {
-    x: Option<bool>,
-    y: Option<bool>,
+/// A member a request writes as a flag or as an object. Read by hand: an
+/// untagged enum would buffer the value.
+enum FlagOr<T> {
+    Flag(bool),
+    Config(T),
 }
 
-impl<'de> Deserialize<'de> for AxesInput {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(field_identifier, rename_all = "lowercase")]
-        enum Field {
-            X,
-            Y,
-        }
-        struct Visit;
-        impl<'de> serde::de::Visitor<'de> for Visit {
-            type Value = AxesInput;
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for FlagOr<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Visit<T>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for Visit<T> {
+            type Value = FlagOr<T>;
             fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a boolean or { x, y }")
+                f.write_str("a boolean or an object")
             }
-            fn visit_bool<E>(self, both: bool) -> Result<AxesInput, E> {
-                Ok(AxesInput {
-                    x: Some(both),
-                    y: Some(both),
-                })
+            fn visit_bool<E>(self, flag: bool) -> Result<FlagOr<T>, E> {
+                Ok(FlagOr::Flag(flag))
             }
             fn visit_map<A: serde::de::MapAccess<'de>>(
                 self,
-                mut map: A,
-            ) -> Result<AxesInput, A::Error> {
-                let mut axes = AxesInput { x: None, y: None };
-                while let Some(field) = map.next_key()? {
-                    let (slot, name) = match field {
-                        Field::X => (&mut axes.x, "x"),
-                        Field::Y => (&mut axes.y, "y"),
-                    };
-                    if slot.replace(map.next_value()?).is_some() {
-                        return Err(serde::de::Error::duplicate_field(name));
-                    }
-                }
-                Ok(axes)
+                map: A,
+            ) -> Result<FlagOr<T>, A::Error> {
+                T::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                    .map(FlagOr::Config)
             }
         }
-        d.deserialize_any(Visit)
+        d.deserialize_any(Visit(std::marker::PhantomData))
     }
 }
 
+/// `axes` as a request writes it: one flag for both, or `{ x, y }`.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AxesInput {
+    #[serde(default, deserialize_with = "present")]
+    x: Option<FlagOr<AxisInput>>,
+    #[serde(default, deserialize_with = "present")]
+    y: Option<FlagOr<AxisInput>>,
+}
+
+/// One axis: a flag for whether it is drawn, or its label, its limits,
+/// whether it is drawn and whether a reader can brush along it.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AxisInput {
+    #[serde(default, deserialize_with = "label")]
+    label: Option<String>,
+    #[serde(default, deserialize_with = "extent")]
+    extent: Option<[f64; 2]>,
+    #[serde(default, deserialize_with = "present")]
+    draw: Option<bool>,
+    #[serde(default, deserialize_with = "present")]
+    brush: Option<FlagOr<BrushInput>>,
+}
+
+/// A brush is a reader's control, and a host's to draw: the engine checks
+/// what the request says of one and draws nothing for it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct BrushInput {
+    #[serde(default, deserialize_with = "present")]
+    step: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    large_step: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    snap: Option<bool>,
+    #[serde(default, deserialize_with = "present")]
+    min_span: Option<f64>,
+    #[serde(default, deserialize_with = "extent")]
+    extent: Option<[f64; 2]>,
+}
+
+impl BrushInput {
+    fn valid(&self) -> bool {
+        let _ = self.snap;
+        [self.step, self.large_step]
+            .into_iter()
+            .flatten()
+            .all(|step| step > 0.0)
+            && self.min_span.is_none_or(|span| span >= 0.0)
+            && self.extent.is_none_or(|[lo, hi]| lo <= hi)
+    }
+}
+
+impl AxisInput {
+    fn read(axis: Option<FlagOr<Self>>) -> Result<Self, Error> {
+        let axis = match axis {
+            None => Self::default(),
+            Some(FlagOr::Flag(draw)) => Self {
+                draw: Some(draw),
+                ..Self::default()
+            },
+            Some(FlagOr::Config(axis)) => axis,
+        };
+        match &axis.brush {
+            Some(FlagOr::Config(brush)) if !brush.valid() => Err("invalidInput"),
+            _ => Ok(axis),
+        }
+    }
+}
+
+/// `title` as a request writes it: its words, or `{ text, draw }` for a
+/// chart that has a name and draws none.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TitleInput {
+    #[serde(default, deserialize_with = "label")]
+    text: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    draw: Option<bool>,
+}
+
+fn title<'de, D: Deserializer<'de>>(d: D) -> Result<Option<TitleInput>, D::Error> {
+    struct Visit;
+    impl<'de> serde::de::Visitor<'de> for Visit {
+        type Value = TitleInput;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("text or { text, draw }")
+        }
+        fn visit_str<E>(self, text: &str) -> Result<TitleInput, E> {
+            Ok(TitleInput {
+                text: Some(text.into()),
+                draw: None,
+            })
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<TitleInput, A::Error> {
+            TitleInput::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+        }
+    }
+    d.deserialize_any(Visit).map(Some)
+}
+
 /// What is drawn around the plot. Each part is drawn unless the request
-/// says not: `axes`, `legend` and `drawTitle`. A chart with less around it
-/// gives the room back, so a word-sized chart is all plot.
+/// says not: `axes`, `legend` and the title's `draw`. A chart with less
+/// around it gives the room back, so a word-sized chart is all plot.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Chrome {
     pub x: bool,
@@ -212,18 +292,6 @@ impl Default for Chrome {
             y: true,
             legend: true,
             title: true,
-        }
-    }
-}
-
-impl Chrome {
-    fn read(axes: Option<AxesInput>, legend: Option<bool>, title: Option<bool>) -> Self {
-        let axes = axes.unwrap_or(AxesInput { x: None, y: None });
-        Self {
-            x: axes.x.unwrap_or(true),
-            y: axes.y.unwrap_or(true),
-            legend: legend.unwrap_or(true),
-            title: title.unwrap_or(true),
         }
     }
 }
@@ -247,16 +315,12 @@ fn label<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     String::deserialize(d).map(Some)
 }
 
-#[derive(Default, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+/// The words a request gives the chart, before the chart's own stand in
+/// for the ones it leaves out.
 struct LabelInput {
-    #[serde(default, deserialize_with = "label")]
     title: Option<String>,
-    #[serde(default, deserialize_with = "label")]
     x_label: Option<String>,
-    #[serde(default, deserialize_with = "label")]
     y_label: Option<String>,
-    #[serde(default, deserialize_with = "label")]
     series_label: Option<String>,
 }
 
@@ -662,24 +726,26 @@ impl Request {
                         grouped.sort_by_key(rank);
                     }
                 }
-                // A gap belongs to its own series. Sorting before partitioning
-                // would connect the wrong points across a missing observation.
+                // A gap belongs to its own series and sorts by its own x, so a late
+                // reading lands on the side of the gap its x falls on. A row with
+                // no x has no place to sort to. It stays put and divides the sort.
                 if self.sort == Some(Sort::X) {
                     let Rows::Line(grouped) = ordered.as_ref() else {
                         unreachable!()
                     };
-                    let gap = |r: &LineRow| r.x.is_none() || r.y.is_none();
+                    let unplaced = |r: &LineRow| r.x.is_none();
                     let same = |a: &LineRow, b: &LineRow| a.series == b.series;
-                    if grouped
-                        .chunk_by(same)
-                        .any(|group| group.split(gap).any(|run| !run.is_sorted_by_key(|r| r.x)))
-                    {
+                    if grouped.chunk_by(same).any(|group| {
+                        group
+                            .split(unplaced)
+                            .any(|rows| !rows.is_sorted_by_key(|r| r.x))
+                    }) {
                         let Rows::Line(grouped) = ordered.to_mut() else {
                             unreachable!()
                         };
                         for group in grouped.chunk_by_mut(same) {
-                            for run in group.split_mut(gap) {
-                                run.sort_by(|a, b| a.x.partial_cmp(&b.x).expect("finite x"));
+                            for rows in group.split_mut(unplaced) {
+                                rows.sort_by(|a, b| a.x.partial_cmp(&b.x).expect("finite x"));
                             }
                         }
                     }
@@ -840,8 +906,9 @@ pub(crate) fn connected(bytes: &[u8]) -> Result<Request, Error> {
     {
         return Err("invalidConnectedRequest");
     }
-    req.labels
-        .title
+    req.title
+        .get_or_insert_with(TitleInput::default)
+        .text
         .get_or_insert_with(|| "Connected scatterplot".into());
     finish::<true>(req, Chart::Line)
 }
@@ -850,9 +917,20 @@ fn finish<const CONNECTED: bool>(
     req: Envelope<'_, impl Sized>,
     chart: Chart,
 ) -> Result<Request, Error> {
-    if req.version != 3 {
+    if req.version != 4 {
         return Err("unsupportedVersion");
     }
+    let axes = match req.axes {
+        None => AxesInput::default(),
+        Some(FlagOr::Flag(draw)) => AxesInput {
+            x: Some(FlagOr::Flag(draw)),
+            y: Some(FlagOr::Flag(draw)),
+        },
+        Some(FlagOr::Config(axes)) => axes,
+    };
+    let (x_axis, y_axis) = (AxisInput::read(axes.x)?, AxisInput::read(axes.y)?);
+    let (x_extent, y_extent) = (x_axis.extent, y_axis.extent);
+    let title = req.title.unwrap_or_default();
     if ![req.plot.width, req.plot.height]
         .iter()
         .all(|&n| n > 0.0 && n <= 16_384.0)
@@ -905,16 +983,16 @@ fn finish<const CONNECTED: bool>(
                 || req.curve.is_some()
                 || req.sort == Some(Sort::X)
                 || if horizontal {
-                    req.y_extent.is_some()
+                    y_extent.is_some()
                 } else {
-                    req.x_extent.is_some()
+                    x_extent.is_some()
                 }
         }
     };
     if invalid {
         return Err("invalidInput");
     }
-    if [req.x_extent, req.y_extent]
+    if [x_extent, y_extent]
         .into_iter()
         .flatten()
         .any(|[lo, hi]| lo > hi)
@@ -1025,7 +1103,12 @@ fn finish<const CONNECTED: bool>(
         theme,
         rules,
         intent,
-        chrome: Chrome::read(req.axes, legend, req.draw_title),
+        chrome: Chrome {
+            x: x_axis.draw.unwrap_or(true),
+            y: y_axis.draw.unwrap_or(true),
+            legend: legend.unwrap_or(true),
+            title: title.draw.unwrap_or(true),
+        },
         fill_area,
         area_opacity,
         direct_label,
@@ -1034,9 +1117,15 @@ fn finish<const CONNECTED: bool>(
         chart,
         forecast_steps: req.forecast_steps,
         direction: req.direction.unwrap_or(false),
-        x_extent: req.x_extent,
-        y_extent: req.y_extent,
-        labels: req.labels.finish(chart, horizontal)?,
+        x_extent,
+        y_extent,
+        labels: LabelInput {
+            title: title.text,
+            x_label: x_axis.label,
+            y_label: y_axis.label,
+            series_label: req.series_label,
+        }
+        .finish(chart, horizontal)?,
         sort: req.sort,
         curve,
         series,

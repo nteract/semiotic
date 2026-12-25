@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// What is drawn around the plot. Each part is drawn unless the request says
-/// not: `axes`, `legend` and `drawTitle`.
+/// not: `axes`, `legend` and the title's `draw`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Chrome {
     pub x: bool,
@@ -29,52 +29,134 @@ impl Default for Chrome {
     }
 }
 
-/// `axes` as a request writes it: one flag for both, or `{ x, y }` with a
-/// flag for each. Read by hand: an untagged enum would buffer the value.
-pub struct AxesInput {
-    x: Option<bool>,
-    y: Option<bool>,
+/// A member a request writes as a flag or as an object. Read by hand: an
+/// untagged enum would buffer the value.
+pub enum FlagOr<T> {
+    Flag(bool),
+    Config(T),
 }
 
-impl<'de> Deserialize<'de> for AxesInput {
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for FlagOr<T> {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(field_identifier, rename_all = "lowercase")]
-        enum Field {
-            X,
-            Y,
-        }
-        struct Visit;
-        impl<'de> serde::de::Visitor<'de> for Visit {
-            type Value = AxesInput;
+        struct Visit<T>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for Visit<T> {
+            type Value = FlagOr<T>;
             fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a boolean or { x, y }")
+                f.write_str("a boolean or an object")
             }
-            fn visit_bool<E>(self, both: bool) -> Result<AxesInput, E> {
-                Ok(AxesInput {
-                    x: Some(both),
-                    y: Some(both),
-                })
+            fn visit_bool<E>(self, flag: bool) -> Result<FlagOr<T>, E> {
+                Ok(FlagOr::Flag(flag))
             }
             fn visit_map<A: serde::de::MapAccess<'de>>(
                 self,
-                mut map: A,
-            ) -> Result<AxesInput, A::Error> {
-                let mut axes = AxesInput { x: None, y: None };
-                while let Some(field) = map.next_key()? {
-                    let (slot, name) = match field {
-                        Field::X => (&mut axes.x, "x"),
-                        Field::Y => (&mut axes.y, "y"),
-                    };
-                    if slot.replace(map.next_value()?).is_some() {
-                        return Err(serde::de::Error::duplicate_field(name));
-                    }
-                }
-                Ok(axes)
+                map: A,
+            ) -> Result<FlagOr<T>, A::Error> {
+                T::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+                    .map(FlagOr::Config)
             }
         }
-        d.deserialize_any(Visit)
+        d.deserialize_any(Visit(std::marker::PhantomData))
     }
+}
+
+/// `axes` as a request writes it: one flag for both, or `{ x, y }`.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AxesInput {
+    #[serde(default, deserialize_with = "present")]
+    x: Option<FlagOr<AxisInput>>,
+    #[serde(default, deserialize_with = "present")]
+    y: Option<FlagOr<AxisInput>>,
+}
+
+/// One axis: a flag for whether it is drawn, or its label, whether it is
+/// drawn and whether a reader can brush along it. The points set its limits.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AxisInput {
+    #[serde(default, deserialize_with = "present")]
+    label: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    draw: Option<bool>,
+    #[serde(default, deserialize_with = "present")]
+    brush: Option<FlagOr<BrushInput>>,
+}
+
+/// A brush is a reader's control, and a host's to draw: the engine checks
+/// what the request says of one and draws nothing for it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct BrushInput {
+    #[serde(default, deserialize_with = "present")]
+    step: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    large_step: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    snap: Option<bool>,
+    #[serde(default, deserialize_with = "present")]
+    min_span: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    extent: Option<[f64; 2]>,
+}
+
+impl BrushInput {
+    fn valid(&self) -> bool {
+        let _ = self.snap;
+        [self.step, self.large_step]
+            .into_iter()
+            .flatten()
+            .all(|step| step > 0.0)
+            && self.min_span.is_none_or(|span| span >= 0.0)
+            && self.extent.is_none_or(|[lo, hi]| lo <= hi)
+    }
+}
+
+impl AxisInput {
+    fn read(axis: Option<FlagOr<Self>>) -> Result<Self, &'static str> {
+        let axis = match axis {
+            None => Self::default(),
+            Some(FlagOr::Flag(draw)) => Self {
+                draw: Some(draw),
+                ..Self::default()
+            },
+            Some(FlagOr::Config(axis)) => axis,
+        };
+        match &axis.brush {
+            Some(FlagOr::Config(brush)) if !brush.valid() => Err("invalidInput"),
+            _ => Ok(axis),
+        }
+    }
+}
+
+/// `title` as a request writes it: its words, or `{ text, draw }` for a
+/// chart that has a name and draws none.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TitleInput {
+    #[serde(default, deserialize_with = "present")]
+    text: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    draw: Option<bool>,
+}
+
+pub fn title<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<TitleInput>, D::Error> {
+    struct Visit;
+    impl<'de> serde::de::Visitor<'de> for Visit {
+        type Value = TitleInput;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("text or { text, draw }")
+        }
+        fn visit_str<E>(self, text: &str) -> Result<TitleInput, E> {
+            Ok(TitleInput {
+                text: Some(text.into()),
+                draw: None,
+            })
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<TitleInput, A::Error> {
+            TitleInput::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+        }
+    }
+    d.deserialize_any(Visit).map(Some)
 }
 
 /// A member that, when written, is not null.
@@ -84,16 +166,53 @@ pub fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     T::deserialize(d).map(Some)
 }
 
-impl Chrome {
-    pub fn read(axes: Option<AxesInput>, legend: Option<bool>, title: Option<bool>) -> Self {
-        let axes = axes.unwrap_or(AxesInput { x: None, y: None });
-        Self {
-            x: axes.x.unwrap_or(true),
-            y: axes.y.unwrap_or(true),
-            legend: legend.unwrap_or(true),
-            title: title.unwrap_or(true),
+/// The words and the surroundings a request asks for, from its `title`,
+/// `axes`, `legend` and `seriesLabel`. A refusal names the member whose text
+/// cannot be shown.
+pub fn around(
+    title: Option<TitleInput>,
+    axes: Option<FlagOr<AxesInput>>,
+    legend: Option<bool>,
+    series_label: Option<String>,
+) -> Result<(Labels, Chrome), serde_json::Value> {
+    let axes = match axes {
+        None => AxesInput::default(),
+        Some(FlagOr::Flag(draw)) => AxesInput {
+            x: Some(FlagOr::Flag(draw)),
+            y: Some(FlagOr::Flag(draw)),
+        },
+        Some(FlagOr::Config(axes)) => axes,
+    };
+    let refused = |error| serde_json::json!({ "error": error });
+    let (x, y) = (
+        AxisInput::read(axes.x).map_err(refused)?,
+        AxisInput::read(axes.y).map_err(refused)?,
+    );
+    let title = title.unwrap_or_default();
+    let usual = Labels::default();
+    let labels = Labels {
+        title: title.text.unwrap_or(usual.title),
+        x_label: x.label.unwrap_or(usual.x_label),
+        y_label: y.label.unwrap_or(usual.y_label),
+        series_label: series_label.unwrap_or(usual.series_label),
+    };
+    for (field, text) in [
+        ("title", &labels.title),
+        ("axes.x.label", &labels.x_label),
+        ("axes.y.label", &labels.y_label),
+        ("seriesLabel", &labels.series_label),
+    ] {
+        if !valid_label(text) {
+            return Err(serde_json::json!({ "error": "invalidLabel", "field": field }));
         }
     }
+    let chrome = Chrome {
+        x: x.draw.unwrap_or(true),
+        y: y.draw.unwrap_or(true),
+        legend: legend.unwrap_or(true),
+        title: title.draw.unwrap_or(true),
+    };
+    Ok((labels, chrome))
 }
 
 /// The radius of a point no style sizes and the width of the selection
@@ -126,8 +245,8 @@ struct PointSizes {
     crowded: Vec<&'static str>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Labels {
     pub title: String,
     pub x_label: String,
@@ -152,20 +271,6 @@ fn valid_label(text: &str) -> bool {
         && !text
             .chars()
             .any(|c| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'))
-}
-
-pub fn validate_labels(labels: &Labels) -> Result<(), &'static str> {
-    for (field, text) in [
-        ("title", &labels.title),
-        ("xLabel", &labels.x_label),
-        ("yLabel", &labels.y_label),
-        ("seriesLabel", &labels.series_label),
-    ] {
-        if !valid_label(text) {
-            return Err(field);
-        }
-    }
-    Ok(())
 }
 
 #[derive(Serialize)]

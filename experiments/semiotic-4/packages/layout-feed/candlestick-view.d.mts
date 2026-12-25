@@ -1,18 +1,19 @@
-import type { SemanticScene } from "./dist/semantic.js"
-import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
+/** Leave `open` and `close` off every row to draw each interval from `low` to `high` as a range. */
 export interface CandlestickRow {
   id: string
   x: number
-  open: number
+  open?: number
   high: number
   low: number
-  close: number
+  close?: number
 }
 export interface CandlestickRequest extends ChartFrameRequest {
   plot?: { width: number; height: number }
   data?: { rows: CandlestickRow[] }
-  title?: string
+  title?: TitleRequest
   description?: string
   animation?: false
 }
@@ -27,10 +28,10 @@ export interface CandlestickMark {
   mid: number
   wickY0: number
   wickY1: number
-  open: number
+  open?: number
   high: number
   low: number
-  close: number
+  close?: number
 }
 export interface CandlestickSnapshot {
   chart: "candlestick"

@@ -8,7 +8,11 @@ import { enrollment, studio } from "../examples/record-lessons.mjs"
 // The other mounts take the explicit plot size and chart furniture options.
 const records = new Set(["intersections", "parallel-coordinates", "trajectories", "weighted-matrix", "weighted-network"])
 export const recordCharts = frameworkCharts.filter(([kind]) => records.has(kind))
-export const furnishedCharts = frameworkCharts.filter(([kind]) => !records.has(kind))
+// A scatterplot matrix is a composition of linked plots and histograms, each a furnished chart of
+// its own. check-scatterplot-matrix.mjs asks it the questions the sweeps ask of one chart.
+const composed = new Set(["scatterplot-matrix"])
+export const composedCharts = frameworkCharts.filter(([kind]) => composed.has(kind))
+export const furnishedCharts = frameworkCharts.filter(([kind]) => !records.has(kind) && !composed.has(kind))
 
 const solved = chart => { const [, data] = corpus.find(([id]) => id === chart); return [{ plot, data: data(false) }, data(true)] }
 const tree = [{ id: "root" }, { id: "A", parent: "root" }, { id: "B", parent: "root", value: 3 },
@@ -18,6 +22,8 @@ const net = { nodes: [{ id: "North" }, { id: "South" }, { id: "East" }, { id: "W
   { id: "ns", source: "North", target: "South", value: 5 }, { id: "ne", source: "North", target: "East", value: 2 },
   { id: "sw", source: "South", target: "West", value: 4 }, { id: "ew", source: "East", target: "West", value: 3 }] }
 const rewired = { nodes: net.nodes, edges: [...net.edges.slice(0, 3), { id: "nw", source: "North", target: "West", value: 6 }] }
+// The same transfers, each with the times it ran between.
+const timed = ({ nodes, edges }) => ({ nodes, edges: edges.map((edge, i) => ({ ...edge, startTime: i * 2, endTime: i * 2 + 3 })) })
 const waits = Array.from({ length: 60 }, (_, i) => ({ x: (i * 37) % 60, team: ["Triage", "Imaging", "Pharmacy"][i % 3] }))
 const cells = []
 for (let x = 0; x < 5; x++) for (let y = 0; y < 4; y++) cells.push({ x, y, value: (x * 3 + y * 5) % 11 })
@@ -46,7 +52,7 @@ const own = {
   network: [{ data: net }, rewired],
   plot: [{ data: [{ id: "a", x: 1, y: 8 }, { id: "b", x: 6, y: 4 }, { id: "c", x: 9, y: 12 }] },
     [{ id: "a", x: 3, y: 5 }, { id: "d", x: 6, y: 1 }]],
-  chord: [net, rewired], sankey: [net, rewired]
+  chord: [net, rewired], sankey: [net, rewired], process: [timed(net), timed(rewired)]
 }
 /** The request `kind` is mounted with, and the data a later `reset` gives it. */
 export function chartFeedRequest(kind) {

@@ -1,5 +1,6 @@
 import { mountPath, type mountLine, type LineRequest, type MountedLine } from "./line.js"
-import type { StaticFrame, StaticLabels } from "./types.js"
+import type { StaticFrame } from "./types.js"
+import { readTitle } from "@semiotic-experiment/host-core/core/furniture-request.js"
 
 export interface ConnectedScatterPoint { id: string; x: number; y: number }
 // Retain structural compatibility with named point interfaces. Inline
@@ -11,12 +12,10 @@ export interface ConnectedScatterRequest {
   orderField?: LineRequest["orderField"]
   direction?: LineRequest["direction"]
   annotations?: LineRequest["annotations"]
-  xExtent?: LineRequest["xExtent"]
-  yExtent?: LineRequest["yExtent"]
-  drawTitle?: LineRequest["drawTitle"]
+  /** The chart's title: "Connected scatterplot" unless the request says another. */
+  title?: LineRequest["title"]
   plot?: { width: number; height: number }
   fitWidth?: boolean
-  labels?: Partial<StaticLabels>
   animation?: LineRequest["animation"]
   /** A theme object or a preset's name, resolved as the line it is drawn as resolves it. */
   theme?: LineRequest["theme"]
@@ -30,20 +29,22 @@ export interface ConnectedScatterRequest {
   inline?: LineRequest["inline"]
   axes?: LineRequest["axes"]
   legend?: LineRequest["legend"]
+  /** What the path is called in the legend and the table. */
+  seriesLabel?: LineRequest["seriesLabel"]
 }
-export type MountedConnectedScatterplot = Omit<MountedLine, "push" | "setData" | "setRequest"> & {
+export type MountedConnectedScatterplot = Omit<MountedLine, "push" | "setData" | "update"> & {
   (): void
   push(input: PointInput | readonly PointInput[]): Promise<StaticFrame>
   /** Replace the path in place. The plot, table and focus are kept. */
   setData(points: readonly PointInput[]): Promise<void>
-  /** Show another connected scatterplot request in place. An equal request does nothing. */
-  setRequest(request: ConnectedScatterRequest): Promise<void>
+  /** Change members of the request in place, as a line's `update` does. */
+  update(change: Partial<ConnectedScatterRequest>): ReturnType<MountedLine["update"]>
 }
 type MountOptions = Omit<NonNullable<Parameters<typeof mountLine>[2]>, "onChartChange"> & {
   onChartChange?: (chart: MountedConnectedScatterplot | null) => void
 }
 
-const requestKeys = ["data", "capacity", "plot", "fitWidth", "labels", "animation", "theme", "styleRules", "intent", "mode", "inline", "axes", "legend", "orderField", "direction", "annotations", "xExtent", "yExtent", "drawTitle"]
+const requestKeys = ["data", "capacity", "plot", "fitWidth", "title", "animation", "theme", "styleRules", "intent", "mode", "inline", "axes", "legend", "seriesLabel", "orderField", "direction", "annotations"]
 
 function point(record: Record<string, unknown>, orderField?: string) {
   for (const key of Object.keys(record)) {
@@ -54,29 +55,37 @@ function point(record: Record<string, unknown>, orderField?: string) {
   if (typeof record.y !== "number" || !Number.isFinite(record.y)) throw new TypeError("Expected a finite y coordinate")
 }
 
-/** The line request a connected scatterplot is drawn as. Throws on anything it does not define. */
-function line(request: ConnectedScatterRequest) {
+/** Throws on anything a connected scatterplot does not define. */
+function known(request: Partial<ConnectedScatterRequest>) {
   if (!request || Object.prototype.toString.call(request) !== "[object Object]") throw new TypeError("Expected a connected scatter request")
   for (const key of Object.keys(request)) {
     if (!requestKeys.includes(key)) throw new TypeError("Unknown connected scatter option " + key)
   }
-  const { data = [], labels, ...options } = request
-  if (labels !== undefined && (!labels || Object.prototype.toString.call(labels) !== "[object Object]")) {
-    throw new TypeError("Expected connected scatter labels")
-  }
-  return {
-    ...options, data,
-    labels: { title: "Connected scatterplot", ...labels }
-  }
+}
+
+/** A title that says what the chart is when the request leaves its words out. */
+function titled(title: ConnectedScatterRequest["title"]) {
+  const { text, draw } = readTitle(title, "Connected scatterplot")
+  return draw ? text : { text, draw }
+}
+
+/** The line request a connected scatterplot is drawn as. */
+function line(request: ConnectedScatterRequest) {
+  known(request)
+  const { data = [], title, ...options } = request
+  return { ...options, data, title: titled(title) }
 }
 
 export function mountConnectedScatterplot(element: HTMLElement, request: ConnectedScatterRequest = {},
     mountOptions: MountOptions = {}): MountedConnectedScatterplot {
   const { onChartChange, ...options } = mountOptions
   const chart = mountPath(element, line(request), { ...options, onChartChange: owner => onChartChange?.(owner ? connected : null) }, point)
-  const { semanticScene, setRequest } = chart
+  const { semanticScene, update } = chart
   const connected: MountedConnectedScatterplot = Object.assign(chart, {
-    async setRequest(next: ConnectedScatterRequest) { return setRequest(line(next)) },
+    async update(change: Partial<ConnectedScatterRequest>) {
+      known(change)
+      return update("title" in change ? { ...change, title: titled(change.title) } : change)
+    },
     async semanticScene(offset?: number, limit?: number) {
       const page = await semanticScene(offset, limit)
       page.evidence.component = "ConnectedScatterplot"

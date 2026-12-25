@@ -14,7 +14,7 @@ function pairedDomain(rows, axis) {
 
 export function exportVega(request) {
   const line = request.chart === "line"
-  const labels = request.labels ?? {}
+  const { title, axes, seriesLabel } = request
   const rows = request.rows.map((row, position) => line ? { ...row, rowIndex: position } : row)
   const xDomain = line && pairedDomain(rows, "x")
   const yDomain = line && pairedDomain(rows, "y")
@@ -23,13 +23,13 @@ export function exportVega(request) {
     ? { field: "x", type: "quantitative", scale: numericScale }
     : { field: "category", type: "nominal", sort: null, scale: { domain: rows.map(row => row.category) } }
   const y = { field: line ? "y" : "value", type: "quantitative", scale: { nice: false, zero: !line, ...(yDomain && { domain: yDomain }) } }
-  const encoding = { x: { ...x, title: labels.xLabel ?? (line ? "X" : "Category") },
-    y: { ...y, title: labels.yLabel ?? (line ? "Y" : "Value") } }
+  const encoding = { x: { ...x, title: axes?.x?.label ?? (line ? "X" : "Category") },
+    y: { ...y, title: axes?.y?.label ?? (line ? "Y" : "Value") } }
   if (line) encoding.order = { field: "rowIndex", type: "quantitative", sort: "ascending" }
   return { $schema: schema, width: request.plot.width, height: request.plot.height,
-    title: labels.title ?? (line ? "Line chart" : "Bar chart"), data: { values: rows },
+    title: title ?? (line ? "Line chart" : "Bar chart"), data: { values: rows },
     mark: line ? { type: "line", point: true, invalid: "break-paths-filter-domains" } : "bar", encoding,
-    ...(labels.seriesLabel !== undefined && { usermeta: { semiotic: { seriesLabel: labels.seriesLabel } } }) }
+    ...(seriesLabel !== undefined && { usermeta: { semiotic: { seriesLabel } } }) }
 }
 
 function literalField(value, path) {
@@ -80,12 +80,12 @@ export function importVega(input, idField, losses, diagnostics) {
   record(input.encoding, "/encoding", line ? ["x", "y", "order"] : ["x", "y"])
   const x = channel(input.encoding.x, "/encoding/x", line ? "quantitative" : "nominal", !line)
   const y = channel(input.encoding.y, "/encoding/y", "quantitative")
-  const labels = { xLabel: x.title, yLabel: y.title }
-  if (Object.hasOwn(input, "title")) labels.title = validText(input.title, "/title")
+  const words = { axes: { x: { label: x.title }, y: { label: y.title } } }
+  if (Object.hasOwn(input, "title")) words.title = validText(input.title, "/title")
   if (Object.hasOwn(input, "usermeta")) {
     record(input.usermeta, "/usermeta", ["semiotic"])
     record(input.usermeta.semiotic, "/usermeta/semiotic", ["seriesLabel"])
-    labels.seriesLabel = validText(input.usermeta.semiotic.seriesLabel, "/usermeta/semiotic/seriesLabel")
+    words.seriesLabel = validText(input.usermeta.semiotic.seriesLabel, "/usermeta/semiotic/seriesLabel")
   }
 
   const order = input.encoding.order
@@ -171,8 +171,8 @@ export function importVega(input, idField, losses, diagnostics) {
   if (line && ranked.some((v, i) => i > 0 && v.key === ranked[i - 1].key)) {
     fail("AMBIGUOUS_ORDER", "/encoding/order", "Tied path positions need a distinct explicit order")
   }
-  return staticProfile({ version: 3, chart: mark.type, plot: {
+  return staticProfile({ version: 4, chart: mark.type, plot: {
     width: Object.hasOwn(input, "width") ? input.width : defaultPlot.width,
     height: Object.hasOwn(input, "height") ? input.height : defaultPlot.height
-  }, labels, rows: ranked.map(entry => entry.row) })
+  }, ...words, rows: ranked.map(entry => entry.row) })
 }

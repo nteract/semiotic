@@ -1,43 +1,49 @@
-/** Structural subset of prepareV3Bars(...).trace. Only single-series sums are comparable. */
-export interface TotalTrace {
+import type { Omission } from "./record-trace.mjs"
+
+/** Structural subset of prepareV3Bars(...).trace and of a traceRecords or joinTraces result. Only single-series sums, or sums of sums, are comparable. */
+type Identity = string | number
+export interface TotalTrace<Id extends Identity = string> {
   revision: number
   unit: string
   aggregate: string
-  inputs: readonly (TotalInput & { sourceId: string; markId?: string })[]
-  groups: readonly { markId: string; category: string; value: number; sourceIds: readonly string[] }[]
+  through?: readonly string[]
+  /** A record in several overlapping windows is refused. */
+  inputs: readonly (TotalInput<Id> & { sourceId: Id; markId?: Id; markIds?: readonly Id[] })[]
+  groups: readonly { markId: Id; category: Id; value: number; sourceIds: readonly Id[] }[]
 }
 
-interface TotalInput {
-  category: string
+interface TotalInput<Id> {
+  /** Null when the record is in no row, such as an observation still held. */
+  category: Id | null
   value: number | null
-  omission?: "filtered" | "missingValue"
+  omission?: Omission
 }
 
-export interface TotalChangeRequest {
-  before: TotalTrace
-  after: TotalTrace
-  left: string
-  right: string
+export interface TotalChangeRequest<Id extends Identity = string> {
+  before: TotalTrace<Id>
+  after: TotalTrace<Id>
+  left: Id
+  right: Id
 }
 
-interface TotalReading {
+interface TotalReading<Id> {
   revision: number
   left: number | null
   right: number | null
   /** Left total minus right total. Null when either is missing. */
   margin: number | null
-  leader: string | null
+  leader: Id | null
 }
 
-interface TotalPair {
-  left: string
-  right: string
+interface TotalPair<Id> {
+  left: Id
+  right: Id
   unit: string
-  before: TotalReading
-  after: TotalReading
+  before: TotalReading<Id>
+  after: TotalReading<Id>
 }
 
-export type TotalChange = TotalPair & (
+export type TotalChange<Id extends Identity = string> = TotalPair<Id> & (
   | { status: "unavailable"; reason: "missing-category" }
   | {
       status: "answered"
@@ -46,9 +52,9 @@ export type TotalChange = TotalPair & (
       /** Difference between the observed shift and the sum of record shifts. */
       residual: number
       changes: Array<{
-        sourceId: string
-        before: TotalInput | null
-        after: TotalInput | null
+        sourceId: Id
+        before: TotalInput<Id> | null
+        after: TotalInput<Id> | null
         leftDelta: number
         rightDelta: number
         shift: number
@@ -56,4 +62,4 @@ export type TotalChange = TotalPair & (
     }
 )
 
-export function explainTotalChange(request: TotalChangeRequest): TotalChange
+export function explainTotalChange<Id extends Identity = string>(request: TotalChangeRequest<Id>): TotalChange<Id>

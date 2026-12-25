@@ -1,4 +1,4 @@
-import { contributors, distinct, fields, key, rows } from "./dist/author-data.js"
+import { contributors, distinct, fields, key, rows } from "@semiotic-experiment/host-core/core/author-data.js"
 import { relationshipReader } from "./readings.mjs"
 
 function checkParents(marks) {
@@ -53,7 +53,7 @@ export function networkScene(result, graph, request) {
     if (m.zIndex !== undefined && !Number.isSafeInteger(m.zIndex)) throw RangeError("Invalid zIndex for " + id)
     const value = m.value ?? source?.value ?? null
     const parent = m.parent === undefined ? undefined : key(m.parent, "mark.parent")
-    return { id, kind, members, group, parent, zIndex: m.zIndex ?? 0, value: value ?? degree, cells: [label, value, degree], drawing: m.mark }
+    return { id, kind, record: source, members, group, parent, zIndex: m.zIndex ?? 0, value: value ?? degree, cells: [label, value, degree], drawing: m.mark }
   })
   if (marks.some(m => m.parent !== undefined)) checkParents(marks)
   return {

@@ -29,8 +29,12 @@ codegen-units = 1
 opt-level = "s"
 strip = "symbols"
 
+# A package override does not inherit `strip`: without the line below these
+# two modules ship their function names, 107 KB and 56 KB of them.
 [profile.release.package.semiotic4-network]
 opt-level = 3
+strip = "symbols"
 
 [profile.release.package.semiotic4-physics]
 opt-level = 3
+strip = "symbols"

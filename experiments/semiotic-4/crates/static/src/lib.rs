@@ -32,6 +32,8 @@ pub use feed::RowFeed;
 pub use semiotic_chart_core::publication::publish;
 // A WASM host built on this crate lets go of its buffers the same way.
 pub use semiotic_chart_core::{release_input, KEPT_INPUT_BYTES};
+// Charts that share one instance each keep their rows at a handle of their own.
+pub use semiotic_chart_core::{seat, vacate};
 mod input;
 mod line_stream;
 mod row_window;

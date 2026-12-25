@@ -45,6 +45,7 @@ export function initialHTML(frame, profile, chart, snapshotId) {
   if (profile === "snapshot")
     imports["@semiotic-experiment/snapshot/framework"] = "./runtime/framework.js"
   if (profile === "dynamic") {
+    imports["@semiotic-experiment/host-core/"] = "./host-core/"
     if (chart === "scatter") imports["@semiotic-experiment/scatter-host/framework"] = "./runtime/framework.js"
     else imports["@semiotic-experiment/static-host"] = "./runtime/index.js"
   }
@@ -70,6 +71,7 @@ export function describeIntegration(framework, profile, kind, asset, files) {
   if (profile === "snapshot") dependencies["@semiotic-experiment/snapshot"] = version
   if (profile === "dynamic") {
     dependencies["@semiotic-experiment/" + (kind === "scatter" ? "scatter-host" : "static-host")] = version
+    if (framework === "vanilla") dependencies["@semiotic-experiment/host-core"] = version
     if (framework !== "vanilla") dependencies["@semiotic-experiment/scatter-" + framework] = version
   }
   const entry = {

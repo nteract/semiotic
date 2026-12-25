@@ -1,6 +1,6 @@
-import type { ChartAnswerLayer, ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, ChartState } from "./chart-frame.mjs"
-import type { ReadingFact } from "./dist/marks.js"
-import type { SemanticScene } from "./dist/semantic.js"
+import type { BrushRequest, ChartAnswerLayer, ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, ChartState, TitleRequest } from "./chart-frame.mjs"
+import type { ReadingFact } from "@semiotic-experiment/host-core/core/marks.js"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 
 export type RecordView = "intersections" | "parallel-coordinates" | "trajectories" | "weighted-matrix" | "weighted-network"
 export interface RecordRow {
@@ -50,17 +50,30 @@ export interface RecordFrame extends RecordFeed {
 export function tripleWeightRange(total: number, ab: number, ac: number, bc: number): { low: number; high: number }
 export function createRecordFrame(inputs: RecordInputs): RecordFrame
 export type RecordRequest = ({ frame: RecordFrame } | RecordInputs) &
-  Pick<ChartFrameRequest, "theme" | "styleRules" | "intent"> & { title?: string; description?: string; showIds?: boolean }
+  Pick<ChartFrameRequest, "theme" | "styleRules" | "intent"> & {
+    title?: TitleRequest
+    description?: string
+    showIds?: boolean
+    /**
+     * A record view draws its axes from its records, so its request says only
+     * which of them a reader can brush. Parallel coordinates take
+     * `axes.y.brush`: every measure gets a brush of its own, and
+     * `state().brushed` is keyed by the measures' names. Intersections take
+     * `axes.x.brush`, along their counts. The other record views have no
+     * numeric axis and refuse a brush.
+     */
+    axes?: { x?: { brush?: boolean | BrushRequest }; y?: { brush?: boolean | BrushRequest } }
+  }
 export type RecordOptions = Pick<ChartFrameOptions, "onChange" | "tooltip" | "viewSource"> & {
   annotations?: ChartAnswerLayer<SVGSVGElement>
   renderer?: "svg"
   animation?: false
 }
 export interface RecordHandle extends RecordFeed, Pick<ChartFrameHandle<never>,
-  "geometryRevision" | "setTheme" | "intent" | "setAnswerAnnotations" | "annotationScene"> {
+  "geometryRevision" | "brush" | "update" | "intent" | "setAnswerAnnotations" | "annotationScene"> {
   readonly frame: RecordFrame
   select(id: string | null): boolean
-  highlightSurface(): import("./dist/keyed-table.js").HighlightSurface
+  highlightSurface(): import("@semiotic-experiment/host-core/core/keyed-table.js").HighlightSurface
   state(): ChartState
   subscribe(listener: (state: ChartState) => void): () => void
   semanticScene(offset?: number, limit?: number): SemanticScene<string>

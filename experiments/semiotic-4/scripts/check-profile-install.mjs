@@ -4,6 +4,7 @@ import { join } from "node:path"
 import assert from "node:assert/strict"
 import { assertBesideTooltip } from "./packed-browser-consumer.mjs"
 import { serve } from "./serve-consumer.mjs"
+import { withDependencies } from "./packed-dependencies.mjs"
 
 // Install only the data conversion entry's package. A React application can
 // mask accidental imports of the renderer or a browser-only peer.
@@ -30,7 +31,7 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
   // Now add only the renderer. The public entry points must type-check,
   // resolve in this install and work in a browser without React.
   execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
-    "--omit=peer", "--package-lock=false", tarball, staticTarball], { cwd })
+    "--omit=peer", "--package-lock=false", tarball, ...withDependencies([staticTarball])], { cwd })
   const imports = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict"
     import { pathToFileURL } from "node:url"
@@ -43,6 +44,8 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
       return [name, "./" + url.slice(root.length)]
     }))))
   `], { cwd, encoding: "utf8" }))
+  // The host imports the package it shares with the other hosts by name: one prefix for its folder.
+  imports["@semiotic-experiment/host-core/"] = "./node_modules/@semiotic-experiment/host-core/dist/"
   await writeFile(join(cwd, "index.html"), `<!doctype html><title>Line migration</title>
     <script type="importmap">${JSON.stringify({ imports })}</script><main></main><aside></aside>`)
   await writeFile(join(cwd, "sales.mts"), `
@@ -57,6 +60,7 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
       pointIdAccessor: "key", width: 490, height: 280
     })
     if (request.plot.width !== 380 || request.plot.height !== 170) throw Error("Released default margins changed")
+    if (request.sort !== "x") throw Error("The initial data is chronological and should keep live time ordering")
     const date = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "numeric" })
     const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
     const fixed = mountChart(document.querySelector("aside")!, request)
@@ -76,7 +80,7 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
         segments: scene.segments.map(segment => segment.map(point => point.id)) }
     }
     export async function restore() {
-      await live.setRequest(request)
+      await live.update({ ...request, fitWidth: undefined })
     }
     export function dispose() {
       live.dispose()
@@ -106,7 +110,8 @@ export async function checkProfileInstall(work, tarball, staticTarball, browser)
     }
     await hover("sale", "1:30 AM · $42.00")
     assert.deepEqual(await page.evaluate(() => window.sales.correct()), {
-      selected: "sale", order: ["sale", "late", "return"], segments: [["sale"], ["late", "return"]]
+      // The live reading is an hour after the sale and before the missing day.
+      selected: "sale", order: ["sale", "late", "return"], segments: [["sale", "late"], ["return"]]
     })
     await page.setViewportSize({ width: 330, height: 700 })
     await page.waitForFunction(() => window.sales.width() < 330)

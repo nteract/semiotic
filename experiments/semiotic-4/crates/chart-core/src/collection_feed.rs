@@ -185,13 +185,14 @@ impl SourceFeed {
     }
 }
 
-/// Each chart has a private WASM instance. A first empty feed can wait for
-/// data when its family requires at least one mark to define a layout.
+/// The charts on a page share one WASM instance, each feed at its own handle.
+/// A first empty feed can wait for data when its family requires at least one
+/// mark to define a layout.
 #[derive(Default)]
 pub struct LayoutRuntime {
     input: Vec<u8>,
     output: Vec<u8>,
-    feed: Option<SourceFeed>,
+    feeds: Vec<Option<SourceFeed>>,
 }
 
 pub type Initialize = fn(&[u8]) -> Result<SourceFeed, String>;
@@ -210,8 +211,13 @@ impl LayoutRuntime {
     pub fn output(&self) -> &[u8] {
         &self.output
     }
+    /// Let go of the feed chart `handle` opened.
+    pub fn close(&mut self, handle: u32) {
+        crate::vacate(&mut self.feeds, handle);
+    }
     pub fn run(
         &mut self,
+        handle: u32,
         initialize: Option<Initialize>,
         solve: Solve,
         pending: ValidatePending,
@@ -219,24 +225,29 @@ impl LayoutRuntime {
     ) -> u32 {
         // The host has read the last reply. Free it before the next is built.
         self.output = Vec::new();
-        let response = crate::publication::publish(&mut self.feed, |installed| {
-            let feed = if let Some(open) = initialize {
-                open(&self.input)?
-            } else {
-                let old = installed.as_ref().ok_or("chart has not been opened")?;
-                old.appended(&self.input, limit)?
-            };
-            let result = if feed.ready() {
-                solve(&feed.source)?
-            } else {
-                pending(&feed.source)?;
-                Value::Null
-            };
-            let mut bytes = Vec::new();
-            serde_json::to_writer(crate::BoundedOutput(&mut bytes), &result)
-                .map_err(|_| "layout report exceeds output limit")?;
-            Ok::<_, String>((feed, bytes))
-        });
+        let input = &self.input;
+        let response = crate::seat(&mut self.feeds, handle)
+            .map_err(String::from)
+            .and_then(|current| {
+                crate::publication::publish(current, |installed| {
+                    let feed = if let Some(open) = initialize {
+                        open(input)?
+                    } else {
+                        let old = installed.as_ref().ok_or("chart has not been opened")?;
+                        old.appended(input, limit)?
+                    };
+                    let result = if feed.ready() {
+                        solve(&feed.source)?
+                    } else {
+                        pending(&feed.source)?;
+                        Value::Null
+                    };
+                    let mut bytes = Vec::new();
+                    serde_json::to_writer(crate::BoundedOutput(&mut bytes), &result)
+                        .map_err(|_| "layout report exceeds output limit")?;
+                    Ok::<_, String>((feed, bytes))
+                })
+            });
         crate::release_input(&mut self.input);
         match response {
             Ok(bytes) => {
@@ -262,9 +273,11 @@ macro_rules! export_layout_feed {
             FEED.with_borrow_mut(|f| f.input(len as usize, $limit))
         }
         #[no_mangle]
-        pub extern "C" fn feed_open() -> u32 { FEED.with_borrow_mut(|f| f.run(Some($open), $solve, $pending, $limit)) }
+        pub extern "C" fn feed_open(handle: u32) -> u32 { FEED.with_borrow_mut(|f| f.run(handle, Some($open), $solve, $pending, $limit)) }
         #[no_mangle]
-        pub extern "C" fn feed_push() -> u32 { FEED.with_borrow_mut(|f| f.run(None, $solve, $pending, $limit)) }
+        pub extern "C" fn feed_push(handle: u32) -> u32 { FEED.with_borrow_mut(|f| f.run(handle, None, $solve, $pending, $limit)) }
+        #[no_mangle]
+        pub extern "C" fn feed_close(handle: u32) { FEED.with_borrow_mut(|f| f.close(handle)) }
         #[no_mangle]
         pub extern "C" fn feed_output_ptr() -> *const u8 { FEED.with_borrow(|f| f.output().as_ptr()) }
         #[no_mangle]
@@ -293,10 +306,10 @@ mod tests {
 
         let mut chart = LayoutRuntime::default();
         chart.input.extend_from_slice(br#"{"nodes":[1]}"#);
-        assert_eq!(chart.run(Some(open), solve, pending, 128), 0);
+        assert_eq!(chart.run(0, Some(open), solve, pending, 128), 0);
 
         chart.input.extend_from_slice(br#"{"nodes":[2]}"#);
-        assert_eq!(chart.run(None, oversized, pending, 128), 1);
+        assert_eq!(chart.run(0, None, oversized, pending, 128), 1);
         assert_eq!(
             parse::<Value>(chart.output()).unwrap(),
             serde_json::json!({"error": "layout report exceeds output limit"})
@@ -304,7 +317,7 @@ mod tests {
 
         // A subsequent successful solve must see the last published source.
         chart.input.extend_from_slice(br#"{"nodes":[3]}"#);
-        assert_eq!(chart.run(None, solve, pending, 128), 0);
+        assert_eq!(chart.run(0, None, solve, pending, 128), 0);
         assert_eq!(
             parse::<Value>(chart.output()).unwrap(),
             serde_json::json!({"nodes": [1, 3]})
@@ -331,17 +344,88 @@ mod tests {
         let at = chart.input(opening.len(), limit);
         assert!(!at.is_null() && chart.input.capacity() > crate::KEPT_INPUT_BYTES);
         chart.input.copy_from_slice(&opening);
-        assert_eq!(chart.run(Some(open), count, pending, limit), 0);
+        assert_eq!(chart.run(0, Some(open), count, pending, limit), 0);
         assert_eq!(chart.input.capacity(), 0);
         assert_eq!(chart.output(), nodes.len().to_string().as_bytes());
 
         let push = br#"{"nodes":[8]}"#;
         assert!(!chart.input(push.len(), limit).is_null());
         chart.input.copy_from_slice(push);
-        assert_eq!(chart.run(None, count, pending, limit), 0);
+        assert_eq!(chart.run(0, None, count, pending, limit), 0);
         assert_eq!(chart.output(), (nodes.len() + 1).to_string().as_bytes());
         let kept = chart.input.capacity();
         assert!(kept >= push.len() && kept <= crate::KEPT_INPUT_BYTES);
         assert!(chart.input.is_empty());
+    }
+
+    #[test]
+    fn charts_that_share_a_runtime_keep_their_own_feeds() {
+        fn open(bytes: &[u8]) -> Result<SourceFeed, String> {
+            SourceFeed::new(bytes, &[], &["nodes"], "nodes")
+        }
+        fn solve(bytes: &[u8]) -> Result<Value, String> {
+            parse(bytes)
+        }
+        fn pending(_: &[u8]) -> Result<(), String> {
+            panic!("these feeds have nodes")
+        }
+        fn send(
+            chart: &mut LayoutRuntime,
+            handle: u32,
+            initialize: Option<Initialize>,
+            bytes: &[u8],
+        ) -> (u32, Value) {
+            chart.input.extend_from_slice(bytes);
+            let status = chart.run(handle, initialize, solve, pending, 128);
+            (status, parse(chart.output()).unwrap())
+        }
+        let nodes = |list: &[u8]| serde_json::json!({ "nodes": list });
+        let unopened = serde_json::json!({"error": "chart has not been opened"});
+
+        let mut shared = LayoutRuntime::default();
+        assert_eq!(
+            send(&mut shared, 0, Some(open), br#"{"nodes":[1]}"#),
+            (0, nodes(&[1]))
+        );
+        // A handle with room made around it has still not been opened.
+        assert_eq!(
+            send(&mut shared, 3, Some(open), br#"{"nodes":[7]}"#),
+            (0, nodes(&[7]))
+        );
+        assert_eq!(
+            send(&mut shared, 2, None, br#"{"nodes":[9]}"#),
+            (1, unopened.clone())
+        );
+        // Each push lands on its own chart.
+        assert_eq!(
+            send(&mut shared, 0, None, br#"{"nodes":[2]}"#),
+            (0, nodes(&[1, 2]))
+        );
+        assert_eq!(
+            send(&mut shared, 3, None, br#"{"nodes":[8]}"#),
+            (0, nodes(&[7, 8]))
+        );
+        // Closing one leaves the other, and the handle can be opened again.
+        shared.close(0);
+        shared.close(40);
+        assert_eq!(
+            send(&mut shared, 0, None, br#"{"nodes":[3]}"#),
+            (1, unopened)
+        );
+        assert_eq!(
+            send(&mut shared, 3, None, br#"{"nodes":[9]}"#),
+            (0, nodes(&[7, 8, 9]))
+        );
+        assert_eq!(
+            send(&mut shared, 0, Some(open), br#"{"nodes":[4]}"#),
+            (0, nodes(&[4]))
+        );
+        // A handle past the limit is refused before any room is made.
+        let far = crate::MAX_CHARTS as u32;
+        assert_eq!(
+            send(&mut shared, far, Some(open), br#"{"nodes":[5]}"#),
+            (1, serde_json::json!({"error": "unknownChart"}))
+        );
+        assert_eq!(shared.feeds.len(), 4);
     }
 }

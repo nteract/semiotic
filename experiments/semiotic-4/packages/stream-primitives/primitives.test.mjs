@@ -164,6 +164,38 @@ test("client updates validate atomically, including prototype names and queued r
   assert.deepEqual(links.snapshot(), pin)
 })
 
+test("dates filter by instant, stay apart from numbers and strings, and cannot be edited from outside", () => {
+  const links = createLinkedSelection("sales")
+  const at = day => new Date(Date.UTC(2026, 2, day))
+  const rows = [{ day: at(1) }, { day: at(2) }, { day: Number(at(2)) }, { day: at(2).toISOString() },
+    { day: new Date(NaN) }, { day: null }, {}]
+  const start = at(2), end = at(3)
+  links.update({ filters: { day: { min: start, max: end } } })
+  const interval = links.state()
+  assert.deepEqual(interval.filters.day, { min: Number(at(2)), max: Number(at(3)) })
+  assert.deepEqual(rows.filter(interval.matches), [rows[1], rows[2]])
+  start.setUTCDate(1)
+  assert.deepEqual(rows.filter(interval.matches), [rows[1], rows[2]])
+  assert.equal(links.update({ filters: { day: { min: Number(at(2)), max: at(3) } } }), false)
+
+  const chosen = at(2)
+  links.update({ filters: { day: { values: [chosen, at(2)] } } })
+  const listed = links.state()
+  assert.equal(listed.filters.day.values.length, 1)
+  assert.deepEqual(rows.filter(listed.matches), [rows[1]], "a number with the same value is another kind of ID")
+  chosen.setUTCDate(1)
+  listed.filters.day.values[0].setUTCDate(1)
+  assert.deepEqual(rows.filter(listed.matches), [rows[1]])
+  assert.equal(links.update({ filters: { day: { values: [at(2)] } } }), false)
+  assert.equal(links.update({ filters: { day: { values: [Number(at(2))] } } }), true)
+  assert.deepEqual(rows.filter(links.state().matches), [rows[2]])
+
+  const before = links.state()
+  for (const day of [{ values: [new Date(NaN)] }, { min: new Date(NaN), max: at(3) }, { min: at(3), max: at(2) }])
+    assert.throws(() => links.update({ clauses: { brush: { day } } }), TypeError)
+  assert.equal(links.state(), before)
+})
+
 test("stale and foreign snapshots are silent while explicit patches can restore a pin", () => {
   const links = createLinkedSelection("places")
   const empty = links.state()

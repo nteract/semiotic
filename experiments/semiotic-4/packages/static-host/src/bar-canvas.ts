@@ -1,9 +1,9 @@
-import { rectCanvas } from "./core/rect-canvas.js"
-import { paintAnimationOverlay, type AnimationFrame, type AnimationSpec } from "./animation.js"
-import { canvasLook } from "./core/scatter-canvas.js"
+import { rectCanvas } from "@semiotic-experiment/host-core/core/rect-canvas.js"
+import { paintAnimationOverlay, type AnimationFrame, type AnimationSpec } from "@semiotic-experiment/host-core/animation.js"
+import { canvasLook } from "@semiotic-experiment/host-core/core/scatter-canvas.js"
 import { positionCanvas } from "./canvas-viewport.js"
 import type { StaticScene } from "./types.js"
-import { canvasInk as ink } from "./core/theme.js"
+import { canvasInk as ink } from "@semiotic-experiment/host-core/core/theme.js"
 
 function texture(layer: Element) {
   const path = layer.querySelector("path"),

@@ -1,7 +1,7 @@
 import { readingPage } from "./readings.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
-import { chartMembers, framePlot, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis } from "./chart-frame.mjs"
+import { chartMembers, framePlot, legendInteractionOf, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis } from "./chart-frame.mjs"
 
 const radarColor = i => polygonFills[i % polygonFills.length]
 const axisStroke = "#829da1"
@@ -75,14 +75,14 @@ function spokeNotes(axes) {
 
 export async function mountRadar(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { plot, data, title = "Radar chart", description, animation, legendInteraction, ...unknown } = own
-  if (legendInteraction !== undefined && legendInteraction !== "highlight") throw TypeError("Expected highlight interaction")
+  const { plot, data, title = "Radar chart", description, animation, ...unknown } = own
+  const legendInteraction = legendInteractionOf(shared)
   if (Object.keys(unknown).length) throw new TypeError("Unknown radar option " + Object.keys(unknown)[0])
   if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
   const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
   let { series, rows } = readData(data)
   const columns = ["", ""]
-  const [frame, engine] = await openTogether(openChartFrame("radar", shared, options, { furnished: true, plot: { width, height } }),
+  const [frame, engine] = await openTogether(openChartFrame("radar", shared, options, { furnished: true, plot: { width, height }, interaction: legendInteraction }),
     loadChartSolvers(options.source))
   let view
   let members

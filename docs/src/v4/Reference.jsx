@@ -12,6 +12,7 @@ const EvidenceExample = lazy(() => import("./EvidenceExample.jsx"))
 const MotionExample = lazy(() => import("./MotionExample.jsx"))
 const GeoExample = lazy(() => import("./GeoExample.jsx"))
 const ShiftExample = lazy(() => import("./ShiftExample.jsx"))
+const MatrixExample = lazy(() => import("./MatrixExample.jsx"))
 const DecisionExample = lazy(() => import("./DecisionExample.jsx"))
 const RecordExample = lazy(() => import("./RecordExample.jsx"))
 const MetaphorAtlas = lazy(() => import("./MetaphorAtlas.jsx"))
@@ -97,6 +98,9 @@ function Article({ page, markdown }) {
       )}
       {page.path === "/v4/reference/chart-furniture" && (
         <Suspense fallback={<p role="status">Loading the clinic comparison…</p>}><ShiftExample /></Suspense>
+      )}
+      {page.path === "/v4/reference/interaction" && (
+        <Suspense fallback={<p role="status">Loading the clinics…</p>}><MatrixExample /></Suspense>
       )}
       {page.path === "/v4/reference/insights" && (
         <Suspense fallback={<p role="status">Loading the express…</p>}><EvidenceExample /></Suspense>

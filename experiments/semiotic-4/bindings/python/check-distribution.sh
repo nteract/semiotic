@@ -30,7 +30,7 @@ tree = render({"kind": "tree", "nodes": [{"id": "root"}, {"id": "leaf", "parent"
 leaf = next(row for row in tree.semantic_scene["table"]["rows"] if row["id"] == "leaf")
 assert leaf["details"]["relationships"]["ancestors"] == ["root"]
 assert 'data-source-id="leaf"' in tree.svg
-scatter = render({"version": 2, "plot": {"width": 180, "height": 100}, "idType": "string", "capacity": 10,
+scatter = render({"version": 3, "plot": {"width": 180, "height": 100}, "idType": "string", "capacity": 10,
                   "commands": [{"op": "replace", "expectedRevision": 0, "rows": [{"id": "a", "x": 1, "y": 2}]}]})
 assert scatter.evidence["component"] == "Scatterplot"
 payload = json.loads(compile_snapshot(fixture("snapshot-compile.json")))

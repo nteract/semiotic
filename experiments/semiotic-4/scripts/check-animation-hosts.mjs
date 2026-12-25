@@ -38,7 +38,7 @@ await withPackedBrowser(scatterTarball, async ({ page }) => {
   for (const worker of [false, true]) for (const renderer of ["svg", "canvas"]) {
     await page.evaluate(async ({ worker, renderer, animation }) => {
       const { mountScatter, mountWorkerScatter, loadScatterRuntime } = await import("@semiotic-experiment/scatter-host")
-      const request = { version: 2, capacity: 5, animation: renderer === "svg" ? animation : false, idType: "string", plot: { width: 200, height: 90 },
+      const request = { version: 3, capacity: 5, animation: renderer === "svg" ? animation : false, idType: "string", plot: { width: 200, height: 90 },
         data: [{ id: "low", x: 0, y: 0 }, { id: "reading", x: 2, y: 1 }, { id: "high", x: 10, y: 2 }] }
       const el = document.querySelector("main")
       const options = renderer === "svg" ? { renderer } : { animation }
@@ -123,7 +123,7 @@ await withPackedBrowser(scatterTarball, async ({ page }) => {
     // A second commit must not replace a still-fading square with a circle.
     await page.evaluate(async ({ worker, renderer, transition }) => {
       const { mountScatter, mountWorkerScatter, loadScatterRuntime } = await import("@semiotic-experiment/scatter-host")
-      const request = { version: 2, capacity: 5, idType: "u32", plot: { width: 200, height: 90 },
+      const request = { version: 3, capacity: 5, idType: "u32", plot: { width: 200, height: 90 },
         points: { radius: 14, fill: "#2468ac" }, animation: { transition },
         data: [{ id: 1, x: 0, y: 0 }, { id: 0, x: 5, y: 5, symbol: "square" }, { id: 2, x: 10, y: 10 }] }
       const el = document.querySelector("main")
@@ -170,7 +170,7 @@ await withPackedBrowser(staticTarball, async ({ page }) => {
         return draw.apply(this, args)
       }
       window.chart = mountChart(document.querySelector("main"), {
-        version: 3, chart: "line", capacity: 3, animation, curve: "monotoneX", directLabel: { position: "start" },
+        version: 4, chart: "line", capacity: 3, animation, curve: "monotoneX", directLabel: { position: "start" },
         plot: { width: 200, height: 90 },
         data: [100, 1, 2].map((y, x) => ({ id: String(x), x, y }))
       }, { renderer })
@@ -207,7 +207,7 @@ await withPackedBrowser(staticTarball, async ({ page }) => {
     await page.evaluate(async ({ kind, curve, animation }) => {
       const { mountChart } = await import("@semiotic-experiment/static-host")
       window.row = (id, x, y) => kind === "line" ? { id, x, y } : { id, category: id, value: y }
-      window.chart = mountChart(document.querySelector("main"), { version: 3, chart: kind, capacity: 5, animation, ...(curve && { curve }), ...(curve === "cardinal" && { fillArea: true }),
+      window.chart = mountChart(document.querySelector("main"), { version: 4, chart: kind, capacity: 5, animation, ...(curve && { curve }), ...(curve === "cardinal" && { fillArea: true }),
         plot: { width: 200, height: 90 }, data: [row("first", 0, 1), row("mid", 1, 2), row("third", 2, 3)] }, { renderer: "svg" })
       await chart.ready
       await chart.animation.ready

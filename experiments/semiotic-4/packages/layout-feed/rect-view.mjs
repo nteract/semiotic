@@ -1,16 +1,17 @@
 import { observeSize } from "./observe-size.mjs"
-import { HostError } from "./dist/errors.js"
-import { hasRectFill, hasRectStroke, rectCanvas } from "./dist/rect-canvas.js"
-import { cursorIndex, focusControl, navigationIntent, previewOnFocus, readingInput, rovingMarks } from "./dist/keyboard.js"
-import { keyedTable } from "./dist/keyed-table.js"
-import { keyboardTarget } from "./dist/semantic.js"
-import { admitSvg } from "./dist/svg-admission.js"
-import { systemInk, watchDisplay } from "./dist/display.js"
-import { canvasInk, ThemeError } from "./dist/theme.js"
-import { createTooltip } from "./dist/tooltip.js"
-import { attachAnimation, paintAnimationOverlay, selectAnimation } from "./dist/animation.js"
-import { animatedSvg, animationStatus } from "./dist/svg-marks.js"
-import { compileEngine, encode, guardEngine } from "./engine.mjs"
+import { plotLayers } from "./plot-layers.mjs"
+import { HostError } from "@semiotic-experiment/host-core/core/errors.js"
+import { hasRectFill, hasRectStroke, rectCanvas } from "@semiotic-experiment/host-core/core/rect-canvas.js"
+import { cursorIndex, focusControl, navigationIntent, previewOnFocus, readingInput, rovingMarks } from "@semiotic-experiment/host-core/core/keyboard.js"
+import { keyedTable } from "@semiotic-experiment/host-core/core/keyed-table.js"
+import { keyboardTarget } from "@semiotic-experiment/host-core/core/semantic.js"
+import { admitSvg } from "@semiotic-experiment/host-core/core/svg-admission.js"
+import { systemInk, watchDisplay } from "@semiotic-experiment/host-core/core/display.js"
+import { canvasInk, ThemeError } from "@semiotic-experiment/host-core/core/theme.js"
+import { createTooltip } from "@semiotic-experiment/host-core/core/tooltip.js"
+import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
+import { loadAnimation } from "./animation.mjs"
+import { encode, seatEngine } from "./engine.mjs"
 
 const svgNS = "http://www.w3.org/2000/svg"
 const markSelector = "rect[data-source-id]"
@@ -40,31 +41,51 @@ function refusal(diagnostic) {
   return code === undefined ? new HostError(diagnostic) : new ThemeError(error, code, path, detail)
 }
 
+// The animation player and its SVG painter, fetched the first time a rect chart animates.
+let player
+const usual = { transition: true, changes: true }
+
 /**
- * One Rust rect presentation with its own state and memory. It turns a count
- * or waterfall owner's snapshot and receipts into keyed rectangles, the axis
- * group and reader pages, under the theme and style rules it was opened with.
+ * Fetch the animation player when a rect view given this `animation` plays
+ * one. A rect chart animates unless it is told not to. A mount awaits this
+ * before `createRectView`.
+ */
+export async function loadRectAnimation(animation) {
+  if (!selectAnimation(animation, usual) || player) return
+  const [client, marks] = await Promise.all([loadAnimation(), import("@semiotic-experiment/host-core/svg-marks.js")])
+  player = { ...client, ...marks }
+}
+
+/**
+ * One chart's rect presentation, at its own handle in the instance every
+ * chart's view shares. It turns a count or waterfall owner's snapshot and
+ * receipts into keyed rectangles, the axis group and reader pages, under the
+ * theme and style rules it was opened with.
  */
 export async function loadRectPresentation(source = new URL("./dist/rect-view.wasm", import.meta.url)) {
-  let wasm = (await WebAssembly.instantiate(await compileEngine(source))).exports
-  if (wasm.view_abi?.() !== 1) throw new HostError({ error: "incompatibleWasm" }, "Unsupported rect presentation module")
-  const guard = guardEngine("rect chart", () => { wasm = null }, message => new HostError({ error: "engineFault" }, message))
+  const seat = await seatEngine(source, {
+    what: "rect chart",
+    lane: "view_close",
+    fault: message => new HostError({ error: "engineFault" }, message),
+    check(wasm) {
+      if (wasm.view_abi?.() !== 2) throw new HostError({ error: "incompatibleWasm" }, "Unsupported rect presentation module")
+    }
+  })
   function call(operation, input, ...numbers) {
-    return guard(() => {
-      if (!wasm) throw Error("Chart is disposed")
+    return seat.enter((wasm, handle) => {
       if (input !== undefined) {
         const bytes = encode(input)
         const ptr = wasm.view_input(bytes.length)
         if (!ptr) throw new HostError({ error: "inputTooLarge" }, "Input exceeds the chart limit")
         new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes)
       }
-      const status = wasm[operation](...numbers)
+      const status = wasm[operation](handle, ...numbers)
       const output = JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.view_output_ptr(), wasm.view_output_len())))
       if (status !== 0) throw refusal(output)
       return output
     })
   }
-  return {
+  const presentation = {
     /**
      * Open on a presentation request and the owner's snapshot. Returns the
      * theme's diagnostics. `furniture` holds what the request asked of the
@@ -84,8 +105,10 @@ export async function loadRectPresentation(source = new URL("./dist/rect-view.wa
     },
     /** Replace the theme and style rules. The next presentation repaints every mark and the axis group. */
     restyle(look) { return call("view_restyle", look) },
-    dispose() { wasm = null }
+    dispose() { seat.leave() }
   }
+  seat.follow(presentation)
+  return presentation
 }
 
 /**
@@ -112,7 +135,8 @@ export function createRectView(container, options) {
   const inline = options.inline === true, readable = options.reading !== false
   let viewport = options.viewport
   const { width: outerWidth, height: outerHeight, plot: frame } = viewport
-  const spec = selectAnimation(options.animation, { transition: true, changes: true })
+  const spec = selectAnimation(options.animation, usual)
+  if (spec && !player) throw Error("Await loadRectAnimation before a rect view that animates")
   const listeners = new win.AbortController()
   function svg(tag, attrs) {
     const el = doc.createElementNS(svgNS, tag)
@@ -381,7 +405,7 @@ export function createRectView(container, options) {
     refreshLabels = false
   }
   let lastSummary = "", nextChrome, nextOrder, disposed = false
-  const painter = spec && !bitmap ? animatedSvg(layer, [], spec) : undefined
+  const painter = spec && !bitmap ? player.animatedSvg(layer, [], spec) : undefined
   // The optional SVG view keeps one roving tab stop among its marks. A chart nobody reads keeps none.
   const roving = readable ? rovingMarks(shapes, markSelector, "data-source-id")
     : { refresh() {}, marks: () => [], move: () => null, dispose() {} }
@@ -561,6 +585,19 @@ export function createRectView(container, options) {
     bitmap?.setSystem(systemInk(plot))
   }
   let nextViewport
+  // A control an application lays over the plot: an element that is exactly
+  // the plot, the layer drawn on it, and who is told when the plot is drawn again.
+  let brushFrame, brushLayers, brushed = false
+  const placedListeners = new Set(), closedListeners = new Set()
+  function placed() {
+    if (brushFrame) {
+      const { width, height, plot: inner } = viewport, share = (part, all) => part / all * 100 + "%"
+      brushFrame.style.cssText = "position:absolute;pointer-events:none;left:" + share(inner.x, width) + ";top:" + share(inner.y, height) +
+        ";width:" + share(inner.width, width) + ";height:" + share(inner.height, height)
+      brushLayers.update({ width: inner.width, height: inner.height }, { zoom: 0, x: 0, y: 0 })
+    }
+    for (const listener of placedListeners) listener()
+  }
   /** Size the surface for a viewport the engine changed, as a new theme's margins do. */
   function resizeSurface(next) {
     const { width, height, plot: inner } = next
@@ -614,6 +651,7 @@ export function createRectView(container, options) {
     heldContributors = undefined
     announce(source)
     if (resuming) observations?.geometryChanged()
+    placed()
   }
 
   function drawAxes(chrome) {
@@ -737,12 +775,12 @@ export function createRectView(container, options) {
     options.onDraw?.(shapes, svg)
     dirty.clear()
   }
-  const animation = spec && attachAnimation(root, spec, {
+  const animation = spec && player.attachAnimation(root, spec, {
     source: options.animationSource,
     paint(frame) {
-      if (bitmap) bitmap.sample(frame, ctx => paintAnimationOverlay(ctx, frame, spec, motionColor))
+      if (bitmap) bitmap.sample(frame, ctx => player.paintAnimationOverlay(ctx, frame, spec, motionColor))
       else painter.paint(frame)
-      const content = animationStatus(frame, spec)
+      const content = player.animationStatus(frame, spec)
       if (status.textContent !== content) status.textContent = content
       if (bitmap) readPointer()
       else positionTip()
@@ -769,6 +807,53 @@ export function createRectView(container, options) {
     },
     /** The outer size the chart is drawn at, and the plot's rectangle within it. */
     get viewport() { return viewport },
+    /**
+     * What a brush is drawn on and reads, as the Canvas view gives it.
+     * `axes()` reads the chart's numeric axes as `{ x, y }`, each
+     * `{ domain, range, grid }` or absent. A chart that names no axes has
+     * nothing to brush along and gives no surface. `named` lists the axes
+     * the chart has whenever it has readings to draw.
+     */
+    brushSurface(axes, named) {
+      if (typeof axes !== "function") return
+      if (disposed) throw Error("Chart is disposed")
+      if (!readable) throw Error("A chart that answers no pointer has no brush")
+      function frame() {
+        if (!brushFrame) {
+          brushFrame = doc.createElement(block)
+          brushFrame.setAttribute("aria-hidden", "true");
+          (bitmap?.canvas ?? surface).after(brushFrame)
+          brushLayers = plotLayers(brushFrame)
+          placed()
+        }
+        return brushFrame
+      }
+      return {
+        target: plot, axes: named,
+        get frame() { return frame() },
+        get layer() {
+          frame()
+          return brushLayers.get("foreground")
+        },
+        get plot() { return { width: viewport.plot.width, height: viewport.plot.height } },
+        get x() { return axes().x },
+        get y() { return axes().y },
+        get accent() { return forced ? "Highlight" : selectionInk },
+        claim() {
+          if (brushed) throw Error("This chart already has a brush")
+          brushed = true
+          return () => { brushed = false }
+        },
+        subscribe(place, close) {
+          placedListeners.add(place)
+          closedListeners.add(close)
+          return () => {
+            placedListeners.delete(place)
+            closedListeners.delete(close)
+          }
+        }
+      }
+    },
     retainContributors,
     highlightSurface() {
       return {
@@ -844,6 +929,8 @@ export function createRectView(container, options) {
       } else animation.commit(Array.from(data.values(), motionMark), { initial, sourceChanged })
     },
     dispose() {
+      for (const listener of [...closedListeners]) listener()
+      brushLayers?.dispose()
       disposed = true
       display.dispose()
       observer?.disconnect()

@@ -123,6 +123,7 @@ fn wasm() -> TaskResult {
         ],
     )?;
     for package in [
+        "./packages/host-core",
         "./packages/browser",
         "./packages/static-host",
         "./packages/communication",

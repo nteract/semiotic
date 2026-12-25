@@ -1,6 +1,6 @@
 import { loadChartSolvers } from "./solvers.mjs"
 import { fields, mergeGeo, position, solveGeo } from "./geo-data.mjs"
-import { camera, fitView, placeWorld, prepareWorld } from "./geo-camera.mjs"
+import { camera, fitView, graticule, placeWorld, prepareWorld, readProjection } from "./geo-camera.mjs"
 import { declaredFrames } from "./declared-frames.mjs"
 import { layoutGeo } from "./geo-layout.mjs"
 import { readingPage, strokeBox } from "./readings.mjs"
@@ -92,41 +92,48 @@ function cartogram(engine, plot, origin, data, readings, sizes) {
 
 /** The same retained source and camera serve both headless and Canvas owners. */
 export async function openGeo(request = {}, options = {}) {
-  fields(request, ["plot", "title", "data", "projection", "view", "fitPadding", "tiles", "origin"], "GeoFrame")
+  fields(request, ["plot", "title", "data", "projection", "view", "fitPadding", "tiles", "origin", "graticule"], "GeoFrame")
   const { data = {}, plot = { width: 640, height: 360 }, title = "GeoFrame", projection = "mercator",
-    fitPadding = .1, tiles = false, origin, view } = structuredClone(request)
-  if (!["mercator", "equirectangular"].includes(projection)) throw RangeError("Unknown geographic projection")
-  if (tiles && projection !== "mercator") throw TypeError("XYZ tiles require Mercator")
+    fitPadding = .1, tiles = false, origin, view, graticule: lines = false } = structuredClone(request)
+  function mapFor(value) {
+    const map = readProjection(value)
+    if (tiles && map.type !== "mercator") throw TypeError("XYZ tiles require Mercator")
+    return map
+  }
+  let current = mapFor(projection)
+  if (typeof lines !== "boolean") throw TypeError("Expected a boolean graticule setting")
   if (origin !== undefined) {
     position(origin)
-    if (view || tiles || projection !== "mercator") throw TypeError("A cartogram cannot share a map camera")
+    if (view || tiles || lines || current.type !== "mercator") throw TypeError("A cartogram cannot share a map camera")
   }
   if (typeof tiles !== "boolean") throw TypeError("Expected a boolean tiles setting")
   const initial = mergeGeo(null, data)
   const engine = await loadChartSolvers(options.source)
   let state, disposed = false, awaitingData = !view && !origin
   const active = () => { if (disposed) throw Error("GeoFrame is disposed") }
-  function build(next, plot, view, revision, solved, previousFit) {
+  function build(next, plot, view, revision, solved, previousFit, map = current) {
     const size = plotSize(plot)
     const sizes = options.sizes?.(size) ?? defaults
     if (!solved) {
-      solved = solveGeo(engine, next, projection, !!origin)
-      solved.world = prepareWorld(solved, projection)
+      solved = solveGeo(engine, next, map, !!origin)
+      solved.world = prepareWorld(solved, map)
     }
-    const fitted = previousFit ?? fitView(size, solved.world, fitPadding, projection)
+    const fitted = previousFit ?? fitView(size, solved.world, fitPadding, map)
     if (tiles) fitted.zoom = Math.max(0, fitted.zoom)
     let drawing, lens
     if (origin) drawing = cartogram(engine, size, origin, next, solved.readings, sizes)
     else {
       view = view ?? fitted
       if (tiles && view.zoom < 0) throw RangeError("Tile zoom starts at zero")
-      lens = camera(size, projection, view)
-      let marks = placeWorld(solved.world, lens, size, solved.readings, sizes, tiles || lens.scale >= size.width)
+      lens = camera(size, map, view)
+      const repeat = tiles || lens.scale >= size.width
+      let marks = placeWorld(solved.world, lens, size, solved.readings, sizes, repeat)
       if (options.custom) marks = layoutGeo(options.custom, next, marks, size, view, lens)
+      marks = [...graticule(size, map, lens, lines, repeat), ...marks]
       drawing = { marks, rows: readingRows(solved.readings, marks, size), scales: [],
         tiles: tiles ? tileLayout(engine, size, view) : [] }
     }
-    return { solved, lens, fitted, scene: { chart: "geo-frame", version: 1, ...size, projection: origin ? "distance" : projection,
+    return { solved, lens, fitted, scene: { chart: "geo-frame", version: 1, ...size, projection: origin ? "distance" : map.value,
       view: origin ? null : view, origin, sourceRevision: revision, data: next, tiles: [], ...drawing } }
   }
   function snapshot() { active(); return structuredClone(state.scene) }
@@ -168,6 +175,15 @@ export async function openGeo(request = {}, options = {}) {
     push(patch) { return source(patch, false) },
     reset(data) { return source(data, true) },
     setView(view) { lens(); if (!view) throw TypeError("Expected a map view"); return move(view) },
+    setProjection(value, view) {
+      lens()
+      const map = mapFor(structuredClone(value)), { scene } = state
+      state = build(scene.data, { width: scene.width, height: scene.height }, structuredClone(view), scene.sourceRevision, undefined, undefined, map)
+      current = map
+      // An empty map with no stated view fits the first data it is given.
+      awaitingData = !view && !state.scene.rows.length
+      return result()
+    },
     fit() { lens(); return move(state.fitted) },
     pan(dx, dy) { return move(lens().pan(dx, dy)) },
     zoomBy(delta, anchor) {

@@ -454,7 +454,7 @@ impl Graph {
         }
         let mut next = order.to_vec();
         for block in &mut next {
-            block.sort_by(|&a, &b| {
+            crate::sort_by(block, |&a, &b| {
                 let (x, m) = centers[a];
                 let (y, n) = centers[b];
                 (u128::from(x) * u128::from(n)).cmp(&(u128::from(y) * u128::from(m)))

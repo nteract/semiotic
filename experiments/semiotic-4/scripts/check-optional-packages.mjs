@@ -24,7 +24,8 @@ async function bundle(entry, feature) {
     const name = path.match(/@semiotic-experiment\/([^/]+)\//)?.[1]
     return name ? [name] : []
   }))
-  const expected = [entry.split("/")[0], feature]
+  // An adapter entry reaches its own package, the host it selects, and the package every host shares.
+  const expected = [entry.split("/")[0], feature, "host-core"]
   assert.deepEqual([...included].sort(), [...new Set(expected)].sort(), entry + " packed import graph")
   assert.equal(result.outputFiles.length, 1)
   const source = result.outputFiles[0].text
@@ -34,7 +35,8 @@ async function bundle(entry, feature) {
 }
 
 try {
-  const names = ["static-host", "scatter-host", "scatter-react", "scatter-vue", "scatter-angular", "source-emitter"]
+  const names = ["host-core", "static-host", "scatter-host", "scatter-react", "scatter-vue", "scatter-angular", "source-emitter"]
+  const shared = { [scope + "host-core"]: "0.0.0-experiment" }
   for (const name of names) {
     const file = join(packages, "semiotic-experiment-" + name + "-0.0.0-experiment.tgz")
     const paths = unpack("-tzf", file).trim().split("\n")
@@ -44,19 +46,23 @@ try {
     const manifest = JSON.parse(await readFile(join(dir, "package.json")))
     assert.equal(manifest.name, scope + name)
     assert.equal(manifest.private, true)
-    assert.deepEqual(manifest.dependencies ?? {}, {}, name + " runtime npm dependencies")
+    // A host depends on one package, the one the hosts share. Nothing else has a runtime dependency.
+    assert.deepEqual(manifest.dependencies ?? {}, name.endsWith("-host") ? shared : {}, name + " runtime npm dependencies")
     if (name === "scatter-react") {
       assert.ok(!Object.keys(manifest.exports).some(entry => entry.startsWith("./v3")))
       assert.ok(!paths.some(path => path.includes("/v3")), "React ships no conversion code")
     }
     manifests.set(name, manifest)
     const files = paths.filter(path => path.endsWith(".wasm"))
-    if (name.endsWith("-host")) {
-      const feature = name.split("-")[0]
-      assert.deepEqual(files.sort(), ["package/dist/semiotic_" + feature + "_wasm.wasm", "package/dist/semiotic_motion.wasm"].sort())
-      const motion = await WebAssembly.compile(await readFile(join(dir, "dist/semiotic_motion.wasm")))
+    if (name === "host-core") {
+      // The animation engine ships once, here, for every host.
+      assert.deepEqual(files, ["package/dist/semiotic_motion.wasm"])
+      const motion = await WebAssembly.compile(await readFile(join(dir, manifest.exports["./motion.wasm"])))
       assert.deepEqual(WebAssembly.Module.imports(motion), [])
       assert.ok(WebAssembly.Module.exports(motion).some(item => item.name === "motion_call"))
+    } else if (name.endsWith("-host")) {
+      const feature = name.split("-")[0]
+      assert.deepEqual(files, ["package/dist/semiotic_" + feature + "_wasm.wasm"])
       const bytes = await readFile(join(dir, manifest.exports["./engine.wasm"]))
       for (const asset of ["frame-vocabulary", "intent-vocabulary", "chart-capabilities"]) {
         const authoringJson = await readFile(new URL("../contracts/" + asset + ".json", import.meta.url))
@@ -95,7 +101,7 @@ try {
     }
     assert.ok(!features.includes('semiotic-chart-core feature "recommend"'), crate + " includes the chart recommender")
   }
-  console.log("Six packed modules checked. All adapter entries resolve only their selected host.")
+  console.log("Seven packed modules checked. All adapter entries resolve only their selected host and the package the hosts share.")
 } finally {
   await rm(work, { recursive: true, force: true })
 }

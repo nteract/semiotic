@@ -9,6 +9,7 @@
     "record": { "enum": ["intersections", "weighted-matrix", "weighted-network", "parallel-coordinates", "trajectories"] },
     "geo": { "enum": ["geo-frame", "geo-custom-chart"] },
     "name": { "type": "string", "pattern": "\\S" },
+    "category": { "type": "string", "minLength": 1, "maxLength": 256, "description": "At most 256 bytes of UTF-8. The solver holds that bound." },
     "names": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/name" } },
     "point": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
     "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 16384 },
@@ -39,9 +40,12 @@
           "then": { "properties": { "inputs": { "type": "array", "items": { "type": "object", "properties": { "value": { "const": 1 } } } } } } }
       ]
     },
+    "title": { "type": "string", "pattern": "\\S", "maxLength": 4096 },
     "axis": { "oneOf": [
       { "type": "boolean" },
       { "type": "object", "additionalProperties": false, "properties": {
+        "label": { "type": "string" }, "draw": { "type": "boolean" },
+        "brush": { "oneOf": [{ "type": "boolean" }, { "type": "object" }] },
         "ticks": { "oneOf": [
           { "type": "integer", "minimum": 1, "maximum": 256 },
           { "type": "array", "minItems": 1, "maxItems": 256, "items": { "type": "number" } }
@@ -69,22 +73,29 @@
   "allOf": [
     {
       "if": { "properties": { "chart": { "$ref": "#/$defs/record" } } },
-      "then": { "properties": { "plot": false, "axes": false, "legend": false, "mode": false, "inline": false, "labels": false } },
+      "then": { "properties": { "plot": false, "axes": false, "legend": false, "mode": false, "inline": false } },
       "else": { "required": ["plot"], "properties": { "plot": true, "sets": false, "dimensions": false, "stages": false, "capacity": false } }
     },
     {
       "if": { "properties": { "chart": { "$ref": "#/$defs/geo" } } },
-      "else": { "properties": { "projection": false, "fitPadding": false, "tiles": false, "pointLabels": false, "origin": false, "view": false } }
+      "else": { "properties": { "projection": false, "graticule": false, "fitPadding": false, "tiles": false, "pointLabels": false, "origin": false, "view": false } }
     },
     {
       "if": { "properties": { "chart": { "const": "geo-custom-chart" } } },
       "then": { "required": ["layout"], "properties": { "layout": true, "origin": false } },
       "else": { "properties": { "layout": false } }
+    },
+    {
+      "if": { "properties": { "chart": { "enum": ["bump", "area", "stacked-area", "difference", "multi-axis-line", "radar", "grouped-bar", "stacked-bar", "likert", "swimlane"] } } },
+      "then": { "properties": { "data": { "type": "object", "properties": { "rows": { "type": "array", "items": { "type": "object", "properties": { "category": false } } } } } } }
     }
   ],
   "properties": {
     "version": { "const": 1 },
-    "title": { "type": "string", "pattern": "\\S", "maxLength": 4096 },
+    "title": { "oneOf": [
+      { "$ref": "#/$defs/title" },
+      { "type": "object", "additionalProperties": false, "properties": { "text": { "$ref": "#/$defs/title" }, "draw": { "type": "boolean" } } }
+    ] },
     "chart": { "type": "string" },
     "plot": {
       "type": "object", "additionalProperties": false, "required": ["width", "height"],
@@ -100,13 +111,17 @@
     "axes": { "oneOf": [
       { "type": "boolean" },
       { "type": "object", "additionalProperties": false, "properties": {
-        "x": { "$ref": "#/$defs/axis" }, "y": { "$ref": "#/$defs/axis" }
+        "x": { "$ref": "#/$defs/axis" }, "y": { "$ref": "#/$defs/axis" }, "y2": { "$ref": "#/$defs/axis" }
       } }
     ] },
-    "labels": { "type": "object", "additionalProperties": false, "properties": {
-      "xLabel": { "type": "string" }, "yLabel": { "type": "string" }, "y2Label": { "type": "string" }
-    } },
-    "projection": { "enum": ["mercator", "equirectangular"] },
+    "projection": { "anyOf": [
+      { "enum": ["mercator", "equirectangular", "equalEarth", "naturalEarth", "orthographic", "albersUsa"] },
+      { "type": "object", "required": ["type"], "additionalProperties": false, "properties": {
+        "type": { "enum": ["equalEarth", "naturalEarth"] }, "meridian": { "type": "number", "minimum": -180, "maximum": 180 } } },
+      { "type": "object", "required": ["type"], "additionalProperties": false, "properties": {
+        "type": { "enum": ["mercator", "equirectangular", "orthographic", "albersUsa"] } } }
+    ] },
+    "graticule": { "type": "boolean" },
     "fitPadding": { "type": "number", "minimum": 0, "exclusiveMaximum": 0.5 },
     "pointLabels": { "type": "boolean" }, "tiles": { "type": "boolean" },
     "origin": { "$ref": "#/$defs/point" },
@@ -181,14 +196,44 @@
           "orientation": { "enum": ["horizontal", "vertical"] },
           "rows": { "type": "array", "items": {
             "type": "object", "required": ["id", "values"], "additionalProperties": false,
-            "properties": { "id": { "type": "string" }, "x": { "type": "number" }, "values": { "type": "array", "items": { "type": "number" } } }
+            "properties": { "id": { "type": "string" }, "x": { "type": "number" }, "values": { "type": "array", "items": { "type": "number" } }, "category": { "$ref": "#/$defs/category" } }
           } }
         }
       }
     } },
     { "properties": {
-      "chart": { "enum": ["bubble", "quadrant", "candlestick", "pie", "donut", "gauge", "funnel", "distance-cartogram"] },
+      "chart": { "enum": ["pie", "donut", "gauge", "funnel", "distance-cartogram"] },
       "data": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "array", "items": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } } } }
+    } },
+    { "properties": {
+      "chart": { "const": "bubble" },
+      "data": { "type": "object", "required": ["rows"], "additionalProperties": false, "properties": {
+        "maxRadius": { "type": "number", "exclusiveMinimum": 0 },
+        "rows": { "type": "array", "items": { "type": "object", "required": ["id", "x", "y", "size"], "additionalProperties": false, "properties": {
+          "id": { "type": "string" }, "x": { "type": "number" }, "y": { "type": "number" }, "size": { "type": "number", "minimum": 0 },
+          "category": { "$ref": "#/$defs/category" } } } }
+      } }
+    } },
+    { "properties": {
+      "chart": { "const": "quadrant" },
+      "data": { "type": "object", "required": ["rows"], "additionalProperties": false, "properties": {
+        "threshold": { "$ref": "#/$defs/point" },
+        "centerLines": { "type": "boolean" },
+        "quadrants": { "type": "object", "additionalProperties": false, "properties": {
+          "topLeft": { "$ref": "#/$defs/category" }, "topRight": { "$ref": "#/$defs/category" },
+          "bottomLeft": { "$ref": "#/$defs/category" }, "bottomRight": { "$ref": "#/$defs/category" } } },
+        "rows": { "type": "array", "items": { "type": "object", "required": ["id", "x", "y"], "additionalProperties": false, "properties": {
+          "id": { "type": "string" }, "x": { "type": "number" }, "y": { "type": "number" }, "category": { "$ref": "#/$defs/category" } } } }
+      } }
+    } },
+    { "properties": {
+      "chart": { "const": "candlestick" },
+      "data": { "type": "object", "required": ["rows"], "additionalProperties": false, "properties": {
+        "rows": { "type": "array", "items": { "type": "object", "required": ["id", "x", "high", "low"], "additionalProperties": false,
+          "dependentRequired": { "open": ["close"], "close": ["open"] }, "properties": {
+          "id": { "type": "string" }, "x": { "type": "number" }, "open": { "type": "number" }, "high": { "type": "number" },
+          "low": { "type": "number" }, "close": { "type": "number" } } } }
+      } }
     } },
     {
       "properties": {
@@ -204,6 +249,7 @@
             "showOutliers": { "type": "boolean" },
             "outlierRadius": { "type": "number", "exclusiveMinimum": 0, "maximum": 256 },
             "showIQR": { "type": "boolean" },
+            "ridge": { "type": "number", "exclusiveMinimum": 0, "maximum": 8 },
             "bins": { "type": "integer", "minimum": 2, "maximum": 128 },
             "bandwidth": { "type": "number", "exclusiveMinimum": 0, "maximum": 1e100 },
             "groups": { "type": "array", "maxItems": 4096, "items": {
@@ -223,7 +269,9 @@
         { "if": { "properties": { "chart": { "const": "box" } } },
           "else": { "properties": { "data": { "type": "object", "properties": { "inset": false, "showOutliers": false, "outlierRadius": false } } } } },
         { "if": { "properties": { "chart": { "const": "violin" } } },
-          "else": { "properties": { "data": { "type": "object", "properties": { "showIQR": false, "bins": false, "bandwidth": false } } } } }
+          "else": { "properties": { "data": { "type": "object", "properties": { "showIQR": false, "bins": false, "bandwidth": false, "ridge": false } } } } },
+        { "if": { "properties": { "data": { "type": "object", "required": ["ridge"], "properties": { "ridge": {} } } } },
+          "then": { "properties": { "data": { "type": "object", "required": ["orientation"], "properties": { "orientation": { "const": "horizontal" } } } } } }
       ]
     },
     { "properties": {

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Semiotic static line, bar or connected scatterplot evidence request, version 3",
+  "title": "Semiotic static line, bar or connected scatterplot evidence request, version 4",
   "oneOf": [
     { "$ref": "static-chart.schema.json" },
     {
@@ -8,17 +8,15 @@
       "additionalProperties": false,
       "required": ["version", "chart", "plot", "rows"],
       "properties": {
-        "version": { "const": 3 },
+        "version": { "const": 4 },
         "chart": { "const": "connected-scatterplot" },
         "plot": { "$ref": "static-chart.schema.json#/properties/plot" },
-        "labels": { "$ref": "static-chart.schema.json#/properties/labels" },
+        "title": { "$ref": "static-chart.schema.json#/$defs/title" },
+        "seriesLabel": { "$ref": "static-chart.schema.json#/properties/seriesLabel" },
         "axes": { "$ref": "static-chart.schema.json#/properties/axes" },
         "legend": { "type": "boolean" },
-        "drawTitle": { "type": "boolean" },
         "capacity": { "$ref": "static-chart.schema.json#/properties/capacity" },
         "direction": { "type": "boolean" },
-        "xExtent": { "$ref": "static-chart.schema.json#/$defs/extent" },
-        "yExtent": { "$ref": "static-chart.schema.json#/$defs/extent" },
         "theme": { "$ref": "theme.schema.json#/$defs/theme" },
         "styleRules": { "$ref": "theme.schema.json#/$defs/styleRules" },
         "intent": { "$ref": "intent.schema.json#/$defs/intent" },

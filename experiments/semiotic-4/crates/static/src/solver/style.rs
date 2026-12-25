@@ -7,28 +7,33 @@ pub struct Presentation {
     pub look: Look,
     pub rules: bool,
     axes: Value,
-    labels: Value,
     legend: bool,
 }
 
-fn ticks(axis: &mut Value) -> bool {
+/// One axis of a request: a flag for whether it is drawn, or its `label`,
+/// its `ticks`, whether it is drawn and whether a reader can brush along it.
+/// A brush is a host's to draw: the engine draws nothing for it.
+fn axis(axis: &mut Value) -> bool {
     if axis.is_boolean() {
         return true;
     }
     let Some(map) = axis.as_object_mut() else {
         return false;
     };
-    map.iter_mut().all(|(key, value)| {
-        if key != "ticks" {
-            return false;
+    map.iter_mut().all(|(key, value)| match key.as_str() {
+        "label" => value.is_string(),
+        "draw" => value.is_boolean(),
+        "brush" => value.is_boolean() || value.is_object(),
+        "ticks" => {
+            if let Some(n) = value.as_f64().and_then(whole) {
+                *value = n.into();
+                return (1..=256).contains(&n);
+            }
+            value
+                .as_array()
+                .is_some_and(|v| (1..=256).contains(&v.len()) && v.iter().all(Value::is_number))
         }
-        if let Some(n) = value.as_f64().and_then(whole) {
-            *value = n.into();
-            return (1..=256).contains(&n);
-        }
-        value
-            .as_array()
-            .is_some_and(|v| (1..=256).contains(&v.len()) && v.iter().all(Value::is_number))
+        _ => false,
     })
 }
 
@@ -63,7 +68,6 @@ impl Presentation {
                 look,
                 rules: rules.is_some(),
                 axes: false.into(),
-                labels: json!({}),
                 legend: false,
             });
         }
@@ -76,18 +80,10 @@ impl Presentation {
         if !axes.is_boolean()
             && !axes.as_object_mut().is_some_and(|m| {
                 m.iter_mut()
-                    .all(|(k, v)| matches!(k.as_str(), "x" | "y") && ticks(v))
+                    .all(|(k, v)| matches!(k.as_str(), "x" | "y" | "y2") && axis(v))
             })
         {
             return Err("invalidAxes");
-        }
-        let labels = opts.remove("labels").unwrap_or(json!({}));
-        if !labels.as_object().is_some_and(|m| {
-            m.iter().all(|(k, v)| {
-                matches!(k.as_str(), "xLabel" | "yLabel" | "y2Label") && v.is_string()
-            })
-        }) {
-            return Err("invalidInput");
         }
         let legend = opts
             .remove("legend")
@@ -103,28 +99,40 @@ impl Presentation {
             look,
             rules: rules.is_some(),
             axes,
-            labels,
             legend,
         })
     }
 
     pub fn layout(&self, mut frame: Value) -> Result<Layout> {
-        let enabled = |key: &str| self.axes != false && self.axes[key] != false;
+        let enabled = |key: &str| {
+            self.axes != false && self.axes[key] != false && self.axes[key]["draw"] != false
+        };
         if let Some(axes) = frame["axes"].as_array_mut() {
             axes.retain_mut(|axis| {
-                let (key, title) = match name(&axis["side"]) {
-                    "bottom" => ("x", "xLabel"),
-                    "right" => ("y", "y2Label"),
-                    _ => ("y", "yLabel"),
+                // The right-hand axis is drawn with the left one, and follows
+                // its ticks unless it asks for its own.
+                let (key, beside) = match name(&axis["side"]) {
+                    "bottom" => ("x", "x"),
+                    "right" => ("y2", "y"),
+                    _ => ("y", "y"),
                 };
-                if !enabled(key) {
+                if !enabled(key) || !enabled(beside) {
                     return false;
                 }
-                if axis["scale"] == "linear" && !self.axes[key]["ticks"].is_null() {
-                    axis["ticks"] = self.axes[key]["ticks"].clone()
+                if axis["scale"] == "linear" {
+                    let own = &self.axes[key]["ticks"];
+                    let ticks = if own.is_null() {
+                        &self.axes[beside]["ticks"]
+                    } else {
+                        own
+                    };
+                    if !ticks.is_null() {
+                        axis["ticks"] = ticks.clone()
+                    }
                 }
-                if !name(&self.labels[title]).is_empty() {
-                    axis["title"] = self.labels[title].clone()
+                let label = &self.axes[key]["label"];
+                if !name(label).is_empty() {
+                    axis["title"] = label.clone()
                 }
                 true
             });
