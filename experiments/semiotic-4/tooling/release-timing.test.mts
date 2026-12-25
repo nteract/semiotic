@@ -43,6 +43,10 @@ test("the boundary passes, two noisy snapshots fail one run, refinement is diagn
   assert.equal(summary.rows.length, 126)
   assert.deepEqual(summary.same, { flaggedFrames: 2, frames: 992, flaggedRuns: 1, runs: 8 })
   assert.deepEqual(summary.doubleSolve, { flaggedFrames: 992, frames: 992, flaggedRuns: 8, runs: 8 })
+  assert.deepEqual(summary.matched.same,
+    { neither: 494, baseFirstOnly: 0, candidateFirstOnly: 2, both: 0, trialsWithRepeat: 0 })
+  assert.deepEqual(summary.matched.doubleSolve,
+    { neither: 0, baseFirstOnly: 0, candidateFirstOnly: 0, both: 496, trialsWithRepeat: 4 })
   assert.deepEqual(summary.runs.map(run => run.same), [0, 2, 0, 0, 0, 0, 0, 0])
   assert.deepEqual(summary.rows.filter(row => row.id === "matrix").map(row => row.same), [1, 1])
   assert.deepEqual(summary.rows.filter(row => !row.gated).map(row => row.same), [8, 8])
@@ -50,6 +54,24 @@ test("the boundary passes, two noisy snapshots fail one run, refinement is diagn
   assert.deepEqual(summary.sides, [
     { candidateFirst: false, same: 0, frames: 496 }, { candidateFirst: true, same: 2, frames: 496 }
   ])
+})
+
+test("repeated flags require the same trial, control, fixture and snapshot in both orders", () => {
+  const pairs = controls()
+  const flag = (trial: number, candidateFirst: boolean, expanded: boolean) => {
+    const round = pairs[trial].rounds.find(r => r.candidateFirst === candidateFirst)!
+    round.same.find(frame => frame.id === "matrix" && frame.expanded === expanded)!.candidate.p99 = 126
+  }
+  // Both runs flag, but the snapshots differ. Another machine cannot complete this pair.
+  flag(0, false, true)
+  flag(0, true, false)
+  flag(2, true, true)
+  // The candidate-first order runs first here. Array position is immaterial.
+  for (const first of [true, false]) for (const expanded of [true, false]) flag(3, first, expanded)
+  pairs[3].rounds[1].same.reverse()
+  const { matched } = summarize(pairs)
+  assert.deepEqual(matched.same, { neither: 491, baseFirstOnly: 1, candidateFirstOnly: 2, both: 2, trialsWithRepeat: 1 })
+  assert.deepEqual(matched.doubleSolve, { neither: 496, baseFirstOnly: 0, candidateFirstOnly: 0, both: 0, trialsWithRepeat: 0 })
 })
 
 test("calculated slowdowns scale both ranks and leave the allowance strict", () => {

@@ -15,6 +15,7 @@ Download `semiotic-4-timing-controls` from a completed run and open `timing-repo
 * `pairs` contains every trial, including the checkout, module hashes, runner, order and nearest-rank p50 and p99 in nanoseconds. Sampling follows the scorecard. Time covers the WASM solve and excludes startup, buffer transfers and output validation.
 * `rows` groups outcomes by fixture and snapshot. Each of 18 solver families, 12 author controls and 32 headless charts supplies two frames. Two more DAG refinement frames are recorded with `gated: false` and excluded from both denominators.
 * `sides` splits the unchanged flags by which side went first, over the same machines.
+* `matched` pairs the two orders of the same fixture and snapshot on the same machine, separately for each control. Four trials give 496 gated pairs. Each pair counts once under neither order, base first only, candidate first only or both orders. `trialsWithRepeat` counts machines with at least one frame flagged in both orders. Two runs can each raise an alarm on entirely different frames. A repeat is a diagnostic observation and has no effect on graduation.
 * `runs` lists flag counts for each control, machine and side order. Look for concentration on one runner, one starting order or a single fixture before attributing a failure to code. Frames on the same runner share conditions. Eight runs on four machines are too few to establish a low long-term false-alarm rate.
 
 ## Fresh CI machines · 22 December 2026
