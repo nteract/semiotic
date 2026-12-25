@@ -50,11 +50,27 @@ Ten of the eleven flags came from the two candidate-first trials. Both used the 
 
 As a sensitivity check, reversing the labels on the unchanged measurements puts 18 base p99 values more than 25% above the candidate, across seven runs. This uses the same samples and adds no independent trials. A few unusually slow calls on either side can change which frames trip the limit.
 
-The four candidate-first trials accounted for 18 flags and the four base-first trials for five. Only the EPYC 7763 ran both orders, with one base-first trial and two candidate-first trials. The workflow now runs both orders on each machine. No CI round has used that schedule yet.
+The four candidate-first trials accounted for 18 flags and the four base-first trials for five. Only the EPYC 7763 ran both orders, with one base-first trial and two candidate-first trials. That motivated running both orders on each machine.
+
+## Both orders on each runner · 25 December 2026
+
+In the first five completed rounds of the new schedule, **122 of 4,960 unchanged frames flagged 37 of 40 runs**. The same frame crossed the allowance in both orders on only 6 of 2,480 matched pairs. Those repeats were spread over five of the 20 runner trials. Requiring a repeat would still leave false alarms. Every real double solve crossed the allowance in both orders.
+
+| Workflow | Unchanged flags / 992 | Runs flagged / 8 | Base first only | Candidate first only | Both orders | Trials with a repeat / 4 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [51735130139](https://github.com/nteract/semiotic/actions/runs/51735130139) | 15 | 7 | 6 | 7 | 1 | 1 |
+| [51739018494](https://github.com/nteract/semiotic/actions/runs/51739018494) | 21 | 7 | 5 | 10 | 3 | 2 |
+| [51741039395](https://github.com/nteract/semiotic/actions/runs/51741039395) | 31 | 8 | 17 | 12 | 1 | 1 |
+| [51747184522](https://github.com/nteract/semiotic/actions/runs/51747184522) | 28 | 7 | 16 | 10 | 1 | 1 |
+| [51803850205](https://github.com/nteract/semiotic/actions/runs/51803850205) | 27 | 8 | 16 | 11 | 0 | 0 |
+
+The [paired measurements](release-ci-2026-12-25.json) share the four module hashes, frame inputs, outputs and sampling settings. The archive records each workflow’s tested checkout and report digest. Each frame’s `timings` follows `runs` in order, with values in `columns` order. Group by workflow, trial, fixture and snapshot before comparing sides. Each report was recomputed from its included pairs. Rebuilding the fifth report from the four separate trial uploads also matched the combined artifact byte for byte.
+
+The one-sided counts split 60 to 50, with different orders leading in different rounds. On the same data a p50 comparison would flag 2 of 4,960 unchanged frames. Scaling every candidate call to 1.5× gives 4,958 detections at p50 and 4,736 at p99. A median can miss a slowdown confined to the tail. Measure that case before proposing a different rule. These controls leave graduation unchanged.
 
 ## Smaller slowdowns
 
-Scaling the 992 unchanged comparisons from both rounds shows what the 1.25× allowance would catch. The first row is the false-alarm rate.
+Scaling the 992 unchanged comparisons from the two December 22 rounds shows what the 1.25× allowance would catch. The first row is the false-alarm rate.
 
 | Uniform slowdown | Over the allowance at p50 | Over the allowance at p99 |
 | ---: | ---: | ---: |
