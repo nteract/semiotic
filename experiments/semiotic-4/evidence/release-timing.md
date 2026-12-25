@@ -152,3 +152,18 @@ Keep the report with the release evidence before CI artifacts expire. Changes to
 For each of 1.25%, 1.50%, 1.75% and 2.00%, the report’s `sensitivity` rows count a frame only when both orders strictly exceed the cutoff on at least two distinct trials. Separate the 32 frames with 320 observations from the 92 with 4,096. The 1.50% minimum counts are 5 and 62. With 320 observations, 1.25% also needs 5. Treat these neighboring cutoffs as a sensitivity check and leave the graduation gate unchanged.
 
 Replaying the four [existing trial artifacts](https://github.com/nteract/semiotic/actions/runs/51849715946) at 1.50% recovered all 124 sparse delays and 124 double solves with zero unchanged warnings. At 2.00% the sparse counts fell to 31 of 32 and 91 of 92. Each fresh workflow measures four new trials. Inspect unchanged controls, isolated neighbors and the real candidate before interpreting any warning.
+
+### Four-runner replication on 25 December
+
+Rebuilt the [four fresh timing pairs](https://github.com/nteract/semiotic/actions/runs/51857403921) for the review kit at `8c34af8e2d53e5201f04d34be9deeca3e8f0e634`. The local JSON report matched the workflow artifact byte for byte. Two runners reported Intel Xeon Platinum 8573C processors and two reported AMD EPYC 7763 processors. All used the same modules on both sides. Only the positive controls add work.
+
+| Samples per frame | Frames | Unchanged warnings | Intermittent delays detected | Double solves detected |
+| ---: | ---: | ---: | ---: | ---: |
+| 320 | 32 | 3 | 31 | 32 |
+| 4,096 | 92 | 0 | 90 | 92 |
+
+At 1.50% the three unchanged warnings were the expanded layered DAG and both circular snapshots. The intermittent misses were the initial layered DAG, axis labels and bump chart. Raising the cutoff to 1.75% removed the three false warnings but reduced intermittent detections to 28 of 32 and 89 of 92. The two sample budgets cover different fixtures, so these counts cannot isolate the effect of sample size.
+
+The isolated violin and matrix delays repeated on all four trials without a confirmed neighbor. The isolated expanded grouped bar repeated on none. The delayed counts in its four order pairs were (122, 41), (75, 53), (58, 62) and (38, 48) out of 4,096 calls per order. The pooled rate of 497 in 32,768 exceeds 1.50%, yet no pair reaches 62 on both sides. Pooling would hide that disagreement.
+
+Keep this warning advisory. Repeat the same missed and falsely flagged frames at both budgets, checking raw timings for order effects. Reproduce any suspected regression against the actual base and candidate modules before treating it as a release blocker.
