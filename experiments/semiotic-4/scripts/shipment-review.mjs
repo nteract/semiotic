@@ -3,6 +3,7 @@ import { cp, readFile, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { join } from "node:path"
 import { hoverCanvasReading } from "./canvas-mark-check.mjs"
+import routes from "../examples/frameworks/shipments/routes.json" with { type: "json" }
 import { serve } from "./serve-consumer.mjs"
 
 const { expect } = createRequire(import.meta.url)("@playwright/test")
@@ -25,17 +26,18 @@ export async function checkShipments(browser, directory) {
   try {
     await page.goto(server.url)
     const flow = page.locator('[data-semiotic-chart="sankey"]')
+    const [first, second] = ["DG", "DL"].map(id => routes.find(r => r.id === id).target)
     await expect(page.getByRole("list", { name: "Route key" }).getByRole("listitem"))
-      .toHaveText(["Depot", "Mill", "Grove", "Lake"])
+      .toHaveText(["Depot", "Mill", first, second])
     const bars = page.locator('[data-semiotic-chart="stacked-bar"]')
-    for (const [width, amount, grove, lake] of [[1100, 18, 22, 13], [390, 10, 14, 21], [390, 18, 22, 13]]) {
+    for (const [width, amount, firstTotal, secondTotal] of [[1100, 18, 22, 13], [390, 10, 14, 21], [390, 18, 22, 13]]) {
       await page.setViewportSize({ width, height: 812 })
       const tip = flow.getByRole("tooltip")
       await expect(flow.locator("tbody tr")).toHaveCount(8)
-      await expect(flow.locator('tr[data-source-id="node:Grove"] td').last()).toHaveText(String(grove))
-      await expect(flow.locator('tr[data-source-id="node:Lake"] td').last()).toHaveText(String(lake))
+      await expect(flow.locator('tr[data-source-id="node:' + first + '"] td').last()).toHaveText(String(firstTotal))
+      await expect(flow.locator('tr[data-source-id="node:' + second + '"] td').last()).toHaveText(String(secondTotal))
       await expect(bars.locator("tbody tr")).toHaveText([
-        "Grove · Depot" + amount, "Grove · Mill4", "Lake · Depot" + (24 - amount), "Lake · Mill7"
+        first + " · Depot" + amount, first + " · Mill4", second + " · Depot" + (24 - amount), second + " · Mill7"
       ])
       await hoverRoute(flow, amount)
       await page.mouse.move(0, 0)
