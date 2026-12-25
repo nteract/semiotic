@@ -1,5 +1,5 @@
 import { explainTotalChange, joinTraces, rankTrace, readTrace, traceRecords, traceWindows, type TotalTrace, suggestChartViews, answerChart, annotateChartAnswer, createChartConversation, observeChartAnswer, verifyChartAnswer,
-  type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
+  observeLinkedAnswers, type AnswerOwner, type ChartAnswerRequest } from "@semiotic-experiment/communication"
 import { createLinkedDashboard, createLineReplay, type LineSnapshot, linkCharts, loadContinuity, loadInteraction, mountChart, mountLine, mountConnectedScatterplot, type LinkedChart } from "@semiotic-experiment/static-host"
 import { scatterAnnotations } from "@semiotic-experiment/static-host/scatter-annotations"
 import { readingAnnotations } from "@semiotic-experiment/static-host/reading-annotations"
@@ -28,7 +28,16 @@ export async function customViews(el: HTMLElement) {
   const graph = await mountNetwork(el, request)
   const summary = await mountPlot(el, { data: edges, id: row => row.from, x: "from", y: row => row.cost,
     mark: (row, { base, scales }) => ({ ...base, x: scales.x(row.from) }) })
-  await linkCharts("items", { graph: { chart: graph }, summary: { chart: summary } })
+  const links = await linkCharts("items", { graph: { chart: graph }, summary: { chart: summary } })
+  const result = await observeLinkedAnswers(links, { graph: { kind: "overview" }, summary: { kind: "table" } })
+  if (result.status === "answered" && result.isCurrent()) {
+    for (const row of result.answers.summary.table.rows) result.members("summary", row.id)
+    // @ts-expect-error only queried views have answers
+    result.answers.other
+  } else if (result.status !== "answered") {
+    // @ts-expect-error partial answers are withheld
+    result.answers
+  }
   graph.zoomBy(1)
   graph.fit()
   graph.relayout()

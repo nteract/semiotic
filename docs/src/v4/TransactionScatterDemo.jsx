@@ -87,6 +87,7 @@ function Transactions({ renderer, distributions, linked, restored, revision, boo
   const element = useRef(null)
   const grid = useRef(null)
   const distribution = useRef(null)
+  const comparisonOwner = useRef(null)
   const [owner, setOwner] = useState(null)
   const [selected, setSelected] = useState(null)
   const [boxSelection, setBoxSelection] = useState(null)
@@ -161,6 +162,8 @@ function Transactions({ renderer, distributions, linked, restored, revision, boo
 
   function show(clauses, nextCorrection = corrected) {
     try {
+      // Retire all five views before the first synchronous detail write.
+      comparisonOwner.current?.suspend()
       links.update({ resolution: "crossfilter", clauses, hover: null })
       const next = report(nextCorrection, links.state(), trace.revision + 1, distributions)
       const receipt = owner.chart.setData(next.points)
@@ -218,7 +221,7 @@ function Transactions({ renderer, distributions, linked, restored, revision, boo
         {boxes && <>
           <DateBrush view={view} show={show} disabled={!owner} />
           {linked && <RegionalComparison view={view} links={links} state={state} details={owner}
-            restored={restored} bookmark={bookmark} save={save} reopen={reopen}>{scatter}</RegionalComparison>}
+            owner={comparisonOwner} detailError={error} restored={restored} bookmark={bookmark} save={save} reopen={reopen}>{scatter}</RegionalComparison>}
           {empty && <p className="v4-quickstart-observation" role="status">No orders in this interval. Move the first day earlier to see orders.</p>}
         </>}
         <div className={linked ? "v4-linked-details" : undefined}>

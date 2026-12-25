@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { hoverCanvasReading } from "./canvas-mark-check.mjs"
 
 export async function checkLinkedRevisions() {
+  const { observeLinkedAnswers } = await import("@semiotic-experiment/communication")
   const { linkCharts, loadContinuity, mountChart } = await import("@semiotic-experiment/static-host")
   const { mountScatterplot, mountWorkerScatter } = await import("@semiotic-experiment/scatter-host")
   const { mountHistogram, mountHeatmap, mountGroupedBar, mountStackedBar } = await import("@semiotic-experiment/chart-feeds")
@@ -107,10 +108,17 @@ export async function checkLinkedRevisions() {
         points: { chart: points, members: row => { reads++; return [row.id] } }, bins: { chart: hist },
       })
       require(!pages && reads === data.length, "Scatter linking should visit presented marks once without paging")
+      const questions = { bins: { kind: "overview" }, points: { kind: "lookup", id: "R1024" } }
+      const before = await observeLinkedAnswers(group, questions, { pageSize: 512 })
+      require(before.status === "answered" && before.answers.points.citations[0].cells[0] === 1024 && pages === 3,
+        "Missing paged scatter witness")
       const selection = await chart.dispatch({ op: "select", id: "R0", expectedRevision: chart.committedRevision })
       await chart.presented?.(selection.revision)
       require(group.state().highlight?.source.id === "R0" && reads === data.length, "Selection rebuilt scatter membership")
+      require(!before.isCurrent(), "A cached mark index concealed a new selection revision")
+      const pending = observeLinkedAnswers(group, { points: questions.points })
       hist.push(data[2])
+      require((await pending).status === "stale-source", "An unqueried sibling changed during the lookup")
       for (let i = 0; i < 60 && !group.state().highlight; i++) await new Promise(requestAnimationFrame)
       require(group.state().highlight?.matches.some(m => m.view === "bins" && m.total === 3) && reads === data.length,
         "A sibling change should reuse unchanged scatter readings")
@@ -118,10 +126,15 @@ export async function checkLinkedRevisions() {
       chart.animation.setPaused(true)
       const replacement = await chart.setData([{ id: "R1024", x: 2, y: 9 }])
       require(chart.state().generation === 0 && group.state().highlight?.source.id === "R1024", "A paused replacement changed visible marks")
+      const paused = await observeLinkedAnswers(group, questions)
+      require(paused.status === "stale-source" && !paused.answers, "Cited an unpresented replacement")
       chart.animation.setPaused(false)
       await chart.presented?.(replacement.revision)
       await group.refresh()
       require(chart.state().generation === 1 && !group.state().highlight, "A reused ID inherited the previous dataset's pin")
+      const after = await observeLinkedAnswers(group, questions)
+      require(after.status === "answered" && after.answers.points.source.generation === 1 &&
+        after.answers.points.citations[0].cells[0] === 2, "Missing replacement citation")
     } finally { group?.dispose(); chart.dispose(); hist.dispose() }
   }
 
@@ -414,6 +427,7 @@ export async function checkLinkedFlow(page, { nodes, edges, plot }, mount = "mou
 // Run inside the clean packed consumer. Join every mounted chart to the
 // same deliberately different aggregation, without changing its own styling.
 export async function installCrossHighlightCheck() {
+  const { observeLinkedAnswers } = await import("@semiotic-experiment/communication")
   const { linkCharts, mountChart } = await import("@semiotic-experiment/static-host")
   const host = document.createElement("div")
   document.body.append(host)
@@ -566,6 +580,12 @@ export async function installCrossHighlightCheck() {
     })
     try {
       const reads = calls
+      const result = await observeLinkedAnswers(group, {
+        target: { kind: "lookup", id: row.id }, reference: { kind: "lookup", id: "equal" },
+      })
+      require(result.status === "answered" && result.answers.target.citations[0].id === row.id &&
+        JSON.stringify(result.answers.target.citations[0].cells) === JSON.stringify(row.cells) &&
+        JSON.stringify(result.members("target", row.id)) === JSON.stringify(["A", 7]), "Wrong linked citation")
       group.preview({ view: "target", id: row.id })
       const matches = group.state().highlight.matches.filter(mark => mark.view === "reference")
       require(matches.length === 4 && matches.map(m => m.relation).join() === "shared,part-of,part-of,overlap",
@@ -594,6 +614,7 @@ export async function installCrossHighlightCheck() {
       require(ink.some((v, i) => i % 4 === 0 && v === 255 && ink[i + 1] === 0 && ink[i + 2] === 255),
         "custom styling did not reach the mark")
       require(chart.state() === previous && calls === reads, "highlighting changed chart state or rebuilt the index")
+      require(result.isCurrent(), "Preview, styling or legend locks retired a source answer")
       group.preview(null)
       require(!element.querySelector("[data-link-highlights],[data-link-relation]"), "a cleared preview left ink")
       checked.add(component)

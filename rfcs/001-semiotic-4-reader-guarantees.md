@@ -159,6 +159,13 @@ Use the host's revision check again when attaching an answer. A client
 asking for the latest data can instead label any difference from the screen.
 When a host cannot establish presentation, restrict the claim to the source.
 
+The experimental [linked reader](../experiments/semiotic-4/contracts/chart-communication.md#read-a-linked-dashboard)
+now checks the displayed generation and revision of each view against one
+publication of the group. Applications still coordinate the writes and
+identify the ledger edition. [Browser tests](../experiments/semiotic-4/scripts/check-linked-recovery.mjs)
+exercise rejection and replacement with repeated counters. These are
+executable checks of the host protocol. A proof of the protocol remains open.
+
 ## Which work deserves Lean?
 
 Choose a proof when the property is consequential, has a precise failure

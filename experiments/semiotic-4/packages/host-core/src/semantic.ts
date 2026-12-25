@@ -145,11 +145,11 @@ export function checkPage(offset: number, limit: number) {
 /** Observe one committed source revision, one bounded page at a time. */
 export async function* observeSemanticPages<Id extends string | number>(
     owner: { semanticScene(offset: number, limit: number): SemanticScene<Id> | Promise<SemanticScene<Id>>
-      state?(): { generation: number } },
+      state?(): { generation: number; sourceRevision?: number | null } },
     options: { pageSize?: number; signal?: AbortSignal } = {}) {
   const limit = options.pageSize ?? 100
   checkPage(0, limit)
-  const generation = owner.state?.().generation
+  const { generation, sourceRevision } = owner.state?.() ?? {}
   let revision: number | null | undefined
   let sourceGeneration: number | undefined
   let offset = 0
@@ -157,8 +157,9 @@ export async function* observeSemanticPages<Id extends string | number>(
     options.signal?.throwIfAborted()
     const page = await owner.semanticScene(offset, limit)
     options.signal?.throwIfAborted()
+    const current = owner.state?.()
     if ((revision !== undefined && (page.sourceRevision !== revision || page.sourceGeneration !== sourceGeneration)) ||
-        owner.state?.().generation !== generation) {
+        current?.generation !== generation || current?.sourceRevision !== sourceRevision) {
       throw new Error("The chart changed during semantic observation")
     }
     revision = page.sourceRevision

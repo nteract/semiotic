@@ -3,7 +3,7 @@ import type { ContinuityOwner, ContinuityReader, ContributorId, ContributorMark,
 import type { ChartState, ObservedMark } from "./observations.js"
 import type { HighlightSurface, LinkRow, LinkSnapshot } from "./keyed-table.js"
 import { expandMembers } from "./continuity.js"
-import { isContributorReading, observeSemanticPages, type SemanticShape } from "./semantic.js"
+import { isContributorReading, observeSemanticPages, type SemanticScene, type SemanticShape } from "./semantic.js"
 import { highlightLayer, type LinkStyles, type LinkMatch, type LinkVeil } from "./highlight-layer.js"
 import { seriesLegend, type NamedSeries } from "./series.js"
 
@@ -37,6 +37,16 @@ export interface LinkedView {
   records?: (rowId: Id) => readonly Id[]
 }
 export interface LinkOrigin { view: string; id: Id; legend?: true }
+/** One publication of the linked marks and their source records. */
+export interface LinkedReading {
+  readonly scope: string
+  /** Recheck after any further work before displaying or exporting a result. */
+  isCurrent(): boolean
+  /** Returns null if any view changed, or the rows are ahead of the drawing. */
+  page(view: string, offset: number, limit: number): Promise<SemanticScene | null>
+  /** The indexed source IDs for this mark. Absent for omitted marks and retired readings. */
+  members(view: string, id: Id): readonly Id[] | undefined
+}
 export interface CrossHighlight {
   source: LinkOrigin
   kind: "preview" | "pin"
@@ -223,7 +233,7 @@ async function readView(view: string, { chart, members, records: expand }: Linke
       if (!ids.length) continue // An empty bin or decorative reading has no evidence to transfer.
       if (shapes.has(id)) throw Error("Duplicate reading in " + view)
       shapes.set(id, shape)
-      records.set(id, [...new Set<Id>(ids)])
+      records.set(id, Object.freeze([...new Set<Id>(ids)]))
       const name = legend?.series(row)
       if (name !== undefined) {
         if (!series.has(name)) series.set(name, new Set())
@@ -266,7 +276,15 @@ interface Brushing {
  * index: each package that links charts brings its own copy of the engine. */
 export async function linkViews(scope: string, views: Record<string, LinkedView>, options: LinkOptions,
   legends: Map<string, Legend>, load: (scope: string) => Promise<ContinuityReader>) {
-  const entries = Object.entries(views)
+  // Bind the mounts before awaiting readiness. A caller can reuse its view
+  // configuration for another chart with the same counters and mark IDs.
+  // Only the contributor mappings are meant to change on refresh.
+  const attached: Record<string, LinkedView> = Object.fromEntries(Object.entries(views).map(([name, view]) => [name, {
+    chart: view.chart, legend: view.legend,
+    get members() { return view.members },
+    get records() { return view.records },
+  }]))
+  const entries = Object.entries(attached)
   if (!entries.length || entries.some(([name]) => !name)) throw TypeError("Expected named views")
   const mode = options.brush ?? "intersect"
   if (mode !== false && mode !== "intersect" && mode !== "union" && mode !== "crossfilter")
@@ -281,6 +299,7 @@ export async function linkViews(scope: string, views: Record<string, LinkedView>
   let active = true
   let paused = false
   let ticket = 0
+  let sourceEpoch = 0
   let flight: Promise<void> | undefined
   const awaited = new WeakSet<Promise<void>>()
   let remap = false
@@ -452,7 +471,7 @@ export async function linkViews(scope: string, views: Record<string, LinkedView>
     // Wait for the first complete index. Never publish a choice from just
     // one remounted view or replace original IDs with a new group's members.
     if (resume) {
-      for (const [view] of resume.brushed) if (!views[view].chart.brush) throw Error("Cannot restore brush for " + view)
+      for (const [view] of resume.brushed) if (!attached[view].chart.brush) throw Error("Cannot restore brush for " + view)
       if (resume.pin?.source.legend && !legends.has(resume.pin.source.view))
         throw Error("Cannot restore legend for " + resume.pin.source.view)
       for (const view of resume.locks.keys()) {
@@ -467,7 +486,7 @@ export async function linkViews(scope: string, views: Record<string, LinkedView>
       }
       const saved = resume.brushed
       resume = undefined
-      for (const [view, extents] of saved) views[view].chart.brush!(extents)
+      for (const [view, extents] of saved) attached[view].chart.brush!(extents)
     }
     if (pin && !original) {
       if (targets.get(pin.view)?.stamp === pinVersion) original = capture(pin)
@@ -563,6 +582,56 @@ export async function linkViews(scope: string, views: Record<string, LinkedView>
     }
     return null
   }
+  function published() {
+    return active && !paused && !!project && entries.every(([view]) => targets.get(view)?.stamp === versions.get(view)!())
+  }
+
+  function reading(): LinkedReading | null {
+    if (!published()) return null
+    const run = ticket
+    const epoch = sourceEpoch
+    // The hosts have independent revision counters. A scatter selection can
+    // advance the source revision without invalidating its cached mark index.
+    const sources = new Map(entries.map(([view, { chart }]) => {
+      const { generation, sourceRevision } = chart.state()
+      return [view, { chart, generation, sourceRevision }]
+    }))
+    let retired = false
+    function isCurrent() {
+      if (retired || run !== ticket || epoch !== sourceEpoch || !published()) return false
+      for (const { chart, generation, sourceRevision } of sources.values()) {
+        const state = chart.state()
+        if (state.generation !== generation || state.sourceRevision !== sourceRevision) return false
+      }
+      return true
+    }
+    return Object.freeze({
+      scope, isCurrent,
+      members(view: string, id: Id) {
+        return isCurrent() ? targets.get(view)?.records.get(id) : undefined
+      },
+      async page(view: string, offset: number, limit: number) {
+        const source = sources.get(view)
+        if (!source) throw TypeError("Unknown linked view " + view)
+        if (!isCurrent()) return null
+        const { chart, generation, sourceRevision } = source
+        let page
+        try { page = await chart.semanticScene(offset, limit) }
+        catch (error) {
+          if (!isCurrent()) return null
+          throw error
+        }
+        if (!isCurrent()) return null
+        if (page.sourceRevision !== sourceRevision ||
+          (page.sourceGeneration !== undefined && page.sourceGeneration !== generation) ||
+          (page.evidence.presentation && page.evidence.presentation.presentedRevision !== sourceRevision)) {
+          retired = true
+          return null
+        }
+        return page.sourceGeneration === undefined ? { ...page, sourceGeneration: generation } : page
+      },
+    })
+  }
   function dispose() {
     if (!active) return
     active = false
@@ -577,7 +646,7 @@ export async function linkViews(scope: string, views: Record<string, LinkedView>
   }
   try {
     for (const [view, { chart }] of entries) {
-      const legend = connectLegend(views[view], stops)
+      const legend = connectLegend(attached[view], stops)
       if (legend) {
         legends.set(view, legend)
         stops.push(legend.controls.subscribe(() => {
@@ -607,6 +676,7 @@ export async function linkViews(scope: string, views: Record<string, LinkedView>
       })
       if (unwatch) stops.push(unwatch)
       stops.push(chart.subscribe(state => {
+        if (state.generation !== last.generation || state.sourceRevision !== last.sourceRevision) ++sourceEpoch
         const changed = version !== stamp()
         const cursor = key(state.hovered ?? state.focused)
         const chosen = key(state.selected)
@@ -636,10 +706,10 @@ export async function linkViews(scope: string, views: Record<string, LinkedView>
     throw error
   }
   return {
-    refresh, dispose,
+    refresh, dispose, reading,
     /** Save only committed choices, even when a preview or lock masks the pin. */
     checkpoint(): LinkCheckpoint {
-      if (!active || !project || paused || entries.some(([view]) => targets.get(view)?.stamp !== versions.get(view)!()))
+      if (!published())
         throw Error("Wait for the linked views to refresh before saving a checkpoint")
       const locks = []
       for (const [view, { controls }] of legends)

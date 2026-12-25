@@ -40,6 +40,33 @@ Here `chart` is the mounted owner. The three `show…` functions belong to the a
 
 The application assigns `sourceId` to an owner or immutable dataset. Keep that binding stable and give different charts distinct IDs. Use `expectedRevision` when following up on a particular commit. Some feeds restart their revision counter when the whole source is replaced. To restrict a follow-up to the original source, also send `expectedGeneration` with the value of `source.generation` from the previous answer. A request that names a generation the chart has left is `stale-source`. A standalone native request has a null revision. Keep its original input or bind it to an immutable application version. Source labels and revision numbers alone do not authenticate an external document.
 
+### Read a linked dashboard
+
+Use the view names passed to [`linkCharts`](interaction.md#cross-highlighting-by-source-record). The regional dashboard asks about the two bars and reads the orders behind them. A view name becomes the answer's source ID within the group's scope.
+
+```js
+import { observeLinkedAnswers } from "@semiotic-experiment/communication"
+
+const result = await observeLinkedAnswers(links, {
+  regions: { kind: "compare", left: "North", right: "South", column: 1 },
+  orders: { kind: "table" }
+}, { pageSize: 64, maxRows: 2048 })
+
+if (result.status === "answered" && result.isCurrent()) {
+  const { regions, orders } = result.answers
+  const north = new Set(result.members("regions", "North"))
+  showComparison(regions.comparison, orders.table.rows.filter(row => north.has(row.id)))
+}
+```
+
+Each chart keeps its own generation and revision. The reader checks every requested page against that chart's displayed source and watches the entire group, including views omitted from the question. If a view changes during the read, or a paused chart supplies rows ahead of its drawing, the result is `stale-source`. A missing witness, nonnumeric comparison or exhausted budget withholds all answers and identifies the failing view. Invalid questions and unknown view names throw. An `AbortSignal` in `signal` cancels observation between page reads.
+
+The row budget applies to each view. A linked `table` must fit in full, even when it spans several pages. Use `observeChartAnswer` for a single page. A brush that only washes out marks leaves them in the table. Apply the filter to the source rows to ask about a subset.
+
+Check `isCurrent()` immediately before presenting a result after further asynchronous work. The methods refer to the live mounts. For a saved report keep the scope, ledger edition, filters and individual answer data. [Recheck the citations](#ask-a-chart) against fresh evidence on reopen. A remount can reuse both counters.
+
+The [regional example](../../../docs/src/v4/regionalEvidence.js) checks the signed bar inputs, daily sums, plotted orders, occupied cells and the orders behind each median and outlier. A zero-dollar gift counts. An order awaiting an amount appears separately. The application coordinates writes across the five charts and owns the ledger revision.
+
 ### Which observations make up this bar?
 
 A lookup on a [traced bar](static-chart.md#publishing-bar-contributors) gives the reduction, unit, number of contributors and ledger revision. The answer table includes `row.details.barTrace.inputs` in reduction order. For a measured mean the divisor is the input count. [Grouped and stacked bars](chart-solvers.md#publishing-grouped-and-stacked-bars) identify the category and series. A filled zero has no inputs. A normalized lookup reports the raw reading and the category's total magnitude. On a partial page the reader checks that magnitude against the visible cells. It can verify the full sum only when it sees the whole matrix. The chart's own revision still governs whether an answer can be applied.

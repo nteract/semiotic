@@ -15,6 +15,7 @@ import { brushOverlay } from "../dist/core/brush-surface.js"
 import { chartBrushes } from "../dist/core/brush.js"
 import { chartObservations } from "../dist/core/observations.js"
 import { createTooltip } from "../dist/core/tooltip.js"
+import { linkViews } from "../dist/core/link-charts.js"
 
 const { JSDOM } = createRequire(import.meta.url)("jsdom")
 test("an axis-aligned line or point can have zero area and still be covered", () => {
@@ -32,6 +33,92 @@ function page() {
   const { window } = new JSDOM("<!doctype html><body><button id=outside>Outside</button><div id=plot></div></body>")
   return { window, doc: window.document, plot: window.document.getElementById("plot") }
 }
+
+test("reusing a view configuration cannot swap out a linked chart behind the index", async () => {
+  const { plot } = page()
+  function mount(value) {
+    const rows = [{ id: "A", cells: [1, value], shape: { kind: "point", x: 5, y: 5, radius: 1 } }]
+    const evidence = { width: 100, height: 80, plot: {} }
+    return {
+      state: () => ({ sourceRevision: 1, generation: 0, selected: null, hovered: null, focused: null }),
+      subscribe: () => () => {},
+      highlightSurface: () => ({ element: plot, readMarks: () => ({ rows, evidence }) }),
+      semanticScene: () => ({ sourceRevision: 1, evidence, table: { rows } }),
+    }
+  }
+  const spec = { chart: mount(5), members: row => ["sale-" + row.cells[1]] }
+  const pending = linkViews("sales", { daily: spec }, {}, new Map(), async () => ({ publish: () => ({}), dispose() {} }))
+  spec.chart = mount(11)
+  const links = await pending
+  try {
+    spec.chart = mount(27)
+    const first = links.reading()
+    assert.deepEqual((await first.page("daily", 0, 1)).table.rows[0].cells, [1, 5])
+    assert.deepEqual(first.members("daily", "A"), ["sale-5"])
+    spec.members = row => [row.cells[1]]
+    spec.records = id => ["order-" + id]
+    await links.refresh()
+    const next = links.reading()
+    assert.equal(first.isCurrent(), false)
+    assert.deepEqual((await next.page("daily", 0, 1)).table.rows[0].cells, [1, 5])
+    assert.deepEqual(next.members("daily", "A"), ["order-5"])
+  } finally { links.dispose() }
+})
+
+test("a linked reading follows one publication across independently numbered, delayed views", async () => {
+  const { plot } = page()
+  const rows = [{ id: "one", shape: { kind: "point", x: 5, y: 5, radius: 1 } }]
+  const evidence = { width: 100, height: 80, plot: {} }
+  function view(sourceRevision) {
+    let state = { sourceRevision, generation: 1, selected: null, hovered: null, focused: null }
+    let notify
+    return { members: "id", chart: {
+      state: () => state,
+      subscribe(listener) { notify = listener; return () => { notify = undefined } },
+      change(patch) { state = { ...state, ...patch }; notify?.(state) },
+      highlightSurface: () => ({ element: plot, markRevision: () => 1, readMarks: () => ({ rows, evidence }) }),
+      semanticScene: () => ({ sourceRevision: state.sourceRevision, evidence }),
+    } }
+  }
+  const a = view(7), b = view(19)
+  const links = await linkViews("sales", { a, b }, {}, new Map(), async () => ({ publish: () => ({}), dispose() {} }))
+  try {
+    const before = links.reading()
+    assert.equal((await before.page("a", 0, 1)).sourceGeneration, 1)
+    assert.equal((await before.page("b", 0, 1)).sourceRevision, 19)
+    await assert.rejects(before.page("constructor", 0, 1), /Unknown linked view/)
+    b.chart.change({ presentationRevision: 2 })
+    assert.equal(before.isCurrent(), true)
+    const pending = before.page("a", 0, 1)
+    // The sibling's cached marks stay unchanged, even across a return to 19.
+    b.chart.change({ sourceRevision: 20 })
+    b.chart.change({ sourceRevision: 19 })
+    assert.equal(await pending, null)
+    assert.equal(before.members("b", "one"), undefined)
+    assert.deepEqual(links.reading().members("b", "one"), ["one"])
+    const old = links.reading()
+    b.chart.change({ generation: 2 })
+    assert.equal(links.reading(), null)
+    await links.refresh()
+    assert.equal(old.isCurrent(), false)
+    for (const patch of [
+      { sourceGeneration: 3 }, { sourceRevision: 20 },
+      { evidence: { presentation: { presentedRevision: 18 } } },
+    ]) {
+      b.chart.semanticScene = () => ({ sourceRevision: 19, evidence, ...patch })
+      const reading = links.reading()
+      assert.equal(await reading.page("b", 0, 1), null)
+      assert.equal(await reading.page("a", 0, 1), null)
+      assert.equal(reading.isCurrent(), false)
+    }
+    b.chart.semanticScene = async () => { throw Error("Lost worker") }
+    await assert.rejects(links.reading().page("b", 0, 1), /Lost worker/)
+    const retired = links.reading().page("b", 0, 1)
+    links.suspend()
+    assert.equal(links.reading(), null)
+    assert.equal(await retired, null)
+  } finally { links.dispose() }
+})
 test("legend locks follow names through reorder, release independently and survive a preview", () => {
   const { doc, plot, window } = page()
   const legend = seriesLegend(plot, "Visits", () => {})

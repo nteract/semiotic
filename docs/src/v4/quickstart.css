@@ -214,6 +214,71 @@
 .v4-lead strong {
   font-size: 1.25rem;
 }
+.v4-totals-evidence {
+  container-type: inline-size;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+.v4-totals-evidence summary {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.v4-totals-evidence table {
+  width: 100%;
+  margin-top: 0.8rem;
+  border-collapse: collapse;
+}
+.v4-totals-evidence caption {
+  font-weight: 700;
+  text-align: left;
+}
+.v4-totals-evidence :is(th, td) {
+  padding: 0.3rem;
+  border-bottom: 1px solid var(--border, #d0d7d6);
+  text-align: left;
+}
+.v4-totals-evidence :is(th, td):last-child {
+  width: 4rem;
+  white-space: nowrap;
+  text-align: right;
+}
+.v4-totals-evidence th:first-child {
+  width: 3rem;
+}
+.v4-totals-evidence th span {
+  display: none;
+}
+.v4-totals-evidence td span {
+  display: inline-block;
+}
+@container (max-width: 15rem) {
+  .v4-totals-evidence thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .v4-totals-evidence tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    border-bottom: 1px solid var(--border, #d0d7d6);
+    padding-block: 0.35rem;
+  }
+  .v4-totals-evidence tbody tr > :is(th, td) {
+    padding: 0;
+    width: auto;
+    border: 0;
+  }
+  .v4-totals-evidence th span {
+    display: inline;
+  }
+  .v4-totals-evidence td:nth-child(2) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+}
 .v4-region-legend [role="toolbar"] button {
   text-underline-offset: 0.2em;
 }

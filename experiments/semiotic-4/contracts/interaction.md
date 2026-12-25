@@ -271,6 +271,22 @@ Disjoint marks keep their usual appearance. Each match compares directly with th
 
 The [packed browser checks](../scripts/check-cross-highlights.mjs) link every mounted chart type in both directions. Headless layouts have no interactive surface. The overlay follows committed geometry and does not interpolate intermediate animation frames.
 
+### Reading several views together
+
+Each link stays attached to the charts and legends supplied when it was created. Calling `refresh()` rereads the contributor mappings. To switch mounts, create a new link or [replace the dashboard](#replacing-a-linked-dashboard).
+
+Call `links.reading()` after the group has refreshed. It returns `null` during suspension, refresh or disposal. Otherwise it gives the current `scope` and three methods.
+
+| Method | Result |
+| --- | --- |
+| `await reading.page(view, offset, limit)` | A semantic page from that view's displayed generation and revision, or `null` if the group changed or the supplied rows are ahead of the drawing |
+| `reading.members(view, markId)` | Distinct typed source IDs from the highlight index, or `undefined` for an unindexed mark or expired reading |
+| `reading.isCurrent()` | Whether all the displayed sources and their shared index are still current |
+
+Hover, focus, style and legend previews can reuse a reading. A new publication, source revision, generation or geometry retires it. A successful dashboard replacement retires the old reading even if every chart reuses its counters. A failed staged replacement leaves the visible group available.
+
+Use [`observeLinkedAnswers`](chart-communication.md#read-a-linked-dashboard) for questions and citations. The group checks the views on screen. To apply a single business revision across views, suspend before the first write and refresh after the last successful write. Use [dashboard replacement](#replacing-a-linked-dashboard) when a failed update must preserve the old display.
+
 ### Linked brushes
 
 `linkCharts` joins the brushes of its views as it joins their highlights. A view joins when its request put a [brush](#brushing-a-chart) on an axis. Each view keeps the marks whose records the brushes leave in and washes out the rest.

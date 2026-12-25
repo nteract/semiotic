@@ -23,6 +23,6 @@ export { observeSemanticPages } from "@semiotic-experiment/host-core/core/semant
 export { motionPaths } from "./motion-annotations.js"
 export { mountMotionAnnotations } from "./motion-layer.js"
 export { createLinkedDashboard, type LinkedDashboardOptions } from "./linked-dashboard.js"
-export { linkCharts, type LinkedChart, type LinkedView, type LinkedLegend, type LinkOptions, type LinkCheckpoint, type LinkOrigin, type CrossHighlight, type LinkState, type LinkBrush } from "./link-charts.js"
+export { linkCharts, type LinkedChart, type LinkedView, type LinkedLegend, type LinkedReading, type LinkOptions, type LinkCheckpoint, type LinkOrigin, type CrossHighlight, type LinkState, type LinkBrush } from "./link-charts.js"
 export type { LinkMatch, LinkRelation, LinkStyles, LinkStyle } from "@semiotic-experiment/host-core/core/highlight-layer.js"
 export type { LinkRow } from "@semiotic-experiment/host-core/core/keyed-table.js"

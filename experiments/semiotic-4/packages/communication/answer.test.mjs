@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { answerChart, annotateChartAnswer, observeChartAnswer, resolveAnswerAnnotation, verifyChartAnswer } from "./answer.mjs"
+import { answerChart, annotateChartAnswer, observeChartAnswer, observeLinkedAnswers, resolveAnswerAnnotation, verifyChartAnswer } from "./answer.mjs"
 
 const data = [
   { id: "1", cells: ["early", 2] },
@@ -278,6 +278,65 @@ test("reading paged answers checks source epochs, contiguity, budget and cancell
   const controller = new AbortController()
   controller.abort()
   await assert.rejects(observeChartAnswer(owner, query, { signal: controller.signal }), { name: "AbortError" })
+})
+
+test("a same-generation update while awaiting the final page withholds the answer and its callouts", async () => {
+  for (const question of [{ kind: "lookup", id: "1" }, { kind: "extreme", column: 1, operation: "max" }]) {
+    let sourceRevision = 2
+    const result = await annotateChartAnswer({
+      state: () => ({ generation: 7, sourceRevision }),
+      semanticScene(offset, limit) {
+        const page = scene(offset, limit)
+        if (question.kind === "lookup" || page.table.nextOffset === null) queueMicrotask(() => sourceRevision++)
+        return page
+      },
+      setAnswerAnnotations() { assert.fail("Presented a superseded callout") }
+    }, request(question), { pageSize: 1 })
+    assert.equal(result.applied, false)
+    assert.equal(result.answer.status, "stale-source")
+    assert.deepEqual(result.answer.citations, [])
+  }
+})
+
+test("linked questions use independent sources and complete tables, or withhold every answer", async () => {
+  const questions = { first: { kind: "lookup", id: 1 }, second: { kind: "table" } }
+  const reads = []
+  let current = true
+  const reading = {
+    scope: "arrivals", isCurrent: () => current, members: (_, id) => [id],
+    async page(view, offset, limit) {
+      reads.push([view, offset])
+      const rev = view === "first" ? 6 : 4
+      return { ...scene(offset, limit, data, rev), sourceGeneration: rev + 1 }
+    }
+  }
+  const links = { reading: () => reading }
+  const pending = observeLinkedAnswers(links, questions, { pageSize: 1 })
+  questions.second.kind = "overview"
+  const result = await pending
+  assert.equal(result.status, "answered")
+  assert.equal(result.scope, "arrivals")
+  assert.equal(result.answers.first.source.generation, 7)
+  assert.equal(result.answers.first.citations[0].id, 1)
+  assert.equal(result.answers.second.source.revision, 4)
+  assert.deepEqual(result.answers.second.table.rows.map(r => r.id), ["1", 1, "missing", "tie"])
+  assert.deepEqual(reads, [["first", 0], ["first", 1], ["second", 0], ["second", 1], ["second", 2], ["second", 3]])
+  assert.equal((await observeChartAnswer({ semanticScene: scene }, request({ kind: "table" }), { pageSize: 1 })).table.rows.length, 1)
+  questions.second.kind = "table"
+  assert.deepEqual(await observeLinkedAnswers(links, questions, { maxRows: 3 }), { status: "incomplete", view: "second" })
+  const absent = { ...questions, second: { kind: "lookup", id: "absent" } }
+  assert.deepEqual(await observeLinkedAnswers(links, absent), { status: "not-found", view: "second" })
+  assert.deepEqual(await observeLinkedAnswers({ reading: () => null }, questions), { status: "stale-source" })
+  await assert.rejects(observeLinkedAnswers(links, {}), /questions/)
+  await assert.rejects(observeLinkedAnswers(links, { ...questions, second: { kind: "invented" } }), /question/)
+  const controller = new AbortController()
+  const aborted = observeLinkedAnswers(links, questions, { signal: controller.signal })
+  controller.abort()
+  await assert.rejects(aborted, { name: "AbortError" })
+  const retired = observeLinkedAnswers(links, questions)
+  current = false
+  assert.deepEqual(await retired, { status: "stale-source" })
+  assert.equal(result.isCurrent(), false)
 })
 
 test("reject malformed and contradictory evidence without issuing an answer", async () => {

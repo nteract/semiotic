@@ -3,6 +3,7 @@ import { buildPredicate } from "../../../src/components/store/SelectionStore"
 import { createLinkedSelection } from "../../../experiments/semiotic-4/packages/stream-primitives/linked.mjs"
 import { deliveryComparison } from "./deliveryComparison.js"
 import { regionalOrders, regionalReadings, report } from "./regionalOrders.js"
+import { reconcileOrders } from "./regionalEvidence.js"
 
 function v3Filter(min, max, region, resolution = "intersect", client) {
   const clauses = new Map()
@@ -132,6 +133,53 @@ it("replays the v3 intersection and reconciles the same signed orders in every d
         }
       }
     }
+  }
+})
+
+it("withholds the lead when any of the five displayed readings disagrees with the signed ledger", () => {
+  const links = createLinkedSelection("regions")
+  links.update({ clauses: { dates: { day: { min: 3, max: 3 } } } })
+  const view = report(true, links.state(), 5, true)
+  const { members, line } = regionalReadings(view.barRows, view.points)
+  const cell = (markId, sourceIds, lower, upper) => ({ markId, sourceIds, count: sourceIds.length,
+    dimensions: [{ lower: 3, upper: 4 }, { lower, upper }] })
+  view.bins = { revision: 17, groups: [cell("small", ["Refund", "Retail"], 1, 3), cell("large", ["Delivery"], 5, null)] }
+  const table = rows => ({ table: { rows }, coverage: { totalRows: rows.length } })
+  const answers = {
+    Regions: table(view.barRows.map(({ id, value, barTrace }, rowIndex) => ({
+      id, rowIndex, cells: [id, value], plotted: true, details: { barTrace },
+    }))),
+    Orders: { ...table(view.points.map(({ id, items, day, region, magnitude }) => ({
+      id, cells: [day, items], plotted: magnitude !== null, details: { category: region, size: magnitude },
+    }))), evidence: { drawnRowCount: 3 } },
+    Days: table(line.rows.map(({ id, series, x, y }) => ({ id, plotted: true, cells: [x, y], details: { category: series } }))),
+    Cells: { ...table(view.bins.groups.map(({ markId, count }) => ({ id: markId, cells: ["", count] }))), source: { revision: 17 } },
+    Boxes: table(view.boxes.trace.groups.map(({ median }) => ({ id: median.markId, cells: ["", median.value] }))),
+  }
+  const ids = {
+    Regions: id => view.trace.groups.find(group => group.markId === id).sourceIds,
+    Days: id => members.get(id),
+    Orders: id => id === "Pending" ? undefined : [id],
+    Cells: id => view.bins.groups.find(group => group.markId === id).sourceIds,
+    Boxes: id => view.boxes.trace.groups.find(group => group.median.markId === id).median.sourceIds,
+  }
+  const read = (answers, index = ids) => reconcileOrders(view, { answers, members: (name, id) => index[name](id) })
+  const current = read(answers)
+  expect(current.omitted).toEqual(["Pending"])
+  expect(current.groups.find(group => group.category === "South").days).toEqual([
+    { day: 3, value: 13, inputs: [{ sourceId: "Refund", value: -7 }, { sourceId: "Retail", value: 20 }] },
+  ])
+  for (const [source, corrupt] of [
+    ["Orders", a => { a.Orders.table.rows.find(row => row.id === "Refund").details.size = 5 }],
+    ["Days", a => { a.Days.table.rows[0].cells[1]++ }],
+    ["Regions", a => { a.Regions.table.rows[0].details.barTrace.revision-- }],
+    ["Boxes", a => { a.Boxes.table.rows[0].cells[1]++ }],
+    ["Cells", a => { a.Cells.source.revision-- }],
+  ]) {
+    const stale = structuredClone(answers)
+    corrupt(stale)
+    expect(() => read(stale)).toThrow(source)
+    expect(() => read(answers, { ...ids, [source]: () => ["unrelated"] })).toThrow(source)
   }
 })
 

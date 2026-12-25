@@ -17,8 +17,80 @@ export async function checkLinkedRecovery(page, { nodes, edges, plot }) {
     console.log("Four-view dashboard replacement peak", peak)
   }, snapshot, subsequent)
   await page.evaluate(restoreTypedIds)
+  await page.evaluate(readAcrossReplacement)
   await page.evaluate(restoreDismissedMarks)
   await checkLinkedBrushRecovery(page)
+}
+
+// The charts in a replacement can reuse every local counter and mark ID.
+// Only the published group may still answer, including after a failed swap.
+async function readAcrossReplacement() {
+  const { mountChart } = await import("@semiotic-experiment/static-host")
+  const { createLinkedDashboard } = await import("@semiotic-experiment/chart-feeds/linked")
+  const { observeLinkedAnswers, verifyChartAnswer } = await import("@semiotic-experiment/communication")
+  const host = document.body.appendChild(document.createElement("div"))
+  const dashboard = createLinkedDashboard(host)
+  const check = (ok, message) => { if (!ok) throw Error(message) }
+  let config
+  const show = (amount, resume) => dashboard.replace("orders", (root, keep) => {
+    const mount = request => keep(mountChart(root, { version: 4, plot: { width: 300, height: 160 }, ...request },
+      { renderer: "svg", animation: false }))
+    config = {
+      totals: { chart: mount({ chart: "bar", rows: [
+        { id: "A", category: "A", value: amount }, { id: "B", category: "B", value: 7 }
+      ] }), members: row => row.id === "A" ? [1, "1"] : ["other"] },
+      days: { chart: mount({ chart: "line", rows: [
+        { id: "first", x: 1, y: 3 }, { id: "last", x: 2, y: amount - 3 }
+      ] }), members: row => row.id === "first" ? [1] : ["1"] },
+    }
+    return config
+  }, { resume })
+  const query = {
+    totals: { kind: "compare", left: "A", right: "B", column: 1 },
+    days: { kind: "lookup", id: "last" },
+  }
+  const read = group => observeLinkedAnswers(group.links, query, { pageSize: 1 })
+  try {
+    // Reuse the view object while the link awaits chart readiness. Both the
+    // readings and the keyboard focus map must keep the registered mount.
+    const mounting = show(5)
+    await Promise.resolve()
+    const totals = config.totals.chart
+    config.totals.chart = config.days.chart
+    const original = await mounting
+    const first = await read(original)
+    check(first.status === "answered" && first.answers.totals.comparison.difference === -2, "Missing first comparison")
+    const ids = first.members("totals", "A")
+    check(Object.isFrozen(ids) && ids[0] === 1 && ids[1] === "1", "Lost typed contributors")
+    totals.highlightSurface().tableFocus.restore("A")
+    original.links.pin({ view: "days", id: "last" })
+    const saved = original.links.checkpoint()
+    let refused = false
+    try { await show(11, { ...saved, scope: "unrelated" }) } catch (e) { refused = /scope/.test(e.message) }
+    check(refused && first.isCurrent(), "A rejected replacement retired the visible evidence")
+    const next = await show(11, saved)
+    check(!first.isCurrent() && !first.members("totals", "A"), "Replacement revived previous evidence")
+    check(next.views.totals.chart.highlightSurface().tableFocus.read(document.activeElement) === "A", "Lost focus on total")
+    const current = await read(next)
+    check(current.status === "answered" && current.answers.totals.comparison.difference === 4 &&
+      current.answers.days.citations[0].cells[1] === 8, "Correction did not reach both citations")
+    const stamp = answer => JSON.stringify(answer.answers.days.source)
+    check(stamp(first) === stamp(current), "Test needs repeated generation and revision")
+    const reading = next.links.reading()
+    const pages = await Promise.all([0, 1].map(offset => reading.page("days", offset, 1)))
+    check(verifyChartAnswer(current.answers.days, pages, "days") &&
+      !verifyChartAnswer(first.answers.days, pages, "days"), "Mismatched citations survived replay")
+    const pending = read(next)
+    next.links.suspend()
+    await next.links.refresh()
+    check((await pending).status === "stale-source" && !current.isCurrent(), "Read crossed suspension")
+    const last = await read(next)
+    dashboard.dispose()
+    check(last.status === "answered" && !last.isCurrent() && !next.links.reading(), "Disposed dashboard still current")
+  } finally {
+    dashboard.dispose()
+    host.remove()
+  }
 }
 
 export async function checkLinkedBrushRecovery(page) {
