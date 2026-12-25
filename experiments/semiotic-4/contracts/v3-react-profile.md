@@ -99,6 +99,33 @@ If a load fails, a chart refuses rows or the readings disagree, the app closes a
 
 The [browser check](../scripts/check-upgrade-dashboard.mjs) delays each engine until a sibling mounts, sends invalid WASM, refuses duplicate IDs and tries well-formed rows with the wrong date, region or zero-dollar contributor. It checks the tables, keyboard retry, real tooltips, cross-highlights and the downloaded SVG. Set `UPGRADE_BROWSER=firefox` or `UPGRADE_BROWSER=webkit` to run the staged upgrade in another installed Playwright browser. The default is Chromium.
 
+### Dashboard defaults and errors
+
+These are the compatibility commitments for the three-chart pilot. Keep the visible report usable even when the interactive upgrade fails.
+
+| Choice | Behavior to preserve |
+| --- | --- |
+| Browser drawing | Omit the renderer for Canvas on line, bar and scatter. The two upgrade clients explicitly choose SVG and turn animation off. Keep UTC and USD explicit. |
+| Input | A missing amount contributes no order. Zero contributes its identity. Reject formatter callbacks in the converter. Name a repeated category's aggregate explicitly. Contributor publication defaults to off. |
+| Correction | Preserve a selected order by ID and a selected region by name through the reorder. Replace the download and all three readings together. |
+| Refusal or stale data | Keep the last complete images, tables and SVG. Offer a keyboard retry, discard partial views and clear selections on retry. No automatic correction on retry. |
+
+The [packed comparison](../scripts/check-dashboard-rendering.mjs) renders both ledger states with 440 and 230 pixel plots in light and dark themes. With the two native debug binaries and Sharp installed, run `node scripts/check-dashboard-rendering.mjs target/regional-upgrade`. It compares all semantic rows, including shapes and trace inputs, checks mark centers against the native SVG rasterized by the MCP image path, tests label bounds and ink including the lead, and hovers and dismisses a reading in each view. Each of Chromium, Firefox and WebKit passed 48 comparisons locally. These samples cannot establish identical glyphs, clipping at arbitrary widths or parity in every framework.
+
+### Memory during replacement
+
+Run `node scripts/measure-dashboard-memory.mjs target/regional-upgrade target/dashboard-memory.json` on macOS or Linux with Chromium. The runtime workflow saves the samples in `semiotic-4-dashboard-memory`. At 1× pixel density each complete report has three 640 × 280 plots, 10,000 orders, 365 daily totals and 12 traced regional sums. Each of six replacements mounts a second complete report, verifies a current linked reading and then retires the old one. Chromium collects garbage before live and disposed samples. Staging samples include uncollected allocations.
+
+Three fresh runs on an M3 Pro with Chromium 156.0.8078.4 gave these ranges in MiB. The resident column sums browser process RSS, which double counts shared pages. The other columns overlap with it. Do not add them.
+
+| Sample | Resident | JS heap used | WASM linear memories | Canvas RGBA estimate |
+| --- | ---: | ---: | ---: | ---: |
+| Before mounting | 295.48–296.11 | 0.87 | 0 | 0 |
+| Largest sample for each measure | 438.38–438.59 | 22.36–22.55 | 31.19 | 4.90 |
+| After disposal | 397.64–398.77 | 2.14 | 31.19 | 0 |
+
+The two engines keep their grown memories for reuse. The check allows 36 MiB of linear memory and 6 MiB of Canvas RGBA pixels across both reports, with room above those measured allocations. Disposal must return the DOM listener count to baseline and leave no chart canvases. Process and heap samples are diagnostic. This misses spikes between samples, GPU allocations and device-specific pressure. Measure on the target phone before choosing a device budget.
+
 ### Running the upgrade
 
 To replay an existing build, extract `semiotic-4-regional-upgrade` from the runtime workflow into `target/regional-upgrade` in the experiment. With Playwright and the browser installed, run the following from the experiment. The check serves the archive locally and exercises both `/` and `/plain/` without rebuilding them.
@@ -124,6 +151,10 @@ npx --no-install vite preview --outDir target/regional-upgrade --host 127.0.0.1 
 Open [React](http://127.0.0.1:4176/) or [plain JavaScript](http://127.0.0.1:4176/plain/). At 360 CSS pixels wide, select Refund in the orders table with Enter, select South in the regional chart and choose **Correct refund**. The selected point moves from March 2 at −5 to March 3 at −7. March 2 rises from USD 58 to USD 63. March 3 falls from USD 60 to USD 53. South stays selected as it drops from first to second. North leads USD 155 to USD 147. Save the SVG and undo the correction. The download retains the eight-dollar lead and a single refund of −7 in South. Only enable contributor publication for data you can share.
 
 ## Compatibility across releases
+
+For a private two-build rehearsal, append `--from` and the older React, migrate, static and scatter archives in the same order as `--packages`, before `--out`. Keep each set beside its own core archive. Use trusted archives. The check installs the older set first alongside v3, runs the converter, then upgrades in place. It compares lockfile integrity, installed package bytes and the single shared core with the selected builds, including after the clean install. It exercises the current dashboard on the destination packages.
+
+Locally the [33c23e685 archive](https://github.com/nteract/semiotic/actions/runs/51751497317) upgraded to packages built from `b9533c076` with the same private version, `4.0.0-preview.1`. A second rehearsal used temporary destination copies with distinct preview suffixes 2 through 6 for core, static, scatter, React and migrate respectively. Both hosts required core preview 2. Both rehearsals passed in React and plain JavaScript. The different versions were test data. No package version in the repository changed.
 
 To test independent builds, pass the four tarball paths directly after `--packages` in the order shown, with the `host-core` tarball in the same folder as the hosts'. The check installs those bytes without rebuilding. Omit `--out` for tests alone. Run `npm ls --all` as well as the live tests. Optional peers can be absent after a successful installation. A separate metadata test installs deliberately incompatible peers to verify npm reports each mismatch.
 

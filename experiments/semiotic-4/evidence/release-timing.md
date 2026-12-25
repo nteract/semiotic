@@ -5,14 +5,16 @@ The [timing workflow](../../../.github/workflows/semiotic-4-timing.yml) builds t
 The question is how often the **identical-output** p99 rule would flag an unchanged solve, and how often it would catch a large slowdown. The [graduation scorecard](../graduation/README.md) skips timing decisions for byte-identical modules. These diagnostics apply the ordinary identical-output allowance to them deliberately. Neither the historical compiler transition nor the strict-gain comparison is involved.
 
 * **same** uses two instances of one module with identical requests. Each flag is a false alarm under the diagnostic comparison.
+* **sparse** repeats one real candidate solve every 49 calls per frame. The delayed calls alternate which side went first. The four trials start at indices 0, 13, 26 and 39, with the same phase for both orders on a machine. About two percent of calls pay the extra cost. This tests a change concentrated near the tail. It need not double p99, since an ordinary call plus another ordinary call can still be faster than an unusually slow base call.
 * **doubleSolve** adds the measured latency of a second real solve on the candidate side. Both calls must return identical bytes. A frame within the allowance is a missed detection. This control does not measure sensitivity to small regressions.
-* **slowdowns** multiplies the candidate's p50 and p99 from **same** by 1.1 to 2 and counts how many frames would then cross the allowance. Slowing every call by one factor scales both ranks by it, so this needs no extra runs. It covers uniform slowdowns only. A change that slows a few calls needs its own control.
+* **slowdowns** multiplies the candidate's p50 and p99 from **same** by 1.1 to 2 and counts how many frames would then cross the allowance. Slowing every call by one factor scales both ranks by it, so this needs no extra runs. It covers uniform slowdowns only.
 
 ## Reading the artifact
 
 Download `semiotic-4-timing-controls` from a completed run and open `timing-report.json`. The workflow summary reports both denominators. Four trials with two side orders give each control 992 frame comparisons in eight runs. One frame exceeding the allowance flags the entire run. An incomplete or mismatched comparison fails the reporting step. A noisy measurement remains in the results.
 
 * `pairs` contains every trial, including the checkout, module hashes, runner, order and nearest-rank p50 and p99 in nanoseconds. Sampling follows the scorecard. Time covers the WASM solve and excludes startup, buffer transfers and output validation.
+* New runs record `repeated` for each frame. The summary checks the actual count of timed extra solves against the schedule. `medianFlags` applies each frame's allowance to the measured p50 for comparison with the p99 flags. Sparse runs between the other controls, whose order alternates by trial. The historical rounds below predate this control.
 * `rows` groups outcomes by fixture and snapshot. Each of 18 solver families, 12 author controls and 32 headless charts supplies two frames. Two more DAG refinement frames are recorded with `gated: false` and excluded from both denominators.
 * `sides` splits the unchanged flags by which side went first, over the same machines.
 * `matched` pairs the two orders of the same fixture and snapshot on the same machine, separately for each control. Four trials give 496 gated pairs. Each pair counts once under neither order, base first only, candidate first only or both orders. `trialsWithRepeat` counts machines with at least one frame flagged in both orders. Two runs can each raise an alarm on entirely different frames. A repeat is a diagnostic observation and has no effect on graduation.
@@ -66,7 +68,19 @@ In the first five completed rounds of the new schedule, **122 of 4,960 unchanged
 
 The [paired measurements](release-ci-2026-12-25.json) share the four module hashes, frame inputs, outputs and sampling settings. The archive records each workflow’s tested checkout and report digest. Each frame’s `timings` follows `runs` in order, with values in `columns` order. Group by workflow, trial, fixture and snapshot before comparing sides. Each report was recomputed from its included pairs. Rebuilding the fifth report from the four separate trial uploads also matched the combined artifact byte for byte.
 
-The one-sided counts split 60 to 50, with different orders leading in different rounds. On the same data a p50 comparison would flag 2 of 4,960 unchanged frames. Scaling every candidate call to 1.5× gives 4,958 detections at p50 and 4,736 at p99. A median can miss a slowdown confined to the tail. Measure that case before proposing a different rule. These controls leave graduation unchanged.
+The one-sided counts split 60 to 50, with different orders leading in different rounds. On the same data a p50 comparison would flag 2 of 4,960 unchanged frames. Scaling every candidate call to 1.5× gives 4,958 detections at p50 and 4,736 at p99.
+
+## Occasional extra work · 25 December 2026
+
+[Run 51829507604](https://github.com/nteract/semiotic/actions/runs/51829507604) added a second real solve to roughly one call in 49. The [paired measurements](release-ci-2026-12-25-sparse.json) use the same ordering as the preceding archive. The last column counts timed repeats for that frame and run. Rebuilding the complete report from the four runner uploads matched the combined artifact byte for byte.
+
+| Control | p50 flags / 992 | p99 flags / 992 | Runs flagged by p99 / 8 | Same frame flagged in both orders / 496 |
+| --- | ---: | ---: | ---: | ---: |
+| Unchanged | 0 | 22 | 7 | 0 |
+| One extra solve every 49 calls | 1 | 633 | 8 | 265 |
+| Two solves on every call | 992 | 992 | 8 | 496 |
+
+A median alone missed almost every occasional delay. A p99 comparison flagged 63.8% of those frames, including 176 of 192 physics comparisons and none of the 16 arc or 16 layered DAG comparisons. Requiring a repeat in both orders would have eliminated all unchanged flags here but also discarded 103 pairs with just one sparse flag. A slowdown on a single frame can therefore escape even though all eight runs with delays on every frame raised an alarm. Repeat the experiment before proposing a new policy. These controls leave graduation unchanged.
 
 ## Smaller slowdowns
 

@@ -2,13 +2,13 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { sampling } from "../graduation/scorecard.mts"
 import {
-  digest, fixtures, moduleNames, order, percentiles, sideOrders, summarize, type Pair
+  digest, fixtures, moduleNames, order, percentiles, repeatSolve, sideOrders, summarize, type Pair
 } from "../scripts/release-timing.mts"
 
 function controls(): Pair[] {
   const frames = fixtures.flatMap(({ id, family, control, input }) => [false, true].map(expanded => ({
     id, expanded, input: digest(JSON.stringify(input(expanded))), output: digest(id),
-    samples: sampling(family, control).samplesPerFrame,
+    samples: sampling(family, control).samplesPerFrame, repeated: 0,
     base: { p50: 50, p99: 100 }, candidate: { p50: 100, p99: 125 }
   })))
   return Array.from({ length: 4 }, (_, trial) => ({
@@ -16,7 +16,9 @@ function controls(): Pair[] {
     modules: Object.fromEntries(moduleNames.map(name => [name, digest(name)])),
     runner: { node: "22", platform: "test", cpu: "cpu", os: "os", arch: "test" },
     rounds: sideOrders(trial).map(candidateFirst => ({ candidateFirst,
-      same: structuredClone(frames), doubleSolve: structuredClone(frames) }))
+      same: structuredClone(frames),
+      sparse: structuredClone(frames).map(f => ({ ...f, repeated: Math.ceil((f.samples - trial * 13) / 49) })),
+      doubleSolve: structuredClone(frames).map(f => ({ ...f, repeated: f.samples })) }))
   }))
 }
 
@@ -30,6 +32,28 @@ test("nearest ranks and the first side, snapshot and control are balanced", () =
     assert.deepEqual([...sideOrders(trial)].sort(), [false, true])
     assert.equal(sideOrders(trial)[0], order(trial).candidateFirst)
   }
+})
+
+test("sparse real calls alternate side order and can move the tail without moving the median", () => {
+  for (const trial of [0, 1, 2, 3]) {
+    const indices = Array.from({ length: 490 }, (_, i) => i)
+    assert.equal(indices.filter(i => repeatSolve("same", trial, i)).length, 0)
+    assert.ok(indices.every(i => repeatSolve("doubleSolve", trial, i)))
+    const sparse = indices.filter(i => repeatSolve("sparse", trial, i))
+    assert.equal(sparse.length, 10)
+    assert.equal(sparse.filter(i => i % 2 === 0).length, 5)
+    assert.deepEqual(percentiles(indices.map(i => repeatSolve("sparse", trial, i) ? 200 : 100), 0.99),
+      { p50: 100, p99: 200 })
+  }
+  const pairs = controls()
+  for (const round of pairs.flatMap(pair => pair.rounds)) {
+    for (const frame of round.sparse) frame.candidate = { p50: 50, p99: 200 }
+  }
+  const result = summarize(pairs)
+  assert.equal(result.medianFlags.sparse, 0)
+  assert.equal(result.matched.sparse.both, 496)
+  assert.equal(result.sparse.flaggedFrames, 992)
+  assert.equal(result.same.flaggedFrames, 0)
 })
 
 test("the boundary passes, two noisy snapshots fail one run, refinement is diagnostic only", () => {
@@ -99,6 +123,8 @@ test("incomplete or incomparable controls cannot produce a report", () => {
     pair => pair.revision = "f".repeat(40),
     pair => pair.modules[moduleNames[0]] = digest("another build"),
     pair => pair.rounds[0].same.pop(),
+    pair => pair.rounds[1].sparse[0].repeated++,
+    pair => pair.rounds[0].sparse.pop(),
     pair => pair.rounds[0].doubleSolve[0] = pair.rounds[0].doubleSolve[1],
     pair => pair.rounds[0].same[0].input = digest("another input"),
     pair => pair.rounds[1].same[0].output = digest("another scene"),

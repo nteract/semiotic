@@ -20,10 +20,16 @@ if (command === "prepare" && path) {
       const totals = evidence.totals.map(row => [row.category, row.value])
       assert.deepEqual(frame.semanticScene.table.rows.map(row => row.cells), totals)
       assert.equal(frame.evidence.markCount, totals.length)
+      const [min, max] = chart.axes.x.extent
+      assert.equal(min, 0, "The ledger bars start at zero")
+      assert.ok(max > min)
+      assert.deepEqual(frame.evidence.xDomain, [min, max])
+      assert.equal(frame.evidence.plot.width, chart.plot.width)
       for (const { id, shape, cells } of frame.semanticScene.table.rows) {
         assert.equal(id, cells[0])
         assert.equal(shape.kind, "rect")
-        assert.ok(Math.abs(shape.width - chart.plot.width * cells[1] / chart.xExtent[1]) < 1e-6)
+        assert.equal(shape.x, 0)
+        assert.ok(Math.abs(shape.width - chart.plot.width * cells[1] / max) < 1e-6)
         assert.ok(frame.svg.includes('data-source-id="' + id + '"'))
       }
       assert.equal(frame.evidence.annotationCount, totals.length)
