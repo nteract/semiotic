@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { sampling } from "../graduation/scorecard.mts"
 import {
-  digest, fixtures, moduleNames, order, percentiles, repeatSolve, sideOrders, summarize, type Pair
+  confirmationReport, digest, fixtures, moduleNames, order, percentiles, repeatSolve, sideOrders, summarize, type Pair
 } from "../scripts/release-timing.mts"
 
 function controls(): Pair[] {
@@ -138,4 +138,38 @@ test("incomplete or incomparable controls cannot produce a report", () => {
     corrupt(pairs[1])
     assert.throws(() => summarize(pairs), assert.AssertionError, String(corrupt))
   }
+})
+
+test("only a hit on the delayed frame counts, and two orders still have one vote", () => {
+  const pairs = controls().map(pair => ({
+    ...pair, rounds: pair.rounds.map(round => ({ ...round,
+      isolated: round.same.filter(f => ["chart/grouped-bar", "chart/stacked-bar"].includes(f.id)).map(f =>
+        structuredClone(f.id === "chart/grouped-bar" && f.expanded
+          ? round.sparse.find(r => r.id === f.id && r.expanded)! : f)) }))
+  }))
+  const target = (trial: number, round: number) => pairs[trial].rounds[round].isolated.find(
+    f => f.id === "chart/grouped-bar" && f.expanded)!
+  target(0, 0).candidate.p99 = 126
+  target(0, 1).candidate.p99 = 126
+  pairs[1].rounds[0].isolated.find(f => f.id === "chart/grouped-bar" && !f.expanded)!.candidate.p99 = 126
+  pairs[1].rounds[0].isolated.find(f => f.id === "chart/stacked-bar" && f.expanded)!.candidate.p99 = 126
+  const first = confirmationReport(pairs)
+  assert.deepEqual(first.confirmation.isolated.find(v => v.id === "chart/grouped-bar" && v.expanded)!.flagged, [0])
+  assert.deepEqual(first.isolated.runs.map(r => r.found), [true, true, false, false, false, false, false, false])
+  assert.deepEqual(first.isolated.runs[2].unrelated, ["chart/grouped-bar/false", "chart/stacked-bar/true"])
+  target(3, 1).candidate.p99 = 126
+  pairs[3].rounds[1].isolated.reverse()
+  const { confirmation } = confirmationReport(pairs)
+  assert.deepEqual(confirmation.isolated.filter(v => v.flagged.length >= 2),
+    [{ id: "chart/grouped-bar", expanded: true, flagged: [0, 3] }])
+  assert.equal(confirmation.same.length, 124)
+  assert.ok(confirmation.same.every(v => v.flagged.length === 0))
+  const frame = target(0, 1)
+  frame.repeated--
+  assert.throws(() => confirmationReport(pairs), assert.AssertionError)
+  frame.repeated++
+  frame.output = digest("different")
+  assert.throws(() => confirmationReport(pairs), assert.AssertionError)
+  pairs[0].rounds[1].isolated.pop()
+  assert.throws(() => confirmationReport(pairs), /Incomplete isolated run/)
 })

@@ -32,7 +32,9 @@
           <option value="return">Later visit</option>
         </select>
       </label>
-      <label>Build revision and page URL without private parameters <input name="build" required></label>
+      <label>Build revision from BUILD.txt, then a space and the page URL without private parameters
+        <input name="build" required pattern="[a-f0-9]{40}(\s+.*)?" title="Start with the full 40-character revision from BUILD.txt">
+      </label>
       <label>Device, OS, browser, assistive technology and versions, input, orientation and text size
         <textarea name="setup" required rows="2"></textarea>
       </label>

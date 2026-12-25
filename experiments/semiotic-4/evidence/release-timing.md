@@ -11,7 +11,7 @@ The question is how often the **identical-output** p99 rule would flag an unchan
 
 ## Reading the artifact
 
-Download `semiotic-4-timing-controls` from a completed run and open `timing-report.json`. The workflow summary reports both denominators. Four trials with two side orders give each control 992 frame comparisons in eight runs. One frame exceeding the allowance flags the entire run. An incomplete or mismatched comparison fails the reporting step. A noisy measurement remains in the results.
+Download `semiotic-4-timing-controls` from a completed run and open `timing-report.json`. The workflow summary reports both denominators. Four trials with two side orders give each full control 992 frame comparisons in eight runs. One frame exceeding the allowance flags the entire run. The separate isolated control compares four frames per run. An incomplete or mismatched comparison fails the reporting step. A noisy measurement remains in the results.
 
 * `pairs` contains every trial, including the checkout, module hashes, runner, order and nearest-rank p50 and p99 in nanoseconds. Sampling follows the scorecard. Time covers the WASM solve and excludes startup, buffer transfers and output validation.
 * New runs record `repeated` for each frame. The summary checks the actual count of timed extra solves against the schedule. `medianFlags` applies each frame's allowance to the measured p50 for comparison with the p99 flags. Sparse runs between the other controls, whose order alternates by trial. The historical rounds below predate this control.
@@ -81,6 +81,21 @@ The one-sided counts split 60 to 50, with different orders leading in different 
 | Two solves on every call | 992 | 992 | 8 | 496 |
 
 A median alone missed almost every occasional delay. A p99 comparison flagged 63.8% of those frames, including 176 of 192 physics comparisons and none of the 16 arc or 16 layered DAG comparisons. Requiring a repeat in both orders would have eliminated all unchanged flags here but also discarded 103 pairs with just one sparse flag. A slowdown on a single frame can therefore escape even though all eight runs with delays on every frame raised an alarm. Repeat the experiment before proposing a new policy. These controls leave graduation unchanged.
+
+## Isolating a single delay
+
+The full sweeps slow every gated frame in the positive controls. In the additional `isolated` run, only the expanded grouped bar repeats a candidate solve every 49 calls. Its original snapshot and both stacked bar snapshots run normally in that process. The report checks all four input and output hashes, sample sizes and actual repeat counts against the full sweeps. A flag on an unchanged neighbor goes in `unrelated` and cannot count as a detection. Each runner uses both side orders.
+
+For each control, `confirmation` lists the distinct trial indices where a fixture and snapshot exceed the p99 allowance in at least one order. Count one vote per machine in the CI matrix. The local reproduction reuses a machine and cannot demonstrate independence. The table below recounts the full sweeps of [the first sparse run](https://github.com/nteract/semiotic/actions/runs/51829507604) and [its replication](https://github.com/nteract/semiotic/actions/runs/51832063288), before the isolated run was introduced. Each column counts distinct snapshots out of 124. Both rounds flagged all 124 double solves on every machine.
+
+| Minimum machines flagging the same snapshot | Unchanged, first | Unchanged, repeat | Sparse, first | Sparse, repeat |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 20 | 20 | 115 | 116 |
+| 2 | 2 | 4 | 107 | 106 |
+| 3 | 0 | 0 | 84 | 86 |
+| 4 | 0 | 0 | 62 | 61 |
+
+For diagnosis, keep the first flag and repeat the identical fixture, snapshot and binaries in the opposite order and on fresh machines. Prioritize investigation when two or more machines flag the same snapshot. Retain single-machine results as unresolved, including runner details and the base tail. Requiring three machines would have hidden 40 and 38 of the sparse regressions respectively. Avoid treating a quiet rerun as a pass on a prior failure. Graduation still uses the original scorecard. A policy change needs separate review.
 
 ## Smaller slowdowns
 

@@ -165,6 +165,7 @@ const frameworkStatus = c => c.id === "connected-scatterplot"
 const nativeStyles = new Map(styledNativeCharts)
 const publishedByMcp = c => yes(c.nativeMcp)
 
+const familyComparisons = new Set(["connected-scatterplot", "histogram", "grouped-bar", "stacked-bar"])
 const rubric = [
   consumerGroup,
   group("access", "Access", "chart-furniture", [
@@ -303,6 +304,8 @@ const rubric = [
     check("fidelity", "Full fidelity", "Has one fixture demonstrated the same readings, geometry, labels, styles and annotations across browser renderers, all three adapters, Rust, Python, Node and MCP?", render,
       c => ["line", "bar", "scatter"].includes(c.id) ?
         result(unknown, "Regional orders compares packed SVG and Canvas with native evidence and the MCP rasterizer at two widths in light and dark themes. The same fixture has yet to cover all adapters and language bindings.") :
+        familyComparisons.has(c.id) ?
+        result(unknown, "Packed browser marks and readings are compared with native evidence and PNG at two widths in light and dark themes. The same fixture has yet to cover all adapters and language bindings.") :
         c.nativeSvg ? result(unknown, "Individual parity checks do not establish this whole chain.") : gap)
   ]),
   group("adapters", "Frameworks", "chart-furniture", [
@@ -407,7 +410,11 @@ function profile(entry, chartFrames, studiesByChart) {
       (id === "connected-scatterplot" ? "scripts/check-framework-chart-feeds.mjs" : "packages/" + name + "/src/index.ts")
   }
   if (id === "connected-scatterplot") outcomes.hydrate.evidence = base + "scripts/check-framework-chart-feeds.mjs"
-  if (emitted) outcomes.hydrate.evidence = base + "scripts/check-upgrade-dashboard.mjs"
+  if (familyComparisons.has(id)) outcomes.fidelity.evidence = base + "scripts/check-family-rendering.mjs"
+  if (emitted) {
+    outcomes.hydrate.evidence = base + "scripts/check-upgrade-dashboard.mjs"
+    outcomes.fidelity.evidence = base + "scripts/check-dashboard-rendering.mjs"
+  }
   if (record) {
     for (const key of ["contrast", "answer", "audit"]) outcomes[key].evidence = base + furniture
     for (const key of ["theme", "rules", "notes", "receipt"]) outcomes[key].evidence = base + "contracts/record-views.md"

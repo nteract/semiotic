@@ -123,7 +123,7 @@ jobs:
       - name: Prepare the separate observer sheet for this handbook
         run: |
           mkdir -p "$RUNNER_TEMP/observer"
-          cp experiments/semiotic-4/{REGIONAL-SESSION.md,examples/regional-session.html} "$RUNNER_TEMP/observer/"
+          cp experiments/semiotic-4/{REGIONAL-SESSION.md,examples/regional-session.html,scripts/summarize-regional.mjs} "$RUNNER_TEMP/observer/"
           git rev-parse HEAD > "$RUNNER_TEMP/observer/BUILD.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -318,6 +318,9 @@ jobs:
             UPGRADE_BROWSER="$engine" node scripts/check-dashboard-rendering.mjs target/regional-upgrade
           done
           node scripts/measure-dashboard-memory.mjs target/regional-upgrade target/dashboard-memory.json
+      - name: Rehearse staggered private dashboard versions offline
+        shell: bash ../../.github/v4-browser-shell.sh {0}
+        run: node scripts/check-dashboard-candidate.mjs target/regional-upgrade/packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: semiotic-4-dashboard-memory
@@ -380,7 +383,7 @@ jobs:
       - name: Prepare the browser and WASM toolchains
         run: |
           rustup target add wasm32-unknown-unknown
-          npm install --prefix "$RUNNER_TEMP/stream-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 @playwright/test@1.64.1 @axe-core/playwright@4.14.0 esbuild@0.28.2 d3-scale@4.0.3 d3-geo@3.1.1 ajv@8.20.0 react@19.3.1 react-dom@19.3.1
+          npm install --prefix "$RUNNER_TEMP/stream-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 @playwright/test@1.64.1 @axe-core/playwright@4.14.0 esbuild@0.28.2 d3-scale@4.0.3 d3-geo@3.1.1 ajv@8.20.0 react@19.3.1 react-dom@19.3.1 sharp@0.35.5
           echo "$RUNNER_TEMP/stream-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/stream-tools/node_modules" >> "$GITHUB_ENV"
       - name: Build retained and independent reference engines
@@ -422,6 +425,7 @@ jobs:
             STREAM_BROWSER="$engine" semiotic-xtask check stream-updates target/stream-updates/index.html
             SCATTER_BROWSER="$engine" node scripts/check-line-canvas.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" node scripts/check-canvas-defaults.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            SCATTER_BROWSER="$engine" node scripts/check-family-rendering.mjs target/semiotic-experiment-static-host-0.0.0-experiment.tgz target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-line-ingestion target/semiotic-experiment-static-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check connected-scatterplot target/semiotic-experiment-static-host-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check chart-answers \
