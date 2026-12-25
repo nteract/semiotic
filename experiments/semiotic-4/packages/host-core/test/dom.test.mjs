@@ -763,6 +763,19 @@ test("a chart's brushes make one report keyed by axis, which code and keys move"
   brushes.dispose()
   assert.equal(document.querySelector("[data-chart-brush]"), null)
 
+  // Both ends are finite but their difference cannot be stored in a double.
+  const u = 2 ** 1021
+  const wide = chartBrushes([{ ground: ground("plot", { x: { domain: [-6 * u, 6 * u], range: [0, 200] } }),
+    keys: { x: "x" }, label: "Wide", settings: { x: { step: u } } }], () => {})
+  wide.set({ x: [-4 * u, 5 * u] })
+  const box = document.querySelector("[data-brush-part=range]")
+  for (const [key, a, b] of [["Home", -6, 3], ["End", -3, 6], ["ArrowLeft", -4, 5], ["+", -3, 4], ["-", -4, 5]]) {
+    box.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
+    assert.deepEqual(wide.brushed(), { x: [a * u, b * u] }, key)
+    assert.equal(+box.getAttribute("aria-valuemax"), -3 * u + (key === "+" ? 2 * u : 0))
+  }
+  wide.dispose()
+
   // Two value axes each have a brush, reported together. One can be set and the other left alone.
   const left = ground("plot", { y: { domain: [0, 50], range: [100, 0] } }), right = ground("right", { y: { domain: [0, 1], range: [100, 0] } })
   const pair = chartBrushes([{ ground: left, keys: { y: "y" }, label: "Visits brushed" }, { ground: right, keys: { y: "y2" }, label: "Rate brushed",

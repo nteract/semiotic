@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process"
 import { writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { join } from "node:path"
-import { fit, spanFraction, spanStep, spanValue } from "../packages/host-core/dist/core/span.js"
+import { fit, spanFraction, spanMotion, spanStep, spanValue } from "../packages/host-core/dist/core/span.js"
 import { createLinkedSelection } from "../packages/stream-primitives/linked.mjs"
 import { chartFeedRequest, furnishedCharts, recordCharts } from "./chart-feed-requests.mjs"
 import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
@@ -24,6 +24,12 @@ assert.deepEqual([fit([2, 9], 0, 10, 1, "start"), fit([9.5, 9], 0, 10, 1, "start
   fit([8, 12], 0, 10, 1), fit([-3, 1], 0, 10, 1), fit([4, 4], 0, 10, 2), fit([-5, 50], 0, 10, 1)],
 [[2, 9], [8, 9], [3, 10], [3, 4], [6, 10], [0, 4], [4, 6], [0, 10]])
 const limit = 2 ** 1023
+// Reconstructing the left end as hi - (hi - lo) would round to -Infinity.
+const low = -Number.MAX_VALUE, high = -1.5 * 2 ** 971
+assert.deepEqual(fit([low, 0], low, high, 1), [low, high])
+const wide = spanMotion({ lo: -1.5 * limit, hi: 1.5 * limit, least: 1 }, [-limit, limit], n => n)
+assert.deepEqual(wide.move("range", 1.5 * limit, -limit), [-0.5 * limit, 1.5 * limit])
+assert.deepEqual(wide.center(-limit), [-1.5 * limit, 0.5 * limit])
 assert.deepEqual(fit([-limit, limit], -limit, limit, 0), [-limit, limit])
 assert.deepEqual(fit([-1.5 * limit, limit], -limit, limit, 0), [-limit, limit])
 assert.deepEqual(fit([-1.5 * limit, limit], -limit, 1.5 * limit, 0), [-limit, 1.5 * limit])

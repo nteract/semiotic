@@ -872,9 +872,15 @@ export async function checkLinkedBrushes(page) {
     await page.mouse.move(at(8.5), middle, { steps: 6 })
     const during = await call("read")
     await page.mouse.up()
+    // Wait for the browser to return hover to the mark after pointer capture.
+    // Do not nudge the mouse. The bar must read at the release position.
+    const tip = page.locator("#brushed-bins").getByRole("tooltip")
+    await tip.waitFor({ state: "visible", timeout: 3000 })
+    assert.equal(await tip.innerText(), "x [6, 9), Count 3")
     const rested = await call("brush", {})
     assert.deepEqual([rested.state.highlight?.source, rested.state.brushing], [{ view: "bins", id: "bin:2" }, false], "the bar under the pointer reads again once the drag ends")
     await page.mouse.move(0, 0)
+    await tip.waitFor({ state: "hidden", timeout: 3000 })
     const drawn = await call("brush", {})
     assert.deepEqual([during.state.brushing, during.dragging.bins, during.own.bins], [true, true, { x: [3, 9] }], "the link reports a drag while it lasts")
     assert.deepEqual([during.state.passing, during.state.highlight], [ids(3, 4, 5), null], "a drag reads no mark under the pointer")

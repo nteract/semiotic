@@ -5,7 +5,7 @@
 // click still selects one.
 
 import { pair, type BrushSetting, type BrushSpan } from "./brush-setting.js"
-import { clamp, fit, spanFraction, spanStep, spanValue } from "./span.js"
+import { clamp, fit, lastStart, spanFraction, spanMotion, spanStep, spanValue } from "./span.js"
 
 export { readBrush, type BrushSetting, type BrushSpan } from "./brush-setting.js"
 export type BrushDimension = "x" | "y"
@@ -279,7 +279,7 @@ export function openBrush(ground: BrushGround, opening: BrushOpening): OpenBrush
     }
     if (!both) {
       const dim = dims[0], k = t[dim], a = clamp(all[dim][0], k.lo, k.hi), b = clamp(all[dim][1], k.lo, k.hi)
-      say(box, k.lo, Number.isFinite(b - a) ? k.hi - (b - a) : a + (k.hi - b), a, (current ? "" : "Everything, ") + word(dim, a) + " to " + word(dim, b))
+      say(box, k.lo, lastStart([a, b], k.hi), a, (current ? "" : "Everything, ") + word(dim, a) + " to " + word(dim, b))
     }
   }
   /** Take a new extent from a reader. Says whether it differs from the last one. */
@@ -367,15 +367,14 @@ export function openBrush(ground: BrushGround, opening: BrushOpening): OpenBrush
     if (!t || !p) return
     const { mode, anchor, start } = gesture
     change(spans(dim => {
-      const k = t[dim], { lo, hi, least } = k, value = valueAt(k, p[dim]), [a, b] = start[dim], by = value - anchor[dim]
+      const k = t[dim], { lo, hi, least } = k, value = valueAt(k, p[dim]), [a, b] = start[dim]
       // A brush drawn over bins takes every bin it touches.
       const out = k.bins ? 1 : 0
       if (mode.kind === "draw") return value >= anchor[dim]
         ? fit([near(k, anchor[dim], -out), near(k, value, out)], lo, hi, least, "end")
         : fit([near(k, value, -out), near(k, anchor[dim], out)], lo, hi, least, "start")
-      if (mode.kind === "move") return fit([near(k, a + by), near(k, a + by) + (b - a)], lo, hi, least)
-      if (mode[dim] === "start") return fit([near(k, a + by), b], lo, hi, least, "start")
-      if (mode[dim] === "end") return fit([a, near(k, b + by)], lo, hi, least, "end")
+      const part = mode.kind === "move" ? "range" : mode[dim]
+      if (part) return spanMotion(k, [a, b], n => near(k, n)).move(part, value, anchor[dim])
       return [a, b]
     }), t)
   }
@@ -421,21 +420,10 @@ export function openBrush(ground: BrushGround, opening: BrushOpening): OpenBrush
     const node = event.target as HTMLElement, part = node.dataset?.brushPart, t = tracks()
     if (!t || !part || node.getAttribute("role") !== "slider" || event.altKey || event.ctrlKey || event.metaKey) return
     const [dim, side] = (part === "range" ? [dims[0], "range"] : part.split("-")) as [BrushDimension, "start" | "end" | "range"]
-    const k = t[dim], { lo, hi, least } = k, all = shown(t), a = clamp(all[dim][0], lo, hi), b = clamp(all[dim][1], lo, hi)
-    const width = b - a, middle = a / 2 + b / 2
+    const k = t[dim], { lo, hi } = k, all = shown(t), a = clamp(all[dim][0], lo, hi), b = clamp(all[dim][1], lo, hi)
     const small = set(dim).step ?? k.pace ?? spanStep(lo, hi, 20), large = set(dim).largeStep ?? spanStep(lo, hi, 5)
-    const way = ({ ArrowLeft: -1, ArrowDown: -1, PageDown: -1, ArrowRight: 1, ArrowUp: 1, PageUp: 1 } as Record<string, number>)[event.key]
-    const by = way * (event.shiftKey || event.key.startsWith("Page") ? large : small)
-    const sized = (size: number) => fit([near(k, middle - size / 2), near(k, middle - size / 2) + size], lo, hi, least)
-    let span: BrushSpan | null
-    if (event.key === "Escape") span = null
-    else if (way) span = side === "start" ? fit([near(k, a + by), b], lo, hi, least, "start") :
-      side === "end" ? fit([a, near(k, b + by)], lo, hi, least, "end") : fit([near(k, a + by), near(k, a + by) + width], lo, hi, least)
-    else if (event.key === "Home") span = side === "start" ? [lo, b] : side === "end" ? fit([a, a], lo, hi, least, "end") : [lo, lo + width]
-    else if (event.key === "End") span = side === "start" ? fit([b, b], lo, hi, least, "start") : side === "end" ? [a, hi] : [hi - width, hi]
-    else if (side === "range" && (event.key === "+" || event.key === "=")) span = sized(Math.max(least, width - 2 * small))
-    else if (side === "range" && (event.key === "-" || event.key === "_")) span = sized(Math.min(hi - lo, width + 2 * small))
-    else return
+    const span = event.key === "Escape" ? null : spanMotion(k, [a, b], n => near(k, n)).key(side, event, small, large)
+    if (span === undefined) return
     const changed = change(span && { ...all, [dim]: span }, t)
     // Escape that changes nothing is left for whatever encloses the chart. Any other key was the brush's, and moves no mark in the chart around it.
     if (changed || event.key !== "Escape") {

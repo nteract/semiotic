@@ -3,7 +3,7 @@
 // range in the units of x, and the detail holds the readings inside that range.
 // The range is one pair of numbers, so both charts and the application agree.
 
-import { clamp, fit, spanFraction, spanStep, spanValue } from "@semiotic-experiment/host-core/core/span.js"
+import { clamp, fit, lastStart, spanFraction, spanMotion, spanStep, spanValue } from "@semiotic-experiment/host-core/core/span.js"
 
 /** The most readings one range view prepares. */
 const MAX_READINGS = 5000
@@ -249,7 +249,7 @@ export function rangeView(options) {
       const words = (current ? "" : "Everything, ") + format(a) + " to " + format(b) + ", " + count + (count === 1 ? " reading" : " readings")
       say(ends[0], t.lo, b - t.least, a, format(a))
       say(ends[1], a + t.least, t.hi, b, format(b))
-      say(box, t.lo, Number.isFinite(b - a) ? t.hi - (b - a) : a + (t.hi - b), a, words)
+      say(box, t.lo, lastStart([a, b], t.hi), a, words)
     }
     const meta = (source, t) => {
       const [a, b] = shown(t)
@@ -273,9 +273,9 @@ export function rangeView(options) {
       const t = track()
       if (event.button !== 0 || gesture || !t) return
       const part = event.target.closest?.("[data-range-part]")?.dataset.rangePart
-      const mode = { start: "start", end: "end", range: "move" }[part] ?? "draw", value = valueAt(event, t), [a, b] = shown(t)
-      gesture = { pointer: event.pointerId, mode, from: current, anchor: value, x: event.clientX, moved: false,
-        offset: value - (mode === "end" ? b : a) }
+      const mode = part === "start" || part === "end" || part === "range" ? part : "draw"
+      gesture = { pointer: event.pointerId, mode, from: current, start: shown(t),
+        anchor: valueAt(event, t), x: event.clientX, moved: false }
       try { group.setPointerCapture(event.pointerId) } catch { /* A pointer that is already gone cannot be held. */ }
     }
     function move(event) {
@@ -283,11 +283,8 @@ export function rangeView(options) {
       if (!gesture || event.pointerId !== gesture.pointer || !t) return
       if (!gesture.moved && Math.abs(event.clientX - gesture.x) < 3) return
       gesture.moved = true
-      const { mode, anchor, offset } = gesture, value = valueAt(event, t), [a, b] = shown(t)
-      const held = near(value - offset)
-      change(mode === "start" ? fit([held, b], t.lo, t.hi, t.least, "start") :
-        mode === "end" ? fit([a, held], t.lo, t.hi, t.least, "end") :
-        mode === "move" ? fit([held, held + (b - a)], t.lo, t.hi, t.least) :
+      const { mode, anchor, start } = gesture, value = valueAt(event, t)
+      change(mode !== "draw" ? spanMotion(t, start, near).move(mode, value, anchor) :
         value >= anchor ? fit([near(anchor), near(value)], t.lo, t.hi, t.least, "end") :
         fit([near(value), near(anchor)], t.lo, t.hi, t.least, "start"), "pointer", t)
     }
@@ -301,8 +298,7 @@ export function rangeView(options) {
       if (!t) return
       // A click beside the range brings the range to it.
       if (!moved && mode === "draw" && current) {
-        const width = current[1] - current[0], left = near(anchor - width / 2)
-        change(fit([left, left + width], t.lo, t.hi, t.least), "pointer", t)
+        change(spanMotion(t, current, near).center(anchor), "pointer", t)
       }
       if (differs(from)) onChangeEnd?.([...shown(t)], meta("pointer", t))
     }
@@ -321,20 +317,10 @@ export function rangeView(options) {
     function pressed(event) {
       const part = event.target.dataset?.rangePart, t = track()
       if (!t || !["start", "range", "end"].includes(part) || event.altKey || event.ctrlKey || event.metaKey) return
-      const [a, b] = shown(t), { lo, hi, least } = t, width = b - a, middle = a / 2 + b / 2
+      const { lo, hi } = t
       const small = step ?? spanStep(lo, hi, 20), large = largeStep ?? spanStep(lo, hi, 5)
-      const way = { ArrowLeft: -1, ArrowDown: -1, PageDown: -1, ArrowRight: 1, ArrowUp: 1, PageUp: 1 }[event.key]
-      const by = way * (event.shiftKey || event.key.startsWith("Page") ? large : small)
-      const sized = size => fit([near(middle - size / 2), near(middle - size / 2) + size], lo, hi, least)
-      let next
-      if (event.key === "Escape") next = [lo, hi]
-      else if (way) next = part === "start" ? fit([near(a + by), b], lo, hi, least, "start") :
-        part === "end" ? fit([a, near(b + by)], lo, hi, least, "end") : fit([near(a + by), near(a + by) + width], lo, hi, least)
-      else if (event.key === "Home") next = part === "start" ? [lo, b] : part === "end" ? fit([a, a], lo, hi, least, "end") : [lo, lo + width]
-      else if (event.key === "End") next = part === "start" ? fit([b, b], lo, hi, least, "start") : part === "end" ? [a, hi] : [hi - width, hi]
-      else if (part === "range" && (event.key === "+" || event.key === "=")) next = sized(Math.max(least, width - 2 * small))
-      else if (part === "range" && (event.key === "-" || event.key === "_")) next = sized(Math.min(hi - lo, width + 2 * small))
-      else return
+      const next = event.key === "Escape" ? [lo, hi] : spanMotion(t, shown(t), near).key(part, event, small, large)
+      if (!next) return
       const changed = change(next, "keyboard", t)
       // Escape that changes nothing is left for whatever encloses the chart.
       if (changed || event.key !== "Escape") event.preventDefault()
