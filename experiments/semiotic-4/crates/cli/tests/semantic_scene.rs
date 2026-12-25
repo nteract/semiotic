@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 
 #[test]
 fn authored_categories_follow_the_committed_row_across_edits_and_eviction() {
-    let mut request = json!({"version":2,"idType":"string","capacity":2,"plot":{"width":100,"height":80},
+    let mut request = json!({"version":3,"idType":"string","capacity":2,"plot":{"width":100,"height":80},
         "points":{"radius":7,"colors":{"bus":"#2468ac"}},
         "commands":[{"op":"replace","expectedRevision":0,"rows":[{"id":"a","x":1,"y":2,"category":"bus"},
             {"id":"b","y":4,"category":"bus"}]}]});
@@ -34,7 +34,7 @@ fn authored_categories_follow_the_committed_row_across_edits_and_eviction() {
 }
 
 fn sized_request() -> Value {
-    json!({"version":2, "idType":"string", "capacity":4, "plot":{"width":240,"height":150},
+    json!({"version":3, "idType":"string", "capacity":4, "plot":{"width":240,"height":150},
     "points":{"size":{"domain":[0, 100],"range":[2, 14],"label":"Volume & units"}},
     "commands":[{"op":"replace","expectedRevision":0,"rows":[
         {"id":"sale","x":-0.0,"y":2,"size":25,"category":"North"},

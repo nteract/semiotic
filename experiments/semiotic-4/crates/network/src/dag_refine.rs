@@ -847,7 +847,7 @@ impl<'a> Search<'a> {
                     .collect();
                 // In a transitive relation a node has strictly more nodes above
                 // it than anything above it has. Ties are free pairs.
-                col.sort_by_key(|&x| (over[x], x));
+                crate::sort_by_key(&mut col, |&x| (over[x], x));
                 col
             })
             .collect()
@@ -1009,7 +1009,7 @@ pub(super) fn proper(
             .iter()
             .map(|col| {
                 let mut seq: Vec<usize> = (0..col.len()).collect();
-                seq.sort_by_key(|&x| start_row[col[x]]);
+                crate::sort_by_key(&mut seq, |&x| start_row[col[x]]);
                 seq
             })
             .collect();
@@ -1044,7 +1044,7 @@ pub(super) fn proper(
     let mut open: Vec<usize> = (0..pieces.len())
         .filter(|&i| solved[i].lower < solved[i].cost)
         .collect();
-    open.sort_by_key(|&i| (solved[i].cost - solved[i].lower, i));
+    crate::sort_by_key(&mut open, |&i| (solved[i].cost - solved[i].lower, i));
     for (rank, &i) in open.iter().enumerate() {
         let share = left / (open.len() - rank);
         if share == 0 {

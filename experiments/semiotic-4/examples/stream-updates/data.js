@@ -84,12 +84,14 @@ export function config(family, data) {
       budget: 40,
       recipe: { chart: "UnitPileChart", spec: { unitValue: 4, data } }
     }
-  const labels = {
+  const furniture = {
     title: metadata[family][0],
-    xLabel: family === "bar" ? "Shipment" : "Arrival",
-    yLabel: family === "bar" ? "Difference" : "Minutes",
+    axes: {
+      x: { label: family === "bar" ? "Shipment" : "Arrival" },
+      y: { label: family === "bar" ? "Difference" : "Minutes" }
+    },
     seriesLabel: "Shipments"
   }
-  if (family === "scatter") return { version: 2, capacity, plot, labels, data }
-  return { version: 3, chart: family, plot, labels, data }
+  if (family === "scatter") return { version: 3, capacity, plot, ...furniture, data }
+  return { version: 4, chart: family, plot, ...furniture, data }
 }

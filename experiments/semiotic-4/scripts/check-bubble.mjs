@@ -324,6 +324,62 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.match(disposed.scene, /disposed/)
   assert.equal(disposed.canvas, false)
   assert.equal(disposed.keep, true)
+
+  // Categories color the points, name a legend and dim from it. They never move a point.
+  {
+    const request = { plot: { width: 240, height: 160 }, data: { rows: [
+      { id: "one", x: 0, y: 0, size: 4, category: "East" }, { id: "two", x: 1, y: 1, size: 4, category: "West" }] } }
+    const seen = await page.evaluate(async request => {
+      const { mountBubble: mount } = await import("@semiotic-experiment/chart-feeds")
+      const host = document.querySelector("main")
+      window.chart = await mount(host, { ...request, title: "Regions", legend: { interaction: "highlight" } })
+      window.ink = id => {
+        const canvas = host.querySelector("canvas"), shot = window.chart.snapshot()
+        const mark = shot.marks.find(mark => mark.id === id || mark.sourceId === id)
+        return [...canvas.getContext("2d").getImageData(Math.min(canvas.width - 1, Math.round(mark.x / shot.width * canvas.width)),
+          Math.min(canvas.height - 1, Math.round(mark.y / shot.height * canvas.height)), 1, 1).data]
+      }
+      const plain = await mount(document.querySelector("aside"), { ...request,
+        data: { ...request.data, rows: request.data.rows.map(({ category, ...row }) => row) } })
+      const places = shot => shot.marks.map(mark => [mark.id, mark.x, mark.y, mark.radius])
+      const same = JSON.stringify(places(plain.snapshot())) === JSON.stringify(places(window.chart.snapshot()))
+      plain.dispose()
+      let mixed
+      try { window.chart.push([request.data.rows[0], { ...request.data.rows[1], category: undefined }]) } catch (error) { mixed = error.message }
+      return { same, mixed, one: window.ink("one"), two: window.ink("two"),
+        headers: [...host.querySelectorAll("thead th")].map(cell => cell.textContent) }
+    }, request)
+    assert.equal(seen.same, true)
+    assert.equal(seen.mixed, "expected a category on every point or on none")
+    near(seen.one, [38, 117, 130, 255], "first category")
+    near(seen.two, [166, 83, 37, 255], "second category")
+    assert.equal(seen.headers.at(-1), "Category")
+    const keys = page.locator('main [role="toolbar"] button')
+    assert.deepEqual(await keys.allTextContents(), ["East", "West"])
+    await keys.first().hover()
+    const dimmed = await page.evaluate(() => [window.ink("one"), window.ink("two")])
+    near(dimmed[0], seen.one, "the chosen category keeps its color")
+    assert.ok(dimmed[1][3] < 200, "the other category steps back: " + dimmed[1])
+    const box = await page.locator("main canvas").boundingBox()
+    const at = await page.evaluate(() => { const s = window.chart.snapshot(), m = s.marks.find(m => m.id === "two" || m.sourceId === "two"); return [m.x / s.width, m.y / s.height] })
+    await page.mouse.move(box.x + at[0] * box.width, box.y + at[1] * box.height)
+    const words = page.locator("main").getByRole("tooltip")
+    await words.waitFor()
+    assert.match(await words.innerText(), / · West$/)
+    // The first category leaves. The survivor keeps its color, and without categories the key goes too.
+    const later = await page.evaluate(rows => {
+      window.chart.push(rows.map(row => ({ ...row, category: "West" })))
+      const kept = window.ink("two")
+      window.chart.push(rows.map(({ category, ...row }) => row))
+      const bar = document.querySelector('main [role="toolbar"]')
+      const result = { kept, plain: window.ink("two"), shown: getComputedStyle(bar).display }
+      window.chart.dispose()
+      return result
+    }, request.data.rows)
+    near(later.kept, seen.two, "a surviving category keeps its color")
+    near(later.plain, [38, 117, 130, 255], "points without categories share one color")
+    assert.equal(later.shown, "none")
+  }
   // Each module is fetched once: the solver, and the furniture view that places the axes.
   assert.deepEqual(wasmRequests.map(request => request.file.split("/").pop()).sort(), ["chart-solvers.wasm", "rect-view.wasm"])
   console.log(browserEngine + " painted bubble radii 6 and 12, read South's source size 4, kept rejected pushes, and checked hover, resize, keys and dismissal.")

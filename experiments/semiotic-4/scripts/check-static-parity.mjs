@@ -10,7 +10,7 @@ const wasm = resolve(process.argv[3] ?? "packages/static-host/dist/semiotic_stat
 const module = await WebAssembly.compile(readFileSync(wasm))
 assert.deepEqual(WebAssembly.Module.imports(module), [])
 const { exports: api } = new WebAssembly.Instance(module)
-assert.equal(api.static_abi_version(), 1)
+assert.equal(api.static_abi_version(), 2)
 assert.equal("scatter_call" in api, false)
 const encoder = new TextEncoder()
 const decoder = new TextDecoder("utf-8", { fatal: true })
@@ -31,9 +31,9 @@ function native(mode, input) {
 }
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"))
-const fixtures = read("../fixtures/static-breadth-v3.json")
+const fixtures = read("../fixtures/static-breadth-v4.json")
 const themes = read("../fixtures/theme-v1.json")
-const traced = { version: 3, chart: "bar", plot: { width: 350, height: 160 }, rows: [{
+const traced = { version: 4, chart: "bar", plot: { width: 350, height: 160 }, rows: [{
   id: "North", category: "North", value: 0.125,
   barTrace: { revision: 7, unit: "USD", aggregate: "sum", inputs: [
     { sourceId: 'sale"&<>', value: 1e20 }, { sourceId: "fee", value: 0.125 }, { sourceId: "refund", value: -1e20 },
@@ -42,11 +42,11 @@ const traced = { version: 3, chart: "bar", plot: { width: 350, height: 160 }, ro
 const dates = ["0001-01-01", "1900-03-01", "1969-12-31T23:59:59.999Z", "1970-01-01",
   "2000-02-29", "2026-03-08T07:30Z", "2026-03-08T07:30:01Z", "9999-12-31T23:59:59.999Z"]
 const cases = [
-  { name: "UTC readings and refunds", input: { version: 3, chart: "line", plot: { width: 220, height: 100 },
+  { name: "UTC readings and refunds", input: { version: 4, chart: "line", plot: { width: 220, height: 100 },
     units: { x: { time: "utc" }, y: { currency: "USD" } }, sort: "x",
     rows: dates.map((date, i) => ({ id: String(i), x: Date.parse(date), y: i - 2 })).reverse() },
     expect: { displayCells: dates.map((date, i) => [date, "USD " + (i - 2) + ".00"]) } },
-  { name: "submillisecond and missing amount", input: { version: 3, chart: "line", plot: traced.plot,
+  { name: "submillisecond and missing amount", input: { version: 4, chart: "line", plot: traced.plot,
     units: { x: { time: "utc" } }, rows: [{ id: "a", x: 0.5 }] }, expect: { displayCells: [["0.5 ms", null]] } },
   { name: "trace with fractional charge", input: { ...traced, units: { value: { currency: "USD" } } },
     expect: { displayCells: [[null, "USD 0.125"]] } },
@@ -55,7 +55,7 @@ const cases = [
   ...orderingCases,
   ...["monotoneX", "monotoneY", "basis", "cardinal", "catmullRom"].map(curve => ({
     name: curve + " split stroke, direct labels, repeated x and independent fills",
-    input: { version: 3, chart: "line", curve, plot: traced.plot, sort: "x",
+    input: { version: 4, chart: "line", curve, plot: traced.plot, sort: "x",
       series: ["A", "B"], directLabel: true, fillArea: ["A"], areaOpacity: 0.25,
       styleRules: [{ when: { field: "id", eq: "b" }, style: { stroke: "#123456" } }],
       rows: [
@@ -65,13 +65,13 @@ const cases = [
         { id: "gap", series: "A", x: 6 }, { id: "g", series: "A", x: 7, y: 1 }
       ] }, expect: { curve, areaSegments: [0], yDomain: [0, 4], navigation: ["a", "b", "c", "g", "d", "e", "f"] }
   })),
-  { name: "repeated civil hour", input: { version: 3, chart: "line", plot: traced.plot,
+  { name: "repeated civil hour", input: { version: 4, chart: "line", plot: traced.plot,
     units: { x: { time: "local", start: 1793512800000, end: 1793523600000, offsetMinutes: -300, transitions: [[1793516400000,-360]] } },
     rows: [{ id: "early", x: 1793514600000, y: 3 }, { id: "late", x: 1793518200000, y: 1 }] },
     expect: { displayCells: [["2026-11-01T01:30-05:00",null], ["2026-11-01T01:30-06:00",null]] } },
   ...["step", "stepBefore", "stepAfter"].map(curve => ({
     name: curve + " with gaps, equal times and split strokes",
-    input: { version: 3, chart: "line", curve, plot: traced.plot, sort: "x",
+    input: { version: 4, chart: "line", curve, plot: traced.plot, sort: "x",
       series: ["A", "B"], styleRules: [{ when: { field: "id", eq: "b" }, style: { stroke: "#123456" } }],
       rows: [
         { id: "c", series: "A", x: 5, y: 0 }, { id: "d", series: "B", x: 3, y: 3 },
@@ -83,17 +83,24 @@ const cases = [
   ...["line", "bar"].map(chart => {
     const label = { type: "label", placement: "fixed", noWrap: true, label: "Five & rising", dx: -90, dy: 4 }
     const target = chart === "line" ? { x: 1, y: 5 } : { category: "East", value: 5 }
-    return { name: chart + " fixed labels", input: { version: 3, chart, plot: { width: 280, height: 160 },
+    return { name: chart + " fixed labels", input: { version: 4, chart, plot: { width: 280, height: 160 },
       rows: [{ id: "a", ...target }], annotations: [
         { ...label, id: "by-id", pointId: "a" }, { ...label, id: "by-coordinate", ...target },
         { ...label, id: "missing", pointId: "b" }
       ] } }
   }),
+  { name: "windows with their contributors", input: { version: 4, chart: "line", plot: traced.plot,
+    aggregate: { size: 5, stat: "sum", contributors: true },
+    rows: [{ id: "a", x: 1, y: 2 }, { id: "gap", x: 2 }, { id: "b", x: 4, y: 3 }, { id: "c", x: 6, y: 1 }] },
+    expect: { rows: [
+      { id: "window:0", x: 2.5, y: 5, window: { start: 0, end: 5, count: 2, partial: false, sampleRange: { minimum: 2, maximum: 3 }, sourceIds: ["a", "b"] } },
+      { id: "window:5", x: 7.5, y: 1, window: { start: 5, end: 10, count: 1, partial: true, sampleRange: { minimum: 1, maximum: 1 }, sourceIds: ["c"] } }
+    ] } },
   ...fixtures,
   ...themes.static,
   ...["line", "bar"].flatMap(chart => [
     { name: chart + " example", input: read("../examples/" + chart + ".json") },
-    { name: "empty " + chart, input: { version: 3, chart, plot: {width: 1, height: 1}, rows: [] } }
+    { name: "empty " + chart, input: { version: 4, chart, plot: {width: 1, height: 1}, rows: [] } }
   ])
 ]
 for (const { name, input, expect } of cases) {
@@ -155,8 +162,8 @@ for (const [input, error] of [
   ...[null, {}, { value: { currency: "USD" } }, { x: { time: "local" } }, { x: ["utc"] },
     { y: { currency: "eur" } }, { y: { currency: "JPY", minimumFractionDigits: 7 } },
     { y: { currency: "GBP", minimumFractionDigits: null } }].map(units => [{ ...base, units }, "invalidInput"]),
-  [{ ...base, xExtent: [2, 0] }, "invalidExtent"],
-  [{ ...base, xExtent: null }, "invalidInput"],
+  [{ ...base, axes: { x: { extent: [2, 0] } } }, "invalidExtent"],
+  [{ ...base, axes: { x: { extent: null } } }, "invalidInput"],
   [{ ...base, fillArea: ["absent"] }, "invalidSeries"],
   [{ ...base, areaOpacity: 1.5 }, "invalidInput"],
   [{ ...base, directLabel: { fontSize: 0 } }, "invalidInput"],
@@ -165,7 +172,7 @@ for (const [input, error] of [
   [{ ...base, direction: null }, "invalidInput"],
   [{ ...base, direction: "right" }, "invalidInput"],
   [{ ...base, chart: "bar", rows: [], direction: false }, "invalidInput"],
-  [{ ...base, chart: "bar", rows: [], xExtent: [0, 1] }, "invalidInput"],
+  [{ ...base, chart: "bar", rows: [], axes: { x: { extent: [0, 1] } } }, "invalidInput"],
   [{ ...base, aggregate: { size: 5, stat: "count" }, units: { y: { currency: "USD" } } }, "invalidInput"],
   [{ ...base, aggregate: null }, "invalidInput"],
   [{ ...base, eventTime: null }, "invalidInput"],
@@ -176,7 +183,7 @@ for (const [input, error] of [
   [{ ...base, rows: [[1, 2, 3]] }, "invalidInput"],
   [{ ...base, rows: [{id: "duplicate"}, {id: "duplicate"}] }, "duplicateId"],
   [{ ...base, plot: {width: 0, height: 2} }, "invalidPlot"],
-  [{ ...base, labels: { title: "\u0000" } }, "invalidLabel"],
+  [{ ...base, title: "\u0000" }, "invalidLabel"],
   [{ ...base, rows: [{id: "line\nbreak"}] }, "invalidId"],
   [{ ...base, chart: "bar", rows: [{id: "one", category: "A"}, {id: "two", category: "A"}] }, "duplicateCategory"]
 ]) {

@@ -18,7 +18,7 @@ const browser = await createRequire(import.meta.url)("playwright")[
 
 function frameFor(categories, width) {
   const request = JSON.stringify({
-    version: 3,
+    version: 4,
     chart: "bar",
     plot: { width, height: 100 },
     rows: categories.map((category, i) => ({

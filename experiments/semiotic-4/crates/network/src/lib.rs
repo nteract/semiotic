@@ -44,6 +44,24 @@ use semiotic_chart_core::layout_kernel::{finish, LayoutKernel, LayoutResult};
 use semiotic_chart_core::object::{objects, Object};
 use serde::{Deserialize, Deserializer, Serialize};
 
+/// Sort with one compiled copy of the sort for each element type. The
+/// standard sort is compiled again for every closure it is given, about 9 KB
+/// each time. These hand the closure over by reference, so every caller that
+/// orders node indices shares one copy. The order is the standard stable
+/// sort's: the same comparisons decide it.
+pub(crate) fn sort_by<T>(items: &mut [T], mut order: impl FnMut(&T, &T) -> std::cmp::Ordering) {
+    #[inline(never)]
+    fn shared<T>(items: &mut [T], order: &mut dyn FnMut(&T, &T) -> std::cmp::Ordering) {
+        items.sort_by(order)
+    }
+    shared(items, &mut order)
+}
+
+/// `sort_by` for a key read from each item.
+pub(crate) fn sort_by_key<T, K: Ord>(items: &mut [T], mut key: impl FnMut(&T) -> K) {
+    sort_by(items, |a, b| key(a).cmp(&key(b)))
+}
+
 pub const MAX_INPUT_BYTES: usize = 512 * 1024;
 const MAX_NODES: usize = 128;
 const MAX_EDGES: usize = 256;

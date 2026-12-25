@@ -9,14 +9,16 @@ import { chartMembers, openChartFrame, openTogether } from "./chart-frame.mjs"
  * `config` is the owner's request without its data and `initial` holds the
  * data members the request named (`nodes`, `edges`, `data`). The owner
  * answers the request's intent itself, so the frame is not given it. `plot`
- * is the box the chart is drawn in, when the request stated one.
+ * is the box the chart is drawn in, when the request stated one. `furnished`
+ * says the chart has axes of its own, and `interaction` is what it took from
+ * the request's `legend.interaction`.
  */
-export async function openNetwork(chart, config, initial, shared, options, plot) {
+export async function openNetwork(chart, config, initial, shared, options, plot, furnished = false, interaction) {
   const { intent, ...look } = shared
   const given = Object.fromEntries(Object.entries(initial).filter(([, value]) => value !== undefined))
   const create = data => createNetworkChart({ ...config, ...data, ...(intent !== undefined && { intent }) },
     { source: options.source })
-  let [frame, owner] = await openTogether(openChartFrame(chart, look, options, { plot }), create(given))
+  let [frame, owner] = await openTogether(openChartFrame(chart, look, options, { plot, furnished, interaction }), create(given))
   let members, revision = 0, disposed = false
   let indexedRevision = -1, relationships
   // A hierarchy represents its leaves in the source namespace. Build only
@@ -70,6 +72,8 @@ export async function openNetwork(chart, config, initial, shared, options, plot)
         active()
         present(owner.snapshot())
       })
+      // The first frame is drawn before the handle is made: a brush a request asked for runs along the axes that frame draws.
+      present(owner.snapshot())
       return members.handle({
         ...extra,
         ...(["tree", "circle-pack", "orbit"].includes(chart) && { contributorFrame }),

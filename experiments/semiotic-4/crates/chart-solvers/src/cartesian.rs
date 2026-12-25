@@ -6,6 +6,9 @@ pub(super) struct Matrix {
     pub rows: Vec<Row>,
     #[serde(default)]
     pub normalize: bool,
+    /// Rows are points, so each may name a category. Set by the dispatcher.
+    #[serde(skip)]
+    pub points: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -13,6 +16,29 @@ pub(super) struct Row {
     pub id: String,
     pub x: Option<f64>,
     pub values: Vec<f64>,
+    category: Option<String>,
+}
+/// A category colors a point and joins it to a legend entry. Color never
+/// moves a point, so the solver only checks the names it was given.
+fn categories<'a>(rows: impl Iterator<Item = Option<&'a str>>) -> Result<()> {
+    let mut seen = BTreeSet::new();
+    let (mut named, mut total) = (0, 0);
+    for category in rows {
+        total += 1;
+        if let Some(name) = category {
+            check(
+                !name.is_empty() && name.len() <= 256,
+                "expected nonempty categories of at most 256 bytes",
+            )?;
+            named += 1;
+            seen.insert(name);
+        }
+    }
+    check(
+        named == 0 || named == total,
+        "expected a category on every point or on none",
+    )?;
+    within(seen.len() <= 32, "too many categories")
 }
 impl Matrix {
     pub fn validate(&self) -> Result<()> {
@@ -29,6 +55,10 @@ impl Matrix {
             check(
                 row.values.len() == self.series.len(),
                 "one value required per series",
+            )?;
+            check(
+                row.category.is_none() || self.points,
+                "a category applies only to points",
             )?;
             if let Some(x) = row.x {
                 number(x)?
@@ -194,8 +224,10 @@ fn stacked_area(s: &mut Scene, p: Plot, m: &Matrix, xs: &[f64]) -> Result<()> {
     }
     Ok(())
 }
-pub fn matrix(chart: &str, p: Plot, m: Matrix, s: &mut Scene) -> Result<()> {
+pub fn matrix(chart: &str, p: Plot, mut m: Matrix, s: &mut Scene) -> Result<()> {
+    m.points = chart == "scatterplot-matrix";
     m.validate()?;
+    categories(m.rows.iter().map(|r| r.category.as_deref()))?;
     check(
         !m.normalize || chart == "stacked-area",
         "normalize applies only to a stack",
@@ -412,6 +444,17 @@ pub(super) struct Points {
     rows: Vec<XY>,
     threshold: Option<Point>,
     max_radius: Option<f64>,
+    quadrants: Option<Quadrants>,
+    center_lines: Option<bool>,
+}
+/// What each region is called. A region without a name is drawn unlabeled.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Quadrants {
+    top_left: Option<String>,
+    top_right: Option<String>,
+    bottom_left: Option<String>,
+    bottom_right: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -420,15 +463,32 @@ struct XY {
     x: f64,
     y: f64,
     size: Option<f64>,
+    category: Option<String>,
 }
 pub fn points(chart: &str, p: Plot, data: Points, s: &mut Scene) -> Result<()> {
     within(data.rows.len() <= MAX_ROWS, "too many points")?;
     names(data.rows.iter().map(|r| r.id.as_str()))?;
     let bubble = chart == "bubble";
     check(
-        (bubble && data.threshold.is_none()) || (!bubble && data.max_radius.is_none()),
+        (bubble
+            && data.threshold.is_none()
+            && data.quadrants.is_none()
+            && data.center_lines.is_none())
+            || (!bubble && data.max_radius.is_none()),
         "option for different point chart",
     )?;
+    if let Some(q) = &data.quadrants {
+        for name in [&q.top_left, &q.top_right, &q.bottom_left, &q.bottom_right]
+            .into_iter()
+            .flatten()
+        {
+            check(
+                !name.trim().is_empty() && name.len() <= 256,
+                "expected nonempty quadrant labels of at most 256 bytes",
+            )?;
+        }
+    }
+    categories(data.rows.iter().map(|r| r.category.as_deref()))?;
     let threshold = if bubble {
         None
     } else {
@@ -498,20 +558,31 @@ pub fn points(chart: &str, p: Plot, data: Points, s: &mut Scene) -> Result<()> {
 pub(super) struct Candle {
     id: String,
     x: f64,
-    open: f64,
+    open: Option<f64>,
     high: f64,
     low: f64,
-    close: f64,
+    close: Option<f64>,
 }
 pub fn candles(p: Plot, mut rows: Vec<Candle>, s: &mut Scene) -> Result<()> {
     within(rows.len() <= MAX_ROWS, "too many candles")?;
     names(rows.iter().map(|r| r.id.as_str()))?;
+    // Rows without an open and a close are ranges. A chart reads as one or the other.
+    let ranges = rows.first().is_some_and(|r| r.open.is_none());
     for r in &rows {
-        for n in [r.x, r.open, r.high, r.low, r.close] {
+        for n in [r.x, r.high, r.low]
+            .into_iter()
+            .chain(r.open)
+            .chain(r.close)
+        {
             number(n)?
         }
         check(
-            r.low <= r.open.min(r.close) && r.high >= r.open.max(r.close),
+            r.open.is_none() == ranges && r.close.is_none() == ranges,
+            "expected an open and a close on every row or on none",
+        )?;
+        let [open, close] = [r.open.unwrap_or(r.low), r.close.unwrap_or(r.high)];
+        check(
+            r.low <= open.min(close) && r.high >= open.max(close),
             "invalid OHLC interval",
         )?;
     }
@@ -538,17 +609,19 @@ pub fn candles(p: Plot, mut rows: Vec<Candle>, s: &mut Scene) -> Result<()> {
     for r in rows {
         let mid = x.at(r.x);
         s.path(
-            "wick",
+            if ranges { "range" } else { "wick" },
             &[&r.id],
             vec![[mid, y.at(r.low)], [mid, y.at(r.high)]],
             false,
         )?;
-        s.rect(
-            if r.close >= r.open { "rise" } else { "fall" },
-            &[&r.id],
-            [mid - half, y.at(r.open)],
-            [mid + half, y.at(r.close)],
-        )?;
+        if let (Some(open), Some(close)) = (r.open, r.close) {
+            s.rect(
+                if close >= open { "rise" } else { "fall" },
+                &[&r.id],
+                [mid - half, y.at(open)],
+                [mid + half, y.at(close)],
+            )?;
+        }
     }
     Ok(())
 }

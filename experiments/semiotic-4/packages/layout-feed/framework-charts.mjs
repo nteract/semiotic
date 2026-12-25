@@ -1,8 +1,8 @@
 /**
  * Every chart a framework adapter offers: the kind it is attached by, the
  * mount in `charts.mjs` that draws it, and the name its component is exported
- * under. `attachFeedChart` reads its mounts from here, and each adapter has
- * one component per row.
+ * under. Each adapter has one component per row, and hands `attachFeedChart`
+ * that row's mount.
  */
 export const frameworkCharts = Object.freeze([
   ["histogram", "mountHistogram", "Histogram"],
@@ -51,6 +51,7 @@ export const frameworkCharts = Object.freeze([
   ["tree", "mountTree", "TreeDiagram"],
   ["chord", "mountChord", "ChordDiagram"],
   ["sankey", "mountSankey", "SankeyDiagram"],
+  ["process", "mountProcess", "ProcessSankey"],
   ["circle-pack", "mountCirclePack", "CirclePack"],
   ["orbit", "mountOrbit", "OrbitDiagram"],
   ["network", "mountNetwork", "Network"],

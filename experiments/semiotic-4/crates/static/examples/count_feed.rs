@@ -2,13 +2,13 @@ use semiotic4_static::{count::CountFeed as Owner, Error};
 mod support;
 
 #[no_mangle]
-pub extern "C" fn feed_contributors() -> u32 {
-    support::inspect(Owner::contributors)
+pub extern "C" fn feed_contributors(handle: u32) -> u32 {
+    support::inspect(handle, Owner::contributors)
 }
 
 #[no_mangle]
-pub extern "C" fn feed_bin_trace() -> u32 {
-    support::inspect(Owner::bin_trace)
+pub extern "C" fn feed_bin_trace(handle: u32) -> u32 {
+    support::inspect(handle, Owner::bin_trace)
 }
 
 fn open(bytes: &[u8]) -> Result<Owner, Error> {

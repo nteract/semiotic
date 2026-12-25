@@ -9,7 +9,7 @@ const ajv = new Ajv2020({ strict: true })
 ajv.addSchema(read("../contracts/theme.schema.json"), "theme.schema.json")
 ajv.addSchema(read("../contracts/intent.schema.json"), "intent.schema.json")
 const validate = ajv.compile(read("../contracts/live-scatter.schema.json"))
-const base = { version: 2, capacity: 1, plot: { width: 1, height: 1 }, commands: [] }
+const base = { version: 3, capacity: 1, plot: { width: 1, height: 1 }, commands: [] }
 const request = (commands, overrides = {}) => ({ ...base, ...overrides, commands })
 const command = (op, payload = {}) => ({ op, expectedRevision: 0, ...payload })
 
@@ -44,14 +44,14 @@ for (const points of [{ size, radius: 4 }, { size: { ...size, scale: "log" } }, 
 const source = "🐚".repeat(64)
 check(request([zero, selectNone]), true, "default numeric identities")
 check(request([command("replace", { rows: [{ id: source }] }), command("remove", { id: source }), selectNone], {
-  idType: "string", labels: { title: "X".repeat(120), seriesLabel: "測量" }
+  idType: "string", title: "X".repeat(120), seriesLabel: "測量"
 }), true, "string identities and optional labels")
 check(request([command("select", { id: 7 }), zero, zero]), true, "well-formed missing ID and duplicate ID")
 check(request(Array(4096).fill(clear)), true, "command limit")
 check(request([], { capacity: 4294967295 }), true, "maximum capacity")
 for (const axes of [true, false, {}, { x: false }, { y: false }, { x: false, y: true }])
-  check(request([], { axes, legend: false, drawTitle: false }), true, "scatter axis and title options")
-for (const fields of [{ axes: null }, { axes: [] }, { axes: { z: true } }, { axes: { y: 0 } }, { legend: null }, { drawTitle: 0 }])
+  check(request([], { axes, legend: false, title: { draw: false } }), true, "scatter axis and title options")
+for (const fields of [{ axes: null }, { axes: [] }, { axes: { z: true } }, { axes: { y: 0 } }, { legend: null }, { title: { draw: 0 } }])
   check(request([], fields), false, JSON.stringify(fields))
 
 for (const cmd of [
@@ -72,8 +72,8 @@ for (const cmd of [
 
 for (const overrides of [
   { version: 1 }, { idType: null }, { capacity: 0 }, { plot: { ...base.plot, x: 4 } },
-  { rows: [] }, { labels: { axis: "Y" } }, { labels: { title: "  " } }, { labels: { xLabel: "\n" } },
-  { labels: { seriesLabel: "🚲".repeat(121) } }
+  { rows: [] }, { axes: { x: { axis: "Y" } } }, { title: "  " }, { axes: { x: { label: "\n" } } },
+  { seriesLabel: "🚲".repeat(121) }
 ]) check(request([], overrides), false, JSON.stringify(overrides))
 check(request([command("append", {row:{id:1,x:4,y:2,category:"North"}})], {
   points: {radius:4.5, opacity:0.7, colors:{North:"#468abc"}, fill:"#333"}
@@ -96,4 +96,4 @@ const intents = read("../fixtures/intent-v1.json")
 for (const intent of intents.accepted) check(request([], { intent }), true, "an accepted intent")
 for (const { intent, error, schemaRefuses } of intents.refused) if (schemaRefuses) check(request([], { intent }), false, error)
 
-console.log(`Validated the v2 authoring schema, ${accepted} accepted fixture commands and wire boundary cases.`)
+console.log(`Validated the v3 authoring schema, ${accepted} accepted fixture commands and wire boundary cases.`)

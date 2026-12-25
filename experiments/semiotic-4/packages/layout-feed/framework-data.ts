@@ -6,6 +6,15 @@ import type { ChartAttachment, ChartFields, ChartObserver, ChartState, MountInpu
 
 export { valueKey } from "./request-key.js"
 
+/**
+ * The change that turns the request a chart was last given into the next one.
+ * A chart's `update` lays a change over its request, so a member the next
+ * request leaves out is named as absent.
+ */
+export function replacing<R extends object>(before: object | undefined, next: R): R {
+  return { ...Object.fromEntries(Object.keys(before ?? {}).map(key => [key, undefined])), ...next }
+}
+
 /** A chart's disposal rejects what was pending with an `AbortError`. Nobody is waiting for it. */
 export function wasDisposed(error: unknown): boolean {
   return (error as { name?: unknown } | null)?.name === "AbortError"

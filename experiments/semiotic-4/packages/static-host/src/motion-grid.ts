@@ -1,5 +1,5 @@
 import type { AnnotationRect } from "./annotation-obstacles.js"
-import { arrowHead, type MarkShape } from "./core/marks.js"
+import { arrowHead, type MarkShape } from "@semiotic-experiment/host-core/core/marks.js"
 
 // A conservative raster of the *stroke*, including the open arrowhead.
 // A long diagonal should not reserve its entire bounding rectangle. Mark

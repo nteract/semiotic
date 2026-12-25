@@ -188,7 +188,7 @@ jobs:
       - name: Prepare the WASM target and browser test tools
         run: |
           rustup target add wasm32-unknown-unknown
-          npm install --prefix "$RUNNER_TEMP/scatter-browser-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 jsdom@30.1.3
+          npm install --prefix "$RUNNER_TEMP/scatter-browser-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 jsdom@30.1.3 esbuild@0.28.2
           echo "$RUNNER_TEMP/scatter-browser-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/scatter-browser-tools/node_modules" >> "$GITHUB_ENV"
       - run: cargo build --locked -p semiotic4-scatter
@@ -198,7 +198,7 @@ jobs:
       - name: Mount packed charts and replay worker interactions across browsers
         shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
-          npm pack ./packages/browser --pack-destination target
+          npm pack ./packages/host-core ./packages/browser --pack-destination target
           semiotic-xtask check browser-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
           for engine in ${ENGINES:?}; do
             SCATTER_BROWSER="$engine" semiotic-xtask check canvas-host target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
@@ -240,7 +240,7 @@ jobs:
           cargo build --locked -p semiotic4-scatter -p semiotic4-static -p semiotic-motion
           npm --prefix packages/browser run build
           npm --prefix packages/static-host run build
-          npm pack ./packages/browser ./packages/static-host --pack-destination target
+          npm pack ./packages/host-core ./packages/browser ./packages/static-host --pack-destination target
           echo "$PWD/target/debug" >> "$GITHUB_PATH"
       - name: Verify static scenes and packaged interactions
         shell: bash ../../.github/v4-browser-shell.sh {0}
@@ -372,7 +372,9 @@ jobs:
           cargo build --locked --release -p semiotic4-static --features historical-swarm-replay --example time_plot_replay --target wasm32-unknown-unknown
           npm --prefix packages/communication run build
           npm --prefix packages/snapshot run build
-          npm pack ./packages/layout-feed ./packages/animation ./packages/static-host ./packages/communication ./packages/browser ./packages/snapshot --pack-destination target
+          npm pack ./packages/host-core ./packages/layout-feed ./packages/animation ./packages/static-host ./packages/communication ./packages/browser ./packages/snapshot --pack-destination target
+          node scripts/check-chart-imports.mjs
+          node scripts/check-limits.mjs
       - name: Exercise ordinary data and push charts
         shell: bash ../../.github/v4-browser-shell.sh {0}
         run: |
@@ -425,6 +427,18 @@ jobs:
           engines_pid=$!
           (
             node scripts/check-packed-chart-solvers.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            feeds=target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+            static=target/semiotic-experiment-static-host-0.0.0-experiment.tgz
+            scatter=target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
+            communication=target/semiotic-experiment-communication-0.0.0-experiment.tgz
+            node scripts/check-chart-capacity.mjs "$feeds" "$static" "$scatter"
+            node scripts/check-brush.mjs "$feeds" "$static" "$scatter"
+            node scripts/check-insights.mjs "$feeds" "$static" "$scatter" "$communication"
+            node scripts/check-live-traces.mjs "$feeds" "$static" "$communication"
+            node scripts/check-trace-joins.mjs "$feeds" "$static" "$communication"
+            for check in legend-filter link-keys node-moves perspective calendar placeholder process range-view settled-views value-view; do
+              node "scripts/check-$check.mjs" "$feeds"
+            done
             # Axes, legends, themes, state, selection, pixel ratio and forced colors on every chart-feeds mount.
             # It reads pixels and changes the pixel ratio of an open page, so it runs in Chromium.
             node scripts/check-chart-furniture.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz
@@ -502,7 +516,7 @@ jobs:
           npm --prefix packages/browser run build
           npm --prefix packages/static-host run build
           npm --prefix packages/snapshot run build
-          npm pack ./packages/browser ./packages/static-host ./packages/snapshot --pack-destination target
+          npm pack ./packages/host-core ./packages/browser ./packages/static-host ./packages/snapshot --pack-destination target
           echo "$PWD/target/release" >> "$GITHUB_PATH"
       - name: Validate snapshot schemas, digests and compiler parity
         run: semiotic-xtask check snapshot-artifact target/release/semiotic4-scatter

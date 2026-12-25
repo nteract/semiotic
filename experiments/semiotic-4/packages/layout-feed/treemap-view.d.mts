@@ -1,7 +1,7 @@
 import type { CountViewOptions } from "./count-view.mjs"
 import type { AnimationSpec, AnimationController } from "./index.mjs"
-import type { SemanticScene } from "./dist/semantic.js"
-import type { ChartFrameHandle, ChartFrameRequest } from "./chart-frame.mjs"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
+import type { ChartFrameHandle, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
 /** Stateless, finite comparison in the resolved plot. A zero budget keeps the base plans. */
 export interface TreemapTiling {
@@ -42,7 +42,7 @@ export interface TreemapRequest extends ChartFrameRequest {
   goals?: TreemapGoals
   nodes?: TreemapNode[]
   data?: TreemapNode | TreemapNode[]
-  title?: string
+  title?: TitleRequest
   description?: string
   animation?: AnimationSpec
 }

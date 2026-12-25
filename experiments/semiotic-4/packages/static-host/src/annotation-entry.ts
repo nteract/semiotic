@@ -2,7 +2,7 @@ import type { ProjectedAnnotationFrame, MountedAnnotationLayer } from "./annotat
 import type { StaticWasmSource } from "./types.js"
 import { observePlotResize } from "./resize-paint.js"
 import { loadAnnotationSolver } from "./runtime.js"
-import type { ProjectedMark } from "./core/marks.js"
+import type { ProjectedMark } from "@semiotic-experiment/host-core/core/marks.js"
 import type { ProjectedAnnotation } from "./annotation-spec.js"
 
 /** Use the same projected subject in a note. Keep its source evidence on the

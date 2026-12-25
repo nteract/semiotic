@@ -1,4 +1,4 @@
-import { selectAnimation, type AnimationController, type AnimationSource, type AnimationSpec } from "./animation.js"
+import { selectAnimation, type AnimationController, type AnimationSource, type AnimationSpec } from "@semiotic-experiment/host-core/animation.js"
 import { initialRequest, scatterSetting, type ScatterInput } from "./input.js"
 import { ScatterError, scatterProjector } from "./runtime.js"
 import type { InputRow, ScatterCommand, ScatterFit, ScatterReceipt, ScatterProject, ScatterScene } from "./types.js"
@@ -9,7 +9,7 @@ import { admission, consume, presentation, presentationProgress } from "./worker
 import { postCommand } from "./worker-post.js"
 import { canRequestFrame, confirmsRevision, decideFrame, matchesFrame, nextFrameRequest, validRevision } from "./frame-policy.js"
 
-import { checkPage, type SemanticScene } from "./core/semantic.js"
+import { checkPage, type SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 
 export interface WorkerScatterOptions extends ScatterMountOptions {
   source?: URL | string | WebAssembly.Module
@@ -23,6 +23,8 @@ export interface WorkerScatter {
   /** Select the point with this source ID, or clear the selection with null. Returns whether the request was sent. */
   select: ReturnType<typeof createScatterView>["select"]
   highlightSurface: ReturnType<typeof createScatterView>["highlightSurface"]
+  /** Set what is brushed, or clear the brush with null. `state().brushed` reports it. Throws until the chart is ready. */
+  brush: ReturnType<typeof createScatterView>["brush"]
   readonly animation?: AnimationController
   setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
   setAnswerAnnotations: ReturnType<typeof createScatterView>["setAnswerAnnotations"]
@@ -60,8 +62,8 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
   options: WorkerScatterOptions = {}): WorkerScatter {
   if (typeof Worker !== "function") throw new ScatterError({ error: "workerUnavailable" })
   let retryMeasurement = false
-  const { inline, reading, leftOut } = scatterSetting(request, options.tooltip)
-  const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, inline, reading, leftOut,
+  const { inline, reading, leftOut, brushes, labels } = scatterSetting(request, options.tooltip)
+  const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, inline, reading, leftOut, brushes, labels,
     animation: selectAnimation(options.animation, request.animation) }, async command => {
     if (command.op === "resizeViewport" && admission(!!stopped, commands.size) === "full") {
       // A later receipt frees a slot. Recompute the latest observed size then.
@@ -322,7 +324,7 @@ export function mountWorkerScatter(container: HTMLElement, request: ScatterInput
     annotationScene: view.annotationScene,
     state: view.state,
     subscribe: view.subscribe,
-    select: view.select, highlightSurface: view.highlightSurface,
+    select: view.select, highlightSurface: view.highlightSurface, brush: view.brush,
     get committedRevision() { return view.committedRevision },
     get presentedRevision() { return view.presentedRevision },
     get presentationError() { return failure?.cause ?? view.presentationError },

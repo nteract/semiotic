@@ -58,16 +58,13 @@ async function reset() {
   chart = mountChart(
     chartRoot,
     {
-      version: 3,
+      version: 4,
       chart: "line",
       plot: { width: 560, height: 240 },
       data: readings,
-      labels: {
-        title: "Pressure along the inspection route",
-        xLabel: "Station",
-        yLabel: "Pressure",
-        seriesLabel: "Readings"
-      },
+      title: "Pressure along the inspection route",
+      axes: { x: { label: "Station" }, y: { label: "Pressure" } },
+      seriesLabel: "Readings",
       annotations: [{ ...note, allowedDataOverlap: Number(allowance.value) }]
     },
     { source }

@@ -5,10 +5,11 @@ import { readFileSync } from "node:fs"
 import { pages } from "../../docs/src/v4/catalog.js"
 import { chartCapabilities } from "../../experiments/semiotic-4/packages/communication/capabilities.mjs"
 import { suggestChartViews } from "../../experiments/semiotic-4/packages/communication/interop.mjs"
-import { hasSeriesKey } from "../../experiments/semiotic-4/packages/layout-feed/solver-furniture.mjs"
+import { hasSeriesKey } from "../../experiments/semiotic-4/packages/layout-feed/solver-series.mjs"
 import { frameworkCharts } from "../../experiments/semiotic-4/packages/layout-feed/framework-charts.mjs"
 import { recordCharts, chartFeedRequest } from "../../experiments/semiotic-4/scripts/chart-feed-requests.mjs"
 import { nativeCharts, networkChoices, styledNativeCharts } from "../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
+import { studies as insightTables } from "../../experiments/semiotic-4/examples/insight-tables.mjs"
 import { studies, evaluate } from "../../experiments/semiotic-4/examples/metaphor-atlas.mjs"
 import { reviewMigrations } from "./v4-docs-migrations.mjs"
 import { checkConsumerInventory, consumerGroup } from "./v4-docs-consumers.mjs"
@@ -19,11 +20,17 @@ const read = file => readRepo(base + file)
 const capabilities = read("contracts/chart-capabilities.json")
 const claims = read("graduation/claims.json").claims
 const frames = read("contracts/frame-vocabulary.json").frames
+// Ask the detectors which charts they offer for each kind of example table.
+const insightKinds = new Map()
+for (const { kind, fields, rows } of insightTables) {
+  const { views } = suggestChartViews({ rows, fields, insight: { kind, source: "report", visits: [{ weights: {}, skills: [], budget: 0 }] } })
+  for (const { component } of views) insightKinds.set(component, (insightKinds.get(component) ?? new Set()).add(kind))
+}
 const hosts = new Map(frameworkCharts.map(([kind, mount, component]) => [kind, { kind, mount, component }]))
 const records = new Set(recordCharts.map(([, , component]) => component))
 const ordinary = { line: "mountLine", bar: "mountChart", scatter: "mountScatterplot", "connected-scatterplot": "mountConnectedScatterplot" }
 const titles = {
-  MinimapChart: "Minimap Chart", CalendarHeatmapRecipe: "Calendar Heatmap",
+  CalendarHeatmapRecipe: "Calendar Heatmap",
   Network: "Network", Plot: "Custom plot", GeoFrame: "GeoFrame", GeoCustomChart: "Custom geography", IntersectionChart: "Intersections",
   ParallelCoordinates: "Parallel coordinates", TrajectoryChart: "Trajectories",
   WeightedMatrix: "Weighted matrix", WeightedNetwork: "Weighted network", Table: "Table"
@@ -236,8 +243,8 @@ const rubric = [
         : ["area", "bump", "stacked-area", "multi-axis-line", "likert", "swimlane", "bubble", "candlestick",
             "quadrant", "radar", "pie", "donut", "funnel", "gauge", "word-cloud"].includes(c.id)
           ? result(met, "Each reading follows its source row ID. Supply a mapping for records aggregated inside that row.")
-        : ["sankey", "chord"].includes(c.id)
-          ? result(met, "Nodes retain incident transfer IDs in both directions. A Sankey link represents one transfer. Use a mapping to follow only outgoing records.")
+        : ["sankey", "chord", "process"].includes(c.id)
+          ? result(met, "Nodes retain incident transfer IDs in both directions. A Sankey or process link represents one transfer. Use a mapping to follow only outgoing records.")
         : c.id === "motif-braid" ? result(met, "Each prefix retains the IDs of all trajectories that share it.")
         : c.record || c.count || c.id === "scatterplot-matrix" ? result(met, "Use contributorFrame() with stable IDs and the continuity reader.")
           : c.mounted ? result(limited, "The shared continuity reader needs a contributor mapping from the application.") : gap)
@@ -252,9 +259,11 @@ const rubric = [
   group("literacy", "Literacy", "visual-literacy", [
     check("lesson", "Teaching example", "Does a handbook lesson take a reader from this encoding to another while keeping a named observation in view?", "contracts/visual-literacy.md",
       c => lessons[c.id] ? result(met, lessons[c.id]) : unknown),
-    check("skills", "Reader skills", "Does the built-in reversal planner model the effort and reading skills this encoding requires?", "contracts/insights.md",
+    check("skills", "Reader skills", "Does a built-in insight planner model the effort and reading skills this encoding requires?", "contracts/insights.md",
       c => ["bar", "grouped-bar", "stacked-bar", "line"].includes(c.id) ?
-        result(met, "The ferry study models bars, paired bars, share stacks and mix lines. This is specific to the rate reversal task.") : gap),
+        result(met, "The ferry study models bars, paired bars, share stacks and mix lines. This is specific to the rate reversal task.") :
+        insightKinds.has(c.component) ?
+          result(met, "The planner offers this chart for these patterns: " + [...insightKinds.get(c.component)].join(", ") + ".") : gap),
     check("reuse", "Mark as annotation", "Does a worked example let a mark become an annotation or a standalone encoding of the same reading?", "contracts/visual-literacy.md",
       c => c.id === "stacked-bar" ? result(met, "Enlarge the plum change arrow while retaining its signed reading and sources.") : unknown),
     check("density", "Density warning", "When this suggestion is too dense, does it warn the author and put the table first?", "packages/communication/interop.mjs",
@@ -282,6 +291,7 @@ const rubric = [
       c => yes(nativeStyles.has(c.component))),
     check("artifact", "Native comparison", "Is there a test comparing native output with the corresponding browser representation?", "tooling/xtask/src/main.rs",
       c => c.nativeSvg ? result(met, !c.mounted ? "Native and headless WASM layout anchors and relationships match." :
+        c.id === "process" ? "Native and headless WASM lane anchors match. The mount lists transfers and their times, which the native table leaves out." :
         c.record ? "Tests compare grouped readings, anchors, order, color and opacity at the SVG’s intrinsic size." :
         c.owner === "solver" ? "Native SVG and Canvas share a solver. The fixture compares plot ink, readings and navigation." :
         c.network && !c.dual ? "Native readings and relationships match the Canvas mount." :
@@ -376,7 +386,7 @@ function profile(entry, chartFrames, studiesByChart) {
     layers, reading: chartFrames[route]?.reading, studies, roles, modules, relatedModel: physics || sharedModel,
     ordinary: Boolean(ordinaryMount), furnished: mounted && !record, mount, fixture,
     dual: Boolean(ordinaryMount || count || id === "waterfall" || id === "treemap"),
-    series: Boolean(host && (authored || hasSeriesKey(host.kind) || host.kind === "radar"))
+    series: Boolean(host && (authored || hasSeriesKey(host.kind) || ["radar", "bubble", "quadrant", "scatterplot-matrix"].includes(host.kind)))
   }
   const outcomes = {}
   for (const { checks } of rubric) for (const { id, assess } of checks) {
@@ -422,9 +432,6 @@ export function buildReportCard(chartFrames) {
   const registered = chartCapabilities({ includeFrames: true })
   const entries = [...registered,
     { component: "BigNumber", profile: "big-number", route: "/charts/big-number", questions: [] },
-    { component: "RidgelinePlot", profile: "ridgeline", route: "/cookbook/ridgeline-plot", questions: [] },
-    { component: "MinimapChart", profile: "minimap", route: "/recipes/time-series-brush", questions: [] },
-    { component: "CalendarHeatmapRecipe", profile: "calendar-heatmap", route: "/custom-charts/recipe-kit", questions: [] },
     { component: "Table", profile: "table", questions: [] }]
   const comparisonsByChart = comparisons()
   const charts = entries.map(entry => profile(entry, chartFrames, comparisonsByChart))

@@ -116,16 +116,16 @@ async function emit() {
     files.set(asset, compiled)
     snapshotId = manifest.source.snapshotId
     json("delivery.json", { asset, artifactId: artifact.artifactId, snapshotId })
-  } else if (request?.version === 3 && ["line", "bar"].includes(request.chart)) {
+  } else if (request?.version === 4 && ["line", "bar"].includes(request.chart)) {
     chart = request.chart
     dynamicFrame = JSON.parse(render(flags.get("--static-bin") ?? "semiotic4-static", "frame", wire))
     fallback = lineBarFallback(dynamicFrame)
-  } else if (request?.version === 2) {
+  } else if (request?.version === 3) {
     chart = "scatter"
     fallback = scatterFallback(JSON.parse(render(binary, "scene", wire)), render(binary, "svg", wire).trimEnd())
     dynamicFrame = fallback
   } else {
-    throw Error("Expected a version 3 line/bar request or version 2 scatter request")
+    throw Error("Expected a version 4 line/bar request or version 3 scatter request")
   }
   if (profile === "dynamic") {
     files.set("request.json", wire)

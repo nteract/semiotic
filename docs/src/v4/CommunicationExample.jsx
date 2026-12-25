@@ -5,8 +5,8 @@ import "./quickstart.css"
 
 const opening = { id: "Opening", x: 8, y: 12 }
 const sourceRequest = {
-  version: 3, chart: "line", plot: { width: 440, height: 160 },
-  labels: { title: "Orders across the shift", xLabel: "Hour", yLabel: "Orders" },
+  version: 4, chart: "line", plot: { width: 440, height: 160 },
+  title: "Orders across the shift", axes: { x: { label: "Hour" }, y: { label: "Orders" } },
   rows: [opening, { id: "Unreported", x: 10, y: null }, { id: "Noon", x: 12, y: 7 }]
 }
 

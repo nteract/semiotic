@@ -1,0 +1,822 @@
+{
+ "host": {
+  "cpu": "Apple M5 Max",
+  "platform": "darwin 25.6.0",
+  "browser": "chromium 156.0.8078.4"
+ },
+ "sizes": {
+  "100": {
+   "answers": {
+    "compared": 3300,
+    "named": 1694
+   },
+   "animated": {
+    "compared": 3600,
+    "named": 1833
+   },
+   "pointer": {
+    "direct": {
+     "miss": 0.002500000596046448,
+     "first": 0.030000001192092896
+    },
+    "worker": {
+     "miss": 0.002500000596046448,
+     "first": 0.005000001192092896
+    },
+    "trip": 0.015999999940395356
+   },
+   "changes": {
+    "append": {
+     "direct": {
+      "shown": 0.30000001192092896,
+      "main": 0.30000001192092896
+     },
+     "worker": {
+      "shown": 0.5,
+      "main": 0.30000001192092896
+     },
+     "delta": 15,
+     "frames": 15,
+     "read": 0,
+     "bytes": 286
+    },
+    "evict": {
+     "direct": {
+      "shown": 1.199999988079071,
+      "main": 1.199999988079071
+     },
+     "worker": {
+      "shown": 1.2000000476837158,
+      "main": 1
+     },
+     "delta": 15,
+     "frames": 15,
+     "read": 0,
+     "bytes": 286
+    },
+    "axis": {
+     "direct": {
+      "shown": 1.100000023841858,
+      "main": 1.100000023841858
+     },
+     "worker": {
+      "shown": 1.199999988079071,
+      "main": 0.9000000357627869
+     },
+     "delta": 15,
+     "frames": 15,
+     "read": 0,
+     "bytes": 695
+    },
+    "select": {
+     "direct": {
+      "shown": 0.8999999761581421,
+      "main": 0.8999999761581421
+     },
+     "worker": {
+      "shown": 1,
+      "main": 0.8999999761581421
+     },
+     "delta": 15,
+     "frames": 15,
+     "read": 0,
+     "bytes": 207
+    },
+    "resize": {
+     "direct": {
+      "shown": 1,
+      "main": 1
+     },
+     "worker": {
+      "shown": 1.300000011920929,
+      "main": 0.9000000357627869
+     },
+     "delta": 0,
+     "frames": 15,
+     "read": 0,
+     "bytes": 8913
+    },
+    "replace": {
+     "direct": {
+      "shown": 1.800000011920929,
+      "main": 1.800000011920929
+     },
+     "worker": {
+      "shown": 1.800000011920929,
+      "main": 1.300000011920929
+     },
+     "delta": 0,
+     "frames": 15,
+     "read": 0,
+     "bytes": 9745
+    }
+   }
+  },
+  "1000": {
+   "answers": {
+    "compared": 3300,
+    "named": 1828
+   },
+   "animated": {
+    "compared": 3600,
+    "named": 1998
+   },
+   "pointer": {
+    "direct": {
+     "miss": 0.002500000596046448,
+     "first": 0.12499999403953552
+    },
+    "worker": {
+     "miss": 0.0125,
+     "first": 0.019999995827674866
+    },
+    "trip": 0.020499999821186065
+   },
+   "changes": {
+    "append": {
+     "direct": {
+      "shown": 0.20000004768371582,
+      "main": 0.19999998807907104
+     },
+     "worker": {
+      "shown": 0.5,
+      "main": 0.3999999761581421
+     },
+     "delta": 15,
+     "frames": 15,
+     "read": 0,
+     "bytes": 286
+    },
+    "evict": {
+     "direct": {
+      "shown": 1,
+      "main": 1
+     },
+     "worker": {
+      "shown": 0.9000000357627869,
+      "main": 0.800000011920929
+     },
+     "delta": 15,
+     "frames": 15,
+     "read": 0,
+     "bytes": 286
+    },
+    "axis": {
+     "direct": {
+      "shown": 1.100000023841858,
+      "main": 1.100000023841858
+     },
+     "worker": {
+      "shown": 1.0999999642372131,
+      "main": 0.9000000357627869
+     },
+     "delta": 15,
+     "frames": 15,
+     "read": 0,
+     "bytes": 695
+    },
+    "select": {
+     "direct": {
+      "shown": 0.9000000357627869,
+      "main": 0.9000000357627869
+     },
+     "worker": {
+      "shown": 0.9000000357627869,
+      "main": 0.800000011920929
+     },
+     "delta": 15,
+     "frames": 15,
+     "read": 0,
+     "bytes": 207
+    },
+    "resize": {
+     "direct": {
+      "shown": 2.199999988079071,
+      "main": 2.199999988079071
+     },
+     "worker": {
+      "shown": 2.399999976158142,
+      "main": 0.8999999761581421
+     },
+     "delta": 0,
+     "frames": 15,
+     "read": 0.30000001192092896,
+     "bytes": 82615
+    },
+    "replace": {
+     "direct": {
+      "shown": 3.400000035762787,
+      "main": 3.400000035762787
+     },
+     "worker": {
+      "shown": 4,
+      "main": 1.600000023841858
+     },
+     "delta": 0,
+     "frames": 15,
+     "read": 0.19999998807907104,
+     "bytes": 88001
+    }
+   }
+  },
+  "10000": {
+   "answers": {
+    "compared": 3300,
+    "named": 2732
+   },
+   "animated": {
+    "compared": 3600,
+    "named": 3016
+   },
+   "pointer": {
+    "direct": {
+     "miss": 0.002500000596046448,
+     "first": 1.5299999982118606
+    },
+    "worker": {
+     "miss": 0.1,
+     "first": 0.1800000011920929
+    },
+    "trip": 0.0475
+   },
+   "changes": {
+    "append": {
+     "direct": {
+      "shown": 0.10000002384185791,
+      "main": 0.10000002384185791
+     },
+     "worker": {
+      "shown": 0.30000001192092896,
+      "main": 0.20000004768371582
+     },
+     "delta": 7,
+     "frames": 7,
+     "read": 0,
+     "bytes": 286
+    },
+    "evict": {
+     "direct": {
+      "shown": 1.600000023841858,
+      "main": 1.600000023841858
+     },
+     "worker": {
+      "shown": 1.699999988079071,
+      "main": 1.5999999642372131
+     },
+     "delta": 7,
+     "frames": 7,
+     "read": 0,
+     "bytes": 286
+    },
+    "axis": {
+     "direct": {
+      "shown": 1.9000000357627869,
+      "main": 1.9000000357627869
+     },
+     "worker": {
+      "shown": 2,
+      "main": 1.9000000357627869
+     },
+     "delta": 7,
+     "frames": 7,
+     "read": 0,
+     "bytes": 695
+    },
+    "select": {
+     "direct": {
+      "shown": 1.5999999642372131,
+      "main": 1.5
+     },
+     "worker": {
+      "shown": 1.5999999642372131,
+      "main": 1.5
+     },
+     "delta": 7,
+     "frames": 7,
+     "read": 0,
+     "bytes": 207
+    },
+    "resize": {
+     "direct": {
+      "shown": 9.100000023841858,
+      "main": 9.100000023841858
+     },
+     "worker": {
+      "shown": 12.199999988079071,
+      "main": 3.5
+     },
+     "delta": 0,
+     "frames": 7,
+     "read": 1.699999988079071,
+     "bytes": 828686
+    },
+    "replace": {
+     "direct": {
+      "shown": 17.80000001192093,
+      "main": 17.80000001192093
+     },
+     "worker": {
+      "shown": 22.5,
+      "main": 4.799999952316284
+     },
+     "delta": 0,
+     "frames": 7,
+     "read": 1.699999988079071,
+     "bytes": 921064
+    }
+   }
+  }
+ },
+ "streams": [
+  {
+   "rows": 1000,
+   "every": 100,
+   "batch": 1,
+   "direct": [
+    {
+     "pushes": 10,
+     "refused": 0,
+     "elapsed": 1004.5999999642372,
+     "busy": 0.014035436954747321,
+     "longest": 1.7000000476837158,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 10,
+     "bytes": 0
+    },
+    {
+     "pushes": 10,
+     "refused": 0,
+     "elapsed": 1004.1999999880791,
+     "busy": 0.016530571504510684,
+     "longest": 2,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 10,
+     "bytes": 0
+    }
+   ],
+   "worker": [
+    {
+     "pushes": 10,
+     "refused": 0,
+     "elapsed": 1003.6000000238419,
+     "busy": 0.014049421866369385,
+     "longest": 1.699999988079071,
+     "behind": 0.015245117528848957,
+     "answered": 1,
+     "frames": 10,
+     "full": 0,
+     "painted": 10,
+     "bytes": 2860
+    },
+    {
+     "pushes": 10,
+     "refused": 0,
+     "elapsed": 1002.8999999761581,
+     "busy": 0.012962408954735669,
+     "longest": 1.5,
+     "behind": 0.014358360908679237,
+     "answered": 1,
+     "frames": 10,
+     "full": 0,
+     "painted": 10,
+     "bytes": 2860
+    }
+   ]
+  },
+  {
+   "rows": 1000,
+   "every": 16,
+   "batch": 1,
+   "direct": [
+    {
+     "pushes": 63,
+     "refused": 0,
+     "elapsed": 1009.0999999642372,
+     "busy": 0.057972450582562646,
+     "longest": 1.300000011920929,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 63,
+     "bytes": 0
+    },
+    {
+     "pushes": 63,
+     "refused": 0,
+     "elapsed": 1010.5,
+     "busy": 0.057001484555221325,
+     "longest": 1.699999988079071,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 63,
+     "bytes": 0
+    }
+   ],
+   "worker": [
+    {
+     "pushes": 63,
+     "refused": 0,
+     "elapsed": 1009.3000000119209,
+     "busy": 0.05518676297256703,
+     "longest": 1.600000023841858,
+     "behind": 0.057564648671303224,
+     "answered": 1,
+     "frames": 63,
+     "full": 0,
+     "painted": 63,
+     "bytes": 18207
+    },
+    {
+     "pushes": 63,
+     "refused": 0,
+     "elapsed": 1009.6999999880791,
+     "busy": 0.05150044609076602,
+     "longest": 1.199999988079071,
+     "behind": 0.054273546669478624,
+     "answered": 1,
+     "frames": 63,
+     "full": 0,
+     "painted": 63,
+     "bytes": 18207
+    }
+   ]
+  },
+  {
+   "rows": 1000,
+   "every": 16,
+   "batch": 5,
+   "direct": [
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1012.3999999761581,
+     "busy": 0.1386803631780337,
+     "longest": 1,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 315,
+     "bytes": 0
+    },
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1011.3000000119209,
+     "busy": 0.13537031535146818,
+     "longest": 0.8999999761581421,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 315,
+     "bytes": 0
+    }
+   ],
+   "worker": [
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1008.8999999761581,
+     "busy": 0.06502131071763302,
+     "longest": 1.300000011920929,
+     "behind": 0.15739914772017335,
+     "answered": 1,
+     "frames": 63,
+     "full": 63,
+     "painted": 63,
+     "bytes": 5326083
+    },
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1008.4000000357628,
+     "busy": 0.06842522737236928,
+     "longest": 1.4000000357627869,
+     "behind": 0.16045220115882075,
+     "answered": 1,
+     "frames": 63,
+     "full": 63,
+     "painted": 63,
+     "bytes": 5326083
+    }
+   ]
+  },
+  {
+   "rows": 1000,
+   "every": 16,
+   "batch": 5,
+   "together": true,
+   "direct": [
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1010.5,
+     "busy": 0.06561108392869287,
+     "longest": 1.9000000357627869,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 63,
+     "bytes": 0
+    },
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1008.9000000357628,
+     "busy": 0.0603627714275039,
+     "longest": 1.5,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 63,
+     "bytes": 0
+    }
+   ],
+   "worker": [
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1009.3000000119209,
+     "busy": 0.0464678490391448,
+     "longest": 1,
+     "behind": 0.05033191345461162,
+     "answered": 1,
+     "frames": 63,
+     "full": 0,
+     "painted": 63,
+     "bytes": 38367
+    },
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1008.6999999880791,
+     "busy": 0.05412907711320687,
+     "longest": 1.199999988079071,
+     "behind": 0.05650837723791308,
+     "answered": 1,
+     "frames": 63,
+     "full": 0,
+     "painted": 63,
+     "bytes": 38367
+    }
+   ]
+  },
+  {
+   "rows": 10000,
+   "every": 100,
+   "batch": 1,
+   "direct": [
+    {
+     "pushes": 10,
+     "refused": 0,
+     "elapsed": 1007.2000000476837,
+     "busy": 0.036735504307628744,
+     "longest": 4.300000011920929,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 10,
+     "bytes": 0
+    },
+    {
+     "pushes": 10,
+     "refused": 0,
+     "elapsed": 1006.3999999761581,
+     "busy": 0.03606915728693521,
+     "longest": 4,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 10,
+     "bytes": 0
+    }
+   ],
+   "worker": [
+    {
+     "pushes": 10,
+     "refused": 0,
+     "elapsed": 1002.5,
+     "busy": 0.032917705854572855,
+     "longest": 3.900000035762787,
+     "behind": 0.03650872814387752,
+     "answered": 1,
+     "frames": 10,
+     "full": 0,
+     "painted": 10,
+     "bytes": 2860
+    },
+    {
+     "pushes": 10,
+     "refused": 0,
+     "elapsed": 1002.5999999642372,
+     "busy": 0.03391182924517533,
+     "longest": 4.199999988079071,
+     "behind": 0.037003790051821195,
+     "answered": 1,
+     "frames": 10,
+     "full": 0,
+     "painted": 10,
+     "bytes": 2860
+    }
+   ]
+  },
+  {
+   "rows": 10000,
+   "every": 16,
+   "batch": 1,
+   "direct": [
+    {
+     "pushes": 63,
+     "refused": 0,
+     "elapsed": 1010.4000000357628,
+     "busy": 0.09946555825024493,
+     "longest": 2.200000047683716,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 63,
+     "bytes": 0
+    },
+    {
+     "pushes": 63,
+     "refused": 0,
+     "elapsed": 1010.5,
+     "busy": 0.09985155878770122,
+     "longest": 1.800000011920929,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 63,
+     "bytes": 0
+    }
+   ],
+   "worker": [
+    {
+     "pushes": 63,
+     "refused": 0,
+     "elapsed": 1008.3000000119209,
+     "busy": 0.09907765525752564,
+     "longest": 1.800000011920929,
+     "behind": 0.1006644847160521,
+     "answered": 1,
+     "frames": 63,
+     "full": 0,
+     "painted": 63,
+     "bytes": 18207
+    },
+    {
+     "pushes": 63,
+     "refused": 0,
+     "elapsed": 1009.3000000119209,
+     "busy": 0.09927672625392021,
+     "longest": 1.800000011920929,
+     "behind": 0.10066382631866894,
+     "answered": 1,
+     "frames": 63,
+     "full": 0,
+     "painted": 63,
+     "bytes": 18207
+    }
+   ]
+  },
+  {
+   "rows": 10000,
+   "every": 16,
+   "batch": 5,
+   "direct": [
+    {
+     "pushes": 125,
+     "refused": 0,
+     "elapsed": 1009.6999999880791,
+     "busy": 0.18035059915458765,
+     "longest": 4.600000023841858,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 125,
+     "bytes": 0
+    },
+    {
+     "pushes": 120,
+     "refused": 0,
+     "elapsed": 1014.3000000119209,
+     "busy": 0.17184265023078152,
+     "longest": 2.199999988079071,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 120,
+     "bytes": 0
+    }
+   ],
+   "worker": [
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1008.1999999880791,
+     "busy": 0.19361237854591526,
+     "longest": 6.300000011920929,
+     "behind": 0.6687165244360703,
+     "answered": 1,
+     "frames": 54,
+     "full": 54,
+     "painted": 54,
+     "bytes": 44853048
+    },
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1013,
+     "busy": 0.19042448189039693,
+     "longest": 4,
+     "behind": 0.6703849950877018,
+     "answered": 1,
+     "frames": 55,
+     "full": 55,
+     "painted": 55,
+     "bytes": 45683330
+    }
+   ]
+  },
+  {
+   "rows": 10000,
+   "every": 16,
+   "batch": 5,
+   "together": true,
+   "direct": [
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1011.0999999642372,
+     "busy": 0.12263871026088542,
+     "longest": 2.5,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 63,
+     "bytes": 0
+    },
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1010.4000000357628,
+     "busy": 0.12104117170267505,
+     "longest": 2.199999988079071,
+     "behind": 0,
+     "answered": 1,
+     "frames": 0,
+     "full": 0,
+     "painted": 63,
+     "bytes": 0
+    }
+   ],
+   "worker": [
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1007.8000000119209,
+     "busy": 0.10091287958571218,
+     "longest": 1.9000000357627869,
+     "behind": 0.10309585250421024,
+     "answered": 1,
+     "frames": 63,
+     "full": 0,
+     "painted": 63,
+     "bytes": 38367
+    },
+    {
+     "pushes": 315,
+     "refused": 0,
+     "elapsed": 1009.1000000238419,
+     "busy": 0.10098107257098249,
+     "longest": 1.800000011920929,
+     "behind": 0.1032603310328231,
+     "answered": 1,
+     "frames": 63,
+     "full": 0,
+     "painted": 63,
+     "bytes": 38367
+    }
+   ]
+  }
+ ]
+}

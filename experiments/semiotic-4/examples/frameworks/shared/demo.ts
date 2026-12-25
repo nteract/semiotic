@@ -2,8 +2,8 @@ import type { InputRow, ScatterInput } from "@semiotic-experiment/scatter-host"
 import type { FrameworkScatter } from "@semiotic-experiment/scatter-host/framework"
 
 export const tripChart = {
-  version: 2, capacity: 7, idType: "string", plot: { width: 520, height: 260 },
-  labels: { title: "Morning bike trips", xLabel: "Distance (km)", yLabel: "Travel time (min)", seriesLabel: "Recorded trips" }
+  version: 3, capacity: 7, idType: "string", plot: { width: 520, height: 260 },
+  title: "Morning bike trips", axes: { x: { label: "Distance (km)" }, y: { label: "Travel time (min)" } }, seriesLabel: "Recorded trips"
 } satisfies ScatterInput
 
 export const trips: InputRow[] = [

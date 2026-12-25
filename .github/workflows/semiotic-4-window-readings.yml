@@ -19,10 +19,10 @@ permissions:
 
 jobs:
   readings:
-    uses: nteract/semiotic-math-lab/.github/workflows/window-readings.yml@e3780745dfd6dc588457a58d64cd330478de1069
+    uses: nteract/semiotic-math-lab/.github/workflows/window-readings.yml@58aa25a5b73692e4d4262c1d203944087c006a9b
     with:
-      proof_sha: e3780745dfd6dc588457a58d64cd330478de1069
+      proof_sha: 58aa25a5b73692e4d4262c1d203944087c006a9b
   ownership:
-    uses: nteract/semiotic-math-lab/.github/workflows/window-ownership.yml@77e20479e06a302164c94f52c32095f91eccaf52
+    uses: nteract/semiotic-math-lab/.github/workflows/window-ownership.yml@58aa25a5b73692e4d4262c1d203944087c006a9b
     with:
-      proof_sha: 77e20479e06a302164c94f52c32095f91eccaf52
+      proof_sha: 58aa25a5b73692e4d4262c1d203944087c006a9b

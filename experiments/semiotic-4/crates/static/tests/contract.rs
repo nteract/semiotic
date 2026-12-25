@@ -2,7 +2,7 @@ use semiotic4_static::{render, Mode, MAX_INPUT_BYTES};
 use serde_json::{json, Value};
 
 fn request(chart: &str, rows: Value) -> Value {
-    json!({"version":3,"chart":chart,"plot":{"width":200,"height":100},"rows":rows})
+    json!({"version":4,"chart":chart,"plot":{"width":200,"height":100},"rows":rows})
 }
 
 fn check_json(value: &Value, mode: Mode) -> Result<Vec<u8>, &'static str> {
@@ -144,7 +144,7 @@ fn step_curves_keep_the_same_source_points_and_never_join_a_gap() {
 #[test]
 fn hand_calculated_domains_runs_and_bands() {
     let cases: Value =
-        serde_json::from_str(include_str!("../../../fixtures/static-breadth-v3.json")).unwrap();
+        serde_json::from_str(include_str!("../../../fixtures/static-breadth-v4.json")).unwrap();
     for case in cases.as_array().unwrap() {
         let s: Value =
             serde_json::from_slice(&check_json(&case["input"], Mode::Scene).unwrap()).unwrap();
@@ -187,22 +187,45 @@ fn named_fields_only_and_family_specific_wire_validation() {
         );
     }
     let mut req = request("line", json!([]));
-    for labels in [
-        json!(["bad"]),
-        Value::Null,
-        json!({"seriesLabel":null}),
-        json!({"color":"red"}),
+    for (member, bad) in [
+        ("title", json!(["bad"])),
+        ("title", Value::Null),
+        ("title", json!({"text":null})),
+        ("title", json!({"color":"red"})),
+        ("seriesLabel", Value::Null),
+        ("axes", json!({"x":{"label":null}})),
+        ("axes", json!({"x":{"color":"red"}})),
+        ("axes", json!({"x":["bad"]})),
     ] {
-        req["labels"] = labels;
+        let mut req = req.clone();
+        req[member] = bad;
         assert_eq!(check_json(&req, Mode::Frame), Err("invalidInput"));
+    }
+    for (member, good) in [
+        ("title", json!("Orders")),
+        ("title", json!({"text":"Orders","draw":false})),
+        ("title", json!({})),
+        ("seriesLabel", json!("Shops")),
+        (
+            "axes",
+            json!({"x":{"label":"Week","extent":[0,4],"draw":false,"brush":true}}),
+        ),
+        (
+            "axes",
+            json!({"x":true,"y":{"brush":{"step":1,"largeStep":5,"snap":true,"minSpan":0,"extent":[0,2]}}}),
+        ),
+    ] {
+        let mut req = req.clone();
+        req[member] = good;
+        assert!(check_json(&req, Mode::Frame).is_ok(), "{member}");
     }
     for input in [
         r#"[3,"line",{"width":20,"height":10},[]]"#,
-        r#"{"version":3,"chart":"line","plot":[10,10],"rows":[]}"#,
-        r#"{"version":3,"chart":"line","plot":{"width":10,"height":10},"rows":[{"id":"a","id":"b"}]}"#,
-        r#"{"version":3,"chart":"line","plot":{"width":1e999,"height":10},"rows":[]}"#,
-        r#"{"version":3,"chart":"line","plot":{"width":10,"height":10},"rows":[{"id":"a","x":1e999}]}"#,
-        r#"{"version":3,"chart":"area","plot":{"width":10,"height":10},"rows":[]}"#,
+        r#"{"version":4,"chart":"line","plot":[10,10],"rows":[]}"#,
+        r#"{"version":4,"chart":"line","plot":{"width":10,"height":10},"rows":[{"id":"a","id":"b"}]}"#,
+        r#"{"version":4,"chart":"line","plot":{"width":1e999,"height":10},"rows":[]}"#,
+        r#"{"version":4,"chart":"line","plot":{"width":10,"height":10},"rows":[{"id":"a","x":1e999}]}"#,
+        r#"{"version":4,"chart":"area","plot":{"width":10,"height":10},"rows":[]}"#,
     ] {
         assert_eq!(render(input.as_bytes(), Mode::Svg), Err("invalidInput"));
     }
@@ -229,9 +252,10 @@ fn labels_id_categories_and_numeric_bounds() {
         assert_eq!(check_json(&req, Mode::Svg), Err("invalidId"));
     }
     req["rows"] = json!([]);
-    req["labels"] = json!({"xLabel":"\u{fffe}"});
+    req["axes"] = json!({"x":{"label":"\u{fffe}"}});
     assert_eq!(check_json(&req, Mode::Svg), Err("invalidLabel"));
-    req["labels"] = json!({"title":"T".repeat(120)});
+    req["axes"] = json!(true);
+    req["title"] = json!("T".repeat(120));
     for size in [0, -5, 16_385] {
         req["plot"]["width"] = json!(size);
         assert_eq!(check_json(&req, Mode::Scene), Err("invalidPlot"));
@@ -432,8 +456,8 @@ fn rolling_feeds_match_a_fresh_retained_suffix_after_eviction_or_rejection() {
 
 #[test]
 fn annotation_bounds_and_forecast_horizon_follow_the_retained_points() {
-    let initial = json!({"version":3,"chart":"line","plot":{"width":240,"height":100},"capacity":3,"forecastSteps":2,
-        "yExtent":[-3,2],"rows":[{"id":"a","x":0,"y":0,"lowerBounds":-8,"upperBounds":6},
+    let initial = json!({"version":4,"chart":"line","plot":{"width":240,"height":100},"capacity":3,"forecastSteps":2,
+        "axes":{"y":{"extent":[-3,2]}},"rows":[{"id":"a","x":0,"y":0,"lowerBounds":-8,"upperBounds":6},
         {"id":"b","x":1,"y":1},{"id":"c","x":2,"y":2}]});
     let (mut owner, output) =
         semiotic4_static::RowFeed::open(&serde_json::to_vec(&initial).unwrap(), Mode::Scene)
@@ -450,7 +474,7 @@ fn annotation_bounds_and_forecast_horizon_follow_the_retained_points() {
     for (key, bad) in [
         ("forecastSteps", json!(0)),
         ("forecastSteps", json!(257)),
-        ("yExtent", json!([3, 0])),
+        ("axes", json!({"y":{"extent":[3,0]}})),
     ] {
         let mut request = initial.clone();
         request[key] = bad;
@@ -464,8 +488,8 @@ fn annotation_bounds_and_forecast_horizon_follow_the_retained_points() {
 
 #[test]
 fn authored_extents_keep_survivors_still_and_yield_to_real_extremes() {
-    let source = json!({"version":3, "chart":"line", "plot":{"width":240, "height":120},
-        "capacity":3, "direction":true, "xExtent":[0,12], "yExtent":[0,10],
+    let source = json!({"version":4, "chart":"line", "plot":{"width":240, "height":120},
+        "capacity":3, "direction":true, "axes":{"x":{"extent":[0,12]},"y":{"extent":[0,10]}},
         "rows":[{"id":"a","x":1,"y":9},{"id":"b","x":3,"y":4},{"id":"c","x":6,"y":6}]});
     let (mut feed, initial) =
         semiotic4_static::RowFeed::open(&serde_json::to_vec(&source).unwrap(), Mode::Scene)
@@ -490,8 +514,8 @@ fn authored_extents_keep_survivors_still_and_yield_to_real_extremes() {
 
 #[test]
 fn forecast_spacing_ignores_author_padding() {
-    let source = json!({"version":3, "chart":"line", "plot":{"width":200,"height":80},
-        "xExtent":[-20,4], "forecastSteps":2,
+    let source = json!({"version":4, "chart":"line", "plot":{"width":200,"height":80},
+        "axes":{"x":{"extent":[-20,4]}}, "forecastSteps":2,
         "rows":[{"id":"a","x":2,"y":1},{"id":"b","x":4,"y":2},{"id":"c","x":6,"y":3}]});
     let scene: Value = serde_json::from_slice(&check_json(&source, Mode::Scene).unwrap()).unwrap();
     assert_eq!(scene["xDomain"], json!([-20.0, 10.0]));

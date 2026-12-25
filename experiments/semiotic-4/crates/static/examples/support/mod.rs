@@ -1,11 +1,14 @@
-//! Shared ABI for an isolated bounded chart. Each module supplies its concrete owner.
+//! Shared ABI for bounded charts. Each module supplies its concrete owner.
+//! The charts on a page share one instance, and every operation names the
+//! chart it is for by its handle. A host that keeps one chart leaves it zero.
 use super::{open, push, snapshot, Owner};
 use semiotic4_static::{Error, MAX_INPUT_BYTES};
+use semiotic_chart_core::{seat, vacate};
 use std::cell::RefCell;
 
 #[derive(Default)]
 struct Host {
-    feed: Option<Owner>,
+    feeds: Vec<Option<Owner>>,
     input: Vec<u8>,
     output: Vec<u8>,
 }
@@ -43,26 +46,40 @@ fn reply(operation: impl FnOnce(&mut Host) -> Result<Vec<u8>, Error>) -> u32 {
     })
 }
 
+fn opened(feeds: &mut [Option<Owner>], handle: u32) -> Result<&mut Owner, Error> {
+    let feed = feeds.get_mut(handle as usize).and_then(Option::as_mut);
+    feed.ok_or("uninitializedFeed")
+}
+
 #[no_mangle]
-pub extern "C" fn feed_open() -> u32 {
+pub extern "C" fn feed_open(handle: u32) -> u32 {
     reply(|host| {
-        semiotic4_static::publish(&mut host.feed, |_| {
-            let next = open(&host.input)?;
+        let Host { feeds, input, .. } = host;
+        semiotic4_static::publish(seat(feeds, handle)?, |_| {
+            let next = open(input)?;
             let bytes = snapshot(&next)?;
             Ok((next, bytes))
         })
     })
 }
 #[no_mangle]
-pub extern "C" fn feed_snapshot() -> u32 {
-    inspect(snapshot)
+pub extern "C" fn feed_snapshot(handle: u32) -> u32 {
+    inspect(handle, snapshot)
 }
-pub(super) fn inspect(operation: fn(&Owner) -> Result<Vec<u8>, Error>) -> u32 {
-    reply(|host| operation(host.feed.as_ref().ok_or("uninitializedFeed")?))
+pub(super) fn inspect(handle: u32, operation: fn(&Owner) -> Result<Vec<u8>, Error>) -> u32 {
+    reply(|host| operation(opened(&mut host.feeds, handle)?))
 }
 #[no_mangle]
-pub extern "C" fn feed_push() -> u32 {
-    reply(|host| push(host.feed.as_mut().ok_or("uninitializedFeed")?, &host.input))
+pub extern "C" fn feed_push(handle: u32) -> u32 {
+    reply(|host| {
+        let Host { feeds, input, .. } = host;
+        push(opened(feeds, handle)?, input)
+    })
+}
+/// Let go of what chart `handle` kept. The handle can be opened again.
+#[no_mangle]
+pub extern "C" fn feed_close(handle: u32) {
+    HOST.with_borrow_mut(|host| vacate(&mut host.feeds, handle))
 }
 #[no_mangle]
 pub extern "C" fn feed_output_ptr() -> *const u8 {

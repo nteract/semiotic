@@ -17,11 +17,12 @@ export async function verifyReportCard(page) {
   await expect(report.getByRole("heading", { level: 1 })).toHaveText("Chart report card")
   const guide = report.locator("details.cr-migrations")
   const notes = report.getByRole("region", { name: "Moving from v3" })
-  await expect(guide.locator("summary")).toContainText("50 of 65 tools map to 44 browser views")
+  await expect(guide.locator("summary")).toContainText("52 of 65 tools map to 45 browser views")
   await guide.locator("summary").press("Enter")
   await expect(guide.locator("dd a")).toHaveCount(snapshot.migration.tools)
   for (const [name, expected] of [
-    ["ForceDirectedGraph", "mountNetwork"], ["TemporalHistogram", "mountHistogram"], ["ProcessSankey", "createNetworkChart"],
+    ["ForceDirectedGraph", "mountNetwork"], ["TemporalHistogram", "mountHistogram"], ["ProcessSankey", "mountProcess"],
+    ["UnitPileChart", "settledView"], ["CalendarHeatmapRecipe", "calendarView"], ["BigNumber", "valueView"], ["MinimapChart", "rangeView"], ["RidgelinePlot", "mountViolin"],
     ["FlowCircuitChart", "Keep this workflow in v3."]
   ]) {
     await guide.getByRole("link", { name, exact: true }).press("Enter")

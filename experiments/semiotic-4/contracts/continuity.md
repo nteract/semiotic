@@ -47,7 +47,8 @@ const stop = target.follow(shifts, pin, ({ reading, error }) => {
   statusElement.textContent = reading?.text ?? String(error)
 })
 shifts.push({ id: "D", wait: 22, team: "South", shift: "AM" })
-// Call stop() before disposing the mounts.
+// Call stop() before disposing the mounts. Then call source.dispose() and target.dispose():
+// each reader keeps its index in an engine that the page's charts share.
 ```
 
 Give the status element `role="status"`. Keep keyboard focus under the reader's control. `follow` coalesces synchronous pushes, ignores hover and focus changes and returns an unsubscribe function. A paused view follows the displayed revision. A manual read refuses a disagreement between the committed data and the displayed revision.
@@ -58,25 +59,73 @@ The [packed browser comparison](../scripts/check-chart-answers.mjs) links 51 of 
 
 | Input | Automatic membership |
 | --- | --- |
-| Line and connected scatter | The authored point ID. A position generated on arrival or a computed window needs an explicit mapping. |
+| Line and connected scatter | The authored point ID. A computed window follows the observations it counted when the line sets [`aggregate.contributors`](line-ingestion.md#following-a-window-to-its-observations). Without it, a window needs an explicit mapping, and so does a position generated on arrival. |
 | Scatterplot and waterfall | Set `idField` to the stable record column, even when it is named `id`. Every new row must supply it. A waterfall step represents its own change. |
 | Area, stacked area, bump and multi-axis line | Each reading along the path follows the corresponding input row. Added crossing points have no identity. |
 | Difference | Each span follows both endpoint rows. Both pieces of a crossing retain those endpoints. |
-| Bubble, quadrant, candle, radar, Likert, swimlane, pie, donut, funnel, gauge and word cloud | The supplied row ID. A gauge track has no membership. For orders behind a slice, supply the order IDs yourself. |
+| Bubble, quadrant, candle, radar, Likert, swimlane, pie, donut, funnel, gauge and word cloud | The supplied row ID. A gauge track has no membership. For orders behind a slice, [trace the total](#following-a-total-to-its-records). |
 | Maps with data | A geographic record keeps its ID across copies, clipped routes and camera changes. Cost rings and background tiles carry no data. TileMap alone needs an application mapping to associate a tile with records. |
 | Dependency forest, boundary loom and resolution atlas | A dependency node represents its incident edges. Edge readings retain their edge ID and membership readings their node ID across thresholds. |
 
-For example, two daily readings with IDs `mon` and `tue` can link directly to the span from Monday to Tuesday. To link those readings to individual sales, retain the sale IDs per day and pass them in [`members`](interaction.md#cross-highlighting-by-source-record). The regional dashboard does this for daily totals. It uses automatic membership for individual orders, traced regions, bins and boxes.
+For example, two daily readings with IDs `mon` and `tue` can link directly to the span from Monday to Tuesday. To link those readings to individual sales, [trace the daily totals](#following-a-total-to-its-records), or retain the sale IDs per day and pass them in [`members`](interaction.md#cross-highlighting-by-source-record). The regional dashboard does the latter for daily totals. It uses automatic membership for individual orders, traced regions, bins and boxes.
 
 ## Following a record into a summary or hierarchy
 
 For a box plot, violin, dot plot or swarm, set each sample’s `id` to the same source ID used by the other charts. IDs must be unique across groups for automatic linking. If two groups both start numbering at zero, supply an explicit `members` mapping. A single dot, swarm point or outlier carries its own sample ID. A violin density represents the entire group. Box marks use the [rank witnesses](chart-solvers.md#tracing-a-box-plot), including ties and both observations for interpolation. A quartile box joins the two quartile witnesses and a whisker line joins its two endpoints.
 
-A tree, cluster, circle pack or orbit joins each parent to all its descendant leaf IDs. A treemap draws only leaves. The link describes membership, independent of area or a supplied parent weight. For example, a department containing orders A and B shares the group of those two orders. Moving B to a different department leaves only part of the group under the old parent. If each leaf is itself an aggregate, pass a mapping for the underlying records.
+A tree, cluster, circle pack or orbit joins each parent to all its descendant leaf IDs. A treemap draws only leaves. The link describes membership, independent of area or a supplied parent weight. For example, a department containing orders A and B shares the group of those two orders. Moving B to a different department leaves only part of the group under the old parent. If each leaf is itself an aggregate, [trace it](#following-a-total-to-its-records) to the underlying records.
 
 A motif braid uses each complete trajectory’s source ID and the solver’s list of those IDs for every shared prefix. A trajectory can cross several prefixes. Count distinct records when reporting the size of a selection.
 
 Pass these charts directly to `linkCharts` or `reader.read`. Use one namespace for the same records and a fresh scope when replacing them with an unrelated dataset. Explicit mappings take precedence.
+
+## Following a total to its records
+
+A chart can say which of its rows a mark stands for. If each row is already a total, only the ledger knows the records behind it. `traceRecords` reduces the ledger and keeps that knowledge. `joinTraces` follows a total of totals down to the same records.
+
+```js
+import { joinTraces, readTrace, traceRecords } from "@semiotic-experiment/communication"
+import { linkCharts } from "@semiotic-experiment/static-host"
+
+const tons = { value: "tons", unit: "tons", revision: 0 }
+const lanes = traceRecords(trips, { ...tons, by: ["from", "to"] })
+// Group the lanes again, by where they start. The rows of a trace have a markId, keys and a value.
+const senders = joinTraces(
+  traceRecords(lanes.groups, { ...tons, id: "markId", by: lane => lane.keys[0], value: "value" }), lanes)
+let read = { lanes: readTrace(lanes), senders: readTrace(senders) }
+
+const links = await linkCharts("trips", {
+  trips: { chart: swarm }, // One dot per trip
+  flow: { chart: sankey, records: id => read.lanes.recordsOf(id) }, // Edges with the lane IDs
+  tree: { chart: tree, records: id => read.lanes.recordsOf(id) }, // Leaves with the lane IDs
+  slices: { chart: pie, records: id => read.senders.recordsOf(id) },
+})
+read.senders.follow("t1") // Its value, unit, group and the lane it went through, or why it was left out
+```
+
+* `records` runs after a chart has named its own rows, or after `members`. A town in the Sankey first collects its lanes, then the trips of every lane. A trip shared by two rows counts once. For a bar or line without published contributors, add `members: "id"`. `reader.read`, `follow` and `followReading` accept `{ records }` or `{ members, records }` where they accept a members function.
+* `by` names a field, reads a function or takes a list of either. A list gives a compound ID such as `["Mill","Shop"]`. A network link without an ID gets the same one, so its lanes need no `edgeId`. Labels on Sankey, process, boundary loom and resolution atlas links leave out an ID that only repeats the two ends.
+* Reduce with `"sum"`, `"mean"`, `"count"`, `"median"`, `"min"` or `"max"`. A mean carries its `meanDivisor`. A median or an extreme carries `witnessIds`, every record tied at a value that decides it. An even group's median lies halfway between its two middle values, as in a [box plot](chart-solvers.md#tracing-a-box-plot). Set `share: true` to give each group the `denominator` for its share, the sum of absolute totals. Each input keeps its value and either a `markId` or an `omission`: `filtered` when `includeIds` leaves it out, `unmatched` when `rows` declares no such row, and `missingValue` when it has no measurement. A zero is counted. A declared row without records appears in `empty`. It can be drawn and links to nothing.
+* To draw the largest rows and one for the rest, [rank the trace](#ranking-the-rows-of-a-trace). To combine rows by a rule of your own, group again with `by` and join.
+* A join needs one ledger at one revision. It refuses different revisions or units, a row the inner trace lacks and a row with a different value. Counting rows ignores their unit, and the joined trace keeps the unit of the rows it counted as `rowUnit`, so a count of places still joins to the tons below them. Joining three or more traces gives the same result in either order, including the records that decide a median or an extreme. `through` lists the reductions below the top one and `via` the rows each record passes through.
+* After a correction, call `links.suspend()`, replace the traces, update the charts and call `await links.refresh()`. A chart that draws a row unknown to its trace fails with the trace's revision. A trace cannot detect an old total under a row it still knows, so replace the charts and traces together. A pin keeps its original records. Charts that start a new source when their data is replaced [drop their own pins](interaction.md#cross-highlighting-by-source-record).
+* A trace is plain JSON and names every record, including the omitted ones. Keep it private if its readers should not see them. It works in [`explainTotalChange`](chart-communication.md#explain-a-change-in-totals) when each reduction is a sum. A joined bar whose rows had no records is read as zero there, and as nothing else.
+
+[A packed browser check](../scripts/check-trace-joins.mjs) hovers real marks in six linked charts and compares every match with the trips, before and after two corrections. [Another](../scripts/check-live-traces.mjs) follows calls through live windows, a ranking that changes its leader and a bar chart of medians.
+
+### Ranking the rows of a trace
+
+`rankTrace` puts the rows of any trace in the order of a [sorted bar chart](static-chart.md) and gives each its place.
+
+```js
+const top = rankTrace(traceRecords(calls, { by: "route", value: "ms", unit: "ms", revision }), { limit: 5, rest: "Other" })
+await chart.update({ rows: top.groups.map(({ markId, value }) => ({ id: markId, category: markId, value })) })
+```
+
+* `sort` is `value-desc` (the default), `value-asc`, `magnitude-desc` or `magnitude-asc`. Ties keep their order and share the better `rank`, so ranks can read 1, 1, 3. `of` counts all the rows, including those below the cut.
+* `limit` keeps that many rows, even if it separates a tie. Without `rest`, the records below the cut are omitted as `belowCut`. With it, they make one more row that lists the rows inside it as `rowIds` and has no rank.
+* The value of that row comes from its records. The rest of a mean is the mean of all those records, and not a mean of means. After a join this works for sums and counts. Other reductions are refused there, because the rows between no longer say how each was weighed.
+* Rank again after each push and pass the new trace to the links as you would after a correction. A pin made on a row keeps its records when the row changes place or drops into the rest.
 
 ## Other frames and readers
 
@@ -163,7 +212,7 @@ Use a nonempty string, a safe integer or a nonempty ordered tuple of those for e
 
 For [composed marks](visual-literacy.md), put `bindings` on a reading, sum or change definition. Its projections and references inherit the bindings, signed contributions and source IDs. A reference cannot override them. A new sum or change needs its own interpretation. For example, a change in shipments can use `encodedValue: ["change", "crates"]` and `orderedObservations: ["last Monday", "this Monday"]`. Pass the actual projected mark, or an annotation’s `evidence`, in `publish`. The host also exports `defineBindings` to make an immutable copy of reusable bindings.
 
-For a mounted chart, pass `reader.read(owner, members, evidence)`. The evidence callback receives a drawn semantic row and returns `{ bindings }` or `{ bindings, coefficients }`. Leave `members` undefined to use the owner's retained contributors. Otherwise supply a function from the row to its record IDs. Use `reader.followReading(owner, pin, receive, evidence, members)` to repeat the check across revisions. It has the same subscription and disposal behavior as `follow`. Use a separate reader per live target.
+For a mounted chart, pass `reader.read(owner, members, evidence)`. The evidence callback receives a drawn semantic row and returns `{ bindings }` or `{ bindings, coefficients }`. Leave `members` undefined to use the owner's retained contributors. Otherwise supply a function from the row to its record IDs, or [`{ records }`](#following-a-total-to-its-records) when those rows are totals. Use `reader.followReading(owner, pin, receive, evidence, members)` to repeat the check across revisions. It has the same subscription and disposal behavior as `follow`. Use a separate reader per live target.
 
 ### What survives
 

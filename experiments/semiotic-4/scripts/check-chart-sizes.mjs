@@ -35,14 +35,14 @@ const charts = [
       request: { ...request, title, ...(animated && { animation: false }) } }
   }),
   { kind: "line", from: "static", mount: "mountLine", family: "line",
-    request: { labels: { title }, animation: false, data: points.map(([x, y]) => ({ x, y })) } },
+    request: { title, animation: false, data: points.map(([x, y]) => ({ x, y })) } },
   { kind: "bar", from: "static", mount: "mountChart", family: "line",
-    request: { version: 3, chart: "bar", labels: { title }, data: ["North", "South", "East", "West"].map((category, i) =>
+    request: { version: 4, chart: "bar", title, data: ["North", "South", "East", "West"].map((category, i) =>
       ({ id: category, category, value: [40, 12, 25, 31][i] })) } },
   { kind: "connected-scatterplot", from: "static", mount: "mountConnectedScatterplot", family: "line",
-    request: { labels: { title }, animation: false, data: points.map(([x, y], i) => ({ id: "p" + i, x, y })) } },
+    request: { title, animation: false, data: points.map(([x, y], i) => ({ id: "p" + i, x, y })) } },
   { kind: "scatterplot", from: "scatter", mount: "mountScatterplot", family: "scatter",
-    request: { labels: { title }, animation: false, data: points.map(([x, y], i) => ({ id: "p" + i, x, y })) } }
+    request: { title, animation: false, data: points.map(([x, y], i) => ({ id: "p" + i, x, y })) } }
 ]
 assert.equal(charts.length, 49)
 assert.equal(recordCharts.length, 5)
@@ -183,7 +183,7 @@ const consumerSource = `
   const radius = counts.sizes.used.point.toFixed(1)
   const line = mountLine(host, { mode: "sparkline", axes: { y: true }, data: [{ x: 0, y: 1 }] })
   const stroke: number = line.sizes.used.stroke
-  const bar = mountChart(host, { version: 3, chart: "bar", mode: "sparkline", legend: false, data: [{ id: "a", category: "a", value: 1 }] })
+  const bar = mountChart(host, { version: 4, chart: "bar", mode: "sparkline", legend: false, data: [{ id: "a", category: "a", value: 1 }] })
   const title: ("axes" | "legend" | "title" | "table" | "reading")[] = bar.sizes.leftOut
   const scatter = await mountScatterplot(host, { mode: "sparkline", inline: true, data: [{ x: 1, y: 2 }] })
   const ring: number = scatter.sizes.used.selection
@@ -379,7 +379,7 @@ await withPackedBrowser(feeds, async ({ page, wasmRequests, consumer }) => {
       const kept = await open(chart, { ...request, mode: "sparkline" })
       assert.ok(!kept.error)
       const change = await page.evaluate(async request => {
-        try { await window.owner.setRequest(request); return null } catch (error) { return error.name }
+        try { await window.owner.update(request); return null } catch (error) { return error.name }
       }, { ...request, mode: "sparkline", inline: false })
       assert.equal(change, "TypeError", "a mounted chart keeps its inline setting")
     }

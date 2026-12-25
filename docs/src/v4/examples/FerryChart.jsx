@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react"
-import { createTooltip } from "../../../../experiments/semiotic-4/packages/static-host/dist/core/tooltip.js"
+import { createTooltip } from "../../../../experiments/semiotic-4/packages/host-core/dist/core/tooltip.js"
 import { atMix, colors, describe, groups, marks, percent, port, rate } from "./ferry.js"
 
 const ink = "#173547"

@@ -2,7 +2,7 @@
 export async function createAxisSolver(source) {
   const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source)
   let api = new WebAssembly.Instance(module).exports
-  if (!(api.memory instanceof WebAssembly.Memory) || api.static_abi_version?.() !== 1 ||
+  if (!(api.memory instanceof WebAssembly.Memory) || api.static_abi_version?.() !== 2 ||
       [api.axis_input, api.axis_solve, api.static_output_ptr, api.static_output_len].some(fn => typeof fn !== "function")) {
     throw new Error("Incompatible axis label WASM")
   }

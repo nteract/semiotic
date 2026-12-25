@@ -26,7 +26,7 @@ import {
 
 const $ = (id) => document.getElementById(id)
 const sourceFiles = {
-  motion: "../../packages/browser/dist/semiotic_motion.wasm",
+  motion: "../../packages/host-core/dist/semiotic_motion.wasm",
   network: "../../packages/layout-feed/dist/network-author.wasm",
   scatter: "../../packages/browser/dist/semiotic_scatter_wasm.wasm"
 }

@@ -1,21 +1,25 @@
 # Release timing controls
 
-The [timing workflow](../../../.github/workflows/semiotic-4-timing.yml) builds the four release WASM modules once and sends the same files to four fresh Ubuntu runners. Each runner starts a fresh Node process per control. Reversing the first snapshot, first side and first control across trials balances the run order. For a matrix-only startup check, compare the [isolated trials](matrix-local-2026-12-21.json).
+The [timing workflow](../../../.github/workflows/semiotic-4-timing.yml) builds the four release WASM modules once and sends the same files to four fresh Ubuntu runners. Each runner measures every control twice, once with the base first and once with the candidate first, in a fresh Node process each time. A change of CPU or kernel between trials therefore cannot pass for an order effect. The first snapshot, the first control and the side order that goes first are balanced across trials. For a matrix-only startup check, compare the [isolated trials](matrix-local-2026-12-21.json).
 
 The question is how often the **identical-output** p99 rule would flag an unchanged solve, and how often it would catch a large slowdown. The [graduation scorecard](../graduation/README.md) skips timing decisions for byte-identical modules. These diagnostics apply the ordinary identical-output allowance to them deliberately. Neither the historical compiler transition nor the strict-gain comparison is involved.
 
 * **same** uses two instances of one module with identical requests. Each flag is a false alarm under the diagnostic comparison.
 * **doubleSolve** adds the measured latency of a second real solve on the candidate side. Both calls must return identical bytes. A frame within the allowance is a missed detection. This control does not measure sensitivity to small regressions.
+* **slowdowns** multiplies the candidate's p50 and p99 from **same** by 1.1 to 2 and counts how many frames would then cross the allowance. Slowing every call by one factor scales both ranks by it, so this needs no extra runs. It covers uniform slowdowns only. A change that slows a few calls needs its own control.
 
 ## Reading the artifact
 
-Download `semiotic-4-timing-controls` from a completed run and open `timing-report.json`. The workflow summary reports both denominators. Each control has 496 frame comparisons in four trials. One frame exceeding the allowance flags the entire trial. An incomplete or mismatched comparison fails the reporting step. A noisy measurement remains in the results.
+Download `semiotic-4-timing-controls` from a completed run and open `timing-report.json`. The workflow summary reports both denominators. Four trials with two side orders give each control 992 frame comparisons in eight runs. One frame exceeding the allowance flags the entire run. An incomplete or mismatched comparison fails the reporting step. A noisy measurement remains in the results.
 
 * `pairs` contains every trial, including the checkout, module hashes, runner, order and nearest-rank p50 and p99 in nanoseconds. Sampling follows the scorecard. Time covers the WASM solve and excludes startup, buffer transfers and output validation.
 * `rows` groups outcomes by fixture and snapshot. Each of 18 solver families, 12 author controls and 32 headless charts supplies two frames. Two more DAG refinement frames are recorded with `gated: false` and excluded from both denominators.
-* `runs` lists flag counts for each control on each machine. Look for concentration on one runner, one starting order or a single fixture before attributing a failure to code. Frames on the same runner share conditions. Four runs are too few to establish a low long-term false-alarm rate.
+* `sides` splits the unchanged flags by which side went first, over the same machines.
+* `runs` lists flag counts for each control, machine and side order. Look for concentration on one runner, one starting order or a single fixture before attributing a failure to code. Frames on the same runner share conditions. Eight runs on four machines are too few to establish a low long-term false-alarm rate.
 
 ## Fresh CI machines · 22 December 2026
+
+This round and its replication used the earlier schedule, with one side order per machine.
 
 In [run 51093958679](https://github.com/nteract/semiotic/actions/runs/51093958679), **11 of 496 unchanged frames** crossed 1.25×. They flagged **three of four full runs**. The double solve crossed the allowance on 496 of 496 frames. Both matrix snapshots stayed within the allowance in all unchanged trials. No unchanged frame flagged twice.
 
@@ -45,7 +49,23 @@ Ten of the eleven flags came from the two candidate-first trials. Both used the 
 
 As a sensitivity check, reversing the labels on the unchanged measurements puts 18 base p99 values more than 25% above the candidate, across seven runs. This uses the same samples and adds no independent trials. A few unusually slow calls on either side can change which frames trip the limit.
 
-The four candidate-first trials accounted for 18 flags and the four base-first trials for five. Only the EPYC 7763 ran both orders, with one base-first trial and two candidate-first trials. The next comparison should run both orders on each machine so that changing CPU, kernel or machine load cannot be mistaken for an order effect. Preserve the existing limits while checking whether smaller slowdowns can be detected reliably.
+The four candidate-first trials accounted for 18 flags and the four base-first trials for five. Only the EPYC 7763 ran both orders, with one base-first trial and two candidate-first trials. The workflow now runs both orders on each machine. No CI round has used that schedule yet.
+
+## Smaller slowdowns
+
+Scaling the 992 unchanged comparisons from both rounds shows what the 1.25× allowance would catch. The first row is the false-alarm rate.
+
+| Uniform slowdown | Over the allowance at p50 | Over the allowance at p99 |
+| ---: | ---: | ---: |
+| 1× | 7 (0.7%) | 23 (2.3%) |
+| 1.1× | 60 (6.0%) | 81 (8.2%) |
+| 1.25× | 513 (51.7%) | 540 (54.4%) |
+| 1.4× | 992 (100%) | 942 (95.0%) |
+| 1.5× | 992 (100%) | 966 (97.4%) |
+| 1.75× | 992 (100%) | 991 (99.9%) |
+| 2× | 992 (100%) | 992 (100%) |
+
+A slowdown equal to the allowance is caught about half the time, as expected. At p99 the rule can still miss a 1.5× slowdown when the base has an unusually slow call. At p50 the same limit raised a third as many false alarms on these samples and missed nothing from 1.4× up. It would not see a change that slows only the tail. That makes p50 worth testing beside p99 in a separately reviewed policy change. The current limits stay as they are.
 
 ## Local rehearsal · 22 December 2026
 

@@ -102,16 +102,25 @@ export interface Scale {
   readonly domain: readonly AxisValue[]
 }
 
-/** Numerical domains are continuous. Strings form bands in first-seen order. */
+/** What an axis covers: two numbers, or every category in the order it is drawn. */
+export type Extent = readonly [number, number] | readonly string[]
+
+/**
+ * Numerical domains are continuous. Strings form bands in first-seen order,
+ * or in the order an extent lists, which keeps a category with no reading.
+ */
 export function axis(values: AxisValue[], dimension: "x" | "y", length: number,
-    extent: readonly [number, number] | undefined, inset: number) {
+    given: Extent | undefined, inset: number) {
   const side = dimension === "x" ? "bottom" : "left"
+  const named = Array.isArray(given) && given.length > 0 && given.every(v => typeof v === "string")
+  const extent = named ? undefined : given as readonly [number, number] | undefined
   if (extent !== undefined && (!Array.isArray(extent) || extent.length !== 2 ||
       !extent.every(Number.isFinite) || !(extent[0] < extent[1])))
-    throw RangeError("Expected an increasing finite " + dimension + "Extent")
-  if (typeof values[0] === "string") {
-    if (extent) throw TypeError("Cannot use " + dimension + "Extent on a band axis")
-    const domain = Array.from(new Set(values))
+    throw RangeError("Expected an increasing finite axes." + dimension + ".extent")
+  if (named || typeof values[0] === "string") {
+    if (extent) throw TypeError("Cannot use numbers in axes." + dimension + ".extent on a band axis")
+    const domain: AxisValue[] = named ? [...given] : Array.from(new Set(values))
+    if (named && new Set(domain).size !== domain.length) throw RangeError("Duplicate category in axes." + dimension + ".extent")
     const bandwidth = length / domain.length
     const ticks = domain.map((label, i) => {
       if (typeof label !== "string" || !label.trim()) throw TypeError("Expected category names on " + dimension)
@@ -133,7 +142,7 @@ export function axis(values: AxisValue[], dimension: "x" | "y", length: number,
   }
   if (!values.length) [lo, hi] = [0, 1]
   if (extent) {
-    if (values.length && (lo < extent[0] || hi > extent[1])) throw RangeError("Reading outside " + dimension + "Extent")
+    if (values.length && (lo < extent[0] || hi > extent[1])) throw RangeError("Reading outside axes." + dimension + ".extent")
     lo = extent[0]
     hi = extent[1]
   }

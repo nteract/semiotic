@@ -3,8 +3,8 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { defaultLabels, preparePresentation, validateLabels } from "../packages/control-ts/chart.mts"
-import type { ChartLabels, Presentation } from "../packages/control-ts/chart.mts"
+import { preparePresentation, readLabels, validateLabels } from "../packages/control-ts/chart.mts"
+import type { ChartWords, Presentation } from "../packages/control-ts/chart.mts"
 import type { ScatterScene } from "../packages/control-ts/scatter.mts"
 
 type SourceId = number | string
@@ -13,7 +13,7 @@ type Snapshot = ScatterScene & { presentation: Presentation; selected: number | 
 
 const binary = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL("../target/debug/semiotic4-scatter", import.meta.url))
 const plot = { width: 640, height: 240 }
-const base = { version: 2, idType: "u32", capacity: 20, plot, commands: [] }
+const base = { version: 3, idType: "u32", capacity: 20, plot, commands: [] }
 
 function invoke(mode: string, input: object) {
   const result = spawnSync(binary, [mode], { input: JSON.stringify(input), encoding: "utf8" })
@@ -26,17 +26,17 @@ let charts = 0
 function check(rows: Row[], options: {
   select?: SourceId
   resize?: typeof plot
-  labels?: Partial<ChartLabels>
+  words?: ChartWords
 } = {}) {
   const commands: object[] = [{ op: "replace", expectedRevision: 0, rows }]
   if (options.select !== undefined) commands.push({ op: "select", expectedRevision: commands.length, id: options.select })
   if (options.resize) commands.push({ op: "resizeViewport", expectedRevision: commands.length, plot: options.resize })
-  const request = { ...base, idType: typeof rows[0]?.id === "string" ? "string" : "u32", labels: options.labels, commands }
+  const request = { ...base, idType: typeof rows[0]?.id === "string" ? "string" : "u32", ...options.words, commands }
   const sceneResult = invoke("scene", request)
   assert.equal(sceneResult.status, 0, sceneResult.stderr)
   const scene: Snapshot = JSON.parse(sceneResult.stdout)
   const c = scene.presentation
-  assert.deepEqual(c, preparePresentation(scene, scene.selected, options.labels))
+  assert.deepEqual(c, preparePresentation(scene, scene.selected, options.words))
   const svgResult = invoke("svg", request)
   assert.equal(svgResult.status, 0, svgResult.stderr)
   checkChartSvg(svgResult.stdout, scene)
@@ -51,7 +51,7 @@ function check(rows: Row[], options: {
     ...(visible.length < rows.length ? ["missingCoordinates"] : [])
   ])
   assert.deepEqual(c.selected === null ? null : names.get(c.selected), options.select ?? null)
-  const labels = { ...defaultLabels, ...options.labels }
+  const labels = readLabels(options.words ?? {})
   assert.deepEqual(c.accessibility.table.columns, [
     { field: "id", label: "Record ID" }, { field: "x", label: labels.xLabel }, { field: "y", label: labels.yLabel }
   ])
@@ -66,9 +66,9 @@ function check(rows: Row[], options: {
 }
 
 const escapedId = " A&\"\t\r\n𐐀 <script/>"
-const labels = { title: 'Revenue <budget> & "actuals"', xLabel: "Years > 2020", yLabel: "USD & cents", seriesLabel: "Apostrophe's series" }
+const words = { title: 'Revenue <budget> & "actuals"', axes: { x: { label: "Years > 2020" }, y: { label: "USD & cents" } }, seriesLabel: "Apostrophe's series" }
 const mixed: Row[] = [{ id: "missing", y: 50 }, { id: escapedId, x: -10, y: 8 }, { id: "last", x: 10, y: 2 }]
-const mixedView = check(mixed, { labels, select: escapedId })
+const mixedView = check(mixed, { words, select: escapedId })
 assert.deepEqual(mixedView.axes.x.ticks.map(t => [t.value, t.pixel, t.label]), [[-10, 0, "-10"], [0, 320, "0"], [10, 640, "10"]])
 assert.deepEqual(mixedView.axes.y.ticks.map(t => [t.value, t.pixel, t.label]), [[2, 240, "2"], [5, 120, "5"], [8, 0, "8"]])
 const resized = check(mixed, { select: "missing", resize: { width: 10, height: 8 } })
@@ -97,30 +97,32 @@ for (const [lo, hi, mid] of [[1.1, 5.8, 3.45], [-1.3, 1.5, 0.1], [0.3, 0.9, 0.6]
     assert.ok(Math.abs(axis.ticks[1].pixel - extent / 2) < 1e-9)
   }
 }
-const narrow = check([{ id: 8, x: Number.MAX_VALUE, y: 1 }], { select: 8, resize: { width: 1, height: 1 }, labels: {
-  title: "t", xLabel: "x", yLabel: "y", seriesLabel: "s"
+const narrow = check([{ id: 8, x: Number.MAX_VALUE, y: 1 }], { select: 8, resize: { width: 1, height: 1 }, words: {
+  title: "t", axes: { x: { label: "x" }, y: { label: "y" } }, seriesLabel: "s"
 } })
 assert.deepEqual(narrow.sizes, { pointRadius: 0.25, selectionWidth: 0.25, crowded: ["point", "selection"] })
 assert.equal(narrow.markBleed, 0.375)
 const tickHalfWidth = narrow.axes.x.ticks[0].label.length * 7.5 / 2
 assert.ok(narrow.plotRect.x + 0.5 >= tickHalfWidth)
 assert.ok(narrow.viewport.width >= narrow.plotRect.x + 0.5 + tickHalfWidth)
-check([], { labels: { title: "🪐".repeat(120) } })
+check([], { words: { title: "🪐".repeat(120) } })
 
-for (const [field, value] of [["title", ""], ["xLabel", "   "], ["yLabel", "\u0085"], ["seriesLabel", "\ufffe"],
-  ["title", "🪐".repeat(121)], ["title", "tab\tinside"]]) {
-  assert.deepEqual(validateLabels({ [field]: value }), { error: "invalidLabel", field })
+for (const [field, words] of [["title", { title: "" }], ["axes.x.label", { axes: { x: { label: "   " } } }],
+  ["axes.y.label", { axes: { y: { label: "\u0085" } } }], ["seriesLabel", { seriesLabel: "\ufffe" }],
+  ["title", { title: "🪐".repeat(121) }], ["title", { title: "tab\tinside" }]] as const) {
+  assert.deepEqual(validateLabels(words), { error: "invalidLabel", field })
   for (const mode of ["scene", "svg", "trace"]) {
-    const rejection = invoke(mode, { ...base, labels: { [field]: value } })
+    const rejection = invoke(mode, { ...base, ...words })
     assert.notEqual(rejection.status, 0)
     assert.equal(rejection.stdout, "")
     assert.deepEqual(JSON.parse(rejection.stderr), { error: "invalidLabel", field })
   }
 }
-for (const labels of [null, [], { extra: "label" }, { title: 3 }, { title: "\udfff" }]) {
-  assert.deepEqual(validateLabels(labels), { error: "invalidInput" })
+// Each of these members is malformed.
+for (const words of [{ title: null }, { axes: [] }, { extra: "label" }, { title: 3 }, { title: "\udfff" }]) {
+  assert.deepEqual(validateLabels(words), { error: "invalidInput" })
   for (const mode of ["scene", "svg", "trace"]) {
-    const rejection = invoke(mode, { ...base, labels })
+    const rejection = invoke(mode, { ...base, ...words })
     assert.notEqual(rejection.status, 0)
     assert.equal(rejection.stdout, "")
     assert.deepEqual(JSON.parse(rejection.stderr), { error: "invalidInput" })

@@ -1,7 +1,10 @@
 export interface SourceIdentity { readonly scope: string; readonly id: number | string }
 export type LinkedFilter =
   | { readonly min: number; readonly max: number; readonly values?: never }
-  | { readonly values: readonly (string | number)[]; readonly min?: never; readonly max?: never }
+  | { readonly values: readonly (string | number | Date)[]; readonly min?: never; readonly max?: never }
+/** A filter as a caller writes it. Date bounds are kept as epoch milliseconds. */
+export type LinkedFilterInput = LinkedFilter
+  | { readonly min: number | Date; readonly max: number | Date; readonly values?: never }
 export type LinkedResolution = "intersect" | "union" | "crossfilter"
 export type LinkedClause = Readonly<Record<string, LinkedFilter>>
 export interface LinkedState {
@@ -19,9 +22,9 @@ export interface LinkedState {
 export interface LinkedUpdate {
   pin?: SourceIdentity | null
   hover?: SourceIdentity | null
-  filters?: Readonly<Record<string, LinkedFilter | null>>
+  filters?: Readonly<Record<string, LinkedFilterInput | null>>
   /** Replace each named client's complete clause. Null removes just that client. */
-  clauses?: Readonly<Record<string, LinkedClause | null>>
+  clauses?: Readonly<Record<string, Readonly<Record<string, LinkedFilterInput>> | null>>
   resolution?: LinkedResolution
 }
 export function createLinkedSelection(scope: string): {

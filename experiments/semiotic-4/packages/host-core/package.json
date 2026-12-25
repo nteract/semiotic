@@ -4,7 +4,13 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "description": "What every Semiotic 4 browser host shares: errors, WebAssembly loading, tooltip, keyboard, table, SVG admission and theme types",
+  "description": "What every Semiotic 4 browser host shares, installed once beside them: errors, WebAssembly loading, tooltip, keyboard, table, SVG admission, theme types and the animation client with its engine",
   "files": ["dist"],
-  "scripts": { "build": "node ../../scripts/vendor-core.mjs", "test": "node ../../scripts/vendor-core.mjs && node --test test/core.test.mjs test/dom.test.mjs test/marks.test.mjs" }
+  "sideEffects": false,
+  "exports": {
+    "./*.js": { "types": "./dist/*.d.ts", "import": "./dist/*.js" },
+    "./motion.wasm": "./dist/semiotic_motion.wasm",
+    "./animation.schema.json": "./dist/animation.schema.json"
+  },
+  "scripts": { "build": "node ../../scripts/vendor-core.mjs --package", "test": "node ../../scripts/vendor-core.mjs && node --test test/core.test.mjs test/dom.test.mjs test/marks.test.mjs" }
 }

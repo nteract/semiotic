@@ -94,7 +94,19 @@ export interface ContinuityFrame {
 }
 export type ContinuityUpdate<T = ContinuityReading> = { reading: T; error?: never } | { reading: null; error: unknown }
 type LiveOwner = ContinuityOwner & { subscribe(listener: () => void): () => void }
-type Members = (mark: SemanticRow) => readonly Id[]
+type MarkMembers = (mark: SemanticRow) => readonly Id[]
+/** Name the contributors of each mark, or keep the chart's own and say which source records are behind each one. */
+type Members = MarkMembers | { records(rowId: Id): readonly Id[]; members?: MarkMembers }
+/** A chart's rows can be totals. Replace each with its source records, counting a shared record once. */
+export function expandMembers(rows: readonly Id[], records: (rowId: Id) => readonly Id[]): Id[] {
+  const ids = new Set<Id>()
+  for (const row of rows) {
+    const behind = records(row)
+    if (!Array.isArray(behind)) throw TypeError("Expected the source records of " + row)
+    for (const id of behind) ids.add(id)
+  }
+  return [...ids]
+}
 type Evidence = (mark: SemanticRow) => ReadingEvidence
 export interface ContinuityReader {
   /** Compare quantitative questions across whole views without retiring a published frame. */
@@ -108,6 +120,8 @@ export interface ContinuityReader {
   publish(frame: ContributorFrame): ContinuityFrame
   /** Read only drawn marks. Supply a mapping when the owner does not retain contributors. */
   read(owner: ContinuityOwner, members?: Members, evidence?: Evidence): Promise<ContinuityFrame>
+  /** Let go of the index this reader keeps in the engine. A reader that is dropped lets go of it when it is collected. */
+  dispose(): void
 }
 
 function valid(id: Id) {
@@ -123,7 +137,8 @@ function stale(): never { throw Error("The contribution frame changed. Read it a
  * Pins keep the original identities even after a lossy intermediate grouping. */
 export function createContinuity(scope: string, index: (marks: number[][]) => void,
     query: (ids: number[]) => EngineResult,
-    plan: (marks: number[][], ids: number[]) => FilterResult, compare: CompareReadings & CompareViews): ContinuityReader {
+    plan: (marks: number[][], ids: number[]) => FilterResult, compare: CompareReadings & CompareViews,
+    release: () => void = () => {}): ContinuityReader {
   if (typeof scope !== "string" || !scope.trim()) throw TypeError("Expected a source namespace")
   let request = 0
   let current = 0
@@ -280,6 +295,7 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
   }
   const reader: ContinuityReader = {
     compareViews(input) { return compareViews(compare, input) },
+    dispose() { release() },
     follow(owner, pin, receive, members) {
       return subscribe(owner, frame => frame.trace(pin), receive, members)
     },
@@ -287,7 +303,9 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
       return subscribe(owner, frame => frame.traceReading(pin), receive, members, evidence)
     },
     publish(frame) { return publish(frame, ++request, "declared") },
-    async read(owner, members, evidence) {
+    async read(owner, mapping, evidence) {
+      const members = typeof mapping === "function" ? mapping : mapping?.members
+      const records = typeof mapping === "function" ? undefined : mapping?.records
       const ticket = ++request
       const { generation, sourceRevision } = owner.state()
       const retained = members ? undefined : owner.contributorFrame?.()
@@ -311,14 +329,15 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
         for (const row of table.rows) {
           if (row.rowIndex !== offset++) stale()
           if (!isContributorReading(row)) continue
-          const contributors = members ? members(row) : lookup.get(row.id)
-          if (!contributors) throw Error("Missing mark contributors")
-          if (!Array.isArray(contributors)) throw TypeError("Expected contributor list")
+          const own = members ? members(row) : lookup.get(row.id)
+          if (!own) throw Error("Missing mark contributors")
+          if (!Array.isArray(own)) throw TypeError("Expected contributor list")
+          const contributors = records ? expandMembers(own, records) : own
           const declared = evidence ? copyEvidence(evidence(row), contributors.length) : {}
           marks.push({ id: row.id, members: [...contributors], ...declared })
         }
       }
-      return publish({ generation, sourceRevision, marks }, ticket, retained ? "retained" : "declared", owner)
+      return publish({ generation, sourceRevision, marks }, ticket, retained && !records ? "retained" : "declared", owner)
     }
   }
   return reader

@@ -63,6 +63,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 
 | Limit | Value | Past the limit | Defined in |
 | --- | --- | --- | --- |
+| Charts standing at once in one shared engine instance | 65,536 | Refused: `unknownChart`. Each module of chart-feeds counts its own charts, and a disposed chart frees its place for the next. | [`chart-core/src/lib.rs`](../crates/chart-core/src/lib.rs) |
 | Scatter rows in a request, and the retained window | 50,000 | Refused: `tooManyRows`, `capacityLimit`. A live window larger than this cannot be requested; a smaller window evicts its oldest rows by design. | [`cli/src/lib.rs`](../crates/cli/src/lib.rs) |
 | Handles one live scatter session assigns to string source IDs | 4,294,967,296 | Refused: `identityLimit`. A name holds a handle only while its record is in the window, so the names held at once are bounded by the window. The command that would take the next handle is refused. | [`cli/src/live.rs`](../crates/cli/src/live.rs), [`control-ts/authored-live.mts`](../packages/control-ts/authored-live.mts) |
 | Commands in one live scatter request | 4,096 | Refused: `tooManyCommands`. | [`cli/src/live.rs`](../crates/cli/src/live.rs) |
@@ -77,12 +78,18 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Histogram, heatmap or waterfall rows in a request, a push or the retained window | 50,000 | Refused: `rowLimit`. | [`static/src/count.rs`](../crates/static/src/count.rs) |
 | Bins on one axis, and cells in a heatmap | 1,000,000 | Refused: `invalidBins`. | [`static/src/count.rs`](../crates/static/src/count.rs) |
 | Time chart rows in one push, and its retained window | 50,000 | Refused: `tooManyRows`, `invalidCapacityOrPlot`. | [`static/src/time_plot.rs`](../crates/static/src/time_plot.rs) |
-| Line events held for late arrival, and rows an aggregation retains | 50,000 | Refused: `tooManyHeldEvents`, `invalidAggregation`. | [`static/src/line_stream.rs`](../crates/static/src/line_stream.rs) |
+| Line events held for late arrival, rows an aggregation retains, and source IDs its windows name | 50,000 | Refused: `tooManyHeldEvents`, `invalidAggregation`, `tooManyContributors`. | [`static/src/line_stream.rs`](../crates/static/src/line_stream.rs) |
 | Hopping windows per event, including rounded boundaries | 1,000 | Refused: `invalidAggregation`, `unrepresentableWindow`. | [`static/src/line_stream.rs`](../crates/static/src/line_stream.rs) |
 | Capacity of the retention owner module | 50,000 | Refused: `retention_open` and a resize command return status 1 and change nothing. | [`retention/examples/retention_owner.rs`](../crates/retention/examples/retention_owner.rs) |
 | Rows in one page of a semantic scene (default) | 100 | Paged: the reader asks for the next offset. Nothing is dropped. | [`chart-core/src/semantic.rs`](../crates/chart-core/src/semantic.rs) |
 | Rows in one page of a semantic scene (largest a caller may ask for) | 512 | Refused: `invalidPageSize`. | [`chart-core/src/semantic.rs`](../crates/chart-core/src/semantic.rs) |
 | Tied rows cited by one extreme answer | 8 | Truncated with a count: the answer states how many rows tie and that the first of them are cited. | [`communication/answer.mjs`](../packages/communication/answer.mjs) |
+| Groups compared by average, median and shape in one insight request | 100 | Refused: `TOO_MANY_GROUPS`. | [`communication/patterns.mjs`](../packages/communication/patterns.mjs) |
+| Groups compared by correlation in one insight request | 12 | Refused: `TOO_MANY_GROUPS`. | [`communication/patterns.mjs`](../packages/communication/patterns.mjs) |
+| Items or top-level branches compared in one insight request | 1,000 | Refused: `TOO_MANY_GROUPS`. | [`communication/patterns.mjs`](../packages/communication/patterns.mjs) |
+| Series compared in one insight request | 12 | Refused: `TOO_MANY_GROUPS`. | [`communication/patterns.mjs`](../packages/communication/patterns.mjs) |
+| Evenly spaced steps in one cycle that a trend insight looks for | 366 | Not looked for: a longer cycle is not reported. | [`communication/patterns.mjs`](../packages/communication/patterns.mjs) |
+| Decimal digits between the largest and smallest amount in one insight request | 30 | Refused: `NUMBER_SPAN`. | [`communication/exact.mjs`](../packages/communication/exact.mjs) |
 | Rows the accessible table shows at once | 100 | Paged: the table gains previous and next controls. Every row stays reachable. | [`host-core/src/keyed-table.ts`](../packages/host-core/src/keyed-table.ts) |
 
 ### Network layouts
@@ -130,7 +137,20 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | --- | --- | --- | --- |
 | Axes around one chart, counting one beside each panel of a matrix | 64 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
 | Labels along one band axis | 4,096 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
-| Tick values a request names for one numeric axis, or the count of round ones it asks for | 256 | Refused: `frameLimit`. | [`static/src/scene/ticks.rs`](../crates/static/src/scene/ticks.rs), [`layout-feed/chart-frame.mjs`](../packages/layout-feed/chart-frame.mjs) |
+| Tick values a request names for one numeric axis, or the count of round ones it asks for | 256 | Refused: `frameLimit`. | [`static/src/scene/ticks.rs`](../crates/static/src/scene/ticks.rs), [`host-core/src/furniture-request.ts`](../packages/host-core/src/furniture-request.ts) |
+| Records in the recipe of a settled view, and the units it draws of them | 4,096 | Refused: `Settled view limit exceeded`. | [`layout-feed/settled-view.mjs`](../packages/layout-feed/settled-view.mjs) |
+| Ingredients, products and balance columns in the still view of a Crucible recipe | 128 | Refused: `Settled view limit exceeded`. | [`network/src/lib.rs`](../crates/network/src/lib.rs), [`layout-feed/settled-view.mjs`](../packages/layout-feed/settled-view.mjs) |
+| Flows in the still view of a Crucible recipe | 256 | Refused: `Settled view limit exceeded`. | [`network/src/lib.rs`](../crates/network/src/lib.rs), [`layout-feed/settled-view.mjs`](../packages/layout-feed/settled-view.mjs) |
+| Amount in one flow of that view | 1,000,000 | Refused: `Settled view limit exceeded`. | [`network/src/graph.rs`](../crates/network/src/graph.rs), [`layout-feed/settled-view.mjs`](../packages/layout-feed/settled-view.mjs) |
+| Height of the packed still view of a collision swarm | 1,600 | The view tries smaller disks, then draws each reading at its measured place on its group's line instead of packing them. | [`layout-feed/settled-view.mjs`](../packages/layout-feed/settled-view.mjs) |
+| Search steps asked of the packing for that view | 6,000,000 | The view tries smaller disks, then draws each reading at its measured place on its group's line instead of packing them. | [`layout-feed/settled-view.mjs`](../packages/layout-feed/settled-view.mjs) |
+| Days in a calendar view | 1,096 | Refused: `Calendar day limit exceeded`. | [`layout-feed/calendar-view.mjs`](../packages/layout-feed/calendar-view.mjs) |
+| Threshold zones of a value view | 32 | Refused: `Value threshold limit exceeded`. | [`layout-feed/value-view.mjs`](../packages/layout-feed/value-view.mjs) |
+| Readings of a range view | 5,000 | Refused: `Range reading limit exceeded`. | [`layout-feed/range-view.mjs`](../packages/layout-feed/range-view.mjs) |
+| Fields of a scatterplot matrix, which mounts a chart for every pair of them | 6 | Refused: `Scatterplot matrix field limit exceeded`. | [`layout-feed/scatterplot-matrix-view.mjs`](../packages/layout-feed/scatterplot-matrix-view.mjs) |
+| Rows of a scatterplot matrix | 4,096 | Refused: `Scatterplot matrix row limit exceeded`. | [`layout-feed/scatterplot-matrix-view.mjs`](../packages/layout-feed/scatterplot-matrix-view.mjs) |
+| Points across the plots of a scatterplot matrix: its rows times its ordered pairs of fields | 30,000 | Refused: `Scatterplot matrix point limit exceeded`. Six fields take 1,000 rows, five take 1,500 and four take 2,500. | [`layout-feed/scatterplot-matrix-view.mjs`](../packages/layout-feed/scatterplot-matrix-view.mjs) |
+| Characters of a failure's reason in a chart placeholder | 240 | The reason is cut and ends with an ellipsis. The error that was thrown is unchanged. | [`layout-feed/placeholder.mjs`](../packages/layout-feed/placeholder.mjs) |
 | Series a chart colors, whether or not its legend lists them | 256 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
 | Legend rows above the plot | 3 | Counted: the legend lists the entries that fit and ends with how many it left out. Every series keeps its color. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
 | Labels a mount places itself, such as the spokes of a radar | 256 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
@@ -155,7 +175,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 
 | Limit | Value | Past the limit | Defined in |
 | --- | --- | --- | --- |
-| Style rules | 64 | Refused: `tooManyRules`. | [`chart-core/src/theme/rules.rs`](../crates/chart-core/src/theme/rules.rs) |
+| Style rules | 64 | Refused: `tooManyRules`. | [`chart-core/src/theme/rules.rs`](../crates/chart-core/src/theme/rules.rs), [`layout-feed/scatterplot-matrix-view.mjs`](../packages/layout-feed/scatterplot-matrix-view.mjs) |
 | Tokens in a theme after flattening | 2,048 | Refused: `tooManyTokens`. | [`chart-core/src/theme/resolve.rs`](../crates/chart-core/src/theme/resolve.rs) |
 | Named modes | 16 | Refused: `tooManyModes`. | [`chart-core/src/theme/resolve.rs`](../crates/chart-core/src/theme/resolve.rs) |
 | Diagnostics in a resolved theme report | 64 | Truncated: the report keeps the first findings and omits later ones without a marker. A report this long is not a complete audit. | [`chart-core/src/theme/resolve.rs`](../crates/chart-core/src/theme/resolve.rs) |

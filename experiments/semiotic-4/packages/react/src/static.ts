@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useMemo, useRef, useState } from "react"
 import { mountChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
-import { liveOptions, optionShape, valueKey, wasDisposed } from "./framework-data.js"
+import { liveOptions, optionShape, replacing, valueKey, wasDisposed } from "./framework-data.js"
 
 export type { StaticChartInputs as StaticChartProps } from "@semiotic-experiment/static-host"
 
@@ -22,7 +22,7 @@ export function StaticChart({ request, fallback, source, renderer, animation, an
   const given = useRef(request)
   const failedWith = useRef<unknown>(undefined)
   // The chart answers an equal request with the promise it gave before, which is reported once.
-  const answered = useRef<Promise<void> | null>(null)
+  const answered = useRef<Promise<unknown> | null>(null)
   const [mount, remount] = useState(0)
   const data = useMemo(() => staticFallback(fallback), [fallback])
   useEffect(() => {
@@ -37,19 +37,21 @@ export function StaticChart({ request, fallback, source, renderer, animation, an
         callbacks.current.onChartError?.(error)
       } })
     attached.current = chart
-    answered.current = chart.ready
+    // A change of nothing gives the promise the chart answers an equal request with.
+    answered.current = chart.update({})
     return () => { attached.current = null; chart.dispose() }
   }, [source, renderer, request.chart, optionKey, mount])
   useEffect(() => {
     const chart = attached.current
-    if (!chart || given.current === request) return
+    const before = given.current
+    if (!chart || before === request) return
     given.current = request
     if (failedWith.current !== undefined) {
       // A chart that could not be mounted is tried again once its request says something else.
       if (valueKey(request) !== failedWith.current) remount(count => count + 1)
       return
     }
-    const answer = chart.setRequest(request)
+    const answer = chart.update(replacing(before, request))
     if (answer === answered.current) return
     answered.current = answer
     answer.catch(error => {

@@ -89,8 +89,15 @@ export function order(trial: number) {
   return { expandedFirst, candidateFirst, slowFirst: expandedFirst !== candidateFirst }
 }
 
-export function measure(dir: string, trial: number, slow: boolean) {
-  const { expandedFirst, candidateFirst } = order(trial)
+// One machine measures both side orders, so a change of CPU or kernel between
+// trials cannot pass for an order effect. The trial picks which order goes first.
+export function sideOrders(trial: number) {
+  const { candidateFirst } = order(trial)
+  return [candidateFirst, !candidateFirst]
+}
+
+export function measure(dir: string, trial: number, slow: boolean, candidateFirst: boolean) {
+  const { expandedFirst } = order(trial)
   const engines = [chartSolver(dir), chartSolver(dir)]
   return fixtures.flatMap(({ id, family, input, inspectChart, control }) => {
     const schedule = sampling(family, control)
@@ -142,9 +149,12 @@ export type Pair = ReturnType<typeof order> & {
   revision: string
   modules: Record<string, string>
   runner: { node: string, platform: string, cpu: string, os: string, arch: string, image?: string }
-  same: Result
-  doubleSolve: Result
+  rounds: { candidateFirst: boolean, same: Result, doubleSolve: Result }[]
 }
+
+// Uniform slowdowns calculated from the unchanged samples. Scaling every call
+// scales p50 and p99 alike, so these need no extra runs and share their noise.
+export const slowdowns = [1, 1.1, 1.25, 1.4, 1.5, 1.75, 2]
 
 // Count a run once if any gated snapshot flags. A single bad tail can
 // account for a failed run even when the overall frame rate looks good.
@@ -159,9 +169,10 @@ export function summarize(pairs: Pair[]) {
     ...sampling(family, control), input: digest(JSON.stringify(input(expanded))), output: "",
     same: 0, doubleSolve: 0
   })))
+  const calculated = slowdowns.map(factor => ({ factor, p50: 0, p99: 0 }))
   const keys = new Map(rows.map(row => [row.id + "/" + row.expanded, row]))
   assert.equal(keys.size, rows.length)
-  const runs = pairs.map((pair, i) => {
+  const runs = pairs.flatMap((pair, i) => {
     assert.equal(pair.trial, i, "Missing or repeated trial")
     const { expandedFirst, candidateFirst, slowFirst } = pair
     assert.deepEqual({ expandedFirst, candidateFirst, slowFirst }, order(i), "Incorrect trial order")
@@ -169,36 +180,45 @@ export function summarize(pairs: Pair[]) {
       assert.ok(typeof pair.runner[key] === "string" && pair.runner[key].trim(), "Missing runner " + key)
     assert.equal(pair.revision, reference.revision)
     assert.deepEqual(pair.modules, reference.modules)
-    const counts = { same: 0, doubleSolve: 0 }
-    for (const mode of ["same", "doubleSolve"] as const) {
-      const seen = new Set()
-      for (const frame of pair[mode]) {
-        assert.equal(typeof frame.expanded, "boolean")
-        const key = frame.id + "/" + frame.expanded
-        const row = keys.get(key)
-        assert.ok(row && !seen.has(key), "Unknown or repeated frame " + key)
-        seen.add(key)
-        assert.equal(frame.samples, row.samplesPerFrame)
-        assert.equal(frame.input, row.input)
-        assert.match(frame.output, /^[0-9a-f]{64}$/)
-        if (!row.output) row.output = frame.output
-        assert.equal(frame.output, row.output, "Changed output for " + key)
-        for (const { p50, p99 } of [frame.base, frame.candidate]) {
-          assert.ok(Number.isSafeInteger(p50) && Number.isSafeInteger(p99) && p50 > 0 && p99 >= p50)
+    assert.deepEqual(pair.rounds.map(round => round.candidateFirst), sideOrders(i), "Incorrect side orders")
+    return pair.rounds.map(round => {
+      const counts = { same: 0, doubleSolve: 0 }
+      for (const mode of ["same", "doubleSolve"] as const) {
+        const seen = new Set()
+        for (const frame of round[mode]) {
+          assert.equal(typeof frame.expanded, "boolean")
+          const key = frame.id + "/" + frame.expanded
+          const row = keys.get(key)
+          assert.ok(row && !seen.has(key), "Unknown or repeated frame " + key)
+          seen.add(key)
+          assert.equal(frame.samples, row.samplesPerFrame)
+          assert.equal(frame.input, row.input)
+          assert.match(frame.output, /^[0-9a-f]{64}$/)
+          if (!row.output) row.output = frame.output
+          assert.equal(frame.output, row.output, "Changed output for " + key)
+          for (const { p50, p99 } of [frame.base, frame.candidate]) {
+            assert.ok(Number.isSafeInteger(p50) && Number.isSafeInteger(p99) && p50 > 0 && p99 >= p50)
+          }
+          if (frame.candidate.p99 > frame.base.p99 * row.allowance) {
+            row[mode]++
+            if (row.gated) counts[mode]++
+          }
+          if (mode === "same" && row.gated) for (const slower of calculated) for (const rank of ["p50", "p99"] as const)
+            if (frame.candidate[rank] * slower.factor > frame.base[rank] * row.allowance) slower[rank]++
         }
-        if (frame.candidate.p99 > frame.base.p99 * row.allowance) {
-          row[mode]++
-          if (row.gated) counts[mode]++
-        }
+        assert.equal(seen.size, rows.length, "Incomplete run")
       }
-      assert.equal(seen.size, rows.length, "Incomplete run")
-    }
-    return { trial: i, expandedFirst, candidateFirst, slowFirst, ...counts }
+      return { trial: i, expandedFirst, candidateFirst: round.candidateFirst, slowFirst, ...counts }
+    })
   })
   const gated = rows.filter(row => row.gated)
   const totals = (mode: "same" | "doubleSolve") => ({
     flaggedFrames: runs.reduce((n, run) => n + run[mode], 0), frames: gated.length * runs.length,
     flaggedRuns: runs.filter(run => run[mode] > 0).length, runs: runs.length
   })
-  return { same: totals("same"), doubleSolve: totals("doubleSolve"), runs, rows }
+  // Both orders on one machine, so each total covers the same hardware.
+  const sides = [false, true].map(candidateFirst => ({ candidateFirst,
+    same: runs.filter(run => run.candidateFirst === candidateFirst).reduce((n, run) => n + run.same, 0),
+    frames: gated.length * pairs.length }))
+  return { same: totals("same"), doubleSolve: totals("doubleSolve"), sides, slowdowns: calculated, runs, rows }
 }

@@ -1,16 +1,16 @@
-import type { SemanticScene } from "./dist/semantic.js"
-import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
 export interface RadarRow {
   id: string
   values: number[]
 }
 export interface RadarRequest extends ChartFrameRequest {
-  /** Keep every row plotted and highlight the chosen row from the legend. */
-  legendInteraction?: "highlight"
+  /** `{ interaction: "highlight" }` keeps every row plotted and brings the chosen one forward from the legend. */
+  legend?: boolean | { interaction?: "highlight"; draw?: boolean }
   plot?: { width: number; height: number }
   data: { series: string[]; rows?: RadarRow[] }
-  title?: string
+  title?: TitleRequest
   description?: string
   animation?: false
 }

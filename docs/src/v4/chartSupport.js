@@ -23,32 +23,36 @@ function partial(evidence, available, remaining, related) {
   return { status: "partial", available, remaining, evidence: experiment + evidence, related }
 }
 
-const highlight = " Use legendInteraction: \"highlight\" to preview or lock several entries without changing totals. Use linkCharts() to follow their records into other views. Surviving names keep their colors on updates."
+const highlight = " Use legend: { interaction: \"highlight\" } to preview or lock several entries without changing totals. Use linkCharts() to follow their records into other views. Surviving names keep their colors on updates."
+const filter = " Use legend: { interaction: \"filter\" } to let a reader take entries out of the drawing, which is solved again from the rest."
 const categorical = new Set(["mountBump", "mountArea", "mountStackedArea", "mountDifference", "mountMultiAxisLine",
   "mountGroupedBar", "mountStackedBar", "mountLikert", "mountSwimlane", "mountPie", "mountDonut", "mountFunnel"])
 
+const brush = " Set brush: true on its numeric axis to let a reader mark a range with a pointer or the keyboard. The application reads state().brushed in the units of the axis. Link the chart with linkCharts() and a brush option to mark the brushed rows in other charts and veil the rest."
+const brushable = new Set(["mountBump", "mountArea", "mountStackedArea", "mountDifference", "mountMultiAxisLine", "mountGroupedBar",
+  "mountStackedBar", "mountLikert", "mountSwimlane", "mountDot", "mountSwarm", "mountBox", "mountViolin"])
+
 function solverMount(name, behavior) {
+  const filters = categorical.has(name) && name !== "mountDifference"
+  const brushes = brushable.has(name)
+  const v3 = ["Accessors", ...(filters ? [] : ["a legend a reader can filter with"]), ...(brushes ? [] : ["brushing"])]
   return partial("contracts/chart-solvers.md",
-    name + " " + behavior + " and draws the result on Canvas, with the axes and legend the chart has. A pointer or keyboard selection reads the underlying data. The same data and plot can produce a native SVG and paged readings in Rust, Python, Node and MCP." + (categorical.has(name) ? highlight : "") + shared,
-    "The v4 mount accepts complete solver frames and draws each at once. Accessors, a legend a reader can filter with, brushing and motion between frames still use the v3 component on this page.",
+    name + " " + behavior + " and draws the result on Canvas, with the axes and legend the chart has. A pointer or keyboard selection reads the underlying data. The same data and plot can produce a native SVG and paged readings in Rust, Python, Node and MCP." + (categorical.has(name) ? highlight + (filters ? filter : "") : "") + (brushes ? brush : "") + shared,
+    "The v4 mount accepts complete solver frames and draws each at once. " + v3.join(", ") + " and motion between frames still use the v3 component on this page." + (brushes ? " A brush on one chart does not dim the marks outside it." : ""),
     furnitureGuide)
 }
 
 const mapGuide = { href: "/v4/reference/geo-frame", label: "Try GeoFrame and all five maps" }
 function mapMount(name, behavior) {
   return partial("contracts/geo-frame.md", name + " " + behavior +
-    ". The geo option adds a shared frame, named readings, contextual layers and an accessible data table." + shared,
-    "The v3 page also uses its own accessor and styling APIs. Globe rotation and animated particles remain in v3.", mapGuide)
-}
-
-function v3Only(remaining, evidence = "contracts/chart-updates.md") {
-  return { status: "planned", remaining, evidence: experiment + evidence }
+    ". The geo option adds a shared frame, six projections including a globe, named readings, contextual layers and an accessible data table." + shared,
+    "The v3 page also uses its own accessor and styling APIs. Animated particles remain in v3.", mapGuide)
 }
 
 export const chartSupport = {
   "/charts/line-chart": partial(
     "contracts/line-ingestion.md",
-    "mountLine accepts x/y or time/value observations through initial data and push. Declare series and a seriesField for independent paths and gaps on one scale. For one series, use eventTime to order late arrivals and aggregate for tumbling or hopping windows. Each window records its contributing sample range. A tooltip, table or threshold question can expose a peak hidden by a plotted mean. Use any of the nine v3 curves. Set directLabel to name endpoints, fillArea to shade selected series to zero and zonedTime to label local dates with their offsets. Missing coordinates break the path. Set sort to “x” for stable ascending order within each continuous run. Use xExtent and yExtent to hold scales across updates, orderField for a separate sequence and direction on a linear path to mark the latest step when there is room. The same cue is available in native SVG and MCP PNG. A trend annotation fits a regression. An envelope connects supplied upper and lower bounds. The line uses Canvas by default and also supports SVG." + small,
+    "mountLine accepts x/y or time/value observations through initial data and push. Declare series and a seriesField for independent paths and gaps on one scale. For one series, use eventTime to order late arrivals and aggregate for tumbling or hopping windows. Each window records its contributing sample range. A tooltip, table or threshold question can expose a peak hidden by a plotted mean. Use any of the nine v3 curves. Set directLabel to name endpoints, fillArea to shade selected series to zero and zonedTime to label local dates with their offsets. Missing coordinates break the path. Set sort to “x” for stable ascending order within each continuous run. Set axes.x.extent and axes.y.extent to hold scales across updates, orderField for a separate sequence and direction on a linear path to mark the latest step when there is room. The same cue is available in native SVG and MCP PNG. A trend annotation fits a regression. An envelope connects supplied upper and lower bounds. The line uses Canvas by default and also supports SVG. Set axes.x.brush to brush along x. A line that is fed as it goes takes the brush while empty." + small,
     "Windowing multiple series and directional time axes still use v3.",
     evidenceGuide,
   ),
@@ -62,54 +66,54 @@ export const chartSupport = {
     "draws positive and negative layers, including normalized stacks"),
   "/charts/scatterplot": partial(
     scatter,
-    "mountScatterplot accepts x/y or time/value observations, with optional source IDs, category colors and a fixed area or radius scale. Sized points report exact coincidences and keep missing sizes in the table. The example bins the drawn points with mountHeatmap and shows the order IDs in each cell. The correlation suggester checks default dot separation and identifies the first conflicting pair. The refund diamond keeps its ID after a correction. Use symbolBy and symbolMap for categories or return a named shape or polygon from customMark. Pass regression to scatterAnnotations for linear, polynomial or LOESS trends. The chart accepts initial data and pushes." + small,
-    "Use v3 for arbitrary SVG paths and callbacks that draw directly into a graphics context.",
+    "mountScatterplot accepts x/y or time/value observations, with optional source IDs, category colors and a fixed area or radius scale. Sized points report exact coincidences and keep missing sizes in the table. The example bins the drawn points with mountHeatmap and shows the order IDs in each cell. The correlation suggester checks default dot separation and identifies the first conflicting pair. The refund diamond keeps its ID after a correction. Use symbolBy and symbolMap for categories or return a named shape or polygon from customMark. Pass regression to scatterAnnotations for linear, polynomial or LOESS trends. The chart accepts initial data and pushes. Set brush: true on both axes to draw a rectangle. The points under it are still read and selected." + small,
+    "A brush on one chart does not dim the points outside it. Use v3 for arbitrary SVG paths and callbacks that draw directly into a graphics context.",
     evidenceGuide,
   ),
   "/charts/connected-scatterplot": partial(
     chartUpdates,
-    "mountConnectedScatterplot connects finite x/y points in arrival order or by orderField. Share the line chart’s point annotations, xExtent, yExtent and optional frozen direction cue. Native SVG and MCP PNG also support the cue. React, Vue and Angular export ConnectedScatterplot from /line. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points." + small,
+    "mountConnectedScatterplot connects finite x/y points in arrival order or by orderField. Share the line chart’s point annotations, axis extents and optional frozen direction cue. Native SVG and MCP PNG also support the cue. React, Vue and Angular export ConnectedScatterplot from /line. The line owner paints the path and a source mark for each point. Initial rows and later pushes share that chart, and a bounded window keeps the newest points. Set brush: true on both axes to draw a rectangle." + small,
     "Function accessors and automatic color gradients by order still use v3.",
   ),
   "/charts/bubble-chart": partial(
     "contracts/chart-updates.md",
-    "mountBubble paints one disk per row on Canvas. Radius follows the square root of the size measure. The table gives each point’s ID, coordinates and original size. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes." + shared,
-    "Custom size accessors, color by category with a legend, regression lines and brush still use v3.",
+    "mountBubble paints one disk per row on Canvas. Radius follows the square root of the size measure. The table gives each point’s ID, coordinates and original size. A category on each row colors the points and gives them a legend that can highlight them or take them out of the drawing. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes. Set brush: true on both to draw a rectangle with a pointer or set it with the keyboard." + shared,
+    "Custom size accessors and regression lines still use v3. A brush on one chart does not dim the points outside it.",
     furnitureGuide,
   ),
   "/charts/heatmap": partial(
     chartUpdates,
-    "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell. With idField, binTrace reports each cell’s source IDs, values and omitted inputs. A selected cell follows both intervals as a trailing grid moves. The chart draws both axes, and a theme sets the color ramp." + shared,
-    "Cell values can be shown with showValues. A legend for the color ramp, tick formats and the other archived label options stay in v3.",
+    "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell. With idField, binTrace reports each cell’s source IDs, values and omitted inputs. A selected cell follows both intervals as a trailing grid moves. The chart draws both axes, and a theme sets the color ramp. With legend: true it lists five stops of that scale above the plot. On numeric bins, brush: true on both axes marks whole cells." + shared,
+    "Cell values can be shown with showValues. A continuous ramp legend, tick formats and the other archived label options stay in v3.",
   ),
   "/charts/waterfall-chart": partial(
     chartUpdates,
-    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors to draw the gap between consecutive retained bars at the balance they share. The chart draws both axes." + shared,
+    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors to draw the gap between consecutive retained bars at the balance they share. The chart draws both axes. Set axes.y.brush to brush the running total, and axes.x.brush when the steps are times." + shared,
     "Custom connector color and width, time-axis orientations and tick formats of the archived examples use v3.",
   ),
   "/charts/scatterplot-matrix": partial(
     chartUpdates,
-    "mountScatterplotMatrix paints off-diagonal points and eight-bin diagonal histograms on Canvas. The table identifies each point and names the two fields and values for its panel. Initial rows and a later push share the chart. A push replaces the whole frame. The chart names each series along the bottom and left edges." + shared,
-    "Color by category with a legend, cell size and gap, point radius, diagonal density and brush still use v3.",
+    "mountScatterplotMatrix composes linked charts: a plot for each pair of fields and a histogram of each field on the diagonal, on one lattice of shared axes. One legend, one summary and one table of the source rows serve every panel. Hovering or focusing a point or a bar marks its rows in every panel, and a row of the table pins them. Set brush to crossfilter, intersect or union to let a reader brush any panel with a pointer or the keyboard. The rows inside are marked in the other panels, the rest are veiled, and state() lists the rows that pass. A category on each row colors the points and gives them a legend that highlights them or takes them out of the drawing. New rows within the same fields and bins are drawn in place, and brushes survive new rows, new limits and a new theme. checkpoint() saves the brushes. The request takes a theme, style rules and an intent. The mount takes a tooltip function and a format for each field, and its handle reports what a reader highlights, brushes and hides.",
+    "A matrix takes up to six fields and 30,000 points across its plots, and is not drawn inside a line of text. Cell size and gap, point radius and diagonal density still use v3. The native SVG and MCP renderings draw the panels without the links.",
     furnitureGuide,
   ),
   "/charts/quadrant-chart": partial(
     chartUpdates,
-    "mountQuadrant paints four rectangles at a numeric threshold and one point per row on Canvas. The table identifies each point and gives its source coordinates. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes." + shared,
-    "Custom accessors, quadrant labels, center lines, point size, color by category with a legend and authored annotations still use v3.",
+    "mountQuadrant paints four rectangles at a numeric threshold and one point per row on Canvas. The table identifies each point and gives its source coordinates. Name the regions, draw the center lines and color points by category with a legend. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes. Set brush: true on either to mark a range." + shared,
+    "Custom accessors, region colors, point size and authored annotations still use v3.",
     furnitureGuide,
   ),
   "/charts/multi-axis-line-chart": solverMount("mountMultiAxisLine",
     "returns a measured path and an independent value scale for each series"),
   "/charts/candlestick-chart": partial(
     chartUpdates,
-    "mountCandlestick paints a high-low wick and an open-close body for each row on Canvas. The table gives the session, x coordinate and all four prices. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes, and a theme colors rises and falls." + shared,
-    "Custom accessors, high/low range mode, body width and authored annotations still use v3.",
+    "mountCandlestick paints a high-low wick and an open-close body for each row on Canvas. The table gives the session, x coordinate and all four prices. Rows with only a high and a low are drawn as ranges. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes, and a theme colors rises and falls. Set axes.x.brush for a range of sessions, axes.y.brush for prices, or both." + shared,
+    "Custom accessors, body width and authored annotations still use v3.",
     furnitureGuide,
   ),
   "/charts/bar-chart": partial(
     staticChart,
-    "Mount a signed bar per category with a zero baseline, string IDs, keyboard navigation and a data table. Set orientation to horizontal or vertical. Rank by signed value (value-asc or value-desc) or size of change (magnitude-asc or magnitude-desc). A push keeps arrival order for eviction and display order for reading. Use styleRules to highlight categories. The suggester prefers the table for unequal bar endpoints less than a pixel apart. Initial rows and pushes share the same Canvas host. The renderer option also supports SVG." + small,
+    "Mount a signed bar per category with a zero baseline, string IDs, keyboard navigation and a data table. Set orientation to horizontal or vertical. Rank by signed value (value-asc or value-desc) or size of change (magnitude-asc or magnitude-desc). A push keeps arrival order for eviction and display order for reading. Use styleRules to highlight categories. The suggester prefers the table for unequal bar endpoints less than a pixel apart. Initial rows and pushes share the same Canvas host. The renderer option also supports SVG. Set brush: true on the value axis to mark a range of values." + small,
     "Supply one row per category. Aggregate repeated categories explicitly before mounting. Custom sort callbacks require preordered rows.",
     evidenceGuide,
   ),
@@ -123,8 +127,8 @@ export const chartSupport = {
     "computes grouped quartiles, a median and Tukey whiskers with configurable outliers. Use prepareBoxPlot to trace each reading. The solver accepts horizontal or radial orientation and fixed value limits"),
   "/charts/histogram": partial(
     chartUpdates,
-    "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin. With idField, binTrace links each bar to its contributing rows and reports omissions. On a moving grid, selection follows the same interval and group until it leaves the chart. The chart draws both axes and a legend for its categories." + shared,
-    "Faceting, relative-frequency axes, tick formats, brushing and different bin widths along one time axis (xZones) remain available in v3.",
+    "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin. With idField, binTrace links each bar to its contributing rows and reports omissions. On a moving grid, selection follows the same interval and group until it leaves the chart. The chart draws both axes and a legend for its categories. Set axes.x.brush to brush along the bins, with the ends on their edges." + shared,
+    "Faceting, relative-frequency axes, tick formats and different bin widths along one time axis (xZones) remain available in v3.",
   ),
   "/charts/violin-plot": solverMount("mountViolin",
     "computes a mirrored Gaussian density in each category with optional quartile and median overlays, fixed value limits and horizontal or radial orientation"),
@@ -150,13 +154,13 @@ export const chartSupport = {
     "places subcategory bars in horizontal lanes"),
   "/charts/force-directed-graph": partial(
     "contracts/custom-charts.md",
-    "mountNetwork uses the force solver by default. Set radius and edgeWidth with a number, field or function. Supply a nodeMark or edgeMark to change individual shapes. Enable zoomable to explore nodes and links." + shared,
-    "Interactive simulation forces, node dragging and iteration controls still use v3.",
+    "mountNetwork uses the force solver by default. Set radius and edgeWidth with a number, field or function. Supply a nodeMark or edgeMark to change individual shapes. Enable zoomable to explore nodes and links. Enable draggable to move a node by pointer, touch or keyboard and keep it there. Press L and N to follow links from the keyboard." + shared,
+    "Interactive simulation forces and iteration controls still use v3. Moving a node does not push its neighbors away.",
     custom,
   ),
   "/charts/chord-diagram": partial(
     network,
-    "mountChord paints grouped arcs and ribbons on Canvas. An arc's angle follows outgoing value, and one ribbon collects both directions. relations(id) lists each directed transfer that touches a group. The plot is one tab stop; arrow keys move a cursor over the groups." + shared + placed,
+    "mountChord paints grouped arcs and ribbons on Canvas. An arc's angle follows outgoing value, and one ribbon collects both directions. relations(id) lists each directed transfer that touches a group. The plot is one tab stop; arrow keys move a cursor over the groups. L steps through a group's transfers and N goes to the group at the other end." + shared + placed,
     "Pad angle, group width, custom labels, a legend and flow particles still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
     animationGuide,
   ),
@@ -176,13 +180,13 @@ export const chartSupport = {
     "positions edge columns and records membership at each threshold"),
   "/charts/process-sankey": partial(
     flows,
-    "The timed process layout compares lane orders, crossings and clearance for activity bands and constant-width transfers. With animation.flow, particles follow each transfer and can encode its value through particle rate or speed.",
-    "Applications draw the returned scene and its motion frames. Curved, time-varying transfer ribbons and smooth interpolation between ribbon shapes still need a v4 renderer.",
+    "mountProcess draws each participant as a lane and each transfer as a straight ribbon between the times it left and arrived. The width follows its value. Lanes are named on the left and times along the bottom. The table lists every transfer with its value, start and end. Set axes.x.brush to brush along the times." + shared + placed,
+    "Curved, tapering ribbons, orientation, lifecycle bands and flow particles still use v3. createNetworkChart returns the same layout with animation.flow for an application that draws its own particles.",
     animationGuide,
   ),
   "/charts/tree-diagram": partial(
     network,
-    "mountTree paints a tree or a cluster on Canvas. Pass layout: \"cluster\" to align every leaf; omission paints the depth tree. Each parent link is a straight branch, and each node is a disk. The plot is one tab stop; arrow keys move a cursor over the nodes." + shared + placed,
+    "mountTree paints a tree or a cluster on Canvas. Pass layout: \"cluster\" to align every leaf; omission paints the depth tree. Each parent link is a straight branch, and each node is a disk. The plot is one tab stop; arrow keys move a cursor over the nodes. L steps through a node's parent and children and N goes there." + shared + placed,
     "branchPlacement, orientation, label callbacks, edge style, perspective and motion still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
   ),
   "/charts/treemap": partial(
@@ -193,12 +197,12 @@ export const chartSupport = {
   ),
   "/charts/circle-pack": partial(
     network,
-    "mountCirclePack paints every disk from the circle-pack owner on Canvas. Leaf area follows the leaf value, and a parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks." + shared + placed,
+    "mountCirclePack paints every disk from the circle-pack owner on Canvas. Leaf area follows the leaf value, and a parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks. L steps through a disk's parent and children and N goes there." + shared + placed,
     "Depth-based color, label callbacks, the interactive legend and motion still use v3. The mounted marks are not SVG elements.",
   ),
   "/charts/orbit-diagram": partial(
     network,
-    "mountOrbit paints the static orbit on Canvas. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The plot is one tab stop; arrow keys move a cursor over the nodes." + shared + placed,
+    "mountOrbit paints the static orbit on Canvas. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The plot is one tab stop; arrow keys move a cursor over the nodes. L steps through a node's parent and children and N goes there." + shared + placed,
     "Continuous orbital rotation, perspective, disk-clearance scaling and motion still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
   ),
   "/charts/choropleth-map": mapMount("mountChoropleth",
@@ -216,61 +220,64 @@ export const chartSupport = {
   "/charts/galton-board-chart": partial(
     physics,
     "The physics recipe maps measured values to bins and returns disk placements. The native sampler can also reproduce seeded mechanical turns and bin counts.",
-    "The mounted board with playback, per-ball styling, hover and reference lines still uses v3.",
+    "settledView counts the same readings by bin in a mounted chart, without motion. A board with playback, per-ball styling, hover and reference lines still uses v3.",
   ),
   "/charts/event-drop-chart": partial(
     physics,
     "The recipe puts events into time windows and classifies late arrivals using each event’s watermark at arrival. Its report preserves the event IDs.",
-    "Live source rails, admission animation, clock callbacks and the interactive event ledger on this page still use v3.",
+    "settledView counts the same events by window in a mounted chart and colors the late ones. Live source rails, admission animation, clock callbacks and the interactive event ledger on this page still use v3.",
   ),
   "/charts/unit-pile-chart": partial(
     physics,
     "The measured recipe divides each row into full units and a remainder, preserves the amount by category and returns a disk placement for each unit.",
-    "The mounted pile, mechanical example generator, color callbacks and playback controls still use v3.",
+    "settledView stacks the same units in a mounted chart. The mechanical example generator, color callbacks and playback controls still use v3.",
   ),
   "/charts/collision-swarm-chart": partial(
     physics,
     "The recipe holds each disk on the x coordinate derived from its measured value and compares vertical placements for separation.",
-    "The mounted swarm and its per-row radius accessor, settle controls and hover callbacks still use v3.",
+    "settledView opens the same readings as a packed swarm, without motion or overlap, or as a dot plot when they are too close to pack. The per-row radius accessor, settle controls and hover callbacks still use v3.",
   ),
   "/charts/packet-flow-chart": partial(
     physics,
     "The physics recipe places identified packet bodies on horizontal or vertical links. Set unitsPerPacket to convert throughput into a packet count. Body positions support transitions and trails across updates.",
-    "The mounted packet simulation, custom route paths and continuous emission of simulated bodies still use v3. For a visual stream of particles along a network edge, use the v4 animation.flow channel.",
+    "settledView draws each route at a width that follows its throughput. The packet simulation, custom route paths and continuous emission of simulated bodies still use v3. For a visual stream of particles along a network edge, use the v4 animation.flow channel.",
     animationGuide,
   ),
   "/charts/flow-circuit-chart": partial(
     physics,
-    "A separate v4 physics recipe takes modules, pipes and queue readings and returns positioned module gauges.",
+    "A separate v4 physics recipe takes modules, pipes and queue readings and returns positioned module gauges. settledView draws the same modules in order, each queue as a disk and each pipe once.",
     "The atlas component on this page takes a prepared circuit, an edition and a reading. Its time cursor, linked selections and rendered transfers still require v3.",
   ),
   "/charts/process-flow-chart": partial(
     physics,
     "The recipe takes measured work and stage names and places bodies in the columns of the authored stage sequence.",
-    "Grouped completion, capacity callbacks, custom body marks and the mounted process view still use v3.",
+    "settledView stacks the same work by stage in a mounted chart. Grouped completion, capacity callbacks and custom body marks still use v3.",
   ),
   "/charts/gauntlet-chart": partial(
     physics,
     "The recipe applies named attachment removals and reports each surviving inventory, viability score and terminal column.",
-    "The v3 component supplies gate choreography, tether drawing, crash detection and interactive playback.",
+    "settledView shows what each project keeps and loses in a mounted chart. The v3 component supplies gate choreography, tether drawing, crash detection and interactive playback.",
   ),
   "/charts/crucible-chart": partial(
     physics,
     "The recipe tracks ingredient and product IDs and amounts through combine events, including cumulative loss and the active mass balance.",
-    "The phases, bonds, playback controls and observation callbacks on this page still use the mounted v3 chart.",
+    "settledView draws the same balance as a mounted Sankey, from the ingredients to what remains and what was lost, for up to 128 columns and 256 flows. The phases, bonds, playback controls and observation callbacks on this page still use the mounted v3 chart.",
   ),
   "/charts/chain-reaction-chart": partial(
     physics,
     "The recipe takes dependencies, lanes and completion states and returns each task’s readiness and depth column.",
-    "Schedule playback, progress accessors, blocker explanations and the mounted task view still use v3.",
+    "settledView draws the tasks and their dependencies as a mounted network. Schedule playback, progress accessors and blocker explanations still use v3.",
   ),
   "/charts/physics-custom-chart": partial(
     physics,
     "The custom recipe takes identified disks, positions, velocities, fixed flags and alternative sites. It returns a trace and compares settled placements.",
     "JavaScript layout callbacks, arbitrary colliders, sensors and overlay marks on this page still use v3.",
   ),
-  "/charts/big-number": v3Only(
-    "Value formatting, comparison deltas, target meters and threshold states require the v3 BigNumber component.",
+  "/charts/big-number": partial(
+    "contracts/custom-charts.md",
+    "valueView prepares a plot of one number with its unit, the change from a comparison, the share of a target reached, a meter and threshold colors. mountPlot draws it on Canvas with a data table, keyboard readings, themes and SVG export, and reset replaces the number without mounting again.",
+    "Embedded trend and corner charts, counting up, staleness, the inline and thumbnail modes and card styling still use the v3 component on this page.",
+    custom,
   ),
   "/frames/xy-frame": partial(
     "contracts/custom-charts.md",
@@ -286,13 +293,13 @@ export const chartSupport = {
   ),
   "/frames/network-frame": partial(
     "contracts/custom-charts.md",
-    "mountNetwork accepts force, radial, arc, supplied positions and a layout function. Render composite marks on Canvas or SVG with pan, zoom and linked records.",
-    "The full StreamNetworkFrame plugin lifecycle, perspective and simulation controls remain in v3.",
+    "mountNetwork accepts force, radial, arc, supplied positions and a layout function. Render composite marks on Canvas or SVG with pan, zoom, linked records and a tilted perspective.",
+    "The full StreamNetworkFrame plugin lifecycle and simulation controls remain in v3.",
     custom,
   ),
   "/frames/geo-frame": partial("contracts/geo-frame.md",
-    "GeoFrame projects areas, routes and symbols together. Use named endpoints, update records by ID, fit across the date line, and pan and zoom a Mercator or equirectangular map. XYZ tiles share the Mercator viewport." + shared,
-    "Globe rotation, additional projections, particle trails and raw custom SVG overlays still use the archived component.", mapGuide),
+    "GeoFrame projects areas, routes and symbols together. Use named endpoints, update records by ID, fit across the date line, and pan and zoom any of six projections, including a globe and a U.S. map with insets. Switch projections without losing the selection. XYZ tiles share the Mercator viewport." + shared,
+    "Custom parallels, tilted maps, particle trails and raw custom SVG overlays still use the archived component.", mapGuide),
   "/frames/physics-frame": partial(
     "contracts/physics-frame.md",
     "The frame replays up to 64 identified disks on an integer board and compares terminal placements for eleven recipes. Animation frames can show a body’s trail across observed updates.",

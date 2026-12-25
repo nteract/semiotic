@@ -16,7 +16,7 @@ share.sizes
 //   crowded: [], leftOut: ["axes", "legend", "summary", "table", "reading"] }
 ```
 
-The table and every rule here are in `crates/chart-core/src/theme/sizes.rs`. The 43 furnished chart-feeds mounts read it through the drawing module (`rect-view.wasm`). The line, bar and connected scatterplot mounts read it through the static module, and the scatterplot through its own module.
+The table and every rule here are in `crates/chart-core/src/theme/sizes.rs`. The 45 furnished chart-feeds mounts read it through the drawing module (`rect-view.wasm`). The line, bar and connected scatterplot mounts read it through the static module, and the scatterplot through its own module.
 
 ## The rule
 
@@ -73,7 +73,7 @@ A swarm that has no room for its points and a word cloud that has no room for it
 | `legend` | `false` |
 | `inline` | `true` |
 
-Another mode is refused with a `TypeError`. `{ mode: "sparkline", axes: true }` is a sparkline with axes, and `{ mode: "sparkline", plot: { width: 200, height: 40 } }` is a sparkline 40 pixels tall.
+Another mode is refused with a `TypeError`. `{ mode: "sparkline", axes: true }` is a sparkline with axes, and `{ mode: "sparkline", plot: { width: 200, height: 40 } }` is a sparkline 40 pixels tall. A [scatterplot matrix](chart-updates.md#scatterplot-matrix) is a set of linked panels, and it refuses `mode` and `inline` with a `TypeError`.
 
 ### `inline`
 
@@ -86,7 +86,7 @@ Another mode is refused with a `TypeError`. `{ mode: "sparkline", axes: true }` 
 - The chart is laid out as an inline block centred on the line.
 - `semanticScene()`, `state()` and `snapshot()` answer as on any other chart.
 
-A value other than a boolean is refused with a `TypeError`. A mounted chart keeps its inline setting: the static host's `setRequest` refuses a request that changes it. Mount a new chart instead.
+A value other than a boolean is refused with a `TypeError`. A mounted chart keeps its inline setting: the static host's `update` refuses a change to it. Mount a new chart instead.
 
 ## The handle's `sizes`
 
@@ -127,7 +127,7 @@ A chart-feeds mount that draws only its marks (`axes: false`, `legend: false`, a
 
 ## Line, bar, connected scatterplot and scatterplot
 
-These four take `axes` (`false`, or `{ x, y }` with either left out), `legend` and `drawTitle` in their request, which they did not before, as well as `mode` and `inline`. A line chart's points and line, and a scatterplot's points and selection ring, are sized from the table. A theme's sizes follow [the rule for a theme](#a-themes-sizes). A scatterplot's stated `radius` is drawn as specified and is never reported as crowded. An explicit [point size scale](live-scatter.md#sizing-and-coincident-readings) keeps the authored radii and reserves extra space around the plot for the largest circle and its selection ring. In that case `sizes.used.point` gives the configured maximum and the scene rows give the individual radii.
+These four take `axes` (`false`, or `{ x, y }` with either left out), `legend` and `title: { text, draw: false }` in their request, as well as `mode` and `inline`. A line chart's points and line, and a scatterplot's points and selection ring, are sized from the table. A theme's sizes follow [the rule for a theme](#a-themes-sizes). A scatterplot's stated `radius` is drawn as specified and is never reported as crowded. An explicit [point size scale](live-scatter.md#sizing-and-coincident-readings) keeps the authored radii and reserves extra space around the plot for the largest circle and its selection ring. In that case `sizes.used.point` gives the configured maximum and the scene rows give the individual radii.
 
 ## Outside this contract
 

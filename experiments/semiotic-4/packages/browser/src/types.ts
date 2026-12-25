@@ -1,7 +1,8 @@
-import type { ResolvedTheme, Theme } from "./core/theme.js"
-export type { PresetName, ResolvedTheme, Theme, ThemeDiagnostic, ThemeLayer, ThemeV1 } from "./core/theme.js"
-export type * from "./core/intent.js"
-import type { Intent, IntentReceipt } from "./core/intent.js"
+import type { ResolvedTheme, Theme } from "@semiotic-experiment/host-core/core/theme.js"
+export type { PresetName, ResolvedTheme, Theme, ThemeDiagnostic, ThemeLayer, ThemeV1 } from "@semiotic-experiment/host-core/core/theme.js"
+export type * from "@semiotic-experiment/host-core/core/intent.js"
+import type { Intent, IntentReceipt } from "@semiotic-experiment/host-core/core/intent.js"
+import type { AxisRequest, TitleRequest } from "@semiotic-experiment/host-core/core/furniture-request.js"
 
 export type SourceId = string | number
 export type Axis = "x" | "y"
@@ -26,12 +27,34 @@ export interface PointSizeScale {
   /** Interpolate circle area by default. Use radius for the v3 sizeBy profile. */
   scale?: "area" | "radius"
 }
-export interface ScatterRequest {
-  version: 2
+/** One axis of a scatterplot: whether it is drawn, its label and whether a reader can brush it. The engine sets its limits and its ticks. */
+export type ScatterAxis = boolean | Pick<AxisRequest, "label" | "brush" | "draw">
+
+/** What a request says of the things around its plot. */
+export interface ScatterFurniture {
+  /**
+   * The chart's title, drawn above the plot. `{ text, draw: false }` names the
+   * chart to assistive technology and its table without drawing it. An
+   * `inline` chart's is not drawn.
+   */
+  title?: TitleRequest
+  /**
+   * `false` draws neither axis, and `{ x, y }` says of each whether it is
+   * drawn, its `label` and whether a reader can `brush` it. Brushes on both
+   * make one rectangle. Both axes are drawn unless the request says not.
+   */
+  axes?: boolean | { x?: ScatterAxis, y?: ScatterAxis }
+  /** `false` draws no legend. */
+  legend?: boolean
+  /** What the points are, as the legend and the data table head them. */
+  seriesLabel?: string
+}
+
+export interface ScatterRequest extends ScatterFurniture {
+  version: 3
   capacity: number
   plot: Plot
   idType?: "u32" | "string"
-  labels?: Partial<Record<"title" | "xLabel" | "yLabel" | "seriesLabel", string>>
   /** With a theme, a color may also be any theme color: a token (`"{name}"`),
    * a role (`"var(--semiotic-category-2)"`) or a CSS color. */
   points?: { opacity?: number, fill?: string, colors?: Record<string, string> } & (
@@ -45,12 +68,6 @@ export interface ScatterRequest {
    * no setting an aim chooses; the engine validates the intent and reports
    * how each aim stands as `scene.intent`. */
   intent?: Intent
-  /** `false` draws neither axis, and `{ x, y }` chooses each. Both are drawn unless the request says not. */
-  axes?: boolean | { x?: boolean, y?: boolean }
-  /** `false` draws no legend. */
-  legend?: boolean
-  /** `false` draws no title above the plot; the title still names the chart. An `inline` chart's is not drawn. */
-  drawTitle?: boolean
   commands: ScatterCommand[]
 }
 
@@ -164,8 +181,8 @@ export interface ScatterDelta {
 
 export type ScatterProject = (value: number, from: number, to: number, pixels: number) => number
 export type ScatterHit = (revision: number, x: number, y: number) => number | null | undefined
-export type * from "./core/semantic.js"
-import type { SemanticScene } from "./core/semantic.js"
+export type * from "@semiotic-experiment/host-core/core/semantic.js"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 
 export interface ScatterOwner {
   semanticScene?(offset?: number, limit?: number): SemanticScene

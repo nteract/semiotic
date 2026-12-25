@@ -1,9 +1,13 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { createRequire } from "node:module"
 import { createGeoFrame, geoAreas } from "../packages/layout-feed/index.mjs"
 import { describeFrameReadings } from "../packages/communication/index.mjs"
 import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
+// CI keeps its pinned tools outside the workspace, on NODE_PATH.
+const { geoAlbersUsa, geoContains, geoDistance, geoEqualEarth, geoNaturalEarth1, geoOrthographic } =
+  createRequire(import.meta.url)("d3-geo")
 const source = await WebAssembly.compile(readFileSync(new URL("../packages/layout-feed/dist/chart-solvers.wasm", import.meta.url)))
 const ring = (west, south, east, north) =>
   [[west, south], [east, south], [east, north], [west, north], [west, south]]
@@ -116,6 +120,184 @@ close(tile.x, grid.project([180, 0])[0])
 close(tile.y, grid.project([180, 0])[1])
 grid.dispose()
 
+// The single-world maps. d3 places every point independently.
+const near = (a, b, slack = 1e-7) => a === null || b === null ? assert.equal(a, b) :
+  a.forEach((n, i) => assert.ok(Math.abs(n - b[i]) < slack, a + " differs from " + b))
+const whole = 2 * Math.PI, square = { width: 600, height: 600 }
+for (const [projection, view, reference, unit] of [
+  ["equalEarth", { center: [0, 0], zoom: 1 }, geoEqualEarth()],
+  [{ type: "equalEarth", meridian: 150 }, { center: [150, 0], zoom: 1 }, geoEqualEarth().rotate([-150, 0])],
+  [{ type: "naturalEarth", meridian: -90 }, { center: [-90, 0], zoom: 1.5 }, geoNaturalEarth1().rotate([90, 0])],
+  ["orthographic", { center: [0, 0], zoom: 1 }, geoOrthographic(), whole],
+  ["orthographic", { center: [-100, 40], zoom: 2 }, geoOrthographic().rotate([100, -40]), whole],
+  ["orthographic", { center: [20, -90], zoom: 1 }, geoOrthographic().rotate([-20, 90]), whole],
+  ["albersUsa", { center: [-96.6, 38.7], zoom: 3 }, geoAlbersUsa(), whole]
+]) {
+  const map = await createGeoFrame({ projection, view, plot: square }, { source })
+  const side = 256 * 2 ** view.zoom
+  reference.scale(1).translate([0, 0])
+  // World width in d3 units, so both maps show the equator at one scale.
+  const width = unit ?? 2 * Math.abs(reference([view.center[0] + 90, 0])[0]) * 2
+  reference.scale(side / width).translate([300, 300])
+  let drawn = 0
+  for (let lon = -180; lon <= 180; lon += 7.5) for (let lat = -88; lat <= 88; lat += 5.5) {
+    const hidden = projection === "orthographic" && geoDistance([lon, lat], view.center) > Math.PI / 2
+    const at = map.project([lon, lat])
+    near(at, hidden ? null : reference([lon, lat]), 1e-6)
+    if (!at) continue
+    drawn++
+    // An inset covers part of the Mexican coast, so inversion may name the inset.
+    // Rounding decides whether a place on the rim itself is visible.
+    const rim = projection === "orthographic" && Math.abs(geoDistance([lon, lat], view.center) - Math.PI / 2) < 1e-6
+    if (!rim && (projection !== "albersUsa" || lat > 30 && lon > -125)) near(map.project(map.invert(at)), at, 1e-6)
+  }
+  assert.ok(drawn > 8)
+  assert.equal(map.invert([1e5, 1e5]), null)
+  map.dispose()
+}
+// Compare painted pixels with d3's own point-in-polygon test, including a
+// hole, the date line, a coast around the pole, and a polygon wider than the
+// visible half of the globe.
+const pole = Array.from({ length: 37 }, (_, i) => [((i * 10 + 5) + 180) % 360 - 180, -70 + 6 * Math.sin(i * Math.PI / 6)])
+const belt = [[-170, -50], [-60, -50], [60, -50], [170, -50], [170, 60], [60, 60], [-60, 60], [-170, 60], [-170, -50]]
+const shapes = [[ring(165, -12, 175, 12), ring(169, 4, 171, 7)], [ring(172, 8, -177, 32)], [pole], [belt], [[...belt].reverse(), ring(-20, -10, 30, 20)]]
+const even = (rings, [x, y]) => rings.reduce((inside, points) => {
+  let a = points.at(-1)
+  for (const b of points) {
+    if (a[1] > y !== b[1] > y && x < a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])) inside = !inside
+    a = b
+  }
+  return inside
+}, false)
+// Edges here are straight in degrees. Follow them finely for d3's great circles.
+const fine = points => points.slice(1).flatMap((b, i) => {
+  const a = points[i], dx = ((b[0] - a[0] + 540) % 360) - 180
+  return Array.from({ length: 40 }, (_, j) => [((a[0] + dx * j / 40 + 540) % 360) - 180, a[1] + (b[1] - a[1]) * j / 40])
+}).concat([points.at(-1)])
+for (const rings of shapes) for (const [projection, centers] of [
+  ["equalEarth", [[0, 0]]], [{ type: "naturalEarth", meridian: 150 }, [[150, 0]]],
+  ["mercator", [[0, 0]]], ["equirectangular", [[0, 0]]],
+  ["orthographic", [[0, 0], [170, 10], [-175, 20], [20, -89], [0, 89], [90, -45], [5, 5]]]
+]) for (const center of centers) {
+  const map = await createGeoFrame({ projection, plot: square, view: { center, zoom: projection === "orthographic" ? 2.4 : 1 },
+    data: { areas: [{ id: "a", rings }] } }, { source })
+  const { marks } = map.snapshot(), regions = marks.filter(m => m.role === "region")
+  // d3 decides which side of a ring is inside from its winding. Use the smaller side of each.
+  const within = points => {
+    const path = fine(points), given = { type: "Polygon", coordinates: [path] }, turned = { type: "Polygon", coordinates: [[...path].reverse()] }
+    const outside = points === pole ? [0, 80] : [0, 89]
+    return p => geoContains(geoContains(given, outside) ? turned : given, p)
+  }
+  const tests = rings.map(within)
+  let checked = 0
+  for (let x = 7; x < 600; x += 23) for (let y = 7; y < 600; y += 23) {
+    const place = map.invert([x, y])
+    // A rectangular map inverts beyond its one drawn world.
+    if (!place || Math.abs(place[1]) > 84 ||
+      Math.hypot(...map.project(place).map((n, i) => n - [x, y][i])) > 1) continue
+    // Skip pixels on an edge, where sampling decides.
+    const answer = tests.reduce((n, test) => n !== test(place), false)
+    const around = [[3, 0], [-3, 0], [0, 3], [0, -3]].map(([dx, dy]) => map.invert([x + dx, y + dy]))
+    if (around.some(p => !p || tests.reduce((n, test) => n !== test(p), false) !== answer)) continue
+    assert.equal(regions.some(m => even(m.rings, [x, y])), answer, JSON.stringify([projection, center, place]))
+    checked++
+  }
+  assert.ok(checked > 80, checked + " pixels")
+  map.dispose()
+}
+// Views a reader can drag to, where the point opposite them lies on an outline
+// or on a pole it passes through, and a band between two rings around the world.
+const parallel = lat => Array.from({ length: 13 }, (_, i) => [i === 12 ? -180 : i * 30 - 180, lat])
+const tropics = (lon, lat) => Math.abs(lat) < 23
+for (const [rings, covers, views] of [
+  [[[[0, 0], [90, 0], [180, 0], [-90, 0], [0, 0]]], (lon, lat) => lat > 0, [["orthographic", [0, 0]], ["orthographic", [0, 10]], ["orthographic", [30, 0]]]],
+  [[ring(0, -90, 15, 90)], lon => lon > 0 && lon < 15,
+    [["orthographic", [-172, 90]], ["orthographic", [0, 90]], ["orthographic", [-180, 90]], ["orthographic", [8, -90]], ["orthographic", [-172, -90]]]],
+  [[parallel(-23), parallel(23)], tropics, [["orthographic", [40, 0]], ["orthographic", [40, 90]], ["orthographic", [0, -90]], ["equalEarth", [0, 0]]]],
+  [[parallel(23), parallel(-23)], tropics, [["orthographic", [40, 0]], ["orthographic", [0, 90]], ["equalEarth", [0, 0]]]],
+  [[parallel(23), parallel(66)], (lon, lat) => lat > 23 && lat < 66, [["orthographic", [40, 45]], ["orthographic", [0, -90]], ["equalEarth", [0, 0]]]]
+]) for (const [projection, center] of views) {
+  const map = await createGeoFrame({ projection, plot: square, view: { center, zoom: projection === "orthographic" ? 2.4 : 1 },
+    data: { areas: [{ id: "a", rings }] } }, { source })
+  const regions = map.snapshot().marks.filter(m => m.role === "region")
+  let checked = 0
+  for (let x = 7; x < 600; x += 23) for (let y = 7; y < 600; y += 23) {
+    const place = map.invert([x, y])
+    if (!place) continue
+    const answer = covers(...place)
+    const around = [[3, 0], [-3, 0], [0, 3], [0, -3]].map(([dx, dy]) => map.invert([x + dx, y + dy]))
+    if (around.some(p => !p || covers(...p) !== answer)) continue
+    assert.equal(regions.some(m => even(m.rings, [x, y])), answer, JSON.stringify([projection, center, place]))
+    checked++
+  }
+  assert.ok(checked > 80, checked + " pixels")
+  map.dispose()
+}
+// An edge on the seam of a sheet is drawn once, and a ring that stops short of its start is refused.
+for (const projection of ["equalEarth", "mercator"]) {
+  const edge = await createGeoFrame({ projection, plot: square, data: { areas: [{ id: "edge", rings: [ring(100, 10, 180, 60)] }] } }, { source })
+  assert.equal(edge.snapshot().marks.filter(m => m.role === "region").length, 1)
+  edge.dispose()
+}
+for (const projection of ["orthographic", "equalEarth", "mercator"])
+  await assert.rejects(createGeoFrame({ projection, plot: square,
+    data: { areas: [{ id: "open", rings: [[[-180, -70], [-90, -70], [0, -70], [90, -70], [170, -60]]] }] } }, { source }), /closed polygon rings/)
+// A map that is still empty fits its first data, on whichever projection it has by then.
+const late = await createGeoFrame({ plot: square }, { source })
+late.setView({ center: [0, 0], zoom: 1 })
+late.setProjection("equalEarth")
+const first = late.push({ points: [{ id: "a", position: [90, 30] }, { id: "b", position: [110, 50] }] }).view.center
+assert.ok(first[0] > 90 && first[0] < 110 && first[1] > 30 && first[1] < 50, "The first data is fitted")
+late.dispose()
+const faces = await createGeoFrame({ data, plot, projection: "orthographic", graticule: true }, { source })
+const facing = faces.snapshot()
+assert.equal(facing.marks.filter(m => m.id === "trip").length, 1, "No seam at the date line")
+assert.equal(facing.marks.filter(m => m.id === "islands").length, 2)
+assert.ok(facing.marks.findLastIndex(m => m.role === "graticule") < facing.marks.findIndex(m => m.id))
+assert.ok(facing.marks.every(m => m.role !== "graticule" || m.id === undefined))
+close(Math.abs(facing.view.center[0]), 180)
+const turned = faces.pan(40, 0).view.center
+assert.ok(turned[0] < 180 && turned[0] > 150, "Dragging right brings the west into view")
+assert.deepEqual(faces.zoomBy(1, [10, 10]).view.center, turned)
+faces.setView({ center: [0, 0], zoom: 2 })
+assert.deepEqual([faces.semanticScene().evidence.drawnRowCount, faces.semanticScene().table.totalRows], [0, 5])
+assert.equal(faces.project([170, 0]), null)
+// Longitude lines stop at the poles, and at Mercator's own edge.
+for (const [projection, lats] of [["equirectangular", [90, -90]], ["mercator", [85.0511287798066, -85.0511287798066]]]) {
+  const sheet = await createGeoFrame({ projection, graticule: true, plot: square, view: { center: [0, 0], zoom: 1 } }, { source })
+  const line = sheet.snapshot().marks.find(m => m.key.slice(0, 3).join() === "graticule,longitude,30")
+  line.points.forEach((p, i) => near(p, sheet.project([30, lats[i]])))
+  sheet.dispose()
+}
+// One source, one revision, on every map.
+for (const projection of ["equalEarth", { type: "naturalEarth", meridian: 180 }, "albersUsa", "equirectangular", "mercator", "orthographic"]) {
+  const shot = faces.setProjection(projection)
+  assert.deepEqual(shot.projection, projection)
+  assert.equal(shot.sourceRevision, 0)
+  assert.deepEqual(shot.data, facing.data)
+  assert.equal(shot.rows.length, 5)
+  if (projection !== "albersUsa") assert.ok(shot.rows.every(r => r.shape))
+}
+assert.deepEqual(faces.snapshot(), facing)
+const kept = { center: [175, 5], zoom: 3 }
+assert.deepEqual(faces.setProjection("equalEarth", kept).view, kept)
+const steady = faces.snapshot()
+for (const bad of ["peirce", { type: "mercator", meridian: 3 }, { type: "equalEarth", meridian: 200 }, { type: "equalEarth", rotate: [1, 2] }, null]) {
+  assert.throws(() => faces.setProjection(bad))
+  assert.deepEqual(faces.snapshot(), steady)
+}
+// A route over the pole needs no detour on these maps, and still has one source.
+for (const projection of ["orthographic", "equalEarth"]) {
+  faces.setProjection(projection)
+  const polar = faces.reset({ lines: [{ id: "over", from: [-60, 60], to: [110, 70] }] })
+  assert.ok(polar.rows[0].shape)
+  assert.throws(() => faces.push({ lines: [{ id: "ends", from: [0, 10], to: [180, -10] }] }), /antipodal/)
+}
+faces.dispose()
+await assert.rejects(createGeoFrame({ projection: "orthographic", tiles: true }, { source }), /Mercator/)
+await assert.rejects(createGeoFrame({ projection: "equalEarth", origin: [0, 0] }, { source }), /camera/)
+await assert.rejects(createGeoFrame({ graticule: true, origin: [0, 0] }, { source }), /camera/)
+
 const [tarball] = process.argv.slice(2)
 const pkg = "@semiotic-experiment/chart-feeds"
 if (tarball) await withPackedBrowser(tarball, async ({ page }) => {
@@ -212,6 +394,54 @@ if (tarball) await withPackedBrowser(tarball, async ({ page }) => {
   await auditMountedChart(page, "main")
   await page.evaluate(() => window.map.dispose())
   await page.setViewportSize({ width: 900, height: 700 })
+  // The same selection follows its record from map to map and around a globe.
+  await page.evaluate(async ({ plot, data }) => {
+    window.map = await window.lib.mountGeoFrame(window.host, { title: "Crossings", plot, data, zoomable: true, graticule: true, projection: "orthographic" })
+    window.views = []
+    window.map.subscribeView(view => window.views.push(view))
+  }, { plot, data })
+  await hover([170, 0], /West pier · 4/)
+  await hover([176, 0], /Ferry · 90/)
+  await page.mouse.click(...await at([170, 0]))
+  const pinned = () => page.evaluate(() => window.map.state().selected?.id ?? null)
+  assert.equal(await pinned(), "W")
+  for (const projection of [{ type: "equalEarth", meridian: 180 }, { type: "naturalEarth", meridian: 180 }, "mercator", "orthographic"]) {
+    await page.evaluate(p => window.map.setProjection(p), projection)
+    assert.equal(await pinned(), "W")
+    await hover([170, 0], /West pier · 4/)
+    await hover([-170, 7], /7 · 0/)
+    await page.mouse.move(...await at([170, 5]))
+    assert.equal(await text(), "", "An area hole is unpainted")
+    await page.locator("main [role=group]").focus()
+    await page.keyboard.press("End")
+    assert.match(await text(), /East pier/)
+    await page.keyboard.press("Escape")
+  }
+  assert.ok(await page.evaluate(() => window.views.length >= 4))
+  // Drag the globe until the pier has gone round the back, then bring it home.
+  const [gx, gy] = await at([-175, 0])
+  await page.mouse.move(gx, gy - 90)
+  await page.mouse.down()
+  await page.mouse.move(gx + 60, gy - 80, { steps: 5 })
+  await page.mouse.up()
+  assert.equal(await pinned(), "W")
+  await hover([170, 0], /West pier/)
+  await page.mouse.move(...await at([170, 0]))
+  const before = await page.evaluate(() => window.map.snapshot().view.zoom)
+  await page.mouse.wheel(0, -60)
+  await page.waitForFunction(z => window.map.snapshot().view.zoom > z, before, { timeout: 4000 })
+  await hover([170, 0], /West pier/)
+  await page.evaluate(() => window.map.resize({ width: 420, height: 300 }))
+  await hover([176, 0], /Ferry/)
+  await page.evaluate(() => window.map.setView({ center: [0, 0], zoom: 1 }))
+  assert.equal(await pinned(), null)
+  assert.equal(await west.getAttribute("aria-disabled"), "true")
+  assert.equal(await page.locator("main tbody tr").count(), 5)
+  await page.evaluate(() => window.map.fit())
+  assert.equal(await pinned(), "W")
+  await hover([170, 0], /West pier · 4/)
+  await auditMountedChart(page, "main")
+  await page.evaluate(() => window.map.dispose())
   // Mixed layers label the units in the semantic table. Format their numeric
   // values for display while keeping the layer labels and original numbers.
   await page.evaluate(async ({ plot, data }) => {

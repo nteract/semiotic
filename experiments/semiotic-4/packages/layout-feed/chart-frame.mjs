@@ -1,10 +1,10 @@
-import { canvasInk, plainJson } from "./dist/theme.js"
-import { chartObservations } from "./dist/observations.js"
+import { canvasInk, plainJson } from "@semiotic-experiment/host-core/core/theme.js"
+import { chartObservations } from "@semiotic-experiment/host-core/core/observations.js"
+import { axisKeys, loadBrushes, readAxes, readLegend, readTitle, requestBrushes as openRequestBrushes } from "@semiotic-experiment/host-core/core/furniture-request.js"
 import { loadFramePresentation } from "./frame-view.mjs"
 import { chartAnswers } from "./chart-answers.mjs"
 
-const members = ["axes", "legend", "labels", "theme", "styleRules", "intent", "mode", "inline"]
-const labelKeys = ["xLabel", "yLabel", "y2Label"]
+const members = ["axes", "legend", "theme", "styleRules", "intent", "mode", "inline"]
 const formatKeys = ["x", "y", "value"]
 
 /**
@@ -42,74 +42,39 @@ function readMode(mode) {
 
 /**
  * Take the members every mount shares out of a request: `axes`, `legend`,
- * `labels`, `theme`, `styleRules`, `intent`, `mode` and `inline`. The mount
+ * `theme`, `styleRules`, `intent`, `mode` and `inline`. The mount
  * checks what is left, so an unknown key is still refused by the chart it
  * was sent to.
  */
 export function splitFrameRequest(request) {
   const shared = {}, rest = {}
   for (const [key, value] of Object.entries(request)) (members.includes(key) ? shared : rest)[key] = value
+  // These charts name themselves with their title and draw none, so only its text matters to them.
+  if (rest.title !== undefined && typeof rest.title !== "string") {
+    const { text } = readTitle(rest.title)
+    if (text === undefined) delete rest.title
+    else rest.title = text
+  }
   return [shared, rest]
 }
 
-/** The most tick values a request names for one axis, and the highest count it asks for. The engine holds the same cap. */
-const MAX_TICKS = 256
-
-function checkTicks(key, ticks) {
-  const name = "axes." + key + ".ticks"
-  const count = Array.isArray(ticks) ? ticks.length : ticks
-  if (Number.isInteger(count) && count > MAX_TICKS) {
-    throw RangeError("Expected " + name + " to ask for at most " + MAX_TICKS)
-  }
-  if (Array.isArray(ticks)) {
-    if (!ticks.length) throw TypeError("Expected " + name + " to list finite numbers")
-    for (const tick of ticks) if (!Number.isFinite(tick)) throw TypeError("Expected " + name + " to list finite numbers")
-  } else if (!Number.isInteger(ticks) || ticks < 1) throw TypeError("Expected " + name + " to be a count from 1 or a list of numbers")
-}
+export { readAxes, readLegend, readTitle }
 
 /**
- * Which axes a request leaves on: both, unless `axes` says otherwise. An
- * axis given as `{ ticks }` is on; `readTicks` gives what it asks for.
+ * The interaction a request's legend asks for, for a chart that offers one.
+ * `filters` says the chart can also take a series out of its drawing.
  */
-export function readAxes(axes) {
-  if (axes === undefined || axes === true) return { x: true, y: true }
-  if (axes === false) return { x: false, y: false }
-  if (axes === null || typeof axes !== "object" || Array.isArray(axes)) throw TypeError("Expected axes to be a boolean or { x, y }")
-  for (const key of Object.keys(axes)) {
-    if (key !== "x" && key !== "y") throw TypeError("Unknown axes option " + key)
-    const axis = axes[key]
-    if (axis === undefined || typeof axis === "boolean") continue
-    if (axis === null || typeof axis !== "object" || Array.isArray(axis)) throw TypeError("Expected axes." + key + " to be a boolean or { ticks }")
-    for (const option of Object.keys(axis)) if (option !== "ticks") throw TypeError("Unknown axes." + key + " option " + option)
-    if (axis.ticks !== undefined) checkTicks(key, axis.ticks)
-  }
-  return { x: axes.x !== false, y: axes.y !== false }
+export function legendInteractionOf(shared, filters = false) {
+  const { interaction } = readLegend(shared.legend)
+  if (interaction === "filter" && !filters) throw TypeError("This chart's legend highlights and does not filter")
+  return interaction
 }
 
-/**
- * The ticks a request asks of its numeric axes, by dimension: the values it
- * names, or a count of round ones. `readAxes` checks them. An axis that asks
- * for none keeps its two ends and its middle.
- */
-export function readTicks(axes) {
-  const ticks = {}
-  if (axes === null || typeof axes !== "object") return ticks
-  for (const key of ["x", "y"]) {
-    const asked = axes[key]?.ticks
-    if (asked !== undefined) ticks[key] = Array.isArray(asked) ? [...asked] : asked
-  }
-  return ticks
-}
+export { loadBrushes }
 
-/** The axis titles a request gives, checked. */
-export function readLabels(labels) {
-  if (labels === undefined) return {}
-  if (labels === null || typeof labels !== "object" || Array.isArray(labels)) throw TypeError("Expected labels to be an object")
-  for (const [key, value] of Object.entries(labels)) {
-    if (!labelKeys.includes(key)) throw TypeError("Unknown labels option " + key)
-    if (value !== undefined && typeof value !== "string") throw TypeError("Expected labels." + key + " to be a string")
-  }
-  return { ...labels }
+/** Open the brushes a request's axes asked for, and tell the chart's observations what is brushed. A mount has awaited `loadBrushes` with them. */
+export function requestBrushes(asked, labels, format, ground, observations) {
+  return openRequestBrushes(asked, labels, format, ground, (brushed, brushing) => { observations.update({ brushed, brushing }) })
 }
 
 function readOptions({ tooltip, format, onChange, annotations }) {
@@ -138,7 +103,7 @@ const unplaced = plot => ({ width: plot.width, height: plot.height, plot: { x: 0
 function canvasLook(theme, packet, system, sizes) {
   const colors = theme?.colors
   const roles = colors && { series: colors.primary, text: colors.text, muted: colors.textSecondary, edge: colors.border,
-    neutral: colors.neutral, cursor: colors.focus, rise: colors.success, fall: colors.danger, surface: colors.surface,
+    neutral: colors.neutral, cursor: colors.focus, rise: colors.success, fall: colors.danger, caution: colors.warning, note: colors.info, surface: colors.surface,
     grid: colors.grid, selection: theme.selection.color }
   const forced = system && { text: system.text, muted: system.text, edge: system.text, neutral: system.text,
     grid: system.text, cursor: system.highlight, selection: system.highlight, surface: system.background }
@@ -154,7 +119,7 @@ function canvasLook(theme, packet, system, sizes) {
     themed: Boolean(theme),
     forced: Boolean(system),
     theme: theme ?? null,
-    /** The color of a role: `series`, `text`, `muted`, `edge`, `neutral`, `grid`, `cursor`, `selection`, `rise`, `fall` or `surface`. */
+    /** The color of a role: `series`, `text`, `muted`, `edge`, `neutral`, `grid`, `cursor`, `selection`, `rise`, `fall`, `caution`, `note` or `surface`. */
     ink(role, fallback) { return forced?.[role] ?? roles?.[role] ?? fallback },
     /** The color of the series at `index` in the order the mount named them. */
     series(index, fallback) { return series[index] ?? fallback },
@@ -170,16 +135,18 @@ function canvasLook(theme, packet, system, sizes) {
   }
 }
 
-function create(chart, shared, options, normalize) {
+function create(chart, shared, options, normalize, takes = {}) {
   // A sparkline is a shorthand: each member it sets gives way to the one the request states.
   const sparkline = readMode(shared.mode)
   const axes = readAxes(shared.axes ?? (sparkline ? false : undefined))
-  const ticks = readTicks(shared.axes)
-  if (shared.legend !== undefined && typeof shared.legend !== "boolean") throw TypeError("Expected legend to be a boolean")
-  const legend = shared.legend ?? !sparkline
+  const { labels, ticks, extents, brushes } = axes
+  if (!takes.extents && Object.keys(extents).length) throw TypeError("This chart sets the limits of its own axes")
+  const asked = readLegend(shared.legend)
+  // A chart says which interaction it took from the request. One that offers none refuses it.
+  if (asked.interaction !== takes.interaction) throw TypeError("This chart's legend takes no interaction")
+  const legend = asked.shown ?? !sparkline
   if (shared.inline !== undefined && typeof shared.inline !== "boolean") throw TypeError("Expected inline to be a boolean")
   const inline = shared.inline ?? sparkline
-  const labels = readLabels(shared.labels)
   const { tooltip, format, onChange, annotations } = readOptions(options)
   // A chart in a line of text is read, not explored, unless its host words a tooltip for it.
   const reading = !inline || typeof tooltip === "function"
@@ -206,13 +173,16 @@ function create(chart, shared, options, normalize) {
     authored = look
   }
 
+  /** The axes of a drawn frame that the request left on. */
+  const kept = furniture => (furniture.axes ?? []).filter(axis => axes[axisKeys.includes(axis.dimension) ? axis.dimension : "y"])
+
   /** Keep the axes the request left on, and give each its label. */
   function described(furniture) {
-    const kept = (furniture.axes ?? []).filter(axis => axes[axis.dimension === "x" ? "x" : "y"])
-    return kept.map(({ dimension, format: _, ...described }) => {
-      const title = labels[dimension === "x" ? "xLabel" : dimension === "y2" ? "y2Label" : "yLabel"]
+    return kept(furniture).map(({ dimension, format: _, ...described }) => {
+      const title = labels[axisKeys.includes(dimension) ? dimension : "y"]
       // A band axis lists its own categories. Only a numeric one takes the ticks a request asks for.
-      const asked = described.scale === "linear" ? ticks[dimension === "x" ? "x" : "y"] : undefined
+      // The right-hand axis follows the left one's unless it asks for its own.
+      const asked = described.scale === "linear" ? ticks[dimension === "x" ? "x" : dimension === "y2" ? "y2" : "y"] ?? (dimension === "y2" ? ticks.y : undefined) : undefined
       const axis = asked === undefined ? described : { ...described, ticks: asked }
       // A matrix repeats a dimension beside each panel; only an edge axis carries the label.
       return title && axis.offset === undefined ? { ...axis, title } : axis
@@ -230,6 +200,10 @@ function create(chart, shared, options, normalize) {
 
   const frame = {
     chart, axes, legend, labels, tooltip, format, annotations, observations,
+    /** The limits a request gave its axes, by axis, for a chart that lets a request choose them. */
+    extents,
+    /** The brush each axis asked for, by axis. */
+    brushes,
     word(key, value) {
       return String(format[key] && typeof value === "number" ? format[key](value) : value)
     },
@@ -270,14 +244,13 @@ function create(chart, shared, options, normalize) {
         const series = furniture.series?.map(entry => entry.paletteIndex === undefined ? "currentColor" : entry.fill)
         return { viewport: unplaced(plot), chrome: "", look: canvasLook(null, { series }, system, fit) }
       }
-      const kept = (furniture.axes ?? []).filter(axis => axes[axis.dimension === "x" ? "x" : "y"])
       const request = plainJson({ plot, axes: described(furniture), notes: axes.x || axes.y ? furniture.notes : undefined,
         series: furniture.series, legend: legend && Boolean(furniture.legend), swatch: furniture.swatch,
         ramp: furniture.ramp, records: furniture.records, forced: system ? true : undefined })
       let packet = view.present(request)
       // A host words the ticks; the engine still decides which of them fit.
       let worded = false
-      kept.forEach((axis, index) => {
+      kept(furniture).forEach((axis, index) => {
         const formatter = axis.scale === "linear" && format[axis.format]
         if (!formatter) return
         request.axes[index].labels = packet.axes[index].values.map(value => String(formatter(value)))
@@ -335,14 +308,17 @@ function create(chart, shared, options, normalize) {
  * short side is under `sizesSettle`, which it fits every size to. Otherwise
  * the chart loads only its own engine and is drawn exactly as it was before
  * it had a frame. `normalize` is the value a stack's request set itself.
+ * `interaction` is what the chart took from `legend.interaction`, and
+ * `extents` says it reads the limits a request gives its axes.
  */
-export async function openChartFrame(chart, shared = {}, options = {}, { furnished = false, normalize, plot } = {}) {
-  const { frame, load } = create(chart, shared, options, normalize)
+export async function openChartFrame(chart, shared = {}, options = {}, { furnished = false, normalize, plot, interaction, extents = false } = {}) {
+  const { frame, load } = create(chart, shared, options, normalize, { interaction, extents })
   const wanted = shared.theme !== undefined || shared.styleRules !== undefined || shared.intent !== undefined ||
     (furnished && (frame.axes.x || frame.axes.y || frame.legend)) ||
     (plot !== undefined && Math.min(plot.width, plot.height) < sizesSettle)
   try {
-    if (wanted) await load({ theme: shared.theme, styleRules: shared.styleRules })
+    // The code that draws a brush is fetched only for a request that asks for one.
+    await Promise.all([loadBrushes(frame.brushes), wanted && load({ theme: shared.theme, styleRules: shared.styleRules })])
   } catch (error) {
     frame.dispose()
     throw error
@@ -367,11 +343,35 @@ export function plainChartFrame(chart) {
 }
 
 /**
- * The part of a mount's handle every chart shares. `view` is the Canvas view
- * and `refresh` redraws the chart after its look changed.
+ * Change a mounted chart in place. `change` names what to change and
+ * `settings` holds a function for each setting of its own the chart can
+ * change. A member the chart cannot change in place is refused before
+ * anything is applied. The look is applied first through `restyle(theme,
+ * styleRules)`, which is given the look in force for a member left out, and
+ * a refused look leaves the chart as it was. Returns the look now in force.
  */
-export function frameHandle(frame, view, refresh, resizes = () => 0) {
+export async function updateInPlace(change, look, restyle, settings = {}) {
+  if (change === null || typeof change !== "object" || Array.isArray(change)) throw TypeError("Expected what to update as an object")
+  const has = key => Object.hasOwn(change, key)
+  for (const key of Object.keys(change))
+    if (key !== "theme" && key !== "styleRules" && !Object.hasOwn(settings, key)) throw TypeError("This chart cannot change " + key + " in place")
+  let next = look
+  if (has("theme") || has("styleRules")) {
+    next = { theme: has("theme") ? change.theme : look.theme, styleRules: has("styleRules") ? change.styleRules : look.styleRules }
+    await restyle(next.theme, next.styleRules)
+  }
+  for (const key of Object.keys(settings)) if (has(key)) await settings[key](change[key])
+  return next
+}
+
+/**
+ * The part of a mount's handle every chart shares. `view` is the Canvas view
+ * and `refresh` redraws the chart after its look changed. `settings` holds a
+ * function for each setting of its own the chart can change in place.
+ */
+export function frameHandle(frame, view, refresh, resizes = () => 0, settings = {}) {
   let geometryRevision = 0
+  const brushes = requestBrushes(frame.brushes, frame.labels, frame.format, second => view.brushSurface?.(second), frame.observations)
   return {
     get geometryRevision() { return geometryRevision + resizes() },
     /** What the reader is doing: the hovered, focused and selected marks, frozen. */
@@ -380,14 +380,27 @@ export function frameHandle(frame, view, refresh, resizes = () => 0) {
     subscribe(listener) { return frame.observations.subscribe(listener) },
     /** Select the mark with this id, or clear the selection with null. Returns whether the mark is drawn. */
     select(id) { return view.select(id) },
-    highlightSurface() { return { ...view.highlightSurface(), subscribeGeometry: frame.observations.subscribeGeometry } },
-    /** Replace the theme and style rules. Resolves with the theme's diagnostics after the chart is redrawn. */
-    async setTheme(theme, styleRules) {
-      const diagnostics = await frame.restyle(theme, styleRules)
-      geometryRevision++
+    highlightSurface() {
+      return { ...view.highlightSurface(), subscribeGeometry: frame.observations.subscribeGeometry, brushRegions: () => brushes.regions() }
+    },
+    /**
+     * Brush these spans, each under the key of its axis as `state().brushed`
+     * reports them, or clear every brush with null. What is left out is cleared.
+     */
+    brush(next) { brushes.set(next) },
+    /**
+     * Change the chart in place: its `theme` and `styleRules`, and the settings
+     * of its own that it names. A member left out stays as it is. Resolves with
+     * the theme's diagnostics after the chart is redrawn.
+     */
+    async update(change) {
+      await updateInPlace(change, frame.authored, async (theme, styleRules) => {
+        await frame.restyle(theme, styleRules)
+        geometryRevision++
+      }, settings)
       refresh()
       frame.observations.geometryChanged()
-      return diagnostics
+      return frame.diagnostics
     },
     /** What the chart did with the request's intent, when it had one. */
     get intent() { return frame.intent },
@@ -418,8 +431,15 @@ export function chartMembers(frame, view, revision, refresh) {
       resizes++
       frame.observations.geometryChanged()
     },
-    handle(extra) {
-      const shared = Object.assign(frameHandle(frame, view, refresh, () => resizes), answers.members)
+    handle(extra, settings) {
+      let shared
+      try {
+        shared = Object.assign(frameHandle(frame, view, refresh, () => resizes, settings), answers.members)
+      } catch (error) {
+        // A brush the chart has no axis for is refused once the chart is drawn. Take the drawing back down.
+        extra.dispose?.()
+        throw error
+      }
       // Preserve live getters on both the shared handle and the chart-specific members.
       return Object.defineProperties(shared, Object.getOwnPropertyDescriptors(extra))
     },

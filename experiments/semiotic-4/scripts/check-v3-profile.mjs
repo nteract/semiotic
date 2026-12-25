@@ -112,6 +112,37 @@ function checkLayout(read) {
   }
 }
 
+// Three options that 3.15.3 added or widened. A chart that leaves them out must draw the same
+// SVG in both releases, and 3.15.2 must ignore the ones it does not know.
+function checkLaterOptions(version, draw) {
+  const later = version === "3.15.3"
+  const tree = { data: { id: "world", children: [
+    { id: "EU", children: [{ id: "FR", value: 4 }, { id: "DE", value: 6 }] },
+    { id: "AS", children: [{ id: "JP", value: 5 }, { id: "KR", value: 3 }] }
+  ] } }
+  const links = { nodes: ["a", "b", "c"].map(id => ({ id })), edges: [
+    ["a", "b", 4], ["b", "a", 2], ["a", "c", 1], ["a", "b", 3]
+  ].map(([source, target, value]) => ({ source, target, value })) }
+  const travelDuration = [{ upTo: 40, duration: 150 }, { duration: 400 }]
+  for (const [component, props, changed] of [
+    ["Treemap", { ...tree, paddingTop: 0 }, false],
+    // A number has always moved the children down. Only 3.15.3 calls a function.
+    ["Treemap", { ...tree, paddingTop: 20 }, true],
+    ["Treemap", { ...tree, paddingTop: (_, depth) => depth ? 18 : 0 }, later],
+    ["OrbitDiagram", { ...tree, edgePortGap: 0 }, false],
+    ["OrbitDiagram", { ...tree, edgePortGap: 20 }, later],
+    ["ForceDirectedGraph", { ...links, edgePortGap: 0 }, false],
+    ["ForceDirectedGraph", { ...links, edgePortGap: 20 }, later],
+    // A duration never reaches a settled server frame.
+    ["LineChart", { data: curveSample.data, animate: { duration: 300, travelDuration } }, false],
+    ["BarChart", { ...bar, animate: { travelDuration } }, false]
+  ]) {
+    const { animate, edgePortGap, paddingTop, ...plain } = props
+    assert.equal(draw(component, props) !== draw(component, plain), changed,
+      [version, component, JSON.stringify({ animate, edgePortGap, paddingTop: String(paddingTop) })].join(" "))
+  }
+}
+
 if (process.argv[2] === "--reference") {
   // Resolve the real v3 renderer in an isolated installation.
   const load = createRequire(resolve(process.argv[3], "package.json"))
@@ -134,6 +165,7 @@ if (process.argv[2] === "--reference") {
       assert.equal(evidence.nodeCount, 3)
       for (const label of ["alpha", "beta"]) assert.ok(svg.includes(label), field + " retains " + label)
     }
+    checkLaterOptions(version, (component, props) => renderChartWithEvidence(component, { width: 400, height: 300, ...props }).svg)
   }
   const { report } = await import("../examples/regional-upgrade/report.mjs")
   for (const corrected of [false, true]) {
@@ -266,6 +298,10 @@ if (process.argv[2] === "--reference") {
   assert.throws(() => fromV3Chart("LineChart", { ...line, margin: { left: -1 } }), /margin.left/)
   assert.deepEqual(fromV3Chart("LineChart", { ...line, height: 90, pointIdAccessor: "key" }).plot, { width: 490, height: 1 })
   assert.throws(() => fromV3Chart("LineChart", { ...line, height: 0 }), /height/)
+  for (const [component, props] of [["LineChart", line], ["BarChart", bar]]) {
+    assert.throws(() => fromV3Chart(component, { ...props, animate: { travelDuration: [{ duration: 400 }] } }, options),
+      error => error.field === "animate" && error.message.includes("transition.travel"))
+  }
   assert.throws(() => fromV3Chart("LineChart", { ...line, width: -1 }), /width/)
   for (const margin of ["auto", 18]) {
     assert.throws(() => fromV3Chart("LineChart", { ...line, margin }, options),
@@ -304,7 +340,7 @@ if (process.argv[2] === "--reference") {
   const selective = { ...sales, data: sales.data.filter(row => row.region === "North" || row.y === 6)
     .map(row => row.region === "South" ? { ...row, y: null } : row), yExtent: [1, 7] }
   const unfilled = fromV3Chart("LineChart", { ...selective, fillArea: ["South"] }, options)
-  assert.deepEqual(unfilled.yExtent, [1, 7])
+  assert.deepEqual(unfilled.axes.y.extent, [1, 7])
   assert.throws(() => fromV3Chart("LineChart", { ...selective, fillArea: ["North"] }, options), /yExtent.*zero/)
   const lineScene = render("LineChart", line)
   assert.deepEqual(lineScene.segments.map(segment => segment.map(point => point.id)), [["mon", "tue"], ["thu", "fri"]])
@@ -336,6 +372,12 @@ if (process.argv[2] === "--reference") {
   const sorted = render("LineChart", unordered)
   assert.deepEqual(sorted.segments.map(segment => segment.map(point => point.id)), [["mon", "tue"], ["thu", "fri"]])
   assert.deepEqual(unordered.data.map(d => d.key), ["tue", "mon", "wed", "fri", "thu"])
+  // Tuesday arrives after Wednesday's gap. The released chart leaves it there, so the request carries
+  // that order in place of the v4 sort, which would move Tuesday before the gap.
+  const late = { ...line, data: [0, 2, 4, 3, 1].map(i => line.data[i]) }
+  assert.equal(fromV3Chart("LineChart", unordered, options).sort, "x")
+  assert.equal("sort" in fromV3Chart("LineChart", late, options), false)
+  assert.deepEqual(render("LineChart", late).segments.map(segment => segment.map(point => point.id)), [["mon"], ["tue", "thu", "fri"]])
   for (const [sort, expected] of ranking) {
     const scene = render("BarChart", { ...ranked, sort })
     assert.deepEqual(scene.categories, expected)

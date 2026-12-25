@@ -47,8 +47,8 @@ const references = consumerCases.map(({ name, component, input, engine, status }
   assert.deepEqual(page.table.rows, [table.rows[1]], name)
   if (status) {
     assert.equal(frame.evidence.direction.status, status, name)
-    assert.deepEqual(frame.evidence.xDomain, input.xExtent, name)
-    assert.deepEqual(frame.evidence.yDomain, input.yExtent, name)
+    assert.deepEqual(frame.evidence.xDomain, input.axes.x.extent, name)
+    assert.deepEqual(frame.evidence.yDomain, input.axes.y.extent, name)
   } else if (name === component) {
     assert.deepEqual(table.rows.map((row: { id: string }) => row.id), readingIds[component], name)
   }

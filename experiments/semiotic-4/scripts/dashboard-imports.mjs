@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { reactToolchain } from "./build-framework-consumer.mjs"
+import { withDependencies } from "./packed-dependencies.mjs"
 
 // Neither a full app nor skipLibCheck should mask an accidental dependency.
 export async function checkDashboardImports(work, packs) {
@@ -11,7 +12,7 @@ export async function checkDashboardImports(work, packs) {
     await mkdir(cwd)
     await writeFile(join(cwd, "package.json"), '{"private":true,"type":"module"}')
     const convert = entry === "migrate"
-    const inputs = convert ? [packs.migrate] : [packs.react, packs[entry + "-host"],
+    const inputs = convert ? [packs.migrate] : [packs.react, ...withDependencies([packs[entry + "-host"]]),
       "react@" + reactToolchain.react, "@types/react@" + reactToolchain["@types/react"]]
     execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--omit=peer",
       "--package-lock=false", ...inputs], { cwd })

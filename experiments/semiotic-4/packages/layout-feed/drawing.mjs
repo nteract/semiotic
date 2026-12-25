@@ -2,7 +2,7 @@
 // highlight layer all read that same set of paths, including composite marks.
 import { seriesColor } from "./solver-geometry.mjs"
 const defaults = { text: "#18323c", muted: "#566b73", surface: "#ffffff", edge: "#637c88",
-  rise: "#24724b", fall: "#ba4128" }
+  rise: "#24724b", fall: "#ba4128", caution: "#8f5a00", note: "#2a6294" }
 
 function transparent(color) {
   return color?.startsWith("#") && ((color.length === 5 && color.endsWith("0")) ||
@@ -10,10 +10,12 @@ function transparent(color) {
 }
 
 function paint(part, look, row) {
-  const style = row && !part.text && look.style(row.index)
+  const rule = row && !part.text && look.style(row.index)
+  // Shading and guides belong to the view. A rule can fade them, not recolor them.
+  const style = rule && part.aside ? { opacity: rule.opacity, fillOpacity: rule.fillOpacity } : rule
   function ink(value) {
     if (value === "none" || transparent(value)) return "none"
-    if (look.forced) return look.ink(value === "surface" ? "surface" : "text", "#000000")
+    if (look.forced) return look.ink(value === "surface" || part.aside === "shade" ? "surface" : "text", "#000000")
     if (value === "series") return look.series(row?.series ?? 0, seriesColor(row?.series ?? 0))
     return value.startsWith("#") ? value : look.ink(value, defaults[value])
   }
@@ -55,7 +57,8 @@ export function footprint(row, plot, look) {
   return { box: { left, top, width, height }, selectable: true, shape: { kind: "rect", x: left, y: top, width, height } }
 }
 
-function trace(ctx, part, look, row, factor = 1, emphasis, outlineOnly = false) {
+function trace(ctx, part, look, row, factor = 1, focus, outlineOnly = false) {
+  const emphasis = part.aside ? undefined : focus
   const { fill, stroke, opacity, dash, width, fillOpacity, strokeOpacity } = paint(part, look, row)
   ctx.save()
   const text = part.text
@@ -123,7 +126,7 @@ function escape(value) {
 // geometry and paint attributes from here, including text and zoom.
 function attributes(part, look, row, factor = 1, emphasis) {
   const { fill, stroke, opacity, width, dash, fillOpacity, strokeOpacity } = paint(part, look, row)
-  const focus = emphasis && !part.text
+  const focus = emphasis && !part.text && !part.aside
   // Offset only the camera transform. The SVG viewBox still scales pen
   // widths and dashes with its container, as Canvas and picking do.
   const scale = part.scale ?? 1

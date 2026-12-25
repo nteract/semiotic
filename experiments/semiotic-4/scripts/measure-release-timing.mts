@@ -3,13 +3,14 @@ import { execFileSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { cpus, release } from "node:os"
 import { fileURLToPath } from "node:url"
-import { binaries, measure, order, summarize, type Pair } from "./release-timing.mts"
+import { binaries, measure, order, sideOrders, summarize, type Pair } from "./release-timing.mts"
 
 const [command, path, ...args] = process.argv.slice(2)
 if (command === "sample") {
-  const [trial, mode] = args
+  const [trial, mode, first] = args
   assert.ok(mode === "same" || mode === "doubleSolve")
-  console.log(JSON.stringify(measure(path, Number(trial), mode === "doubleSolve")))
+  assert.ok(first === "base" || first === "candidate")
+  console.log(JSON.stringify(measure(path, Number(trial), mode === "doubleSolve", first === "candidate")))
 } else if (command === "pair" && args.length === 2) {
   const [index, output] = args
   const trial = Number(index)
@@ -18,16 +19,16 @@ if (command === "sample") {
   const modules = binaries(path)
   const modes = ["same", "doubleSolve"]
   if (order(trial).slowFirst) modes.reverse()
-  const results = Object.fromEntries(modes.map(mode => {
-    const data = execFileSync(process.execPath, [fileURLToPath(import.meta.url), "sample", path, index, mode],
-      { encoding: "utf8" })
+  const rounds = sideOrders(trial).map(candidateFirst => ({ candidateFirst, ...Object.fromEntries(modes.map(mode => {
+    const data = execFileSync(process.execPath, [fileURLToPath(import.meta.url), "sample", path, index, mode,
+      candidateFirst ? "candidate" : "base"], { encoding: "utf8" })
     assert.deepEqual(binaries(path), modules, "Build changed during measurement")
     return [mode, JSON.parse(data)]
-  }))
+  })) }))
   assert.equal(head(), revision, "Checkout changed during measurement")
   const runner = { node: process.version, platform: process.platform, cpu: cpus()[0].model,
     os: release(), arch: process.arch, image: process.env.ImageVersion }
-  writeFileSync(output, JSON.stringify({ trial, revision, modules, runner, ...order(trial), ...results }) + "\n")
+  writeFileSync(output, JSON.stringify({ trial, revision, modules, runner, ...order(trial), rounds }) + "\n")
 } else if (command === "summary" && args.length) {
   const pairs: Pair[] = args.map(file => JSON.parse(readFileSync(file, "utf8")))
   const summary = summarize(pairs.sort((a, b) => a.trial - b.trial))
@@ -40,4 +41,10 @@ if (command === "sample") {
     const { flaggedFrames, frames, flaggedRuns, runs } = summary[key]
     console.log("| " + key + " | " + rate(flaggedFrames, frames) + " | " + rate(flaggedRuns, runs) + " |")
   }
+  console.log("\n| Unchanged, by first side | Frames above allowance |\n| --- | ---: |")
+  for (const { candidateFirst, same, frames } of summary.sides)
+    console.log("| " + (candidateFirst ? "candidate" : "base") + " | " + rate(same, frames) + " |")
+  console.log("\n| Calculated slowdown | Detected at p50 | Detected at p99 |\n| ---: | ---: | ---: |")
+  for (const { factor, p50, p99 } of summary.slowdowns)
+    console.log("| " + factor + "× | " + rate(p50, summary.same.frames) + " | " + rate(p99, summary.same.frames) + " |")
 } else throw Error("Expected pair WASM_DIR INDEX FILE or summary REPORT TRIAL_FILES...")

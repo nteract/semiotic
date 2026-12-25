@@ -101,7 +101,7 @@ const guideDescriptions = {
   "custom-charts": "Place a graph, draw custom nodes and edges and link each shipment to a second view. Use the same accessors with numeric and categorical plots.",
   "treemap-adaptive": "Compare binary, strip and windmill treemaps under two priorities. See why the smallest leaf changes shape.",
   "geo-frame": "Project GeoJSON, points and routes together. Pan and zoom a live map, join area data, add XYZ tiles or compare radial travel costs.",
-  insights: "Try a network puzzle, find the smallest set of views that preserves an answer and discover rate reversals in long or wide tables.",
+  insights: "Try a network puzzle, find the smallest set of views that preserves an answer and discover rate reversals, steps, repeating cycles, series that trade places, blocks of neighboring regions and other patterns in a table.",
   "visual-literacy": "Design for attention, visual learning, trustworthy encodings and memory. Share evidence between annotations, data marks and nested layouts.",
   "record-views": "Compare a matrix, network, intersections, measurements and journeys. Follow a pin through a roster change and choose the next view.",
   "chart-metaphors": "Compare charts as metaphors. Explore which questions survive, which require both charts and which need a new observation.",

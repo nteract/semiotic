@@ -25,11 +25,28 @@ export interface ChartState {
   focused: ObservedMark | null
   /** The mark a click, Enter, Space or `select` chose. It stays until it is chosen again or cleared. */
   selected: ObservedMark | null
+  /**
+   * What the reader brushed, or `brush` set: a span in the units of each
+   * brushed axis, under the axis's key in the request (`x`, `y`, `y2`) or
+   * its name on a chart whose axes are named. Null when nothing is brushed.
+   */
+  brushed: Readonly<Record<string, readonly [number, number]>> | null
+  /** True while a drag on a brush is under way, so a listener that wants where the brush came to rest can wait. */
+  brushing: boolean
+  /** The legend entries the reader, or `hide`, took out of the drawing. */
+  hidden: readonly string[]
 }
 
 export type ChartStateChange = Partial<Omit<ChartState, "presentationRevision" | "hoverRun">>
 
 const same = (a: ObservedMark | null, b: ObservedMark | null) => a?.id === b?.id && a?.sourceId === b?.sourceId
+const sameBrush = (a: ChartState["brushed"], b: ChartState["brushed"]) => {
+  if (a === b) return true
+  if (!a || !b) return false
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every(key => b[key] && a[key][0] === b[key][0] && a[key][1] === b[key][1])
+}
+const sameNames = (a: readonly string[], b: readonly string[]) => a === b || a.length === b.length && a.every((name, index) => name === b[index])
 
 /** Report a listener's error the way a browser reports an event listener's. */
 function report(error: unknown) {
@@ -46,7 +63,8 @@ function report(error: unknown) {
  */
 export function chartObservations(onChange?: (state: ChartState) => void, now?: () => number) {
   let current: ChartState = Object.freeze({
-    generation: 0, sourceRevision: 0, presentationRevision: 0, hovered: null, hoverRun: null, focused: null, selected: null
+    generation: 0, sourceRevision: 0, presentationRevision: 0, hovered: null, hoverRun: null, focused: null, selected: null,
+    brushed: null, brushing: false, hidden: Object.freeze([]) as readonly string[]
   })
   const hovers = hoverRunTracker(now)
   const geometry = new Set<() => void>()
@@ -79,9 +97,13 @@ export function chartObservations(onChange?: (state: ChartState) => void, now?: 
       if (disposed) return false
       const next: ChartState = { ...current, ...change, hoverRun: current.hoverRun }
       if (next.generation === current.generation && next.sourceRevision === current.sourceRevision &&
-          same(next.hovered, current.hovered) && same(next.focused, current.focused) && same(next.selected, current.selected)) {
+          same(next.hovered, current.hovered) && same(next.focused, current.focused) && same(next.selected, current.selected) &&
+          sameBrush(next.brushed, current.brushed) && next.brushing === current.brushing && sameNames(next.hidden, current.hidden)) {
         return false
       }
+      if (next.brushed !== current.brushed) next.brushed = next.brushed && Object.freeze(Object.fromEntries(
+        Object.entries(next.brushed).map(([key, span]) => [key, Object.freeze([span[0], span[1]] as const)])))
+      if (next.hidden !== current.hidden) next.hidden = Object.freeze([...next.hidden])
       for (const key of ["hovered", "focused", "selected"] as const) {
         const mark = next[key]
         if (mark) next[key] = Object.freeze({ id: mark.id,

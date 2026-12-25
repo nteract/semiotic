@@ -19,17 +19,28 @@ fn request(chart: &str, plot: Value, extra: Value) -> Vec<u8> {
         ])
     };
     let mut request = json!({
-        "version": 3,
+        "version": 4,
         "chart": chart,
         "plot": plot,
-        "labels": { "title": "Orders", "xLabel": "Week", "yLabel": "Units", "seriesLabel": "2026" },
+        "title": { "text": "Orders" },
+        "axes": { "x": { "label": "Week" }, "y": { "label": "Units" } },
+        "seriesLabel": "2026",
         "rows": rows
     });
-    request
-        .as_object_mut()
-        .unwrap()
-        .extend(extra.as_object().unwrap().clone());
+    merge(&mut request, extra);
     serde_json::to_vec(&request).unwrap()
+}
+
+/// Lay `extra` over a request, member by member, so a test states only what it changes.
+fn merge(onto: &mut Value, extra: Value) {
+    match (onto.as_object_mut(), extra) {
+        (Some(onto), Value::Object(extra)) => {
+            for (key, value) in extra {
+                merge(onto.entry(key).or_insert(Value::Null), value)
+            }
+        }
+        (_, extra) => *onto = extra,
+    }
 }
 
 fn usual() -> Value {
@@ -46,18 +57,19 @@ fn scene(chart: &str, plot: Value, extra: Value) -> Value {
 }
 
 fn sparkline() -> Value {
-    json!({ "axes": false, "legend": false, "drawTitle": false })
+    json!({ "axes": { "x": { "draw": false }, "y": { "draw": false } }, "legend": false, "title": { "draw": false } })
 }
 
 #[test]
 fn stating_that_every_part_is_drawn_changes_nothing() {
     for chart in ["line", "bar"] {
-        let all = json!({ "axes": true, "legend": true, "drawTitle": true });
+        let all = json!({ "axes": { "x": { "draw": true }, "y": { "draw": true } }, "legend": true, "title": { "draw": true } });
         assert_eq!(
             svg(chart, usual(), json!({})),
             svg(chart, usual(), all.clone())
         );
-        let each = json!({ "axes": { "x": true, "y": true } });
+        // A brush is the host's to draw, so asking for one changes nothing here.
+        let each = json!({ "axes": { "x": { "brush": true }, "y": { "brush": { "step": 1, "extent": [0, 2] } } } });
         assert_eq!(svg(chart, usual(), json!({})), svg(chart, usual(), each));
         assert!(scene(chart, usual(), all).get("sizes").is_none());
     }
@@ -96,7 +108,11 @@ fn a_chart_with_nothing_around_it_is_all_plot() {
 
 #[test]
 fn each_part_is_left_out_on_its_own() {
-    let out = svg("line", usual(), json!({ "axes": { "x": false } }));
+    let out = svg(
+        "line",
+        usual(),
+        json!({ "axes": { "x": { "draw": false } } }),
+    );
     assert!(
         out.contains(r#"d="M0 0V150.0""#),
         "the y axis line alone: {out}"
@@ -105,13 +121,13 @@ fn each_part_is_left_out_on_its_own() {
     assert!(out.contains(r#"data-layer="legend""#) && out.contains(">Orders<"));
     let out = svg("line", usual(), json!({ "legend": false }));
     assert!(!out.contains(r#"data-layer="legend""#) && out.contains(">Week<"));
-    let out = svg("bar", usual(), json!({ "drawTitle": false }));
+    let out = svg("bar", usual(), json!({ "title": { "draw": false } }));
     // The title still names the chart, and is not written above it.
     assert!(out.contains("<title>Orders</title>") && !out.contains(r#"600">Orders<"#));
     assert!(out.contains(">Units<"));
     // The y label stays above the plot when the title it sat under is gone.
     let titled = scene("bar", usual(), json!({}));
-    let untitled = scene("bar", usual(), json!({ "drawTitle": false }));
+    let untitled = scene("bar", usual(), json!({ "title": { "draw": false } }));
     assert!(untitled["plotRect"]["y"].as_f64() < titled["plotRect"]["y"].as_f64());
     assert!(untitled["plotRect"]["y"].as_f64().unwrap() > 0.0);
 }
@@ -135,8 +151,17 @@ fn a_part_named_wrong_is_refused() {
     for extra in [
         json!({ "axes": { "z": false } }),
         json!({ "axes": "none" }),
+        json!({ "axes": { "x": { "draw": 0 } } }),
+        json!({ "axes": { "x": { "ticks": 4 } } }),
+        json!({ "axes": { "x": { "brush": "on" } } }),
+        json!({ "axes": { "x": { "brush": { "step": 0 } } } }),
+        json!({ "axes": { "y": { "brush": { "extent": [2, 1] } } } }),
+        json!({ "axes": { "y2": { "label": "Rate" } } }),
         json!({ "legend": "no" }),
-        json!({ "drawTitle": 0 }),
+        json!({ "legend": { "interaction": "filter" } }),
+        json!({ "title": { "draw": 0 } }),
+        json!({ "title": { "words": "Orders" } }),
+        json!({ "title": null }),
         json!({ "axes": null }),
     ] {
         assert!(

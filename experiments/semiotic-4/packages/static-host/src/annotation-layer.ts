@@ -1,7 +1,7 @@
-import { arrowPath } from "./core/marks.js"
+import { arrowPath } from "@semiotic-experiment/host-core/core/marks.js"
 import type { AnnotationRect } from "./annotation-obstacles.js"
 import type { AnnotationShape, ProjectedAnnotation } from "./annotation-spec.js"
-import type { PlacedAnnotation } from "./core/semantic.js"
+import type { PlacedAnnotation } from "@semiotic-experiment/host-core/core/semantic.js"
 
 type Slot = "ne" | "nw" | "se" | "sw" | "e" | "w" | "n" | "s"
 interface Label {

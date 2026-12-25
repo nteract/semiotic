@@ -1,8 +1,8 @@
-import type { CountViewOptions, RectFurniture, RectHandle, RectIntent, RectLook } from "./count-view.mjs"
-import type { IntentReceipt } from "./dist/intent.js"
+import type { CountViewOptions, RectFurniture, RectHandle, RectIntent, RectLook, TitleRequest } from "./count-view.mjs"
+import type { IntentReceipt } from "@semiotic-experiment/host-core/core/intent.js"
 import type { AnimationSpec, AnimationController } from "./index.mjs"
 import type { TimeScene } from "./time.mjs"
-import type { SemanticScene } from "./dist/semantic.js"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 
 export interface WaterfallRow { id?: string; step?: string | number; time?: number | Date; value?: number | null; category?: string; [field: string]: unknown }
 export interface WaterfallRequest extends RectLook, RectIntent, RectFurniture {
@@ -14,16 +14,17 @@ export interface WaterfallRequest extends RectLook, RectIntent, RectFurniture {
   capacity?: number
   data?: WaterfallRow[]
   plot?: {width: number; height: number}
-  title?: string
+  title?: TitleRequest
   description?: string
   initialValue?: number
   positiveColor?: string
   negativeColor?: string
+  /** Join each step to the next with a line. `update({ connectors })` changes it in place. */
   connectors?: boolean
   gap?: number
   animation?: AnimationSpec
 }
-export function mountWaterfall(container: HTMLElement, request?: WaterfallRequest, options?: Omit<CountViewOptions, "plot" | "title" | "description">): Promise<RectHandle & {
+export function mountWaterfall(container: HTMLElement, request?: WaterfallRequest, options?: Omit<CountViewOptions, "plot" | "title" | "description">): Promise<RectHandle<{ connectors: boolean }> & {
   readonly animation?: AnimationController
   readonly presentationError: unknown
   contributorFrame?(): { sourceRevision: number; marks: { id: string; members: string[] }[] }
@@ -32,7 +33,6 @@ export function mountWaterfall(container: HTMLElement, request?: WaterfallReques
   push(rows: WaterfallRow | WaterfallRow[]): TimeScene
   /** Replace every retained reading. Resolves with the new scene once its owner is ready. */
   reset(rows?: WaterfallRow[]): Promise<TimeScene>
-  setConnectors(enabled: boolean): void
   snapshot(): TimeScene
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
   dispose(): void

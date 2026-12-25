@@ -10,6 +10,7 @@ import { buildFrameworkConsumer, packPackage } from "./build-framework-consumer.
 import { hoverCanvasMark, hoverCanvasReading, paintedDisks } from "./canvas-mark-check.mjs"
 import { serve } from "./serve-consumer.mjs"
 import { packMigration } from "./dashboard-packages.mjs"
+import { withDependencies } from "./packed-dependencies.mjs"
 import { checkProfileInstall } from "./check-profile-install.mjs"
 import { checkRegionalExport } from "./check-regional-export.mjs"
 
@@ -43,7 +44,7 @@ async function checkCLI() {
   const input = join(work, "edge-case.json"), out = join(work, "edge-output")
   const sample = JSON.parse(await readFile(fixture("line"), "utf8"))
   const text = '"<& ${label} </script><strong>data</strong>'
-  sample.labels = { ...sample.labels, title: text }
+  sample.title = text
   await writeFile(input, JSON.stringify({ animation: true, ...sample }))
   await refused(["../react", input, "--out", out], /semiotic4-emit/)
   await refused(["react", input, "--out", out, "--out", out], /semiotic4-emit/)
@@ -58,7 +59,7 @@ async function checkCLI() {
   assert.equal(await readFile(join(out, "keep"), "utf8"), "user edits")
   const labeled = join(work, "labeled")
   const bars = { ...JSON.parse(await readFile(fixture("bar"), "utf8")), orientation: "horizontal",
-    labels: { title: "Change", xLabel: "Units", yLabel: "Day" }, units: { value: { currency: "USD" } },
+    title: "Change", axes: { x: { label: "Units" }, y: { label: "Day" } }, units: { value: { currency: "USD" } },
     annotations: [{ type: "label", id: "gain", pointId: "thu", label: "Up & ahead", placement: "fixed", noWrap: true, dx: -100, dy: -12 }] }
   await writeFile(input, JSON.stringify(bars))
   execFileSync(emitter, ["vanilla", input, "--profile", "static", "--out", labeled, ...nativeFlags])
@@ -120,7 +121,7 @@ async function prepare(app, kind) {
   for (const chart of charts) {
     const author = JSON.parse(await readFile(fixture(chart), "utf8"))
     if (chart === "bar") {
-      author.labels = { title: "Daily net sales", xLabel: "Day", yLabel: "Sales" }
+      Object.assign(author, { title: "Daily net sales", axes: { x: { label: "Day" }, y: { label: "Sales" } } })
       author.units = { value: { currency: "USD" } }
     }
     const authored = join(app, chart + "-author.json")
@@ -262,14 +263,14 @@ let browser
 try {
   const emitterTarball = packPackage(join(experiment, "packages/source-emitter"), work)
   await writeFile(join(work, "package.json"), '{"name":"isolated-emitter","private":true}')
-  execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false", emitterTarball, scatterTarball, staticTarball], { cwd: work })
+  execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--package-lock=false", emitterTarball, ...withDependencies([scatterTarball, staticTarball])], { cwd: work })
   const migrationTarball = await packMigration(work, join(work, "node_modules/@semiotic-experiment/static-host/dist"))
   await checkCLI()
   if (destination) {
     await lstat(destination).then(() => { throw Error("Output directory already exists: " + destination) },
       error => { if (error.code !== "ENOENT") throw error })
     await mkdir(join(demo, "packages"), { recursive: true })
-    for (const tarball of [emitterTarball, scatterTarball, staticTarball]) await cp(tarball, join(demo, "packages", basename(tarball)))
+    for (const tarball of [emitterTarball, ...withDependencies([scatterTarball, staticTarball])]) await cp(tarball, join(demo, "packages", basename(tarball)))
   }
   browser = await chromium.launch()
   await checkVanilla(browser)

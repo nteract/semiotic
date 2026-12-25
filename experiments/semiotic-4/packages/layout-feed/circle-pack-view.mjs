@@ -3,6 +3,7 @@ import { networkCanvasView } from "./network-canvas-view.mjs"
 import { paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk } from "./chart-frame.mjs"
 import { openNetwork } from "./network-mount.mjs"
 import { layoutSpace, networkFit, networkPlot } from "./network-fit.mjs"
+import { parentLinks } from "./parent-links.mjs"
 const parentFill = "#c5d9d6"
 const leafFill = "#267582"
 const cursorStroke = "#16323d"
@@ -46,8 +47,15 @@ export async function mountCirclePack(container, request = {}, options = {}) {
     const enclosing = parents()
     for (const index of disks.keys()) paint(context, index, look, enclosing, index === cursor && "cursor")
   }
+  function outline(context, index, look) {
+    const disk = disks[index]
+    context.beginPath()
+    if (traceDisk(context, disk.x, disk.y, disk.r)) strokeEmphasis(context, look, "cursor", cursorStroke)
+  }
   function emphasize(context, index, kind, look) {
     const enclosing = parents()
+    // Filling the disk under the cursor would hide a selected one inside it.
+    if (kind === "cursor" && enclosing.has(disks[index].id)) return outline(context, index, look)
     paint(context, index, look, enclosing, kind)
     // The disks inside the one emphasized stay in front of it.
     const inside = new Set([disks[index].id])
@@ -57,6 +65,7 @@ export async function mountCirclePack(container, request = {}, options = {}) {
       paint(context, later, look, enclosing, false)
     }
   }
+  const family = parentLinks({ drawn: () => disks, relationships: id => network.place.relationships?.(id) })
   function present(report) {
     disks = disksOf(report, fit)
     view.present(disks, disks.length + (disks.length === 1 ? " disk" : " disks"), {
@@ -67,10 +76,12 @@ export async function mountCirclePack(container, request = {}, options = {}) {
   }
   try {
     view = networkCanvasView(container, { name: "circlePack", title, description, width, height, semantics, draw, emphasize,
-      frame: network.frame })
-    const handle = network.handle(view, present, input => !(Array.isArray(input) && !input.length), { semanticScene: semantics })
-    present(network.owner.snapshot())
-    return handle
+      frame: network.frame, relations: family.relations, links: { read: family.read, paint(context, link, look, cursor) {
+        // The two disks are one inside the other. Outline the one the cursor is not on.
+        const other = disks.findIndex(disk => disk.id === (disks[cursor]?.id === link.source ? link.target : link.source))
+        if (other >= 0) outline(context, other, look)
+      } } })
+    return network.handle(view, present, input => !(Array.isArray(input) && !input.length), { semanticScene: semantics })
   } catch (error) {
     view?.dispose()
     network.dispose()

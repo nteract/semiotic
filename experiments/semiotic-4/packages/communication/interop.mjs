@@ -10,6 +10,7 @@ import { progressiveSuggestions } from "./suggestion.mjs"
 import { exportVega, importVega } from "./interop-vega.mjs"
 
 import { rateSuggestions } from "./rates.mjs"
+import { patternSuggestions } from "./patterns.mjs"
 export { planInsightViews } from "./insights.mjs"
 
 const formats = ["semiotic-static", "semiotic-json", "vega-lite"]
@@ -40,7 +41,7 @@ export function translateChart(options) {
 
 export function chartFromArrow(table, options) {
   return result("arrow-table", "semiotic-static", (_losses, diagnostics) => {
-    record(options, "", ["chart", "fields", "plot", "labels"])
+    record(options, "", ["chart", "fields", "plot", "title", "axes", "seriesLabel"])
     const roles = chartRoles(options.chart)
     const fields = bindings(options.fields, roles)
     if (!table || !Number.isSafeInteger(table.numRows) || table.numRows < 0 || table.numRows > maxRows ||
@@ -85,8 +86,10 @@ export function chartFromArrow(table, options) {
       if (!fields.id) row.id = "row:" + i
       return row
     })
-    return staticProfile({ version: 3, chart: options.chart, plot: options.plot ?? defaultPlot, rows,
-      ...(options.labels !== undefined && { labels: options.labels }) })
+    return staticProfile({ version: 4, chart: options.chart, plot: options.plot ?? defaultPlot, rows,
+      ...(options.title !== undefined && { title: options.title }),
+      ...(options.axes !== undefined && { axes: options.axes }),
+      ...(options.seriesLabel !== undefined && { seriesLabel: options.seriesLabel }) })
   })
 }
 
@@ -95,7 +98,8 @@ export function suggestChartViews(options, interaction) {
   try {
     if (options && Object.hasOwn(options, "evidence")) return evidenceSuggestions(options, interaction)
     if (options && Object.hasOwn(options, "metaphor")) return nextView(options)
-    if (options && Object.hasOwn(options, "insight")) return rateSuggestions(options)
+    if (options && Object.hasOwn(options, "insight"))
+      return options.insight && Object.hasOwn(options.insight, "kind") ? patternSuggestions(options) : rateSuggestions(options)
     if (options && Object.hasOwn(options, "decision")) return progressiveSuggestions(options, suggestChartViews)
     return suggestFields(options)
   } catch (error) {

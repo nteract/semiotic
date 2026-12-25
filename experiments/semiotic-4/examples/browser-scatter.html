@@ -22,6 +22,8 @@
   <p role="status" id="message"></p>
   <div id="trips"></div>
 </main>
+<!-- With no bundler, one line tells the page where the package the hosts share is. -->
+<script type="importmap">{ "imports": { "@semiotic-experiment/host-core/": "../packages/host-core/dist/" } }</script>
 <script type="module">
   import { loadScatterRuntime, mountScatter, mountWorkerScatter } from "../packages/browser/dist/index.js"
 

@@ -13,7 +13,7 @@ const example = await read("../examples/live-scatter.json")
 async function traceParity(page) {
   let count = 0
   for (const { name, capacity, plot, idType, steps } of traces) {
-    const request = { version: 2, capacity, plot, ...(idType && { idType }), commands: [] }
+    const request = { version: 3, capacity, plot, ...(idType && { idType }), commands: [] }
     const commands = steps.map(step => step.command)
     const native = JSON.parse(execFileSync(resolve(cli), ["trace"], {
       input: JSON.stringify({ ...request, commands }), encoding: "utf8"
@@ -128,6 +128,12 @@ async function races(page) {
   await page.waitForFunction(() => gate.held.some(e => e.type === "frame"))
   assert.deepEqual(await page.evaluate(() => chart.dispatch({ op: "select", expectedRevision: 6, id: "trip-08" })), { revision: 7 })
   const commands = await page.evaluate(() => gate.commands)
+  // The point is gone from the data but not yet from the picture. A reader
+  // can still read it, as revision 5, and cannot select it.
+  await page.locator("#first circle[data-source-id='trip-02']").hover()
+  const tip = page.locator("#first [role=tooltip]")
+  assert.match(await tip.innerText(), /^trip-02\n/)
+  assert.deepEqual(await page.evaluate(() => { const { hovered, sourceRevision } = chart.state(); return [hovered.id, sourceRevision] }), ["trip-02", 5])
   await page.locator("#first circle[data-source-id='trip-02']").click()
   await page.locator("#first [data-scatter-plot]").press("End")
   assert.equal(await page.evaluate(() => gate.commands), commands)
@@ -142,6 +148,7 @@ async function races(page) {
     gate.release("frame")
     return [await waited, chart.skippedPresentations, peer.presentedRevision]
   }), [[{ revision: 7 }, { revision: 7 }], 1, 5])
+  assert.equal(await tip.isVisible(), false, "the new picture closes a reading of the old one")
 
   // Reorder acknowledgements for two dispatched writes. Each promise must
   // receive its own receipt, while the displayed revision only moves forward.
@@ -207,7 +214,7 @@ async function frameAdmission(page, renderer) {
   }
   await page.evaluate(async renderer => {
     const rows = [{ id: "low", x: 0, y: 0 }, { id: "high", x: 10, y: 10 }, { id: "p2", x: 2, y: 5 }]
-    window.chart = mount({ version: 2, capacity: 12, plot: { width: 160, height: 90 }, idType: "string",
+    window.chart = mount({ version: 3, capacity: 12, plot: { width: 160, height: 90 }, idType: "string",
       commands: [{ op: "appendBatch", expectedRevision: 0, rows }] }, { renderer, animation: { transition: false } })
     await chart.ready
     await chart.animation.ready
@@ -402,7 +409,7 @@ async function invalidControlRevisions(page) {
 
 async function outputRecovery(page) {
   const actual = await page.evaluate(async () => {
-    const empty = { version: 2, capacity: 12000, idType: "string", plot: { width: 90, height: 80 }, commands: [] }
+    const empty = { version: 3, capacity: 12000, idType: "string", plot: { width: 90, height: 80 }, commands: [] }
     const chart = window.mount(empty, { renderer: "svg" })
     try {
       await chart.ready
@@ -429,7 +436,7 @@ async function transport(page) {
     const source = await WebAssembly.compileStreaming(fetch("/package/dist/semiotic_scatter_wasm.wasm"))
     gate.hold.add("ready")
     gate.hold.add("receipt")
-    window.chart = window.mount({ version: 2, capacity: 1, plot: { width: 20, height: 20 }, commands: [] }, { source })
+    window.chart = window.mount({ version: 3, capacity: 1, plot: { width: 20, height: 20 }, commands: [] }, { source })
     const row = { id: 1, x: 2, y: 3 }
     window.firstReceipt = chart.dispatch({ op: "append", expectedRevision: 0, row })
     row.id = 99

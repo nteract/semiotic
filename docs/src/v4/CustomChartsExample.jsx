@@ -69,40 +69,52 @@ function transferMark(_, { x, y, scales, base }) {
   ]
 }
 
+const tilted = type => type === "flat" ? type : { type, grid: true }
+
 const plot = { width: 480, height: 244 }
 const theme = { version: 1, colors: { categorical: ["#156765", "#a44b1c"], surface: "#fffef9", text: "#183333" } }
 
 export default function CustomChartsExample() {
   const renderer = useDiagramRenderer()
   const [layout, setLayout] = useState("columns")
+  const [view, setView] = useState("flat")
   const [failure, setFailure] = useState("")
   const [message, setMessage] = useState("")
   const graph = useRef(null)
   const amounts = useRef(null)
   const owner = useRef(null)
   const saved = useRef(null)
+  const latest = useRef(view)
+
+  function turn(event) {
+    latest.current = event.target.value
+    setView(latest.current)
+    owner.current?.setPerspective(tilted(latest.current))
+  }
 
   useEffect(() => {
     let active = true
     const release = []
     const controls = layout === "ports" ? { layout: ports } : layout === "columns" ? { layout: columns, nodeMark: card, edgeMark: ribbon } : {
       layout, radius: 10,
-      nodeMark: (_, { base, x, y, label }) => [base, { shape: "text", text: label, x, y: y < 45 ? y + 23 : y - 22 }],
+      nodeMark: (_, { base, x, y, label }) => [base, { shape: "text", text: label, x, y: y < 45 && latest.current === "flat" ? y + 23 : y - 22 }],
     }
     setFailure("")
     async function draw() {
       const network = await mountNetwork(graph.current, {
         title: "Branch transfers", plot, theme, data: { nodes: branches, edges: transfers },
         id: "name", source: "from", target: "to", value: "books", colorBy: "side",
-        ...(layout !== "ports" && { edgeWidth: edge => edge.books / 2 }), zoomable: true, legendInteraction: "highlight", ...controls,
+        ...(layout !== "ports" && { edgeWidth: edge => edge.books / 2 }), zoomable: true, draggable: layout !== "ports", legend: { interaction: "highlight" }, ...controls,
       }, { renderer })
       if (!active) return network.dispose()
       owner.current = network
+      // The reader may have chosen another view while this one was opening.
+      network.setPerspective(tilted(latest.current))
       release.push(() => network.dispose())
       const totals = await mountPlot(amounts.current, {
         title: "Books per route", data: transfers, theme, plot: { width: 264, height: 172 },
-        x: "books", y: d => d.from + " → " + d.to, xExtent: [0, 40], mark: transferMark,
-        labels: { xLabel: "Books" },
+        x: "books", y: d => d.from + " → " + d.to, mark: transferMark,
+        axes: { x: { label: "Books", extent: [0, 40] } },
       }, { renderer })
       if (!active) return totals.dispose()
       release.push(() => totals.dispose())
@@ -110,7 +122,7 @@ export default function CustomChartsExample() {
         resume: saved.current ?? undefined,
         onChange: state => {
           if (!active) return
-          const entries = transfers.filter(t => state?.members.includes(t.id))
+          const entries = transfers.filter(t => state.highlight?.members.includes(t.id))
           const count = entries.reduce((sum, t) => sum + t.books, 0)
           setMessage(entries.length ? count + " books on " + entries.length + (entries.length === 1 ? " route" : " routes") : "")
         },
@@ -150,7 +162,14 @@ export default function CustomChartsExample() {
           <option value="arc">Arc</option>
           <option value="radial">Radial</option>
         </select></label>
+        <label>View <select value={view} onChange={turn}>
+          <option value="flat">Flat</option>
+          <option value="isometric">Isometric</option>
+          <option value="dimetric">Low angle</option>
+          <option value="cabinet">Front</option>
+        </select></label>
         <button onClick={() => owner.current?.fit()}>Reset zoom</button>
+        {layout !== "ports" && <button onClick={() => owner.current?.unpin()}>Reset branches</button>}
         <output>{message || "90 books on 4 routes"}</output>
       </div>
       {failure && <p role="alert">{failure}</p>}
@@ -158,7 +177,7 @@ export default function CustomChartsExample() {
         <div ref={graph} />
         <div ref={amounts} />
       </div>
-      <footer>{layout === "ports" && "Press Enter on a sending branch to inspect its ports. Escape returns to the branch. "}Line width shows books sent. Choose a legend item to lock a group. Drag to pan, use + or − to zoom, and press 0 to fit.</footer>
+      <footer>{layout === "ports" && "Press Enter on a sending branch to inspect its ports. Escape returns to the branch. "}Line width shows books sent. Choose a legend item to lock a group. {layout !== "ports" && "Drag a branch to move it, or press M on it and use the arrow keys. "}Press L and N to follow a branch’s shipments. Drag the background to pan, use + or − to zoom, and press 0 to fit.</footer>
     </section>
   )
 }

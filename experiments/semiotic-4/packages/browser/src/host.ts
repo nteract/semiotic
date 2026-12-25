@@ -1,4 +1,4 @@
-import { selectAnimation, type AnimationController, type AnimationSource, type AnimationSpec } from "./animation.js"
+import { selectAnimation, type AnimationController, type AnimationSource, type AnimationSpec } from "@semiotic-experiment/host-core/animation.js"
 import { initialRequest, nextMarkStamp, pushCommand, scatterSetting } from "./input.js"
 import { followsFrame } from "./frame-policy.js"
 import type { InputRow, ScatterCommand, ScatterOwner, ScatterReceipt, ScatterInput, ScatterRuntime, ScatterScene } from "./runtime.js"
@@ -8,13 +8,15 @@ import type { ScatterMountOptions } from "./view.js"
 export type { ScatterMountOptions } from "./view.js"
 
 export interface MountedScatter {
-  /** What the reader is doing: the hovered, focused and selected points. The record is frozen. */
+  /** What the reader is doing: the hovered, focused and selected points, and what is brushed. The record is frozen. */
   state: ReturnType<typeof createScatterView>["state"]
   /** Hear every later change of `state()`. Returns the function that stops it. */
   subscribe: ReturnType<typeof createScatterView>["subscribe"]
   /** Select the point with this source ID, or clear the selection with null. Returns whether the request was sent. */
   select: ReturnType<typeof createScatterView>["select"]
   highlightSurface: ReturnType<typeof createScatterView>["highlightSurface"]
+  /** Set what is brushed, or clear the brush with null. `state().brushed` reports it. Throws on a chart whose axes asked for no brush. */
+  brush: ReturnType<typeof createScatterView>["brush"]
   readonly animation?: AnimationController
   setAnimation(spec?: AnimationSpec, source?: AnimationSource): void
   setAnswerAnnotations: ReturnType<typeof createScatterView>["setAnswerAnnotations"]
@@ -25,7 +27,7 @@ export interface MountedScatter {
   dispatch(command: ScatterCommand): ScatterReceipt
   setData(rows: InputRow[]): ScatterReceipt
   push(rows: InputRow | InputRow[]): ScatterReceipt
-  semanticScene(offset?: number, limit?: number): import("./core/semantic.js").SemanticScene
+  semanticScene(offset?: number, limit?: number): import("@semiotic-experiment/host-core/core/semantic.js").SemanticScene
   snapshot(): ScatterScene
   /** The sizes the points are drawn at in the plot shown, and what the request or its mode left out. Empty until a frame is shown. */
   readonly sizes: ScatterFit
@@ -35,8 +37,8 @@ export interface MountedScatter {
 /** Mount one synchronously presented chart after the runtime has loaded. */
 export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, request: ScatterInput,
     options: ScatterMountOptions = {}): MountedScatter {
-  const { inline, reading, leftOut } = scatterSetting(request, options.tooltip)
-  const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, inline, reading, leftOut,
+  const { inline, reading, leftOut, brushes, labels } = scatterSetting(request, options.tooltip)
+  const view: ReturnType<typeof createScatterView> = createScatterView(container, { ...options, inline, reading, leftOut, brushes, labels,
     animation: selectAnimation(options.animation, request.animation) }, command => { dispatch(command) }, () => {
     if (!disposed && owner) view.present(frame(), stamp)
   }, (revision, x, y) => owner?.hit?.(revision, x, y), (offset, limit) => owner.semanticScene?.(offset, limit))
@@ -92,7 +94,7 @@ export function mountScatter(container: HTMLElement, runtime: ScatterRuntime, re
     annotationScene: view.annotationScene,
     state: view.state,
     subscribe: view.subscribe,
-    select: view.select, highlightSurface: view.highlightSurface,
+    select: view.select, highlightSurface: view.highlightSurface, brush: view.brush,
     get committedRevision() { return view.committedRevision },
     get presentedRevision() { return view.presentedRevision },
     get presentationError() { return view.presentationError },

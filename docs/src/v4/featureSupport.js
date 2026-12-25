@@ -29,7 +29,7 @@ const feeds = "scripts/check-stream-families.mjs"
 const custom = {
   ...partial(
     "Use mountPlot with numeric or categorical axes, or mountNetwork with built-in or custom positions. Compose paths, shapes and text while the chart keeps the table, tooltips, selection and linked legend.",
-    "Arbitrary JSX, HTML controls and perspective overlays remain in v3.",
+    "Arbitrary JSX and HTML controls remain in v3.",
     "contracts/custom-charts.md",
   ),
   related: { href: "/v4/reference/custom-charts", label: "Try custom charts and network layouts" },
@@ -146,12 +146,12 @@ const entries = {
     "contracts/tooltip.md",
   ),
   "/features/interaction": partial(
-    "Every mounted chart reports the mark its reader hovers, focuses and selects through onChange and subscribe, and select(id) sets the selection from code. Its state says whether a hover began a run of hovers or continues one. A click, Enter or Space selects a mark. Scatter supports painted-mark hit testing. snapBins() maps brush endpoints to bin boundaries. createLinkedSelection() shares a selected source ID across charts that subscribe to the same scope.",
-    "The brush gestures and per-event callbacks on this page use the v3 components. In v4 the author connects a brush to a named clause and subscribes to selection changes.",
+    "Every mounted chart reports the mark its reader hovers, focuses and selects through onChange and subscribe, and select(id) sets the selection from code. Its state says whether a hover began a run of hovers or continues one. A click, Enter or Space selects a mark. Scatter supports painted-mark hit testing. Set brush: true on a numeric axis to let a reader draw, move and resize a range with a pointer or move its ends as sliders. The application reads state().brushed in the units of the axes, and brush() sets it. On parallel coordinates, axes.y.brush gives each measure its own brush. A scatterplot matrix takes brush as a member of its own and links its panels. snapBins() maps brush endpoints to bin boundaries. createLinkedSelection() shares a selected source ID across charts that subscribe to the same scope and takes a brush's extent as an interval.",
+    "The per-event callbacks on this page use the v3 components. A v4 brush on one chart does not dim the marks outside it. linkCharts() with a brush option veils them in the linked charts. A radar chart and a gauge take no brush. A circular brush and a lasso stay in v3.",
     interaction,
   ),
   "/features/controls": legacy(
-    "The v3 control components for brushing, filtering and dragging markers still need a v4 component API.",
+    "The v3 control components for filtering and dragging markers still need a v4 component API. For a brush, v4 takes brush: true on an axis of the chart request.",
   ),
   "/features/responsive": partial(
     "Scatter can observe its container width and resize the plot. The sealed point player can select a precompiled viewport variant.",
@@ -162,14 +162,14 @@ const entries = {
     "ChartGrid, ContextLayout and the other v3 composition components still need v4 equivalents.",
   ),
   "/features/linked-charts": partial(
-    "linkCharts() traces marks and legend entries across mounted charts. Hover or focus to preview and click to lock several entries. Shared records, containment and partial overlap have customizable outlines. Regional bars retain their contributing orders. You can include IDs and amounts when saving the filtered SVG. createLinkedSelection() links a pin, hover and filters. Give each control a clause. Choose intersect, union or crossfilter and use predicateFor() to keep each control’s alternatives available.",
-    "The LinkedCharts component and multi-user selection policies use v3.",
+    "linkCharts() traces marks and legend entries across mounted charts. Hover or focus to preview and click to lock several entries. Shared records, containment and partial overlap have customizable outlines. Regional bars retain their contributing orders. You can include IDs and amounts when saving the filtered SVG. When a chart’s rows are totals, traceRecords() and joinTraces() lead each mark to the records behind it, including the ones that decide a median. A live line can keep the IDs behind each window, traceWindows() explains the late, held and missing ones, and rankTrace() ranks rows and keeps the rest together. createLinkedSelection() links a pin, hover and filters. Give each control a clause. Choose intersect, union or crossfilter and use predicateFor() to keep each control’s alternatives available. Give linkCharts() a brush option of intersect, union or crossfilter and every linked chart whose axes carry a brush joins. The rows inside the brushes are marked in the other charts, the rest are veiled, links.state() lists the rows that pass and checkpoint() saves the brushes. linkCharts() also comes from @semiotic-experiment/chart-feeds/linked, and the scatterplot matrix is built with it.",
+    "The LinkedCharts component and multi-user selection policies use v3. Parallel coordinates do not join a linked brush.",
     interaction,
   ),
   "/features/legends": {
     ...partial(
-      "On 13 charts, legendInteraction: \"highlight\" lets readers preview or lock multiple entries while preserving the scale and totals. linkCharts() connects these legends automatically and can mount a shared key for other charts. Surviving names keep their palette slots. The default legend is static.",
-      "Legend filtering, configurable groups and placement still use v3. A v4 heatmap has no legend for its ramp.",
+      "On 16 charts, legend: { interaction: \"highlight\" } lets readers preview or lock multiple entries while preserving the scale and totals. linkCharts() connects these legends automatically and can mount a shared key for other charts. Surviving names keep their palette slots. The default legend is static. On 14 of them, legend: { interaction: \"filter\" } lets readers take a series out of the drawing, which is solved again from the rest, and the handle's hide() does the same from code.",
+      "Configurable groups and placement still use v3, as does a filter on radar, Plot, Network and process charts or one shared between linked charts. A v4 heatmap lists five stops of its color scale with legend: true, and has no continuous ramp.",
       furniture,
     ),
     related: furnitureGuide,
@@ -186,9 +186,14 @@ const entries = {
     "A style rule marks records as pending or projected, and the theme sets each state's look for bars, lines and points. A line changes stroke where the state changes. Each mark's accessible name and the chart description state it. The animation channel labels stable mark IDs the same way.",
     "The projection boundary props in this v3 example have no v4 counterpart; write the boundary as a rule threshold. A histogram, heatmap or waterfall rectangle states its data state in its accessible name without a texture. Area charts have no v4 chart yet.",
   ),
-  "/features/perspective": legacy(
-    "The v3 perspective presets, extrusion and depth rendering still need v4 equivalents.",
-  ),
+  "/features/perspective": {
+    ...partial(
+      "Set perspective on mountNetwork or renderNetwork to isometric, pixel, dimetric, military or cabinet, with your own angles, thickness, elevation, upright nodes and floor grid. Hover, selection, link keys, dragging and zoom work on the tilted drawing. Call setPerspective() to turn it without a new layout.",
+      "The tree, orbit, Sankey and chord mounts stay flat; draw those layouts through mountNetwork to tilt them. Turning is immediate, so the v3 animated change of view remains in v3.",
+      "contracts/custom-charts.md",
+    ),
+    related: { href: "/v4/reference/custom-charts", label: "Tilt a network" },
+  },
   "/features/realtime-encoding": motionSupport(
     "V4 encodes age by time or rank, highlights arrivals, and reports source freshness on both initial and pushed data. Timed motion annotations preserve speed and direction in still views.",
     "The v3 pulse and decay props and the StalenessBadge component shown on this page belong to v3. In v4, configure the highlight, age and stale channels.",
@@ -208,12 +213,12 @@ const entries = {
     "contracts/line-ingestion.md",
   ),
   "/features/chart-container": legacy(
-    "ChartContainer, its action bar, notifications, loading treatment and content swap still need v4 components. Within one chart, a transition's sequence: \"exitFirst\" lets the marks that leave go before the ones that arrive.",
+    "ChartContainer, its action bar, notifications and content swap still need v4 components. A chart's loading, empty and failed statements come from chartPlaceholder. Within one chart, a transition's sequence: \"exitFirst\" lets the marks that leave go before the ones that arrive.",
   ),
   "/features/chart-states": partial(
-    "The scatter engine reports retained, drawn and omitted rows; the line and bar frames preserve missing rows in their data tables.",
-    "The v3 loading, empty and error placeholders and their customization props have yet to be ported.",
-    scatterApi,
+    "chartPlaceholder holds a chart's room and says whether it is loading, has nothing to show or could not be shown, in the page's own colors and to assistive technology. The scatter engine reports retained, drawn and omitted rows; the line and bar frames preserve missing rows in their data tables.",
+    "The placeholder is called from code, not set by loading and emptyContent props, and custom loading or empty elements are the application's own.",
+    furniture,
   ),
   "/features/chart-modes": {
     ...partial(
@@ -476,7 +481,7 @@ const entries = {
   ),
 
   "/theming": themeSupport(
-    "Every mounted chart's request takes a preset name or a version 1 theme document with tokens and modes. The engine resolves it once for SVG, canvas, WASM and Python and reports the resolved theme with the scene. setTheme on the handle replaces it on a mounted chart.",
+    "Every mounted chart's request takes a preset name or a version 1 theme document with tokens and modes. The engine resolves it once for SVG, canvas, WASM and Python and reports the resolved theme with the scene. update({ theme }) on the handle replaces it on a mounted chart.",
     "ThemeProvider is a v3 React API; a v4 theme travels with each request. The unmounted network and physics owners return geometry and carry no look.",
   ),
   "/theming/styling": themeSupport(
@@ -485,7 +490,7 @@ const entries = {
   ),
   "/theming/theme-provider": themeSupport(
     "A v4 theme can paint through the cascade. Each color is written as a custom property with the resolved value as its fallback, under the v3 property names, so a stylesheet on a parent element restyles SVG-rendered line, bar and scatter charts.",
-    "The React ThemeProvider and useTheme hook require v3. In v4, pass the theme on each request or call setTheme on the chart handle. Mounted charts paint the resolved colors on Canvas by default.",
+    "The React ThemeProvider and useTheme hook require v3. In v4, pass the theme on each request or call update({ theme }) on the chart handle. Mounted charts paint the resolved colors on Canvas by default.",
   ),
   "/theming/semantic-colors": themeSupport(
     "The v4 theme has the same roles: primary, secondary, success, warning, danger, error, info, neutral, focus and annotation, with categorical, sequential and diverging palettes. A style rule or a scatter color can name a role.",
@@ -522,8 +527,9 @@ const entries = {
     "/charts/swarm-plot",
     "The recipe’s custom marks and StreamOrdinalFrame configuration use v3.",
   ),
-  "/cookbook/ridgeline-plot": legacy(
-    "The ridgeline density layout and grouped ordinal rendering in this recipe require v3.",
+  "/cookbook/ridgeline-plot": mountedChart(
+    "/charts/violin-plot",
+    "Set orientation: \"horizontal\" and ridge on mountViolin for one-sided densities on a shared scale. The recipe’s binned curves and StreamOrdinalFrame configuration use v3.",
   ),
   "/cookbook/dot-plot": mountedChart(
     "/charts/dot-plot",
@@ -546,8 +552,10 @@ const entries = {
   "/recipes/kpi-card-sparkline": legacy(
     "The KPI card, sparkline component and composition shell in this recipe are v3 APIs.",
   ),
-  "/recipes/time-series-brush": legacy(
-    "The linked overview/detail brush and MinimapChart component in this recipe require v3.",
+  "/recipes/time-series-brush": partial(
+    "rangeView prepares an overview and a detail of the same readings and puts a range control on the overview. A reader sets the range by dragging or with three keyboard sliders, and the detail holds the readings inside it.",
+    "The MinimapChart component in this recipe is a v3 API. The v4 detail does not clip a line at the edge of the range. Custom handles and labels on the ends stay with the application. For a brush on one chart, such as a line brushed along x, set axes.x.brush.",
+    "contracts/custom-charts.md",
   ),
   "/recipes/network-explorer": partial(
     "The v4 network owner lays out a graph and accepts additional nodes and links.",
@@ -606,7 +614,7 @@ const entries = {
     scatter,
   ),
   "/playground/connected-scatterplot": partial(
-    "mountConnectedScatterplot draws one x/y path in arrival order or by orderField. It accepts labels, both axis extents, a frozen direction cue and later pushes. Exported SVG and PNG can show the same step.",
+    "mountConnectedScatterplot draws one x/y path in arrival order or by orderField. It accepts a title, axis labels and extents, a frozen direction cue and later pushes. Exported SVG and PNG can show the same step.",
     "This playground generates v3 code with an order accessor and controls for point radius, grid and hover.",
     "scripts/check-connected-scatterplot.mjs",
   ),
@@ -652,7 +660,7 @@ const entries = {
   ),
   "/playground/choropleth-map": mountedChart(
     "/charts/choropleth-map",
-    "The archived playground offers several projections. The v4 mount uses Web Mercator.",
+    "The archived playground runs v3. The v4 mount takes the same projection names in its geo option.",
   ),
   "/playground/distance-cartogram": mountedChart(
     "/charts/distance-cartogram",

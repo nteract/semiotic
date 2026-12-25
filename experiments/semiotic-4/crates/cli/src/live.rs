@@ -45,8 +45,10 @@ struct Request<'a> {
     plot: PlotInput<'a>,
     #[serde(default)]
     id_type: IdType,
-    #[serde(default, deserialize_with = "object::object")]
-    labels: chart::Labels,
+    #[serde(default, deserialize_with = "chart::title")]
+    title: Option<chart::TitleInput>,
+    #[serde(default, deserialize_with = "chart::present")]
+    series_label: Option<String>,
     #[serde(borrow)]
     commands: Vec<&'a RawValue>,
     #[serde(default, deserialize_with = "object::object")]
@@ -56,11 +58,9 @@ struct Request<'a> {
     #[serde(default, borrow)]
     intent: Option<&'a RawValue>,
     #[serde(default, deserialize_with = "chart::present")]
-    axes: Option<chart::AxesInput>,
+    axes: Option<chart::FlagOr<chart::AxesInput>>,
     #[serde(default, deserialize_with = "chart::present")]
     legend: Option<bool>,
-    #[serde(default, rename = "drawTitle", deserialize_with = "chart::present")]
-    draw_title: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -555,15 +555,14 @@ impl Session {
         let intent = intent.map(|intent| intent_receipt(&intent, &points));
         let engine =
             Engine::new(req.capacity, req.plot.plot()).map_err(|e| sources.rejection(e))?;
-        chart::validate_labels(&req.labels)
-            .map_err(|field| json!({"error":"invalidLabel","field":field}))?;
+        let (labels, chrome) = chart::around(req.title, req.axes, req.legend, req.series_label)?;
         Ok((
             Self {
                 hit_index: None,
                 engine,
                 sources,
-                labels: req.labels,
-                chrome: chart::Chrome::read(req.axes, req.legend, req.draw_title),
+                labels,
+                chrome,
                 capacity_limit,
                 points,
                 paint,
@@ -578,7 +577,7 @@ impl Session {
 
     /// Open atomically, including all commands supplied by the initial request.
     pub fn open(input: &[u8]) -> Result<Self, Value> {
-        if super::input_version(input)? != 2 {
+        if super::input_version(input)? != 3 {
             return Err(json!({"error":"unsupportedVersion"}));
         }
         let (mut session, commands) = Self::start(input, MAX_ROWS as u32)?;
@@ -1107,7 +1106,7 @@ mod tests {
     use super::*;
 
     fn open(capacity: u32) -> Session {
-        let request = json!({"version":2,"capacity":capacity,"idType":"string",
+        let request = json!({"version":3,"capacity":capacity,"idType":"string",
             "plot":{"width":20,"height":30},"commands":[]});
         Session::open(&serde_json::to_vec(&request).unwrap()).unwrap()
     }

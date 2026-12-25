@@ -117,10 +117,24 @@ fn read_object<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Va
     serde_json::Map::deserialize(d).map(Value::Object)
 }
 
+// A title is its words, or `{ text, draw }`. The drawing is named with the
+// words and writes none above its plot, so `draw` changes nothing here.
 fn read_title<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<String>, D::Error> {
-    String::deserialize(d).map(Some)
+    match Value::deserialize(d)? {
+        Value::String(text) => Ok(Some(text)),
+        Value::Object(map)
+            if map.iter().all(|(key, value)| match key.as_str() {
+                "text" => value.is_string(),
+                "draw" => value.is_boolean(),
+                _ => false,
+            }) =>
+        {
+            Ok(map.get("text").and_then(Value::as_str).map(str::to_owned))
+        }
+        _ => Err(serde::de::Error::custom("expected text or { text, draw }")),
+    }
 }
 
 struct Drawing<'a> {
@@ -131,6 +145,10 @@ struct Drawing<'a> {
     sizes: Sizes,
     candle_width: f64,
     region_domain: Option<[f64; 2]>,
+    /// Points are colored by their category, so nothing else on the chart may carry a hue.
+    grouped: bool,
+    /// Candlestick rows have no open and close.
+    ranges: bool,
 }
 
 impl Drawing<'_> {
@@ -268,7 +286,12 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
         Some(Shape::Rect { width, .. }) if chart == "candlestick" => *width,
         _ => 0.,
     };
+    let grouped = matches!(chart, "bubble" | "quadrant" | "scatterplot-matrix")
+        && source.data["rows"][0]["category"].is_string();
+    let ranges = scene.marks.first().is_some_and(|m| m.role == "range");
     let drawing = Drawing {
+        grouped,
+        ranges,
         candle_width,
         chart,
         scene: &scene,
@@ -280,6 +303,7 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
     let (default_title, labels, scope) = match chart {
         "bubble" => ("Bubble chart", ["Point", "Size"], "source rows"),
         "quadrant" => ("Quadrant chart", ["X", "Y"], "source rows"),
+        "candlestick" if ranges => ("Candlestick chart", ["Low", "High"], "source rows"),
         "candlestick" => ("Candlestick chart", ["Open", "Close"], "source rows"),
         "scatterplot-matrix" => ("Scatterplot matrix", ["X", "Y"], "panel observations"),
         "radar" => (
@@ -345,7 +369,7 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
     if paint {
         let styles = presentation.styles(plot, records)?;
         let mut dots = String::new();
-        for (mark, (shape, index, range)) in scene.marks.iter().zip(marks) {
+        for (at, (mark, (shape, index, range))) in scene.marks.iter().zip(marks).enumerate() {
             let slice = &rows[range.clone()];
             let knots = matches!(mark.role, "rank" | "area" | "series") && chart != "radar";
             let rule = if knots {
@@ -366,6 +390,10 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
                 slice,
                 look,
             )?;
+            // The four regions come first. What divides and names them sits under the points.
+            if chart == "quadrant" && at == 3 {
+                drawing.divide(&mut ink, look, &layout);
+            }
             if knots {
                 for (i, row) in range.zip(slice) {
                     if let Some(rule) = styles.get(&i) {

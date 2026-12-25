@@ -279,7 +279,7 @@ mod reading_tests {
 
     #[test]
     fn the_index_is_lazy_and_survives_only_reads_and_rejected_edits() {
-        let (mut feed, _) = RowFeed::open(br#"{"version":3,"chart":"line","plot":{"width":100,"height":60},"rows":[{"id":"a","x":1,"y":2}]}"#, Mode::Scene).unwrap();
+        let (mut feed, _) = RowFeed::open(br#"{"version":4,"chart":"line","plot":{"width":100,"height":60},"rows":[{"id":"a","x":1,"y":2}]}"#, Mode::Scene).unwrap();
         assert!(feed.semantic_page(0, 0).is_err());
         assert!(feed.reading.get().is_none());
         let first = feed.semantic_page(0, 1).unwrap();

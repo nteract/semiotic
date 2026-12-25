@@ -1,7 +1,8 @@
-import { plainJson } from "./dist/theme.js"
+import { plainJson } from "@semiotic-experiment/host-core/core/theme.js"
 import { createCountChart } from "./count.mjs"
+import { loadBrushes, readTitle } from "./chart-frame.mjs"
 import { rectFurniture, rectMembers, rectObservations, rectSetting, sparklineBox } from "./rect-members.mjs"
-import { createRectView, loadRectPresentation } from "./rect-view.mjs"
+import { createRectView, loadRectAnimation, loadRectPresentation } from "./rect-view.mjs"
 
 const compareCategory = (a, b) => a === b ? 0 : a === null ? -1 : b === null || a > b ? 1 : -1
 const given = fields => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
@@ -14,13 +15,14 @@ const given = fields => Object.fromEntries(Object.entries(fields).filter(([, val
 export async function mountCountChart(container, request, options = {}) {
   // The view chooses a layout when the request states none, from the intent
   // or by its own default. The count owner takes neither member.
-  const { categoryLayout, theme, styleRules, intent, legend, axes, labels, mode, inline, ...source } = request
+  const { categoryLayout, theme, styleRules, intent, legend, axes, mode, inline, ...source } = request
   if (categoryLayout !== undefined && !["stacked", "grouped"].includes(categoryLayout)) throw new TypeError("Unknown categoryLayout")
   const setting = rectSetting({ mode, inline, axes, legend }, options)
-  const furniture = rectFurniture({ axes: setting.axes, legend: setting.legend, labels })
+  const { furniture, asked } = rectFurniture({ axes: setting.axes, legend: setting.legend }, request.chart === "heatmap")
   const observations = rectObservations(options)
   const { chart, categoryField, xField, yField, valueField, aggregation, x, y } = source
-  const { plot = setting.sparkline ? { ...sparklineBox } : { width: 440, height: 200 }, title, description } = options
+  const { plot = setting.sparkline ? { ...sparklineBox } : { width: 440, height: 200 }, description } = options
+  const title = readTitle(options.title).text
   let frame
   const owner = await createCountChart(source, { source: options.source, animation: false, onInitialFrame: initial => { frame = initial } })
   let presentation, view, receipt, members
@@ -28,6 +30,7 @@ export async function mountCountChart(container, request, options = {}) {
   let revision = 0
   try {
     if (![plot.width, plot.height].every(n => Number.isFinite(n) && n > 0)) throw new RangeError("Expected a positive plot width and height")
+    await Promise.all([loadBrushes(asked.brushes), loadRectAnimation(options.animation)])
     presentation = await loadRectPresentation(options.viewSource)
     presentation.open(given({ chart, plot, title, description, theme, styleRules, categoryLayout, categoryField,
       xField, yField, valueField, aggregation, x, y, intent }), frame, furniture)
@@ -55,7 +58,20 @@ export async function mountCountChart(container, request, options = {}) {
       const report = presentation.restyle(plainJson({ theme: look, styleRules: rules }))
       view.present({ ...presentation.present(), sourceChanged: false })
       return report.diagnostics
-    }, setting)
+    }, setting, {
+      look: { theme, styleRules }, asked, format: options.format,
+      // An axis of bins is numeric, and a brush keeps its ends on the bins' edges.
+      ground: () => view.brushSurface(() => {
+        const { x: across, y: up } = owner.snapshot(), { width, height } = view.viewport.plot
+        const binned = (axis, range) => {
+          if (!axis || axis.categories || !(axis.step > 0) || !(axis.bins > 0)) return
+          const start = axis.firstBin === undefined ? axis.start : axis.firstBin * axis.step
+          return Number.isFinite(start) ? { domain: [start, start + axis.bins * axis.step], range, grid: { start, step: axis.step } } : undefined
+        }
+        return { x: binned(across, [0, width]), y: chart === "heatmap" ? binned(up, [height, 0]) : undefined }
+      }, chart === "heatmap" ? ["x", "y"] : ["x"]),
+      settings: chart === "heatmap" ? { showValues: value => view.setShowValues(value) } : {}
+    })
     view.present({ ...first, initial: true, sourceChanged: false, source: members.source })
     await view.animation?.ready
   } catch (error) { view?.dispose(); presentation?.dispose(); owner.dispose(); observations.dispose(); throw error }
@@ -86,7 +102,6 @@ export async function mountCountChart(container, request, options = {}) {
     },
     clear() { view.retainContributors(); return apply(owner.clear(), true, true) },
     reset(rows) { view.retainContributors(); return apply(owner.reset(rows), true, true) },
-    ...(chart === "heatmap" && { setShowValues: view.setShowValues }),
     snapshot: owner.snapshot,
     observationPage: owner.observationPage,
     contributorFrame: owner.contributorFrame,

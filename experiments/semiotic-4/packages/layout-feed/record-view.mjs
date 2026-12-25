@@ -1,19 +1,29 @@
 import { observeSize } from "./observe-size.mjs"
-import { focusControl, previewOnFocus } from "./dist/keyboard.js"
-import { keyedTable } from "./dist/keyed-table.js"
-import { watchDisplay, systemInk } from "./dist/display.js"
-import { semanticBox } from "./dist/semantic.js"
+import { focusControl, previewOnFocus } from "@semiotic-experiment/host-core/core/keyboard.js"
+import { keyedTable } from "@semiotic-experiment/host-core/core/keyed-table.js"
+import { watchDisplay, systemInk } from "@semiotic-experiment/host-core/core/display.js"
+import { semanticBox } from "@semiotic-experiment/host-core/core/semantic.js"
 import { chartAnswers } from "./chart-answers.mjs"
-import { openChartFrame, ruledRecords } from "./chart-frame.mjs"
-import { createTooltip } from "./dist/tooltip.js"
+import { openChartFrame, readAxes, readTitle, requestBrushes, ruledRecords, updateInPlace } from "./chart-frame.mjs"
+import { createTooltip } from "@semiotic-experiment/host-core/core/tooltip.js"
 import { indexedReadings } from "./readings.mjs"
 import { declaredFrames } from "./declared-frames.mjs"
 import { createRecordFrame } from "./record-frame.mjs"
 import { drawRecords } from "./record-geometry.mjs"
+import { brushStrips } from "./brush-axes.mjs"
 
 function mount(kind, component) {
   return async (container, request = {}, options = {}) => {
-    const { frame, title = component, description, showIds = true, theme, styleRules, intent, ...schema } = request
+    const { frame, title: named, description, showIds = true, theme, styleRules, intent, axes, ...schema } = request
+    const title = readTitle(named, component).text
+    // A record view's axes come from its records. A request says only which of them a reader can brush.
+    const stated = readAxes(axes)
+    if (!stated.x || !stated.y || [stated.labels, stated.ticks, stated.extents].some(given => Object.keys(given).length))
+      throw TypeError("A record view draws its axes from its records. Its request says only which of them to brush")
+    const brushable = kind === "parallel-coordinates" ? "y" : kind === "intersections" ? "x" : undefined
+    for (const key of Object.keys(stated.brushes)) if (key !== brushable) throw TypeError("This chart has no numeric " + key + " axis to brush")
+    const brushing = stated.brushes[brushable]
+    if (kind === "parallel-coordinates" && brushing?.extent) throw TypeError("Each measure has its own units. Set a first span with brush()")
     if (typeof showIds !== "boolean") throw TypeError("Expected boolean showIds")
     if (frame !== undefined && (!frame || Object.keys(schema).length)) throw TypeError("Supply a frame or its inputs")
     if ((options.animation ?? false) !== false || (options.renderer ?? "svg") !== "svg")
@@ -21,6 +31,8 @@ function mount(kind, component) {
     const { tooltip } = options
     const owner = frame ?? createRecordFrame(schema)
     owner.marks(kind)
+    // The code that draws a brush is fetched only for a request that asks for one.
+    const chartBrushes = brushing && (await import("@semiotic-experiment/host-core/core/brush.js")).chartBrushes
     const presentation = await openChartFrame(kind, { axes: false, legend: false, theme, styleRules, intent }, options)
     const { observations } = presentation
     const doc = container.ownerDocument
@@ -78,6 +90,26 @@ function mount(kind, component) {
       : kind === "intersections" ? ["categoryMembership", "encodedValue"] : ["encodedValue"]
     const columns = ["Reading", relation ? "Weight" : "Count"]
     let marks, rows, byId, read, width, height, tabStop, look, layer, display, disposed = false, stamp = {}
+    // The axes a brush can run along: each measure of parallel coordinates, and the counts of intersections.
+    let numeric = []
+    const strips = brushing && brushStrips(stage, [brushable], () =>
+      ({ width, height, axes: numeric, accent: forced ? "Highlight" : look.ink("selection", "#ad431b") }))
+    const tell = (brushed, held) => { observations.update({ brushed, brushing: held }) }
+    let brushes = requestBrushes({}, {}, {}, () => undefined, observations), brushedAxes = ""
+    /** Every measure of parallel coordinates holds a brush of its own, reported under its name. The counts of intersections are `x`. */
+    function brushAxes() {
+      const names = numeric.map(axis => axis.name), next = JSON.stringify(names)
+      if (!strips || next === brushedAxes) return
+      const kept = brushes.brushed()
+      brushes.dispose()
+      const key = name => kind === "intersections" ? "x" : name
+      brushes = chartBrushes(names.map(name => ({ ground: strips.ground(name), keys: { [brushable]: key(name) }, label: name + " brush",
+        settings: { [brushable]: brushing } })), tell)
+      brushedAxes = next
+      const still = kept && Object.fromEntries(Object.entries(kept).filter(([held]) => names.some(name => key(name) === held)))
+      if (still && Object.keys(still).length) brushes.set(still)
+      tell(brushes.brushed(), false)
+    }
     let forced = false, geometryRevision = 0
     const overlay = {
       get annotations() { return layer },
@@ -195,6 +227,7 @@ function mount(kind, component) {
         const drawing = drawRecords(svg, kind, owner.schema, marks)
         width = drawing.width
         height = drawing.height
+        numeric = drawing.axes
         stage.style.minWidth = Math.round(width * .78) + "px"
         rows = drawing.rows.map(bind)
         read = indexedReadings(rows.map(({ id, cells, shape }) => ({ id, cells, shape })))
@@ -242,6 +275,8 @@ function mount(kind, component) {
       if (changed) overlay.annotate()
       observations.update(update)
       restore?.focus({ preventScroll: true })
+      brushAxes()
+      strips?.placed()
     }
     function contributors() {
       guard()
@@ -257,6 +292,8 @@ function mount(kind, component) {
       observer?.disconnect()
       if (resizeFrame !== undefined) doc.defaultView.cancelAnimationFrame(resizeFrame)
       display?.dispose()
+      brushes.dispose()
+      strips?.dispose()
       layer?.dispose()
       table.dispose()
       tip.dispose()
@@ -330,16 +367,24 @@ function mount(kind, component) {
           } }
       },
       frame: owner, select, state: observations.state, subscribe: observations.subscribe,
+      /** Brush these spans, each under the name of its measure (or `x` for counts), or clear every brush with null. */
+      brush(next) {
+        guard()
+        brushes.set(next)
+      },
       ...answers.members,
       get intent() { return presentation.intent },
       get geometryRevision() { return geometryRevision },
-      async setTheme(theme, styleRules) {
+      /** Change the theme and style rules in place. A member left out stays as it is. Resolves with the theme's diagnostics. */
+      async update(change) {
         guard()
-        const diagnostics = await presentation.restyle(theme, styleRules)
-        geometryRevision++
+        await updateInPlace(change, presentation.authored, async (theme, styleRules) => {
+          await presentation.restyle(theme, styleRules)
+          geometryRevision++
+        })
         render(true)
         observations.geometryChanged()
-        return diagnostics
+        return presentation.diagnostics
       },
       contributorFrame: contributors,
       semanticFrames() {

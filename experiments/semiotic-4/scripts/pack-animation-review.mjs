@@ -7,7 +7,7 @@ const base = "examples/animation/"
 const files = {
   scatter: "packages/browser/dist/semiotic_scatter_wasm.wasm",
   network: "packages/layout-feed/dist/network-author.wasm",
-  motion: "packages/browser/dist/semiotic_motion.wasm"
+  motion: "packages/host-core/dist/semiotic_motion.wasm"
 }
 const embedded = Object.entries(files)
   .map(

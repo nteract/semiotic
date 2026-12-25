@@ -1,4 +1,4 @@
-import { observeSemanticPages, semanticBox, type SemanticScene } from "./core/semantic.js"
+import { observeSemanticPages, semanticBox, type SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { InteractionMark, StabilityReport } from "./runtime.js"
 import { planMotion, type MotionEncoding, type MotionItem, type MotionOptions, type MotionRequest, type MotionSelector } from "./motion-annotations.js"
 import type { AnnotationRect } from "./annotation-obstacles.js"

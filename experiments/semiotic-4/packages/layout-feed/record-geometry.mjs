@@ -114,5 +114,10 @@ export function drawRecords(svg, kind, schema, marks) {
     label(svg, x, y + (y > height / 2 ? 28 : -18), sets[i], 90)
   })
   if (!marks.length && !matrix && !network) label(svg, width / 2, height / 2, "No records", width)
-  return { width, height, rows }
+  // The numeric axes a brush can run along, each with the box a reader drags in.
+  const numeric = parallel ? dimensions.map(({ name, domain }, i) =>
+    ({ name, dimension: "y", domain, box: { x: axisX(i) - 24, y: 54, width: 48, height: height - 88 } }))
+    : intersections && marks.length ? [{ name: "Count", dimension: "x", domain: [0, maximum],
+      box: { x: n * 72 + 9, y: 35, width: width - n * 72 - 60, height: marks.length * 37 - 5 } }] : []
+  return { width, height, rows, axes: numeric }
 }

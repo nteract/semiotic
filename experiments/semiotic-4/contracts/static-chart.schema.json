@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Semiotic static line and bar request, version 3",
+  "title": "Semiotic static line and bar request, version 4",
   "$comment": "Additional wire checks enforce UTF-8 byte limits, unique IDs and categories, named fields without duplicate keys, integer version tokens and finite binary64 inputs.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "chart", "plot", "rows"],
   "properties": {
-    "version": {"const": 3},
+    "version": {"const": 4},
     "chart": {"enum": ["line", "bar"]},
     "sort": {"type": "string"},
     "curve": {"enum": ["linear", "step", "stepBefore", "stepAfter", "monotoneX", "monotoneY", "basis", "cardinal", "catmullRom"]},
@@ -17,17 +17,18 @@
     "areaOpacity": {"type": "number", "minimum": 0, "maximum": 1},
     "series": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/label"}},
     "orientation": {"enum": ["vertical", "horizontal"]},
+    "title": {"$ref": "#/$defs/title"},
+    "seriesLabel": {"$ref": "#/$defs/label"},
     "axes": {
       "oneOf": [
         { "type": "boolean" },
         {
           "type": "object", "additionalProperties": false,
-          "properties": { "x": { "type": "boolean" }, "y": { "type": "boolean" } }
+          "properties": { "x": {"$ref": "#/$defs/axis"}, "y": {"$ref": "#/$defs/axis"} }
         }
       ]
     },
     "legend": { "type": "boolean" },
-    "drawTitle": { "type": "boolean" },
     "capacity": {"type": "integer", "minimum": 1, "maximum": 50000},
     "forecastSteps": {"type": "integer", "minimum": 1, "maximum": 256},
     "units": {"type": "object", "minProperties": 1},
@@ -35,8 +36,6 @@
     "aggregate": {"$ref": "#/$defs/aggregate"},
     "direction": {"type": "boolean"},
     "annotations": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/fixedLabel"}},
-    "xExtent": {"$ref": "#/$defs/extent"},
-    "yExtent": {"$ref": "#/$defs/extent"},
     "plot": {
       "type": "object",
       "additionalProperties": false,
@@ -44,16 +43,6 @@
       "properties": {
         "width": {"$ref": "#/$defs/dimension"},
         "height": {"$ref": "#/$defs/dimension"}
-      }
-    },
-    "labels": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "title": {"$ref": "#/$defs/label"},
-        "xLabel": {"$ref": "#/$defs/label"},
-        "yLabel": {"$ref": "#/$defs/label"},
-        "seriesLabel": {"$ref": "#/$defs/label"}
       }
     },
     "theme": {"$ref": "theme.schema.json#/$defs/theme"},
@@ -106,10 +95,37 @@
       "rows": {"type": "array", "items": {"$ref": "#/$defs/barRow"}}
     },
     "if": {"required": ["orientation"], "properties": {"orientation": {"const": "horizontal"}}},
-    "then": {"properties": {"yExtent": false}},
-    "else": {"properties": {"xExtent": false}}
+    "then": {"properties": {"axes": {"not": {"type": "object", "required": ["y"], "properties": {"y": {"type": "object", "required": ["extent"], "properties": {"extent": true}}}}}}},
+    "else": {"properties": {"axes": {"not": {"type": "object", "required": ["x"], "properties": {"x": {"type": "object", "required": ["extent"], "properties": {"extent": true}}}}}}}
   },
   "$defs": {
+    "title": {
+      "description": "The chart's name, or { text, draw } for a chart that is named and draws no name.",
+      "oneOf": [
+        {"$ref": "#/$defs/label"},
+        {"type": "object", "additionalProperties": false, "properties": {"text": {"$ref": "#/$defs/label"}, "draw": {"type": "boolean"}}}
+      ]
+    },
+    "axis": {
+      "description": "Whether the axis is drawn, or its label, its limits, whether it is drawn and whether a reader can brush along it.",
+      "oneOf": [
+        {"type": "boolean"},
+        {"type": "object", "additionalProperties": false, "properties": {
+          "label": {"$ref": "#/$defs/label"}, "extent": {"$ref": "#/$defs/extent"},
+          "draw": {"type": "boolean"}, "brush": {"$ref": "#/$defs/brush"}
+        }}
+      ]
+    },
+    "brush": {
+      "description": "A reader's control, drawn by a host that mounts the chart. The engine checks it and draws nothing for it.",
+      "oneOf": [
+        {"type": "boolean"},
+        {"type": "object", "additionalProperties": false, "properties": {
+          "step": {"type": "number", "exclusiveMinimum": 0}, "largeStep": {"type": "number", "exclusiveMinimum": 0},
+          "snap": {"type": "boolean"}, "minSpan": {"type": "number", "minimum": 0}, "extent": {"$ref": "#/$defs/extent"}
+        }}
+      ]
+    },
     "currency": {
       "type": "object", "additionalProperties": false, "required": ["currency"],
       "properties": {
@@ -151,7 +167,8 @@
         "size": {"type": "number", "exclusiveMinimum": 0},
         "hop": {"type": "number", "exclusiveMinimum": 0},
         "stat": {"enum": ["mean", "sum", "min", "max", "count"], "default": "mean"},
-        "retain": {"type": "integer", "minimum": 1, "maximum": 50000}
+        "retain": {"type": "integer", "minimum": 1, "maximum": 50000},
+        "contributors": {"type": "boolean", "default": false, "description": "Publish the source IDs counted in each window. Row IDs must then be distinct."}
       },
       "dependentSchemas": {"hop": {"required": ["window"], "properties": {"window": {"const": "hopping"}}}}
     },

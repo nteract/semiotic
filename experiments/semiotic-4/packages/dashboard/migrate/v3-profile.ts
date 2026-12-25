@@ -56,12 +56,13 @@ interface SizeEncoding {
 }
 // Keep this data-only subpath usable without the optional scatter peer.
 export interface V3ScatterRequest {
-  version: 2
+  version: 3
   idType: "string"
   plot: NonNullable<ProfileOptions["plot"]>
   legend?: boolean
   capacity: number
-  labels: { title?: string; xLabel?: string; yLabel?: string }
+  title?: string
+  axes?: { x?: { label?: string }; y?: { label?: string } }
   points: { opacity: number; colors?: Record<string, string> } & (
     | { radius: number; size?: never }
     | { size: SizeEncoding; radius?: never }
@@ -110,7 +111,7 @@ function admittedKeys(obj: object, fields: string[], path: string) {
     if (!fields.includes(key)) {
       const hint = key === "legendPosition"
           ? "use the default right legend or copy the released evidence.plot dimensions to options.plot"
-        : key === "animate" ? "set animation on the host. Travel duration is not converted"
+        : key === "animate" ? "set animation on the host. For travelDuration, use transition.travel with steps of { upTo, durationMs }"
         : typeof Object.getOwnPropertyDescriptor(obj, key)?.value === "function" ? "keep callbacks on the host and materialize accessor fields before conversion"
         : "outside the supported profile"
       fail(path + key, hint)
@@ -175,14 +176,16 @@ function notes(input: unknown, line: boolean): { annotations?: (StaticLineLabel 
   }) }
 }
 
-function labels(props: Record<string, unknown>, x: string, y: string) {
-  const labels: { title?: string, xLabel?: string, yLabel?: string } = {}
-  for (const [from, to] of [["title", "title"], [x, "xLabel"], [y, "yLabel"]] as const) {
-    const value = props[from]
-    if (value === undefined) continue
-    labels[to] = text(value, from)
+/** The words around the plot and the limits of its axes. A part the chart does not state is left out. */
+function furniture(props: Record<string, unknown>, x: string, y: string, extents: { x?: [number, number]; y?: [number, number] } = {}) {
+  const title = props.title === undefined ? undefined : text(props.title, "title")
+  const axes: { x?: { label?: string; extent?: [number, number] }; y?: { label?: string; extent?: [number, number] } } = {}
+  for (const [key, field] of [["x", x], ["y", y]] as const) {
+    const label = props[field] === undefined ? undefined : text(props[field], field)
+    const extent = extents[key]
+    if (label !== undefined || extent) axes[key] = { ...(label !== undefined && { label }), ...(extent && { extent }) }
   }
-  return labels
+  return { ...(title !== undefined && { title }), ...((axes.x || axes.y) && { axes }) }
 }
 
 // The native scale expands to keep all observations in view. Reject a
@@ -378,6 +381,31 @@ type ConvertedChart<K extends "line" | "bar"> = Extract<StaticRequest, { chart: 
 }
 
 /** Convert portable v3 data into the request accepted by each chart owner. */
+/** Semiotic 3 sorts each run between gaps by itself, so a reading that arrives after a gap stays after
+ * it. `sort: "x"` places it in time. Where the two differ, return the rows in the released order. */
+function v3Order<T extends { x: number; y: number | null; series?: string }>(rows: T[]): T[] | undefined {
+  const groups = new Map<string | undefined, T[]>()
+  for (const row of rows) {
+    const group = groups.get(row.series)
+    if (group) group.push(row)
+    else groups.set(row.series, [row])
+  }
+  let differs = false
+  const ordered = [...groups.values()].flatMap(group => {
+    const released: T[] = []
+    let run: T[] = []
+    const close = () => { released.push(...run.sort((a, b) => a.x - b.x)); run = [] }
+    for (const row of group) {
+      if (row.y === null) { close(); released.push(row) }
+      else run.push(row)
+    }
+    close()
+    if (released.some((row, i) => i > 0 && row.x < released[i - 1].x)) differs = true
+    return released
+  })
+  return differs ? ordered : undefined
+}
+
 export function fromV3Chart(component: "LineChart", props: V3LineProps, options?: SeriesOptions): ConvertedChart<"line">
 export function fromV3Chart(component: "BarChart", props: V3BarProps, options?: ProfileOptions): ConvertedChart<"bar">
 export function fromV3Chart(component: "Scatterplot", props: V3ScatterProps, options?: ScatterOptions): V3ScatterRequest
@@ -436,8 +464,8 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
       return { id, x, y, ...(symbolField && { symbol: symbolFor(String(own(row, symbolField))) }), ...(sizeField && { size }), ...(field && { category: series.add(own(row, field), path + "." + field) }) }
     })
     const colors = Object.fromEntries([...series.keys].map((key, index) => [key, "var(--semiotic-category-" + (index % 10 + 1) + ")"]))
-    return { version: 2, plot, ...legend, idType: "string", capacity: Math.max(1, rows.length),
-      labels: labels(p, "xLabel", "yLabel"), points: { ...sizeEncoding(p, options, sizeField, rows, radius), opacity, ...(field && { colors }) },
+    return { version: 3, plot, ...legend, idType: "string", capacity: Math.max(1, rows.length),
+      ...furniture(p, "xLabel", "yLabel"), points: { ...sizeEncoding(p, options, sizeField, rows, radius), opacity, ...(field && { colors }) },
       ...(field && { theme: "semiotic" as const }), commands: [{ op: "replace", expectedRevision: 0, rows }] }
   }
   if (line) {
@@ -496,10 +524,11 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
       if (rows.some(row => row.y !== null && (!filled || (row.series !== undefined && filled.has(row.series)))))
         fail("yExtent", "include zero for the baseline of a filled series")
     }
-    return { version: 3, chart: "line", sort: "x", plot, ...legend, ...notes(p.annotations, true), labels: labels(p, "xLabel", "yLabel"), rows,
+    const ordered = v3Order(rows)
+    return { version: 4, chart: "line", ...(ordered ? {} : { sort: "x" as const }), plot, ...legend, ...notes(p.annotations, true), ...furniture(p, "xLabel", "yLabel", { x: xExtent, y: yExtent }), rows: ordered ?? rows,
       ...(curve && curve !== "linear" && { curve }), ...(directLabel && { directLabel }),
       ...(fillArea && { fillArea }), ...(areaOpacity !== undefined && { areaOpacity }),
-      ...(series.keys.size && { series: [...series.keys] }), ...(xExtent && { xExtent }), ...(yExtent && { yExtent }) }
+      ...(series.keys.size && { series: [...series.keys] }) }
   }
   if (p.orientation !== undefined && p.orientation !== "vertical" && p.orientation !== "horizontal") {
     fail("orientation", "expected vertical or horizontal")
@@ -526,10 +555,10 @@ export function fromV3Chart(component: string, props: CommonProps, options: Scat
     return { id, category, value: number(own(row, valueField), path + "." + valueField) }
   })
   const range = extent(p.valueExtent, "valueExtent", rows, r => r.value)
-  const base = { version: 3, chart: "bar", plot, ...legend, rows, ...notes(p.annotations, false), ...(sort && { sort }) } as const
+  const base = { version: 4, chart: "bar", plot, ...legend, rows, ...notes(p.annotations, false), ...(sort && { sort }) } as const
   return p.orientation === "horizontal"
-    ? { ...base, orientation: "horizontal", labels: labels(p, "valueLabel", "categoryLabel"), ...(range && { xExtent: range }) }
-    : { ...base, labels: labels(p, "categoryLabel", "valueLabel"), ...(range && { yExtent: range }) }
+    ? { ...base, orientation: "horizontal", ...furniture(p, "valueLabel", "categoryLabel", { x: range }) }
+    : { ...base, ...furniture(p, "categoryLabel", "valueLabel", { y: range }) }
 }
 
 export type BarReduction = "sum" | "mean" | "count"

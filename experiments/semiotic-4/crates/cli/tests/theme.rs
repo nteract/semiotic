@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 fn request(extra: Value) -> Vec<u8> {
     let mut request = json!({
-        "version": 2,
+        "version": 3,
         "capacity": 8,
         "idType": "string",
         "plot": { "width": 300, "height": 200 },

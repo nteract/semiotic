@@ -4,14 +4,18 @@
 //!
 //! It also furnishes the charts whose marks a host draws on Canvas: their
 //! axes, legend, colors and intent, through the `frame_*` operations.
+//!
+//! The charts on a page share one instance. Every operation names the chart it
+//! is for by its handle, and a chart's view and its frame are kept apart.
 use semiotic4_static::semantic::frame::FrameView;
 use semiotic4_static::semantic::rect::{RectView, Refusal, ABI, MAX_INPUT_BYTES};
+use semiotic_chart_core::{seat, vacate};
 use std::cell::RefCell;
 
 #[derive(Default)]
 struct Host {
-    view: Option<RectView>,
-    frame: Option<FrameView>,
+    views: Vec<Option<RectView>>,
+    frames: Vec<Option<FrameView>>,
     input: Vec<u8>,
     output: Vec<u8>,
 }
@@ -58,28 +62,33 @@ fn reply(operation: impl FnOnce(&mut Host) -> Result<Vec<u8>, Refusal>) -> u32 {
     })
 }
 
-fn opened(host: &mut Host) -> Result<&mut RectView, Refusal> {
-    host.view.as_mut().ok_or_else(|| "uninitializedView".into())
+fn opened<'a, T>(
+    seats: &'a mut [Option<T>],
+    handle: u32,
+    missing: &'static str,
+) -> Result<&'a mut T, Refusal> {
+    let seat = seats.get_mut(handle as usize).and_then(Option::as_mut);
+    seat.ok_or_else(|| missing.into())
 }
 
 /// Input `{ "view": <presentation request>, "snapshot": <owner snapshot> }`.
 /// A refused request leaves an open view as it was.
 #[no_mangle]
-pub extern "C" fn view_open() -> u32 {
+pub extern "C" fn view_open(handle: u32) -> u32 {
     reply(|host| {
         let view = RectView::open(&host.input)?;
         let report = view.report();
-        host.view = Some(view);
+        *seat(&mut host.views, handle)? = Some(view);
         Ok(report)
     })
 }
 
 /// Input a count owner's receipt, or a waterfall owner's new scene.
 #[no_mangle]
-pub extern "C" fn view_apply() -> u32 {
+pub extern "C" fn view_apply(handle: u32) -> u32 {
     reply(|host| {
-        let Host { view, input, .. } = host;
-        let view = view.as_mut().ok_or("uninitializedView")?;
+        let Host { views, input, .. } = host;
+        let view = opened(views, handle, "uninitializedView")?;
         view.apply(input)?;
         Ok(view.report())
     })
@@ -87,35 +96,44 @@ pub extern "C" fn view_apply() -> u32 {
 
 /// The packet of everything that changed since the last presentation.
 #[no_mangle]
-pub extern "C" fn view_present() -> u32 {
-    reply(|host| Ok(opened(host)?.present()))
+pub extern "C" fn view_present(handle: u32) -> u32 {
+    reply(|host| Ok(opened(&mut host.views, handle, "uninitializedView")?.present()))
 }
 
 /// One page of the presented marks.
 #[no_mangle]
-pub extern "C" fn view_semantics(offset: u32, limit: u32) -> u32 {
-    reply(|host| opened(host)?.semantics(offset as usize, limit as usize))
+pub extern "C" fn view_semantics(handle: u32, offset: u32, limit: u32) -> u32 {
+    reply(|host| {
+        let view = opened(&mut host.views, handle, "uninitializedView")?;
+        view.semantics(offset as usize, limit as usize)
+    })
 }
 
 /// Input `{ "theme"?, "styleRules"? }`. The next presentation repaints.
 #[no_mangle]
-pub extern "C" fn view_restyle() -> u32 {
+pub extern "C" fn view_restyle(handle: u32) -> u32 {
     reply(|host| {
-        let Host { view, input, .. } = host;
-        let view = view.as_mut().ok_or("uninitializedView")?;
+        let Host { views, input, .. } = host;
+        let view = opened(views, handle, "uninitializedView")?;
         view.restyle(input)?;
         Ok(view.report())
     })
 }
 
+/// Let go of the view chart `handle` opened. The handle can be opened again.
+#[no_mangle]
+pub extern "C" fn view_close(handle: u32) {
+    HOST.with_borrow_mut(|host| vacate(&mut host.views, handle))
+}
+
 /// Input `{ "chart", "theme"?, "styleRules"?, "intent"?, "normalize"? }`.
 /// A refused request leaves an open frame as it was.
 #[no_mangle]
-pub extern "C" fn frame_open() -> u32 {
+pub extern "C" fn frame_open(handle: u32) -> u32 {
     reply(|host| {
         let frame = FrameView::open(&host.input)?;
         let report = frame.report();
-        host.frame = Some(frame);
+        *seat(&mut host.frames, handle)? = Some(frame);
         Ok(report)
     })
 }
@@ -123,32 +141,38 @@ pub extern "C" fn frame_open() -> u32 {
 /// Input the axes, series and records of one drawn frame. The reply places
 /// the plot in its viewport and carries the chrome and every color.
 #[no_mangle]
-pub extern "C" fn frame_present() -> u32 {
+pub extern "C" fn frame_present(handle: u32) -> u32 {
     reply(|host| {
-        let Host { frame, input, .. } = host;
-        frame.as_ref().ok_or("uninitializedFrame")?.present(input)
+        let Host { frames, input, .. } = host;
+        opened(frames, handle, "uninitializedFrame")?.present(input)
     })
 }
 
 /// Input `{ "plot" }`. The reply names every radius and stroke a Canvas view
 /// draws with in a plot of that size, and the ones it was too small for.
 #[no_mangle]
-pub extern "C" fn frame_sizes() -> u32 {
+pub extern "C" fn frame_sizes(handle: u32) -> u32 {
     reply(|host| {
-        let Host { frame, input, .. } = host;
-        frame.as_ref().ok_or("uninitializedFrame")?.sizes(input)
+        let Host { frames, input, .. } = host;
+        opened(frames, handle, "uninitializedFrame")?.sizes(input)
     })
 }
 
 /// Input `{ "theme"?, "styleRules"? }`. The next presentation is drawn in it.
 #[no_mangle]
-pub extern "C" fn frame_restyle() -> u32 {
+pub extern "C" fn frame_restyle(handle: u32) -> u32 {
     reply(|host| {
-        let Host { frame, input, .. } = host;
-        let frame = frame.as_mut().ok_or("uninitializedFrame")?;
+        let Host { frames, input, .. } = host;
+        let frame = opened(frames, handle, "uninitializedFrame")?;
         frame.restyle(input)?;
         Ok(frame.report())
     })
+}
+
+/// Let go of the frame chart `handle` opened. The handle can be opened again.
+#[no_mangle]
+pub extern "C" fn frame_close(handle: u32) {
+    HOST.with_borrow_mut(|host| vacate(&mut host.frames, handle))
 }
 
 #[no_mangle]

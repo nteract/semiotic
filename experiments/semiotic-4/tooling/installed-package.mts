@@ -1,4 +1,4 @@
-/** Executed from an isolated npm consumer containing exactly one release tarball. */
+/** Executed from an isolated npm consumer containing one release tarball and the tarballs it depends on. */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
@@ -14,10 +14,17 @@ switch (name) {
     assert.equal(artifact.semantics.labels.title, "Morning bike trips")
     break
   }
+  case "host-core": {
+    const { HostError } = await import("@semiotic-experiment/host-core/core/errors.js")
+    assert.equal(typeof HostError, "function")
+    const motion = await wasm("@semiotic-experiment/host-core/motion.wasm")
+    assert(WebAssembly.Module.exports(motion).some(item => item.name === "motion_call"))
+    break
+  }
   case "static-host": {
     const { loadStaticEvidenceRenderer } = await import("@semiotic-experiment/static-host")
     const render = await loadStaticEvidenceRenderer(await wasm("@semiotic-experiment/static-host/engine.wasm"))
-    const frame = render({ version: 3, chart: "bar", plot: { width: 320, height: 140 },
+    const frame = render({ version: 4, chart: "bar", plot: { width: 320, height: 140 },
       rows: [{ id: "a", category: "East", value: 4 }, { id: "b", category: "West", value: null }] })
     assert.equal(frame.evidence.markCount, 1)
     assert.equal(frame.semanticScene.evidence.omittedRowCount, 1)

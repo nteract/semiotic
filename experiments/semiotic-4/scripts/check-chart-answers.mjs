@@ -1,5 +1,5 @@
 import { checkCustomCharts } from "./check-custom-charts.mjs"
-import { checkLinkedFlow, checkLinkedRecords, checkLinkedRevisions, checkLiveHighlights, installCrossHighlightCheck } from "./check-cross-highlights.mjs"
+import { checkLinkedBrushes, checkLinkedFlow, checkLinkedRecords, checkLinkedRevisions, checkLiveHighlights, installCrossHighlightCheck } from "./check-cross-highlights.mjs"
 import { checkLinkedRecovery } from "./check-linked-recovery.mjs"
 import { checkLiveWindowReading } from "./live-window-reading.mjs"
 import { checkContinuity } from "./check-continuity.mjs"
@@ -26,6 +26,7 @@ const extras = [[communication, communicationArchive], ["@semiotic-experiment/sc
   ["@semiotic-experiment/chart-feeds", feedsArchive], ["@semiotic-experiment/snapshot", snapshotArchive]]
   .map(([name, tarball]) => ({ name, specifier: name, tarball }))
 extras.push({ name: host, specifier: host + "/reading-annotations", tarball: staticArchive })
+extras.push({ name: "@semiotic-experiment/chart-feeds", specifier: "@semiotic-experiment/chart-feeds/linked", tarball: feedsArchive })
 await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer }) => {
   if (browserEngine === "chromium") {
     await copyFile(new URL("../packages/communication/test/typed-owners.mts", import.meta.url), join(consumer, "typed-owners.mts"))
@@ -117,7 +118,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       const read = cloud.semanticScene
       let refusal
       cloud.semanticScene = async (offset, limit) => {
-        if (offset === 1) await cloud.setTheme({ version: 1, typography: { fontFamily: "monospace" } })
+        if (offset === 1) await cloud.update({ theme: { version: 1, typography: { fontFamily: "monospace" } } })
         return read(offset, limit)
       }
       try { await reader.captureLayout(cloud, { pageSize: 1 }) }
@@ -143,7 +144,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
     const { mountConnectedScatterplot, mountLine, loadStaticEvidenceRenderer } = await import("@semiotic-experiment/static-host")
     const render = await loadStaticEvidenceRenderer()
     // Connected exports enforce complete pairs even before retention.
-    const invalid = { version: 3, chart: "connected-scatterplot", capacity: 1, plot: { width: 180, height: 96 },
+    const invalid = { version: 4, chart: "connected-scatterplot", capacity: 1, plot: { width: 180, height: 96 },
       rows: [{ id: "missing", x: 1 }, { id: "last", x: 2, y: 4 }] }
     let rejection
     try { render(invalid) } catch (error) { rejection = error.code }
@@ -244,7 +245,8 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
         if (!row.shape || !reference) continue
         for (const key of ["x", "y", "width", "height"]) {
           if (!(key in reference)) continue
-          assert(Math.abs(row.shape[key] - reference[key]) < 1e-9, label + " projected " + key)
+          assert(Math.abs(row.shape[key] - reference[key]) < 1e-9,
+            `${label} ${row.id} projected ${key}: ${row.shape[key]} vs native ${reference[key]}`)
           row.shape[key] = reference[key]
         }
       }
@@ -269,15 +271,39 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       ...nativeCharts.GeoFrame, plot: { width: 640, height: 360 },
       data: { points: ports, lines: routes, ...(!options.origin && { areas: islands }) }, ...options
     }])
+  // The single-world maps add a coast around the pole, a region wider than half
+  // the globe, a route over the pole and records an inset or the far side hides.
+  const coast = Array.from({ length: 25 }, (_, i) => [(i * 15 + 187) % 360 - 180, -72 + 4 * Math.sin(i * Math.PI / 4)])
+  const wide = [[-150,-40],[-50,-45],[60,-40],[150,-45],[155,40],[50,45],[-60,40],[-150,45],[-150,-40]]
+  const worlds = [["equalEarth"], [{ type: "naturalEarth", meridian: 150 }], ["orthographic"], ["albersUsa"], ["equirectangular"], ["mercator"],
+    ["orthographic", { view: { center: [-100, 40], zoom: 2 } }], ["orthographic", { view: { center: [10, -88], zoom: 1.5 } }],
+    ["albersUsa", { view: { center: [-110, 35], zoom: 4 } }], ["equalEarth", { view: { center: [170, 10], zoom: 3 }, theme: "dark" }]]
+  for (const [projection, extra] of worlds) maps.push(["GeoFrame", {
+    ...nativeCharts.GeoFrame, plot: { width: 640, height: 360 }, projection, graticule: true, ...extra, data: {
+      areas: [...islands, { id: "coast", value: 3, rings: [coast] }, { id: "wide", value: 5, rings: [wide, [[-10,-10],[20,-10],[20,15],[-10,15],[-10,-10]]] },
+        { id: "utah", value: 2, rings: [[[-114,37],[-109,37],[-109,41],[-111,41],[-111,42],[-114,42],[-114,37]]] },
+        { id: "interior", value: 1, rings: [[[-160,62],[-141,62],[-141,67],[-160,67],[-160,62]]] }],
+      points: [...ports, { id: "honolulu", position: [-157.9, 21.3], value: 7 }, { id: "reno", position: [-119.8, 39.5], value: 2 }],
+      lines: [...routes, { id: "north", from: "reno", to: projection === "equirectangular" || projection === "mercator" ? [0, 20] : [60, 45], value: 30 }]
+    }
+  }])
   await page.evaluate(checkLiveHighlights)
   await page.evaluate(checkLinkedRevisions)
   await checkCustomCharts(page)
   await checkLinkedRecords(page, browserEngine)
   await checkLinkedFlow(page, nativeCharts.SankeyDiagram)
+  await checkLinkedFlow(page, { ...nativeCharts.ProcessSankey, plot: nativeCharts.SankeyDiagram.plot }, "mountProcess")
   await checkLinkedRecovery(page, nativeCharts.SankeyDiagram)
+  await checkLinkedBrushes(page)
   await page.evaluate(installCrossHighlightCheck)
-  const styled = styledNativeCharts.filter(([, s]) => !["force", "process"].includes(s.kind))
-  for (const [component, source] of [...Object.entries(nativeCharts), ...mixedX, ...maps, ...styled]) {
+  // Native process delivery tables lane anchors, so it is compared with the layout owner.
+  // check-process.mjs reads the mounted chart, which tables transfers and their times.
+  // The mounted scatterplot matrix is a composition of linked charts, which check-scatterplot-matrix.mjs reads.
+  // The solver's one drawing of it stays the static and native rendering, so no mount is compared with it here.
+  const composed = name => name === "ScatterplotMatrix"
+  const mounted = Object.entries(nativeCharts).filter(([name]) => !composed(name))
+  const styled = styledNativeCharts.filter(([name, s]) => !composed(name) && !["force", "process"].includes(s.kind))
+  for (const [component, source] of [...mounted, ...mixedX, ...maps, ...styled]) {
     const binary = component === "Scatterplot" ? resolve(compiler) :
       join(dirname(resolve(compiler)), source.kind ? "semiotic4-network" : "semiotic4-static")
     const native = JSON.parse(execFileSync(binary, ["evidence"], { encoding: "utf8", input: JSON.stringify(source) }))
@@ -443,7 +469,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
           return { page, fills: [...fills], missing: [...missing] }
         } finally { chart.dispose(); element.style.removeProperty("width") }
       }, { component, source, renderer, svg: native.svg, solverMount })
-      comparePages(result.page, native.semanticScene, component + " " + renderer)
+      comparePages(result.page, native.semanticScene, [component, renderer, JSON.stringify(source.projection), JSON.stringify(source.view)].filter(Boolean).join(" "))
       if (solverMount) {
         const ids = result.page.table.rows.filter(row => row.shape).map(row => row.id)
         assert.deepEqual(result.ids, ids, component + " keyed native plot")
@@ -472,7 +498,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   // Exercise the other half of each mount fixture, plus fitted sizes below
   // the ordinary 96px floor. Compare full pages including absolute navigation.
   const variants = []
-  for (const source of Object.values(nativeCharts).filter(s => s.version === 1)) {
+  for (const [, source] of mounted.filter(([, s]) => s.version === 1)) {
     const [, changed] = chartFeedRequest(source.chart)
     const mount = frameworkCharts.find(([name]) => name === source.chart)[1]
     const reset = { ...source, data: changed, ...(source.layout && { layout: "identity" }) }
@@ -489,7 +515,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   // Tile coordinates identify basemap geometry, not data observations.
   assert.deepEqual(automatic, linked.filter(name => name !== "TileMap"))
   console.log(browserEngine + " linked " + automatic.length + " source fixtures without a members callback.")
-  assert.deepEqual(linked, Object.keys(nativeCharts).filter(name => !["ForceDirectedGraph", "ProcessSankey"].includes(name)).sort())
+  assert.deepEqual(linked, mounted.map(([name]) => name).filter(name => !["ForceDirectedGraph", "ProcessSankey"].includes(name)).sort())
   console.log(browserEngine + " cross-highlighted " + linked.length + " chart types in both directions.")
   const more = await page.evaluate(async variants => {
     const feeds = await import("@semiotic-experiment/chart-feeds")
@@ -559,7 +585,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
           if (placed.length !== 1 || placed[0].origin !== "motion" || placed[0].text !== "Latest step from b to c")
             throw Error("Expected the suggested path to mark the last step " + JSON.stringify(placed))
           const initial = owner.geometryRevision
-          await owner.setTheme("dark")
+          await owner.update({ theme: "dark" })
           if (!(owner.geometryRevision > initial)) throw Error("Missing static geometry revision")
         }
         results.push([view.component, layout.plotted, layout.coincident, readings.map(r => r.id)])
@@ -572,8 +598,8 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
     const { mountChart } = await import("@semiotic-experiment/static-host")
     const { annotateChartAnswer, observeChartAnswer } = await import("@semiotic-experiment/communication")
     const chart = mountChart(document.querySelector("main"), {
-      version: 3, chart: "line", plot: { width: 400, height: 180 },
-      labels: { title: "Measured output", yLabel: "Units" },
+      version: 4, chart: "line", plot: { width: 400, height: 180 },
+      title: "Measured output", axes: { y: { label: "Units" } },
       rows: [{ id: "opening", x: 1, y: 3 }, { id: "no-reading", x: 2, y: null }, { id: "afternoon", x: 3, y: 12 }],
       annotations: [{ type: "callout", pointId: "opening", label: "First shift", id: "answer-0" },
         { type: "label", pointId: "opening", label: "Withdrawn", id: "withdrawn", lifecycle: { status: "retracted" } },

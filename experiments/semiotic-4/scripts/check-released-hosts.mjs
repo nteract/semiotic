@@ -4,6 +4,7 @@ import { createHash } from "node:crypto"
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { withDependencies } from "./packed-dependencies.mjs"
 
 // Both releases reported 0.0.0-experiment. Pin the actual published tarballs
 // independently of the checkout and never substitute a locally rebuilt host.
@@ -33,11 +34,11 @@ try {
     const render = mode => JSON.parse(execFileSync(process.execPath, ["consumer.mjs", mode], { cwd, encoding: "utf8" }))
     npm("install", resolve(converter), archive)
     const before = render("published")
-    npm("install", resolve(host))
+    npm("install", ...withDependencies([host]))
     assert.deepEqual(render("both"), before)
     npm("uninstall", "@semiotic-experiment/static-host")
     npm("ci")
     assert.deepEqual(render("current"), before)
-    console.log(commit.slice(0, 7) + " passed released WASM, coexistence, old request replay and converted readings after removal")
+    console.log(commit.slice(0, 7) + " passed released WASM, coexistence, the recorded wire on the released host and converted readings after removal")
   }
 } finally { await rm(work, { recursive: true, force: true }) }

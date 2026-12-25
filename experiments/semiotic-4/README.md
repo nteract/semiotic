@@ -142,7 +142,7 @@ To try all nine combinations, keep the native CLIs above on your path, build bot
 ```sh
 npm --prefix packages/browser run build
 npm --prefix packages/static-host run build
-npm pack ./packages/browser ./packages/static-host --pack-destination target
+npm pack ./packages/host-core ./packages/browser ./packages/static-host --pack-destination target
 node scripts/check-generated-consumers.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/semiotic-experiment-static-host-0.0.0-experiment.tgz --out target/generated-demos
 node scripts/check-optional-packages.mjs target/generated-demos/packages
 npx --no-install vite preview --outDir target/generated-demos --host 127.0.0.1 --port 4175 --strictPort
@@ -176,11 +176,11 @@ node scripts/check-live-native.mts target/debug/semiotic4-scatter
 node scripts/check-chart.mts target/debug/semiotic4-scatter
 ```
 
-After building the browser package, use the repository's Playwright development dependency and installed Chromium to run the external consumer. The harness installs the tarball into a temporary project and serves its packaged JavaScript and WASM.
+After building the browser package, use the repository's Playwright development dependency and installed Chromium to run the external consumer. The harness installs the tarball into a temporary project, with the `host-core` tarball packed beside it that every host depends on, and serves their packaged JavaScript and WASM.
 
 ```sh
 node scripts/check-wasm-parity.mjs target/debug/semiotic4-scatter
-npm pack ./packages/browser --pack-destination target
+npm pack ./packages/host-core ./packages/browser --pack-destination target
 node scripts/check-browser-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter
 node scripts/check-canvas-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz
 node scripts/check-worker-host.mjs target/semiotic-experiment-scatter-host-0.0.0-experiment.tgz target/debug/semiotic4-scatter

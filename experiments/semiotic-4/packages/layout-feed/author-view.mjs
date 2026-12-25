@@ -1,10 +1,12 @@
 import { plotLayers } from "./plot-layers.mjs"
-import { fields, rows } from "./dist/author-data.js"
-import { drawingCompiler } from "./dist/author-geometry.js"
-import { retainSeries } from "./dist/series.js"
-import { chartMembers, framePlot, openChartFrame, openTogether, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
+import { fields, rows } from "@semiotic-experiment/host-core/core/author-data.js"
+import { drawingCompiler } from "@semiotic-experiment/host-core/core/author-geometry.js"
+import { retainSeries } from "@semiotic-experiment/host-core/core/series.js"
+import { chartMembers, framePlot, legendInteractionOf, openChartFrame, openTogether, readAxes, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { navigatePlot } from "./navigate-plot.mjs"
+import { moveNodes, nodePins } from "./move-nodes.mjs"
+import { perspective, tilt } from "./network-perspective.mjs"
 import { home, cameraMove, magnify, project, minZoom, maxZoom } from "./network-camera.mjs"
 import { seriesColor } from "./solver-geometry.mjs"
 import { indexedReadings } from "./readings.mjs"
@@ -12,17 +14,21 @@ import { graph, networkOptions, networkPlacement } from "./network-placement.mjs
 import { plotOptions, plotPlacement } from "./plot-placement.mjs"
 import { draw, emphasize, footprint, pick, svg, svgPainter } from "./drawing.mjs"
 
-const common = ["data", "plot", "title", "description", "animation", "legendInteraction",
+const common = ["data", "plot", "title", "description", "animation",
   "id", "label", "colorBy", "members", "radius", "x", "y", "background", "foreground"]
 
-function prepare(placement, frame, data, plot, request, Path, previous) {
-  const sizes = frame.sizes(plot)
-  const { marks, columns, context, axes, relationships, layers } = placement.place(structuredClone(data), plot, sizes)
+// What only a network uses: its options and layout, and the ways a reader moves, turns and travels it.
+// A plot is opened without them, so a page that draws only plots does not carry them.
+const networkParts = { options: networkOptions, graph, placement: networkPlacement, pins: nodePins,
+  perspective, tilt, moveNodes, navigatePlot }
+
+function prepare(placed, data, plot, request, Path, previous, turn, interactive) {
+  const { marks, columns, context, axes, relationships, layers } = placed
   const compile = drawingCompiler()
   const layer = key => layers?.[key] !== undefined ? compile(layers[key], key) :
     request[key] ? compile(request[key](context), key) : []
   const groups = new Map()
-  const rows = marks.map((mark, index) => {
+  const flat = marks.map((mark, index) => {
     const { id, cells, members, kind, value } = mark
     const custom = mark.drawing && Object.hasOwn(mark.drawing, "hitArea")
     if (custom) fields(mark.drawing, ["drawing", "hitArea"], id)
@@ -38,11 +44,12 @@ function prepare(placement, frame, data, plot, request, Path, previous) {
     const name = mark.group ?? "Series"
     if (!groups.has(name)) groups.set(name, groups.size)
     const series = groups.get(name)
-    return { index, id, kind, value, cells, navParent: mark.parent, zIndex: mark.zIndex, members: [...members], parts, items, separate,
+    return { index, id, kind, value, cells, source: mark.record, navParent: mark.parent, zIndex: mark.zIndex, members: [...members], parts, items, separate,
       proxy: separate && !parts.some(p => p.d), pointer: hitArea !== false,
       series, colored: mark.group !== undefined, anchorAtPointer: kind === "link" }
   })
-  const background = layer("background"), foreground = layer("foreground")
+  const compiled = { rows: flat, background: layer("background"), foreground: layer("foreground") }
+  const { rows, background, foreground, order, floor } = turn ? turn(compiled) : compiled
   if (Path) {
     function bind(part) {
       if (!part.d) return
@@ -60,15 +67,16 @@ function prepare(placement, frame, data, plot, request, Path, previous) {
     foreground.forEach(bind)
   }
   const series = retainSeries(previous ?? [], Array.from(groups.keys(), label => ({ label })), seriesColor)
-  const furniture = { axes, series, swatch: "circle", legend: request.colorBy !== undefined && !request.legendInteraction }
-  return { data, plot, rows, columns, background, foreground, furniture, relationships }
+  const furniture = { axes, series, swatch: "circle", legend: request.colorBy !== undefined && !interactive }
+  const nodes = context?.nodes && new Map(context.nodes.map(node => [node.id, node]))
+  return { data, plot, rows, columns, background, foreground, furniture, relationships, nodes, order, floor }
 }
 
 function index(scene, look, standalone = false) {
   const rows = scene.rows.map(row => {
     // Standalone evidence describes the actual ink. A DOM overlay is absent.
     const target = standalone && row.separate ?
-      { ...row, items: row.parts.filter(p => p.d), separate: false } : row
+      { ...row, items: row.parts.filter(p => p.d && !p.aside), separate: false } : row
     return { ...row, ...footprint(target, scene.plot, look) }
   })
   // The semantic protocol is a pair. Keep additional labels and degree
@@ -76,7 +84,7 @@ function index(scene, look, standalone = false) {
   const read = indexedReadings(rows.map(({ id, kind, cells, shape }) => ({
     id, cells: kind ? cells.slice(0, 2) : cells.slice(1), shape
   })))
-  const paintOrder = rows.some(row => row.zIndex) ? [...rows].sort((a, b) => a.zIndex - b.zIndex) : rows
+  const paintOrder = scene.order ? scene.order.map(i => rows[i]) : rows.some(row => row.zIndex) ? [...rows].sort((a, b) => a.zIndex - b.zIndex) : rows
   return { ...scene, rows, read, paintOrder }
 }
 
@@ -85,35 +93,42 @@ function around(scene, frame) {
     id: row.id, value: row.value, category: scene.furniture.series[row.series].label,
     ...(!row.kind && typeof row.cells[1] === "number" && { x: row.cells[1] }),
     ...(!row.kind && typeof row.cells[2] === "number" && { y: row.cells[2] }),
-    mark: (row.parts.find(p => p.d) ?? row.items[0]).line ? "line" : "fill"
+    mark: (row.parts.find(p => p.d && !p.aside) ?? row.items[0]).line ? "line" : "fill"
   }))) }
 }
 
-async function open(network, request, options, container) {
+async function open(net, request, options, container) {
+  const network = net !== undefined
   const chart = network ? "network" : "plot", component = network ? "Network" : "Plot"
   const [shared, own] = splitFrameRequest(request)
-  fields(own, [...common, ...network ? networkOptions : plotOptions], chart)
-  const { title = component, description, legendInteraction, data, zoomable = false } = own
+  fields(own, [...common, ...network ? net.options : plotOptions], chart)
+  const { title = component, description, data, zoomable = false, draggable = false } = own
+  const legendInteraction = legendInteractionOf(shared)
   if (options.keyboardScope !== undefined && (!network || !["visible", "all"].includes(options.keyboardScope)))
     throw TypeError("Expected a network keyboardScope of visible or all")
   if (options.onActivate !== undefined && typeof options.onActivate !== "function") throw TypeError("Expected an activation callback")
   if (options.embedded !== undefined && typeof options.embedded !== "boolean") throw TypeError("Expected a boolean embedded option")
+  if (options.onMove !== undefined && (!network || typeof options.onMove !== "function")) throw TypeError("Expected a network move callback")
   if (typeof zoomable !== "boolean") throw TypeError("Expected a boolean zoomable option")
+  if (typeof draggable !== "boolean") throw TypeError("Expected a boolean draggable option")
   if (typeof title !== "string" || !title.trim() || description !== undefined && typeof description !== "string")
     throw TypeError("Expected a title and optional description as text")
-  if (legendInteraction !== undefined && (legendInteraction !== "highlight" || own.colorBy === undefined))
-    throw TypeError("Legend highlighting requires colorBy and legendInteraction: highlight")
+  if (legendInteraction !== undefined && own.colorBy === undefined) throw TypeError("Legend highlighting requires colorBy")
   for (const key of ["mark", "nodeMark", "edgeMark", "background", "foreground"]) {
     if (own[key] !== undefined && typeof own[key] !== "function") throw TypeError("Expected a function for " + key)
   }
   if (!["canvas", "svg"].includes(options.renderer ?? "canvas") || (options.animation ?? own.animation ?? false) !== false)
     throw TypeError("Expected an SVG or Canvas renderer with immediate updates")
-  const initial = structuredClone(network ? graph(data) : rows(data === undefined ? [] : data, "data"))
+  const initial = structuredClone(network ? net.graph(data) : rows(data === undefined ? [] : data, "data"))
   const plot = framePlot(shared, own.plot, { width: 600, height: 400 })
-  const owner = network ? networkPlacement(own, options.source) : plotPlacement(own)
+  const owner = network ? net.placement(own, options.source) : plotPlacement(own, readAxes(shared.axes))
+  // Both are read before anything is opened, so a refusal leaves nothing behind.
+  // A positioned graph keeps its pixels through a resize, so a moved node does too.
+  let pins = network ? net.pins(own.pins, own.layout !== "positioned", plot) : undefined
+  let tilted = network ? net.perspective(own.perspective) : null
   const [frame, placement] = await openTogether(openChartFrame(chart, shared, options,
-    { furnished: !network || own.colorBy !== undefined, plot }), owner)
-  let solved, camera = home, stop, layers
+    { furnished: !network || own.colorBy !== undefined, plot, interaction: legendInteraction, extents: !network }), owner)
+  let laid, solved, camera = home, stop, hold, layers
   let current, view, members, disposed = false, revision = 0, busy = false
   const Path = container?.ownerDocument.defaultView.Path2D
   function active() { if (disposed) throw Error("Chart is disposed") }
@@ -121,6 +136,7 @@ async function open(network, request, options, container) {
     if (disposed) return
     disposed = true
     stop?.()
+    hold?.dispose()
     layers?.dispose()
     view?.dispose()
     placement.dispose()
@@ -159,11 +175,14 @@ async function open(network, request, options, container) {
     view.present(current.rows, current.rows.length + " readings", around(current, frame), members.source)
     layers?.update(current.plot, camera)
   }
-  function stage(data, plot) {
-    const proposed = prepare(placement, frame, data, Object.freeze(plot), own, Path, current?.furniture.series)
+  /** Lay the data out, or draw the last layout again when only the pins changed. */
+  function stage(data, plot, held = pins, seen = tilted, layout = placement.place(structuredClone(data), Object.freeze(plot), frame.sizes(plot))) {
+    const placed = network ? layout(held.on(plot)) : layout
+    const proposed = prepare(placed, data, plot, own, Path, current?.furniture.series,
+      seen && (compiled => net.tilt(seen, compiled, plot)), legendInteraction !== undefined)
     // Resolve the style rules before clipping, and before committing the source.
     const { look } = place(proposed)
-    return { proposed, look, projected: index(project(proposed, camera, Path), look, !container) }
+    return { proposed, look, layout, projected: index(project(proposed, camera, Path), look, !container) }
   }
   function replace(projected, look, resized = false) {
     // Corrections and theme changes can narrow a stroke without moving the
@@ -185,6 +204,62 @@ async function open(network, request, options, container) {
       members.resized()
     } finally { busy = false }
   }
+  /** Draw the same layout with other pins or from another side. */
+  function redraw(next, seen = tilted, dragging = false) {
+    active()
+    if (busy) throw Error("Cannot redraw a network during layout")
+    busy = true
+    try {
+      const { proposed, projected, look } = stage(current.data, current.plot, next, seen, laid)
+      replace(projected, look, dragging)
+      solved = proposed
+      pins = next
+      tilted = seen
+      present()
+      members.resized()
+    } finally { busy = false }
+  }
+  const nodeOf = id => id?.startsWith("node:") && solved.nodes?.has(id.slice(5)) ? id.slice(5) : undefined
+  /** What the pointer and keyboard need to know about nodes, in pixels as drawn. */
+  const nodes = {
+    node([x, y], slack) {
+      const row = current.rows[view.markAt(x, y)]
+      if (row?.kind === "node") return nodeOf(row.id)
+      let nearest, best = slack
+      if (slack) for (const { id } of current.rows.filter(r => r.kind === "node" && r.pointer && r.selectable !== false)) {
+        const [cx, cy] = nodes.place(nodeOf(id)), away = Math.hypot(cx - x, cy - y)
+        if (away <= best) { best = away; nearest = nodeOf(id) }
+      }
+      return nearest
+    },
+    focused: () => nodeOf(frame.observations.state().focused?.id),
+    hovered: () => nodeOf(frame.observations.state().hovered?.id),
+    label: id => solved.nodes.get(id).label,
+    place(id, unscaled) {
+      const node = solved.nodes.get(id), k = 2 ** camera.zoom, { floor } = solved
+      if (!node || unscaled) return node && [node.x, node.y]
+      const [x, y] = floor ? floor.project(node.x, node.y, floor.foot(id)) : [node.x, node.y]
+      return [x * k + camera.x, y * k + camera.y]
+    },
+    move(id, [x, y]) {
+      const k = 2 ** camera.zoom, { floor } = solved, { width, height } = current.plot
+      let at = [(x - camera.x) / k, (y - camera.y) / k]
+      // A node slides along the edge of the floor. Past it, the flat view could not show the node.
+      if (floor) at = floor.unproject(...at, floor.foot(id)).map((v, i) => {
+        const size = i ? height : width, edge = Math.min(8, size / 2)
+        return Math.min(size - edge, Math.max(edge, v))
+      })
+      redraw(pins.with([{ id, x: at[0], y: at[1] }], current.plot), tilted, true)
+    },
+    pin: id => pins.get(id),
+    restore: (id, pin) => redraw(pins.replace(id, pin), tilted, true),
+    finish(id, input) {
+      // New data can take the node away while it is held. Then there is no move to report.
+      const at = nodes.place(id, true)
+      if (at) options.onMove?.({ id, x: at[0], y: at[1], pinned: pins.get(id) !== undefined }, input)
+    },
+    say: text => view.say(text)
+  }
   const navigation = {
     get view() { active(); return { ...camera } },
     pan: (x, y) => move(cameraMove(camera, x, y)),
@@ -196,6 +271,34 @@ async function open(network, request, options, container) {
     },
     fit: () => move(home)
   }
+  /** Pan just far enough to bring a reading into the plot, or center one that cannot fit. */
+  function reveal(id) {
+    const items = solved.rows.find(row => row.id === id)?.items
+    if (!items?.length) return false
+    const k = 2 ** camera.zoom, margin = 24
+    const shift = (start, end, offset, size) => {
+      const low = Math.min(...items.map(item => item.box[start])) * k + offset
+      const high = Math.max(...items.map(item => item.box[start] + item.box[end])) * k + offset
+      if (high - low > size - 2 * margin) return size / 2 - (low + high) / 2
+      return low < margin ? margin - low : high > size - margin ? size - margin - high : 0
+    }
+    const { width, height } = current.plot
+    move(cameraMove(camera, shift("left", "width", camera.x, width), shift("top", "height", camera.y, height)))
+    return true
+  }
+  const moving = {
+    get pins() { active(); return pins.list(current.plot) },
+    pin: list => redraw(pins.with(list, current.plot)),
+    unpin: ids => redraw(pins.without(ids))
+  }
+  const turning = {
+    setPerspective: next => redraw(pins, net.perspective(next)),
+    locate([x, y], z = 0) {
+      active()
+      const [px, py] = solved.floor ? solved.floor.project(x, y, z) : [x, y], k = 2 ** camera.zoom
+      return [px * k + camera.x, py * k + camera.y]
+    }
+  }
   function update(input, operation) {
     active()
     if (busy) throw Error("Cannot update a chart during layout")
@@ -204,21 +307,22 @@ async function open(network, request, options, container) {
       let { data, plot } = current
       if (operation === "resize") plot = framePlot(shared, input, plot)
       else {
-        const batch = structuredClone(network ? graph(input) : rows(input, "data"))
+        const batch = structuredClone(network ? net.graph(input) : rows(input, "data"))
         if (operation === "reset") data = batch
         else if (network) {
           if (!batch.nodes.length && !batch.edges.length) return snapshot()
-          data = graph({ nodes: data.nodes.concat(batch.nodes), edges: data.edges.concat(batch.edges) })
+          data = net.graph({ nodes: data.nodes.concat(batch.nodes), edges: data.edges.concat(batch.edges) })
         } else {
           if (!batch.length) return snapshot()
           data = data.concat(batch)
         }
       }
-      const { proposed, projected, look } = stage(data, plot)
+      const { proposed, projected, look, layout } = stage(data, plot)
       active()
       const resized = plot.width !== current.plot.width || plot.height !== current.plot.height
       replace(projected, look, resized)
       solved = proposed
+      laid = layout
       if (resized) view.resize(plot.width, plot.height)
       if (operation !== "resize") {
         revision++
@@ -232,6 +336,7 @@ async function open(network, request, options, container) {
   try {
     const first = stage(initial, plot)
     solved = first.proposed
+    laid = first.layout
     current = first.projected
     if (!container) {
       try { return { svg: render(), scene: semanticScene(), snapshot: snapshot() } }
@@ -240,7 +345,8 @@ async function open(network, request, options, container) {
     const vector = options.renderer === "svg" ? svgPainter() : undefined
     view = networkCanvasView(container, { name: chart, title, description, ...plot, frame,
       drawSvg: vector && ((...args) => vector(current, ...args)),
-      embedded: options.embedded, nestedReadings: network, keyboardAll: options.keyboardScope === "all", onActivate: options.onActivate,
+      embedded: options.embedded, nestedReadings: network, keyboardAll: options.keyboardScope === "all",
+      relations: network ? id => current.relationships?.(id) : undefined, reveal: network && zoomable ? reveal : undefined, onActivate: options.onActivate,
       columns: () => current.columns, cells: words, tip: text,
       semantics: semanticScene, legendInteraction,
       draw: (...args) => draw(current, ...args), emphasize: (...args) => emphasize(current, ...args),
@@ -252,7 +358,9 @@ async function open(network, request, options, container) {
       present()
     })
     present()
-    if (zoomable && frame.reading) stop = navigatePlot(view.canvas, navigation, () => current.plot, "nodes")
+    // A plot's request has neither option, so only a network reaches these.
+    if (draggable && frame.reading) hold = net.moveNodes(view.canvas, nodes, () => current.plot, zoomable ? "grab" : "")
+    if (zoomable && frame.reading) stop = net.navigatePlot(view.canvas, navigation, () => current.plot, "nodes", hold?.holds)
     const handle = members.handle({
       snapshot, semanticScene, dispose, toSVG: render,
       layer(side = "foreground") {
@@ -272,12 +380,12 @@ async function open(network, request, options, container) {
       resize: plot => update(plot, "resize"),
       relayout: () => update(current.plot, "resize")
     })
-    if (network) Object.defineProperties(handle, Object.getOwnPropertyDescriptors(navigation))
+    if (network) for (const members of [navigation, moving, turning]) Object.defineProperties(handle, Object.getOwnPropertyDescriptors(members))
     return handle
   } catch (error) { dispose(); throw error }
 }
 
-export const mountPlot = (container, request = {}, options = {}) => open(false, request, options, container)
-export const mountNetwork = (container, request = {}, options = {}) => open(true, request, options, container)
-export const renderPlot = (request = {}, options = {}) => open(false, request, options)
-export const renderNetwork = (request = {}, options = {}) => open(true, request, options)
+export const mountPlot = (container, request = {}, options = {}) => open(undefined, request, options, container)
+export const mountNetwork = (container, request = {}, options = {}) => open(networkParts, request, options, container)
+export const renderPlot = (request = {}, options = {}) => open(undefined, request, options)
+export const renderNetwork = (request = {}, options = {}) => open(networkParts, request, options)

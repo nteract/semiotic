@@ -1,12 +1,12 @@
 import type { AnimatedEngineOptions } from "./index.mjs"
 import type { CountFrame, CountRequest, createCountChart } from "./count.mjs"
-import type { SemanticScene } from "./dist/semantic.js"
-import type { Intent, IntentReceipt } from "./dist/intent.js"
-import type { ChartFit, ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
+import type { Intent, IntentReceipt } from "@semiotic-experiment/host-core/core/intent.js"
+import type { AxisRequest, ChartFit, ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
 export type * from "./chart-frame.mjs"
 
-export type * from "./dist/intent.js"
+export type * from "@semiotic-experiment/host-core/core/intent.js"
 
 /**
  * How a histogram, heatmap or waterfall looks. Rust resolves both: a refused
@@ -31,23 +31,32 @@ export interface RectLook {
 export interface RectIntent {
   intent?: Intent
 }
+/** One axis of a histogram, heatmap or waterfall. Its ticks stand where its bins are and its limits are its data's, so it takes neither. */
+export type RectAxis = boolean | Pick<AxisRequest, "label" | "brush" | "draw">
 /**
  * What a histogram, heatmap or waterfall draws around its plot. Rust decides
  * the margins: an axis set to false is not drawn and takes none, and a label
  * is the title of the axis it names. `legend` lists a histogram's categories
- * above its plot unless it is false; a chart with no categories has none.
+ * above its plot unless it is false; a chart with no categories has none, and
+ * the legend takes no interaction.
  */
-export interface RectFurniture extends Pick<ChartFrameRequest, "legend" | "mode" | "inline"> {
-  /** Whether each axis is drawn. Its ticks stand where its bins are, so it takes none of its own. */
-  axes?: boolean | { x?: boolean; y?: boolean }
-  labels?: { xLabel?: string; yLabel?: string }
+export interface RectFurniture extends Pick<ChartFrameRequest, "mode" | "inline"> {
+  /**
+   * Each axis: whether it is drawn, its label, and whether a reader can brush
+   * it. An axis of bins is numeric, and a brush keeps its ends on the bins'
+   * edges. A histogram brushes `x`, a heatmap `x` and `y`, a waterfall `y`,
+   * and `x` as well when its steps are times.
+   */
+  axes?: boolean | { x?: RectAxis; y?: RectAxis }
+  legend?: boolean
 }
 /**
  * The handle members a rect chart shares with every other mount: `state`,
- * `subscribe`, `select`, `setTheme`, `setAnswerAnnotations` and
- * `annotationScene`.
+ * `subscribe`, `select`, `brush`, `update`, `setAnswerAnnotations` and
+ * `annotationScene`. `Settings` are the members its `update()` takes besides
+ * the look.
  */
-export type RectHandle = Omit<ChartFrameHandle<never>, "reset" | "intent" | "sizes"> & {
+export type RectHandle<Settings = {}> = Omit<ChartFrameHandle<never, Settings>, "reset" | "intent" | "sizes"> & {
   /** The plot's box and what the request or its mode left out. Its marks are rectangles its owner sizes, so it names no radius or stroke. */
   readonly sizes: Omit<ChartFit, "used" | "crowded"> & { used: Record<string, never>; crowded: [] }
 }
@@ -62,9 +71,11 @@ export interface CountViewOptions extends Pick<AnimatedEngineOptions<CountFrame>
   renderer?: "canvas" | "svg"
   viewSource?: AnimatedEngineOptions<CountFrame>["source"]
   plot?: { width: number; height: number }
-  title?: string
+  title?: TitleRequest
   description?: string
 }
 export function mountCountChart(container: HTMLElement,
   request: CountRequest & RectLook & RectIntent & RectFurniture & { categoryLayout?: "stacked" | "grouped" }, options?: CountViewOptions):
-  Promise<Awaited<ReturnType<typeof createCountChart>> & RectIntentReport & RectHandle & { semanticScene(offset?: number, limit?: number): SemanticScene<string> }>
+  Promise<Awaited<ReturnType<typeof createCountChart>> & RectIntentReport & RectHandle & {
+    semanticScene(offset?: number, limit?: number): SemanticScene<string>
+  }>

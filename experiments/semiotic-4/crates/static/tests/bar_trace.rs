@@ -10,7 +10,7 @@ fn bar(id: &str, value: f64, source: &str) -> Value {
 
 fn request(rows: Value) -> Vec<u8> {
     serde_json::to_vec(&json!({
-        "version":3, "chart":"bar", "plot":{"width":300, "height":150},
+        "version":4, "chart":"bar", "plot":{"width":300, "height":150},
         "sort":"value-desc", "capacity":2, "rows":rows
     }))
     .unwrap()

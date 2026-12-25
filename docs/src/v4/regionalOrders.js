@@ -89,20 +89,19 @@ export function regionalReadings(barRows, points) {
     tips.set(row.id, row.series + " · day " + row.x + " · " + money(row.y) + "\n" + amounts.join(", "))
     return row
   })
-  const common = { version: 3, plot: { width: 265, height: 146 }, legend: false }
+  const common = { version: 4, plot: { width: 265, height: 146 }, legend: false }
   return {
     tips, days, members,
     bar: {
       ...common, chart: "bar", units: { value: { currency: "USD" } }, orientation: "horizontal", sort: "value-desc", rows: barRows,
       annotations: regionalLead(barRows).map(note => ({ ...note, placement: "fixed", noWrap: true })),
-      labels: { title: "Regional totals", xLabel: "Total (USD)", yLabel: "Region" },
+      title: "Regional totals", axes: { x: { label: "Total (USD)" }, y: { label: "Region" } },
       styleRules: Object.entries(colors).map(([eq, fill]) => ({ when: { field: "id", eq }, style: { fill } })),
     },
     line: {
       ...common, chart: "line", units: { y: { currency: "USD" } }, sort: "x", series: Object.keys(colors), rows,
-      labels: { title: "Daily totals", xLabel: "Day", yLabel: "Total (USD)" },
+      title: "Daily totals", axes: { x: { label: "Day", extent: [1, 4] }, y: { label: "Total (USD)" } },
       theme: { version: 1, colors: { categorical: Object.values(colors) } },
-      xExtent: [1, 4],
     },
   }
 }

@@ -1,16 +1,24 @@
-import type { SemanticScene } from "./dist/semantic.js"
-import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
+import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, LegendRequest, TitleRequest } from "./chart-frame.mjs"
 
 export interface BubbleRow {
   id: string
   x: number
   y: number
   size: number
+  /** Colors the point and gives it a legend entry. Every row has one, or none does. */
+  category?: string
 }
 export interface BubbleRequest extends ChartFrameRequest {
+  /**
+   * `{ interaction: "highlight" }` brings a category forward without
+   * filtering its peers. `{ interaction: "filter" }` takes a category out of
+   * the drawing, which is solved again from the points that are left.
+   */
+  legend?: boolean | LegendRequest
   plot?: { width: number; height: number }
   data?: { rows: BubbleRow[]; maxRadius?: number }
-  title?: string
+  title?: TitleRequest
   description?: string
   animation?: false
 }
@@ -22,6 +30,7 @@ export interface BubbleMark {
   y: number
   radius: number
   size: number
+  category?: string
 }
 export interface BubbleSnapshot {
   chart: "bubble"
@@ -37,5 +46,11 @@ export function mountBubble(container: HTMLElement, request?: BubbleRequest, opt
   push(input: BubbleRow | BubbleRow[] | { rows: BubbleRow[]; maxRadius?: number }): BubbleSnapshot
   snapshot(): BubbleSnapshot
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
+  /**
+   * With a legend that filters: hide exactly these categories, or none. Hiding
+   * every category is refused. Returns the names now hidden, which
+   * `state().hidden` also reports.
+   */
+  hide?(names: readonly string[] | ReadonlySet<string> | null): string[]
   dispose(): void
 }>

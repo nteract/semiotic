@@ -48,7 +48,7 @@ export default function ConnectedScatterDemo({ request, next }) {
         const backwards = action === "reverse" ? !reverse : reverse
         const show = action === "cue" ? !direction : direction
         const data = backwards ? rows.map(d => ({ ...d, day: -d.day })) : rows
-        await chart.setRequest({ ...request, data, direction: show })
+        await chart.update({ data, direction: show })
         if (owner.current !== chart) return
         setReverse(backwards)
         setDirection(show)
@@ -78,7 +78,7 @@ export default function ConnectedScatterDemo({ request, next }) {
           {" · Stock "}{change > 0 ? "rose" : "fell"} by {Math.abs(change)} units.
         </div>
       </div>
-      <p>Push Thursday and watch Wednesday. Monday drops out, but Wednesday stays put. <code>xExtent</code> and <code>yExtent</code> give both snapshots the same frame of reference. A value outside those ranges expands the scale.</p>
+      <p>Push Thursday and watch Wednesday. Monday drops out, but Wednesday stays put. An <code>extent</code> on each axis gives both snapshots the same frame of reference. A value outside those ranges expands the scale.</p>
       <p>The chevron shows direction only. Its size stays fixed as the data changes. If the last step is too short or crowded, the chart leaves it off. Hover a point or use the arrow keys to read the values in order.</p>
     </section>
   )

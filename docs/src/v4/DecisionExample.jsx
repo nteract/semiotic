@@ -17,8 +17,9 @@ const gap = n => n / 100 + (n === 100 ? " point" : " points")
 
 const specs = Object.fromEntries(Object.entries(example.series).map(([chart, data]) => [chart, {
   data, animation: false,
-  labels: { title: chart === "line" ? "Sales by day" : "Visits and sales",
-    xLabel: chart === "line" ? "Day" : "Visits", yLabel: "Sales", seriesLabel: "Days" }
+  title: chart === "line" ? "Sales by day" : "Visits and sales",
+  axes: { x: { label: chart === "line" ? "Day" : "Visits" }, y: { label: "Sales" } },
+  ...(chart !== "connected-scatterplot" && { seriesLabel: "Days" })
 }]))
 
 export default function DecisionExample() {

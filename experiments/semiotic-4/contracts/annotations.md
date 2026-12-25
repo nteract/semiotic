@@ -10,7 +10,7 @@ A chart annotation identifies a subject and may add text, a leader, or both. Giv
 import { mountChart } from "@semiotic-experiment/static-host"
 
 const chart = mountChart(element, {
-  version: 3, chart: "line", plot: { width: 560, height: 240 }, capacity: 100,
+  version: 4, chart: "line", plot: { width: 560, height: 240 }, capacity: 100,
   data: [
     { id: "upstream", x: 0, y: 100 },
     { id: "valve-50", x: 50, y: 50 },
@@ -25,7 +25,7 @@ await chart.ready
 await chart.push({ id: "new-reading", x: 54, y: 58 })
 ```
 
-The same handle accepts initial data, later pushes, or both. `version: 3` identifies the experiment’s line/bar **wire format**. The chart and its annotation layer run in Semiotic 4.
+The same handle accepts initial data, later pushes, or both. `version: 4` identifies the experiment’s line/bar **wire format**. The chart and its annotation layer run in Semiotic 4.
 
 ## What moves and why
 
@@ -53,7 +53,7 @@ The names below are implemented through one subject resolver and one placement l
 | Put context on the whole plot | `frame-text` accepts the nine v3 plot positions and a text or label value. It pins to the named position by default. Set `placement: "auto"` to let it compete for space. |
 | Show a limit, range or category | `x-threshold`, `y-threshold`, `x-band`, `band`, `category-highlight`. Use `value` for a threshold, `x0/x1` or `y0/y1` for a range, and `category` for a bar category. Use `layer: "under"` to draw a band below the marks. |
 | Point out a group | `highlight` selects by point ID, field/value or an in-process predicate. `enclose` and `rect-enclose` take a `coordinates` array of positions or point IDs. `bracket` accepts a width or height and square or curly geometry. |
-| Describe a fitted result | `trend` fits linear, polynomial or LOESS trends. A line `forecast` uses the v3 fit and interval model, with 1–256 future steps and a reserved x-axis horizon. `anomaly-band` uses the retained observations’ mean and population standard deviation. `envelope` joins finite per-row `lowerBounds` and `upperBounds` in x order. Line bounds contribute to the y domain. Use `yExtent` to reserve room for an extrapolated prediction. |
+| Describe a fitted result | `trend` fits linear, polynomial or LOESS trends. A line `forecast` uses the v3 fit and interval model, with 1–256 future steps and a reserved x-axis horizon. `anomaly-band` uses the retained observations’ mean and population standard deviation. `envelope` joins finite per-row `lowerBounds` and `upperBounds` in x order. Line bounds contribute to the y domain. Use `axes.y.extent` to reserve room for an extrapolated prediction. |
 | Add a control | `widget` accepts a string or a local `content(document)` factory returning a DOM element, with a declared width, height and accessible label. Application code owns the widget. |
 | Compare two observations | `difference` takes `from` and `to` source IDs, connects those readings and derives a signed change. Supply a label to override the default Δ text. Either observation leaving the window removes the comparison. |
 
@@ -86,7 +86,7 @@ Use this subset when the first server response, a saved SVG and the mounted char
 
 ```json
 {
-  "version": 3, "chart": "bar", "orientation": "horizontal", "sort": "value-desc",
+  "version": 4, "chart": "bar", "orientation": "horizontal", "sort": "value-desc",
   "plot": { "width": 360, "height": 180 },
   "rows": [
     { "id": "South", "category": "South", "value": 147 },

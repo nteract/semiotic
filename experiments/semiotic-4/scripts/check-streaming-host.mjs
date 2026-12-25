@@ -20,7 +20,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     window.workerTraffic = { shared: 0, moved: 0, full: 0 }
     window.api = await import("@semiotic-experiment/scatter-host")
     window.runtime = await api.loadScatterRuntime()
-    window.base = { version: 2, capacity: 6, idType: "string", plot: { width: 180, height: 130 },
+    window.base = { version: 3, capacity: 6, idType: "string", plot: { width: 180, height: 130 },
       points: { radius: 4.5, fill: "#704520", opacity: 0.8, colors: { cycling: "#1a7096" } } }
     window.seed = [{ id: "lo", x: 0, y: 0 }, { id: "hi", x: 10, y: 10 }, { id: "gap", x: null, y: 8 }]
     const empty = api.mountScatter(first, runtime, { ...base, data: [] })

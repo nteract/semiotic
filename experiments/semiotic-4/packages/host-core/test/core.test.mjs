@@ -4,7 +4,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { errorText, HostError } from "../dist/core/errors.js"
 import { cursorIndex, navigationIntent, PAGE_STEP, pointerMoved } from "../dist/core/keyboard.js"
-import { compileWasm, encodeJson, engineFault, guardEngine, packagedModule, readOutput, wasmPort, writeInput } from "../dist/core/loader.js"
+import { compileWasm, encodeJson, engineFault, packagedModule, readOutput, seatEngine, wasmPort, writeInput } from "../dist/core/loader.js"
+import { recordIndex } from "../dist/core/record-index.js"
 import { INPUT_OFFSET, REPLY_OFFSET, trappingEngine, trappingPort } from "./trapping-engine.mjs"
 import { ThemeError } from "../dist/core/theme.js"
 import { observeSemanticPages } from "../dist/core/semantic.js"
@@ -158,8 +159,9 @@ test("a chart's observations tell listeners only of what they can read", async (
   const heard = []
   const store = chartObservations(state => heard.push(state))
   const initial = store.state()
-  assert.deepEqual(initial, { generation: 0, sourceRevision: 0, presentationRevision: 0, hovered: null, hoverRun: null, focused: null, selected: null })
-  assert.ok(Object.isFrozen(initial))
+  assert.deepEqual(initial, { generation: 0, sourceRevision: 0, presentationRevision: 0, hovered: null, hoverRun: null, focused: null, selected: null,
+    brushed: null, brushing: false, hidden: [] })
+  assert.ok(Object.isFrozen(initial) && Object.isFrozen(initial.hidden))
   const cells = ["A", "4"]
   assert.equal(store.update({ hovered: { id: "a", cells } }), true)
   assert.equal(heard.length, 1)
@@ -183,9 +185,30 @@ test("a chart's observations tell listeners only of what they can read", async (
   assert.equal(store.state().presentationRevision, 4)
   assert.equal(store.state().sourceRevision, 1)
   assert.throws(() => store.subscribe("nope"), TypeError)
+  // What is brushed and hidden is published as frozen copies, and the same again is no change.
+  const span = [2, 5], names = ["Night"]
+  assert.equal(store.update({ brushed: { x: span }, brushing: true }), true)
+  span[0] = 9
+  assert.deepEqual([store.state().brushed, store.state().brushing], [{ x: [2, 5] }, true])
+  assert.ok(Object.isFrozen(store.state().brushed) && Object.isFrozen(store.state().brushed.x))
+  assert.equal(store.update({ brushed: { x: [2, 5] }, brushing: true }), false)
+  // The end of a drag is a change of its own, with the same extent.
+  assert.equal(store.update({ brushed: { x: [2, 5] }, brushing: false }), true)
+  assert.equal(store.update({ brushed: { x: [2, 5], y: [0, 1] } }), true)
+  assert.equal(store.update({ brushed: null }), true)
+  assert.equal(store.update({ brushed: null }), false)
+  assert.equal(store.update({ hidden: names }), true)
+  names.push("Day")
+  assert.deepEqual(store.state().hidden, ["Night"])
+  assert.ok(Object.isFrozen(store.state().hidden))
+  assert.equal(store.update({ hidden: ["Night"] }), false)
+  assert.equal(store.update({ hidden: [] }), true)
+  assert.equal(store.state().presentationRevision, 10)
   store.dispose()
   assert.equal(store.update({ hovered: null, generation: 9 }), false)
   assert.throws(() => store.subscribe(() => {}), /disposed/)
+  // A disposed chart still answers with what it last held.
+  assert.deepEqual([store.state().brushed, store.state().hidden], [null, []])
 })
 
 test("a run of hovers is tagged first once and continuing after", async () => {
@@ -242,28 +265,12 @@ test("a listener that throws does not stop the chart or the listeners after it",
   assert.deepEqual(reported, ["listener failed"])
 })
 
-test("a trap stops one engine for good and a refusal does not", () => {
-  const { stop } = new WebAssembly.Instance(new WebAssembly.Module(trappingEngine({ traps: ["stop"] }))).exports
-  let released = 0, entered = 0
-  const guard = guardEngine("test", () => { released++ })
-  assert.equal(guard(() => 7), 7)
-  refusal("invalidInput", () => guard(() => { throw new HostError({ error: "invalidInput" }) }))
-  assert.equal(guard(() => 8), 8)
-  const stopped = error => error instanceof HostError && error.code === "engineFault" &&
-    error.message.startsWith("The test engine stopped and cannot continue: ")
-  assert.throws(() => guard(() => { entered++; return stop() }), stopped)
-  // The second call is answered from the fault. The engine is not entered again.
-  assert.throws(() => guard(() => { entered++; return 9 }), stopped)
-  assert.deepEqual([entered, released], [1, 1])
-  assert.equal(engineFault(new Error("not a trap"), "test"), undefined)
-})
-
 test("the layout hosts report a stopped engine and let go of it", async () => {
   const { loadEngine } = await import("../../layout-feed/engine.mjs")
   const { loadRectPresentation } = await import("../../layout-feed/rect-view.mjs")
   const { loadFramePresentation } = await import("../../layout-feed/frame-view.mjs")
   const stopped = { code: "engineFault", message: /engine stopped and cannot continue: / }
-  const feed = await loadEngine(trappingPort("feed", { traps: ["feed_open"], constants: { feed_present: 0 } }))
+  const feed = await loadEngine(trappingPort("feed", { traps: ["feed_open"], constants: { feed_present: 0, feed_close: 0 } }))
   assert.equal(feed.call("feed_present"), "{}")
   assert.throws(() => feed.call("feed_open", new Uint8Array(4)), stopped)
   assert.throws(() => feed.call("feed_present"), stopped)
@@ -271,15 +278,69 @@ test("the layout hosts report a stopped engine and let go of it", async () => {
   assert.throws(() => feed.call("feed_present"), stopped)
 
   const hosted = { ...stopped, name: "HostError" }
-  const rect = await loadRectPresentation(trappingPort("view", { version: "view_abi", traps: ["view_open"], constants: { view_present: 0 } }))
+  const rect = await loadRectPresentation(trappingPort("view", { traps: ["view_open"], constants: { view_abi: 2, view_present: 0, view_close: 0 } }))
   assert.deepEqual(rect.present(), {})
   assert.throws(() => rect.open({}, {}), hosted)
   assert.throws(() => rect.present(), hosted)
 
-  const frame = await loadFramePresentation(trappingPort("view", { version: "view_abi", traps: ["frame_open"], constants: { frame_sizes: 0 } }))
+  const frame = await loadFramePresentation(trappingPort("view", { traps: ["frame_open"], constants: { view_abi: 2, frame_sizes: 0, frame_close: 0 } }))
   assert.deepEqual(frame.sizes({ plot: { width: 10, height: 10 } }), {})
   assert.throws(() => frame.open({ chart: "bar" }), hosted)
   assert.throws(() => frame.sizes({ plot: { width: 10, height: 10 } }), hosted)
+
+  // A module from before charts shared an instance would give every chart the same state.
+  const unsupported = { code: "incompatibleWasm" }
+  await assert.rejects(loadEngine(trappingPort("feed", { constants: { feed_open: 0 } })), unsupported)
+  await assert.rejects(loadEngine(trappingPort("feed", { constants: { feed_open: 0, feed_close: 0 } }), { motionRoutes: true }), unsupported)
+  await assert.rejects(loadRectPresentation(trappingPort("view", { version: "view_abi", constants: { view_close: 0 } })), unsupported)
+  await assert.rejects(loadFramePresentation(trappingPort("view", { version: "view_abi", constants: { frame_open: 0, frame_sizes: 0 } })), unsupported)
+})
+
+test("charts share one instance of a module, and a stopped one is replaced for the charts that can carry on", async () => {
+  const { loadEngine } = await import("../../layout-feed/engine.mjs")
+  const { loadFramePresentation } = await import("../../layout-feed/frame-view.mjs")
+  const stopped = { code: "engineFault", message: /engine stopped and cannot continue: / }
+  const shared = { code: "engineFault", message: /another chart stopped the engine they shared/ }
+  // The module's second push stops it, in whichever chart makes that call: both charts are in one instance.
+  const keeping = await WebAssembly.compile(trappingPort("feed", { trapAfterFirst: "feed_push", constants: { feed_open: 0, feed_close: 0 } }))
+  const first = await loadEngine(keeping), second = await loadEngine(keeping)
+  assert.equal(first.call("feed_push"), "{}")
+  assert.throws(() => second.call("feed_push"), stopped)
+  // The first chart's data went with the instance. It says so without entering an engine.
+  assert.throws(() => first.call("feed_open"), shared)
+  assert.throws(() => first.call("feed_open"), shared)
+  // A chart mounted afterwards is given a fresh instance, and an older chart leaving does not disturb it.
+  const third = await loadEngine(keeping)
+  first.dispose()
+  second.dispose()
+  assert.equal(third.call("feed_push"), "{}")
+  third.dispose()
+
+  // An engine that keeps nothing between calls carries on in the fresh instance.
+  const solving = await WebAssembly.compile(trappingPort("feed", { trapAfterFirst: "solve_chart" }))
+  const one = await loadEngine(solving, { renews: true }), other = await loadEngine(solving, { renews: true })
+  assert.equal(one.call("solve_chart"), "{}")
+  assert.throws(() => other.call("solve_chart"), stopped)
+  assert.throws(() => other.call("solve_chart"), stopped)
+  assert.equal(one.call("solve_chart"), "{}")
+  // That fresh instance is shared in turn: its second solve stops it for the chart that asked.
+  const late = await loadEngine(solving, { renews: true })
+  assert.throws(() => late.call("solve_chart"), stopped)
+  assert.equal(one.call("solve_chart"), "{}")
+
+  // A furniture view opens again where it was and carries on.
+  const hosted = { ...stopped, name: "HostError" }
+  const furniture = await WebAssembly.compile(trappingPort("view", { traps: ["frame_restyle"],
+    constants: { view_abi: 2, frame_open: 0, frame_present: 0, frame_sizes: 0, frame_close: 0 } }))
+  const kept = await loadFramePresentation(furniture), lost = await loadFramePresentation(furniture)
+  assert.deepEqual(kept.open({ chart: "bar" }), {})
+  assert.deepEqual(lost.open({ chart: "bar" }), {})
+  assert.throws(() => lost.restyle({ theme: "dark" }), hosted)
+  assert.throws(() => lost.sizes({ plot: { width: 10, height: 10 } }), hosted)
+  assert.deepEqual(kept.sizes({ plot: { width: 10, height: 10 } }), {})
+  assert.deepEqual(kept.present({ axes: [] }), {})
+  kept.dispose()
+  assert.throws(() => kept.present({ axes: [] }), /disposed/)
 })
 
 test("the self-contained solvers report a stopped engine once and do not enter it again", async () => {
@@ -293,8 +354,196 @@ test("the self-contained solvers report a stopped engine once and do not enter i
     return first
   }
   const axis = await createAxisSolver(trappingEngine({ traps: ["axis_solve"], constants: {
-    static_abi_version: 1, axis_input: INPUT_OFFSET, static_output_ptr: REPLY_OFFSET, static_output_len: 2 } }))
+    static_abi_version: 2, axis_input: INPUT_OFFSET, static_output_ptr: REPLY_OFFSET, static_output_len: 2 } }))
   assert.throws(() => { throw same(axis) }, stopped)
   const network = await initSolver(trappingPort("network", { version: "network_abi_version", traps: ["network_render"] }))
   assert.throws(() => { throw same(network) }, stopped)
+})
+
+test("a chart with no brush opens none, and never needs the code that draws one", async () => {
+  const { loadBrushes, requestBrushes } = await import("../dist/core/furniture-request.js")
+  const told = []
+  const none = requestBrushes({}, {}, {}, () => { throw Error("a chart with no brush is asked for no ground") }, (...heard) => told.push(heard))
+  assert.equal(none.size, 0)
+  assert.equal(none.brushed(), null)
+  assert.deepEqual(none.regions(), [])
+  none.set(null)
+  none.set({})
+  assert.throws(() => none.set([]), /Expected what to brush as an object, or null/)
+  assert.throws(() => none.set({ x: [1, 2] }), /This chart has no brush on x/)
+  none.dispose()
+  assert.deepEqual(told, [])
+  // A request that asks for a brush is opened once its mount has waited for that code.
+  const asked = { x: {} }, open = () => requestBrushes(asked, {}, {}, () => undefined, () => {})
+  assert.throws(open, /Await loadBrushes/)
+  await loadBrushes({})
+  assert.throws(open, /Await loadBrushes/)
+  await loadBrushes(asked)
+  assert.throws(open, /This chart has no numeric axis to brush/)
+})
+
+test("a request's title, axes and legend are read the same on every mount", async () => {
+  const { numericExtent, readAxes, readLegend, readTitle } = await import("../dist/core/furniture-request.js")
+  // A title is text, or text that names the chart without being drawn.
+  assert.deepEqual(readTitle(undefined, "Chart"), { text: "Chart", draw: true })
+  assert.deepEqual(readTitle("Orders"), { text: "Orders", draw: true })
+  assert.deepEqual(readTitle({ text: "Orders", draw: false }), { text: "Orders", draw: false })
+  assert.deepEqual(readTitle({ draw: false }, "Chart"), { text: "Chart", draw: false })
+  assert.throws(() => readTitle({ text: 3 }), /title.text to be text/)
+  assert.throws(() => readTitle({ label: "Orders" }), /Unknown title option label/)
+  assert.throws(() => readTitle(null), /title to be text or \{ text, draw \}/)
+
+  // A legend is drawn or not, and an object says what a reader can do with it.
+  assert.deepEqual(readLegend(undefined), { shown: undefined })
+  assert.deepEqual(readLegend(false), { shown: false })
+  assert.deepEqual(readLegend({}), { shown: true, interaction: undefined })
+  assert.deepEqual(readLegend({ interaction: "filter" }), { shown: true, interaction: "filter" })
+  assert.deepEqual(readLegend({ interaction: "filter", draw: false }), { shown: false, interaction: "filter" })
+  assert.throws(() => readLegend({ interaction: "isolate" }), /legend.interaction as highlight or filter/)
+  assert.throws(() => readLegend({ draw: "no" }), /legend.draw to be a boolean/)
+  assert.throws(() => readLegend({ position: "top" }), /Unknown legend option position/)
+  assert.throws(() => readLegend("filter"), /legend to be a boolean or \{ interaction, draw \}/)
+
+  // Every axis is drawn unless the request says not, and each says what it asks for in one object.
+  const all = { x: true, y: true, y2: true, labels: {}, ticks: {}, extents: {}, brushes: {} }
+  assert.deepEqual(readAxes(undefined), all)
+  assert.deepEqual(readAxes(true), all)
+  assert.deepEqual(readAxes(false), { ...all, x: false, y: false, y2: false })
+  assert.deepEqual(readAxes({ x: false }), { ...all, x: false })
+  assert.deepEqual(readAxes({
+    x: { label: "Week", ticks: 5, extent: [0, 12], brush: true },
+    y: { label: "Units", draw: false, brush: { step: 2, largeStep: 10, snap: true, minSpan: 4, extent: [2, 8] } },
+    y2: { label: "Rate", ticks: [0, 0.5, 1] }
+  }), {
+    // The right-hand axis is never drawn without the left one.
+    x: true, y: false, y2: false,
+    labels: { x: "Week", y: "Units", y2: "Rate" },
+    ticks: { x: 5, y2: [0, 0.5, 1] },
+    extents: { x: [0, 12] },
+    brushes: { x: {}, y: { step: 2, largeStep: 10, snap: true, minSpan: 4, extent: [2, 8] } }
+  })
+  assert.deepEqual(readAxes({ x: { brush: false } }).brushes, {})
+  assert.deepEqual(numericExtent([0, 12], "x"), [0, 12])
+  assert.equal(numericExtent(undefined, "x"), undefined)
+  for (const [axes, refusal] of [
+    [{ z: true }, /Unknown axes option z/],
+    [{ x: { title: "Week" } }, /Unknown axes.x option title/],
+    [{ x: "Week" }, /axes.x to be a boolean or \{ label, ticks, extent, brush, draw \}/],
+    [{ x: { label: 3 } }, /axes.x.label to be a string/],
+    [{ x: { draw: 1 } }, /axes.x.draw to be a boolean/],
+    [{ x: { ticks: 0 } }, /axes.x.ticks to be a count from 1 or a list of numbers/],
+    [{ x: { ticks: [] } }, /axes.x.ticks to list finite numbers/],
+    [{ x: { ticks: 257 } }, /axes.x.ticks to ask for at most 256/],
+    [{ x: { extent: 12 } }, /axes.x.extent to be a list/],
+    [{ y: { brush: "x" } }, /axes.y.brush to be a boolean or \{ step, largeStep, snap, minSpan, extent \}/],
+    [{ y: { brush: { label: "Units" } } }, /Unknown axes.y.brush option label/],
+    [{ y: { brush: { step: 0 } } }, /axes.y.brush.step above zero/],
+    [{ y: { brush: { minSpan: -1 } } }, /axes.y.brush.minSpan of zero or more/],
+    [{ y: { brush: { snap: "bins" } } }, /axes.y.brush.snap to be a boolean/],
+    [{ y: { brush: { extent: [8, 2] } } }, /axes.y.brush.extent as two numbers, the smaller first/],
+    ["xy", /axes to be a boolean or \{ x, y, y2 \}/]
+  ]) assert.throws(() => readAxes(axes), refusal)
+  assert.throws(() => numericExtent(["a", "b"], "x"), /axes.x.extent to be two finite numbers/)
+})
+
+test("charts of one module take places in one instance, and a stop reaches only those that kept state in it", async () => {
+  const module = await WebAssembly.compile(trappingEngine({ traps: ["engine_break"], constants: { engine_close: 0 } }))
+  const at = seat => seat.enter((instance, handle) => [instance, handle])
+  const restored = []
+  const kept = seatEngine(module, "test", { lane: "engine_close" })
+  const beside = seatEngine(module, "test", { lane: "engine_close" })
+  const renewing = seatEngine(module, "test", { lane: "engine_close", restore: (_, handle) => restored.push(handle) })
+  const plain = seatEngine(module, "test")
+  const [instance] = at(kept)
+  assert.deepEqual([kept, beside, renewing, plain].map(seat => at(seat)[1]), [0, 1, 2, 0])
+  assert.ok([beside, renewing, plain].every(seat => at(seat)[0] === instance))
+  // A place given back is the next one taken, and a chart that left says so.
+  beside.leave()
+  beside.leave()
+  assert.throws(() => beside.enter(() => 0), { name: "InvalidStateError", message: "The test was disposed" })
+  const next = seatEngine(module, "test", { lane: "engine_close" })
+  assert.equal(at(next)[1], 1)
+  // A refusal is not a stop: the engine and every place in it are as they were.
+  assert.throws(() => kept.enter(() => { throw new HostError({ error: "refused" }) }), { code: "refused" })
+  assert.equal(at(kept)[0], instance)
+  assert.equal(engineFault(new Error("not a trap"), "test"), undefined)
+
+  let fault
+  assert.throws(() => kept.enter(current => current.exports.engine_break()), error => {
+    fault = error
+    return error instanceof HostError && error.code === "engineFault" && error.message.startsWith("The test engine stopped and cannot continue: ")
+  })
+  assert.throws(() => kept.enter(() => 0), error => error === fault)
+  // The chart beside it kept state in the instance that stopped.
+  assert.throws(() => next.enter(() => 0), { code: "engineFault", message: /another chart stopped the engine they shared/ })
+  // A chart that can put its state back does so once, in a fresh instance. One that keeps nothing joins it there.
+  const [fresh, handle] = at(renewing)
+  assert.notEqual(fresh, instance)
+  assert.deepEqual([handle, restored], [0, [0]])
+  assert.deepEqual(at(renewing), [fresh, 0])
+  assert.deepEqual(restored, [0])
+  assert.deepEqual(at(plain), [fresh, 0])
+  // A chart mounted afterwards is seated beside them, and letting go is safe in every state.
+  assert.deepEqual(at(seatEngine(module, "test", { lane: "engine_close" })), [fresh, 1])
+  for (const seat of [kept, next, renewing, plain]) seat.leave()
+
+  // A module that keeps a single chart cannot seat one that keeps state. It can still serve one that keeps none.
+  const single = await WebAssembly.compile(trappingEngine({ constants: { engine_open: 0 } }))
+  assert.throws(() => seatEngine(single, "test", { lane: "engine_close" }), { code: "incompatibleWasm" })
+  assert.equal(seatEngine(single, "test").enter(current => current.exports.engine_open()), 0)
+})
+
+test("linked groups share one record index instance, and a group whose index went with it is indexed again", async () => {
+  const module = await WebAssembly.compile(trappingPort("static", { traps: ["stop"], constants: { static_abi_version: 2,
+    static_index_members: 0, static_trace_members: 0, static_plan_filter: 0, static_interaction: 0, static_index_close: 0 } }))
+  // Watch the instances made and the indexes built in them, and stop one on request.
+  const { Instance } = WebAssembly
+  const instances = []
+  let stopping = false
+  WebAssembly.Instance = class {
+    constructor(compiled) {
+      const actual = new Instance(compiled).exports
+      const calls = []
+      instances.push(calls)
+      this.exports = { ...actual,
+        static_index_members(handle) { calls.push("index " + handle); return stopping ? actual.stop() : actual.static_index_members(handle) },
+        static_index_close(handle) { calls.push("close " + handle); return actual.static_index_close(handle) } }
+    }
+  }
+  try {
+    const frame = revision => ({ generation: 0, sourceRevision: revision, marks: [{ id: "mark", members: ["a", "b"] }] })
+    const first = recordIndex("orders", module), second = recordIndex("returns", module)
+    first.publish(frame(0))
+    second.publish(frame(0))
+    assert.deepEqual(instances, [["index 0", "index 1"]])
+    // Another group's call stops the instance they share.
+    stopping = true
+    assert.throws(() => second.publish(frame(1)), { code: "engineFault" })
+    stopping = false
+    assert.throws(() => second.publish(frame(2)), { code: "engineFault" })
+    // The first group's rows are indexed again in a fresh instance before its next question.
+    first.publish(frame(1))
+    assert.deepEqual(instances, [["index 0", "index 1", "index 1"], ["index 0", "index 0"]])
+    // A group made afterwards sits beside it, and disposing a group gives its place to the next.
+    const third = recordIndex("refunds", module)
+    third.publish(frame(0))
+    third.dispose()
+    third.dispose()
+    assert.throws(() => third.publish(frame(1)), { name: "InvalidStateError" })
+    recordIndex("exchanges", module).publish(frame(0))
+    assert.deepEqual(instances[1], ["index 0", "index 0", "index 1", "close 1", "index 1"])
+    second.dispose()
+    first.dispose()
+    assert.equal(instances.length, 2)
+  } finally {
+    WebAssembly.Instance = Instance
+  }
+
+  // A module that keeps a single index, or lacks one of the four index operations, is refused.
+  const single = await WebAssembly.compile(trappingPort("static", { constants: { static_abi_version: 2,
+    static_index_members: 0, static_trace_members: 0, static_plan_filter: 0, static_interaction: 0 } }))
+  assert.throws(() => recordIndex("orders", single), { code: "incompatibleWasm" })
+  const partial = await WebAssembly.compile(trappingPort("static", { constants: { static_abi_version: 2,
+    static_index_members: 0, static_index_close: 0 } }))
+  assert.throws(() => recordIndex("orders", partial), { code: "incompatibleWasm" })
 })

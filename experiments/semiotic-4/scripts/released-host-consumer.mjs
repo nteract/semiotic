@@ -24,9 +24,11 @@ for (const corrected of [false, true]) {
   const bars = [{ id: "North", category: "North", value: corrected ? 155 : 150 },
     { id: "South", category: "South", value: corrected ? 147 : 154 }]
   for (const [chart, rows] of [["line", line], ["bar", bars]]) {
-    // Recorded version 3 wire subset. These inputs have no legend, no
-    // reordering and one value per category. Keep the original wire intact.
-    const original = { version: 3, chart, rows, plot: { width: 320, height: 180 } }
+    // The version 3 wire the released hosts read, kept as it was recorded,
+    // and the same members as the current host reads them. These inputs have
+    // no legend, no reordering and one value per category.
+    const recorded = { version: 3, chart, rows, plot: { width: 320, height: 180 } }
+    const original = { ...recorded, version: 4 }
     const request = fromV3Chart(chart === "line" ? "LineChart" : "BarChart", { data: rows }, { plot: original.plot })
     const check = frame => {
       assert.deepEqual(frame.scene.rows, rows)
@@ -35,24 +37,22 @@ for (const corrected of [false, true]) {
       return frame.scene.rows
     }
     if (old) {
-      // A plain vertical bar with an explicit plot still works. The old
-      // engines refuse sort, even on already ordered line data.
-      if (chart === "bar") check(old(request))
-      const ordered = chart === "line" ? request : fromV3Chart("BarChart", { data: rows, sort: "desc" }, { plot: original.plot })
-      assert.throws(() => old(ordered), { message: "invalidInput" })
-      assert.throws(() => old({ ...original, units: { [chart === "bar" ? "value" : "y"]: { currency: "USD" } } }),
+      // The released engines read version 3 alone, so they refuse what the
+      // converter writes today and members they never had.
+      assert.throws(() => old(request))
+      assert.throws(() => old({ ...recorded, units: { [chart === "bar" ? "value" : "y"]: { currency: "USD" } } }),
         { message: "invalidInput" })
     }
     if (chart === "line") {
       const stepped = { ...original, curve: "stepAfter" }
-      if (old) assert.throws(() => old(stepped), { message: "invalidInput" })
+      if (old) assert.throws(() => old({ ...recorded, curve: "stepAfter" }), { message: "invalidInput" })
       if (modern) {
         const frame = modern(stepped)
         check(frame)
         assert.equal(frame.scene.curve, stepped.curve)
       }
     }
-    const baseline = old && check(old(original))
+    const baseline = old && check(old(recorded))
     if (modern) {
       check(modern(original))
       readings.push(check(modern(request)))

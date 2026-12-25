@@ -30,8 +30,8 @@ async function mount(host, animation) {
     yField: "value", valueField: "value", aggregation: get("measure").value}, options)
   if (kind === "waterfall") return mountWaterfall(host, {...base, x: get("positions").value, initialValue: 12}, options)
   if (kind === "scatterplot") return mountScatterplot(host, {...base, data: history.map(row => ({...xy(row), category: row.category})),
-    labels: {xLabel:"Minute", yLabel:"Reading"}, points:{radius:5,colors:{North:"#216c75",South:"#aa521e"}}}, options)
-  const line = mountLine(host, {...base, data:history.map(xy), labels:{xLabel:"Minute", yLabel:"Reading"}}, options)
+    axes: {x:{label:"Minute"}, y:{label:"Reading"}}, points:{radius:5,colors:{North:"#216c75",South:"#aa521e"}}}, options)
+  const line = mountLine(host, {...base, data:history.map(xy), axes:{x:{label:"Minute"}, y:{label:"Reading"}}}, options)
   try { await line.ready; return line } catch (error) { line.dispose(); throw error }
 }
 async function update(reset) {

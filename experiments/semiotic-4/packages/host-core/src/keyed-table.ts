@@ -63,6 +63,8 @@ export interface HighlightSurface {
     marks: readonly { id: string | number; members: readonly (string | number)[] }[]
   }
   subscribeGeometry?(listener: () => void): () => void
+  /** The parts of the plot a reader has brushed, in the pixels the marks are measured in. Linked charts read the marks inside them. */
+  brushRegions?(): readonly import("./brush.js").BrushRegion[]
   paths?(id: string | number): readonly Path2D[] | undefined
 }
 

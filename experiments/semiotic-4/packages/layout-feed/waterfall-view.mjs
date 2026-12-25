@@ -1,23 +1,25 @@
-import { plainJson } from "./dist/theme.js"
+import { plainJson } from "@semiotic-experiment/host-core/core/theme.js"
 import { createTimeChart } from "./time.mjs"
+import { loadBrushes, readTitle } from "./chart-frame.mjs"
 import { rectFurniture, rectMembers, rectObservations, rectSetting, sparklineBox } from "./rect-members.mjs"
-import { createRectView, loadRectPresentation } from "./rect-view.mjs"
+import { createRectView, loadRectAnimation, loadRectPresentation } from "./rect-view.mjs"
 
 const given = fields => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
 
 /** Cumulative changes in step order or at explicitly timed positions. */
 export async function mountWaterfall(container, request = {}, options = {}) {
-  const { data, x = "step", plot: stated, title,
+  const { data, x = "step", plot: stated, title: named,
     description, animation, capacity = 50000, initialValue, positiveColor, negativeColor, gap,
-    connectors = false, idField, xField, valueField, theme, styleRules, intent, axes, legend, labels, mode, inline, ...unknown } = request
+    connectors = false, idField, xField, valueField, theme, styleRules, intent, axes, legend, mode, inline, ...unknown } = request
   if (idField !== undefined && (typeof idField !== "string" || !idField.trim())) throw TypeError("Expected a nonempty idField")
   if (typeof connectors !== "boolean") throw TypeError("Expected a boolean connectors option")
+  const title = readTitle(named).text
   if (Object.keys(unknown).length) throw TypeError("Unknown waterfall option " + Object.keys(unknown)[0])
   if (x !== "step" && x !== "time") throw TypeError("Waterfall x must be step or time")
   if (data !== undefined && !Array.isArray(data)) throw TypeError("Expected a data array")
   const setting = rectSetting({ mode, inline, axes, legend }, options)
   const plot = stated ?? (setting.sparkline ? { ...sparklineBox } : { width: 540, height: 240 })
-  const furniture = rectFurniture({ axes: setting.axes, legend: setting.legend, labels })
+  const { furniture, asked } = rectFurniture({ axes: setting.axes, legend: setting.legend })
   const observations = rectObservations(options)
   function normalize(row, position) {
     if (!row || typeof row !== "object" || Array.isArray(row)) throw TypeError("Expected a waterfall row")
@@ -93,6 +95,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
   }
   try {
     if (![plot.width, plot.height].every(n => Number.isFinite(n) && n > 0)) throw new RangeError("Expected a positive plot width and height")
+    await Promise.all([loadBrushes(asked.brushes), loadRectAnimation({ animation, ...options }.animation)])
     presentation = await loadRectPresentation(options.viewSource)
     const initial = owner.snapshot()
     presentation.open(given({ chart: "waterfall", plot, title, description, x, positiveColor, negativeColor, theme, styleRules, intent }),
@@ -130,7 +133,22 @@ export async function mountWaterfall(container, request = {}, options = {}) {
       const report = presentation.restyle(plainJson({ theme: look, styleRules: rules }))
       paint(presentation.present(), { sourceChanged: false }, shown)
       return report.diagnostics
-    }, setting)
+    }, setting, {
+      look: { theme, styleRules }, asked, format: options.format,
+      // The running total up the chart, and the times across it when the steps are times.
+      ground: () => view.brushSurface(() => {
+        const { xDomain, yDomain } = shown, { width, height } = view.viewport.plot
+        return { x: x === "time" && xDomain ? { domain: xDomain, range: [0, width] } : undefined,
+          y: yDomain ? { domain: yDomain, range: [height, 0] } : undefined }
+      }, x === "time" ? ["x", "y"] : ["y"]),
+      settings: {
+        connectors(value) {
+          if (disposed) throw Error("Chart is disposed")
+          if (typeof value !== "boolean") throw TypeError("Expected a boolean connectors option")
+          if (value !== enabled) { enabled = value; drawConnectors(); view.redrawDecoration() }
+        }
+      }
+    })
     paint(first, { initial: true, sourceChanged: false }, initial)
     await view.animation?.ready
     return members.handle({
@@ -183,11 +201,6 @@ export async function mountWaterfall(container, request = {}, options = {}) {
         })
         resetting = settled.catch(() => {})
         return settled
-      },
-      setConnectors(value) {
-        if (disposed) throw Error("Chart is disposed")
-        if (typeof value !== "boolean") throw TypeError("Expected a boolean connectors option")
-        if (value !== enabled) { enabled = value; drawConnectors(); view.redrawDecoration() }
       },
       snapshot,
       dispose() { disposed = true; view.dispose(); presentation.dispose(); owner.dispose(); observations.dispose() }

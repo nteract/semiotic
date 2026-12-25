@@ -3,8 +3,8 @@ import { resolve } from "node:path"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const request = {
-  version: 2, capacity: 6, idType: "string", plot: { width: 240, height: 180 },
-  labels: { title: "Flow", xLabel: "Day", yLabel: "Depth", seriesLabel: "Sites" },
+  version: 3, capacity: 6, idType: "string", plot: { width: 240, height: 180 },
+  title: "Flow", axes: { x: { label: "Day" }, y: { label: "Depth" } }, seriesLabel: "Sites",
   commands: [{ op: "appendBatch", expectedRevision: 0, rows: [
     { id: "west", x: 0, y: 0 }, { id: "east", x: 10, y: 10 }, { id: "first", x: 5, y: 5 },
     { id: "last", x: 5, y: 5 }, { id: "missing", x: null, y: 8 }

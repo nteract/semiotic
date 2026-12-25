@@ -95,14 +95,20 @@ export function serializeProfile(profile) {
 }
 
 export function staticProfile(input) {
-  record(input, "", ["version", "chart", "plot", "labels", "rows"])
-  if (input.version !== 3) fail("UNSUPPORTED_VERSION", "/version", "Expected static wire version 3")
+  record(input, "", ["version", "chart", "plot", "title", "axes", "seriesLabel", "rows"])
+  if (input.version !== 4) fail("UNSUPPORTED_VERSION", "/version", "Expected static wire version 4")
   const roles = chartRoles(input.chart)
-  const output = { version: 3, chart: input.chart, plot: plotSize(input.plot) }
-  if (Object.hasOwn(input, "labels")) {
-    record(input.labels, "/labels", ["title", "xLabel", "yLabel", "seriesLabel"])
-    output.labels = Object.fromEntries(Object.entries(input.labels).map(([k, v]) => [k, validText(v, "/labels/" + k)]))
+  const output = { version: 4, chart: input.chart, plot: plotSize(input.plot) }
+  if (Object.hasOwn(input, "title")) output.title = validText(input.title, "/title")
+  if (Object.hasOwn(input, "axes")) {
+    record(input.axes, "/axes", ["x", "y"])
+    output.axes = Object.fromEntries(Object.entries(input.axes).map(([axis, value]) => {
+      const path = "/axes/" + axis
+      record(value, path, ["label"])
+      return [axis, { label: validText(value.label, path + "/label") }]
+    }))
   }
+  if (Object.hasOwn(input, "seriesLabel")) output.seriesLabel = validText(input.seriesLabel, "/seriesLabel")
   const ids = new Set()
   const categories = new Set()
   output.rows = sequence(input.rows, "/rows").map((row, i) => {
@@ -136,7 +142,7 @@ export function parseWire(text) {
   catch { fail("INVALID_JSON", "", "Malformed JSON") }
   // JSON.parse resolves duplicate names before a reviver sees them. The Rust wire rejects duplicates.
   const objects = []
-  const versionToken = /\s*3\s*[,}]/y
+  const versionToken = /\s*4\s*[,}]/y
   let validVersionToken = true
   for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"\s*:?|[{}]/gu)) {
     const item = token[0]
@@ -152,7 +158,7 @@ export function parseWire(text) {
       }
     }
   }
-  if (!validVersionToken) fail("UNSUPPORTED_VERSION", "/version", "Expected static wire integer token 3")
+  if (!validVersionToken) fail("UNSUPPORTED_VERSION", "/version", "Expected static wire integer token 4")
   return result
 }
 

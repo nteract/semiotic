@@ -1,4 +1,4 @@
-import { readingPage, selectedNetworkScene } from "./readings.mjs"
+import { linkLabel, readingPage, selectedNetworkScene } from "./readings.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk } from "./chart-frame.mjs"
 import { openNetwork } from "./network-mount.mjs"
@@ -24,12 +24,22 @@ function groupsOf(report, Path, fit) {
   return groups
 }
 
+/** The middle of a ribbon, halfway along the curves that bound it. */
+function waist(path, fit) {
+  const curves = [...path.matchAll(/([-\d.]+),([-\d.]+)\s*Q([-\d.]+),([-\d.]+)\s+([-\d.]+),([-\d.]+)/g)].map(curve => curve.slice(1).map(Number))
+  if (!curves.length) return
+  const along = at => curves.reduce((sum, curve) => sum + curve[at] / 4 + curve[at + 2] / 2 + curve[at + 4] / 4, 0) / curves.length
+  return { left: fit.x(along(0)), top: fit.y(along(1)), width: 0, height: 0 }
+}
+
 function ribbonsOf(report, Path, fit) {
   const edges = selectedNetworkScene(report)?.edges
   if (!Array.isArray(edges)) return []
   return edges.filter(edge => edge.shape === "ribbon" && typeof edge.path === "string")
     .map(edge => ({ id: edge.id, source: edge.source, target: edge.target, value: edge.value,
-      direction: edge.direction, path: fit.path(Path, edge.path) }))
+      direction: edge.direction, path: fit.path(Path, edge.path), box: waist(edge.path, fit),
+      // One ribbon carries every link between two groups, in both directions.
+      records: new Set((edge.records ?? [edge]).map(record => record.id)) }))
 }
 
 function commits(input) {
@@ -98,6 +108,22 @@ export async function mountChord(container, request = {}, options = {}) {
     for (const band of ribbons) if (band.source === id || band.target === id) ribbon(context, band, look, places)
     arc(context, index, look, kind)
   }
+  const links = {
+    read(link) {
+      const box = ribbons.find(band => band.records.has(link.id))?.box
+      const name = id => groups.find(group => group.id === id)?.label ?? id
+      return box && { text: linkLabel(link, name) + " · " + link.value, box }
+    },
+    paint(context, link, look, cursor) {
+      const band = ribbons.find(band => band.records.has(link.id))
+      if (!band) return
+      ribbon(context, band, look, new Map(groups.map((group, index) => [group.id, index])))
+      context.strokeStyle = look.ink("cursor", cursorStroke)
+      context.lineWidth = look.sizes.cursor
+      context.stroke(band.path)
+      if (groups[cursor]) arc(context, cursor, look, "cursor")
+    }
+  }
   function present(report) {
     groups = groupsOf(report, container.ownerDocument.defaultView.Path2D, fit)
     ribbons = ribbonsOf(report, container.ownerDocument.defaultView.Path2D, fit)
@@ -109,13 +135,11 @@ export async function mountChord(container, request = {}, options = {}) {
   }
   try {
     view = networkCanvasView(container, { name: "chord", title, description, width, height, semantics, draw, emphasize,
-      contains, frame: network.frame })
-    const handle = network.handle(view, present, commits, {
+      contains, frame: network.frame, relations: id => network.place.relationships?.(id), links })
+    return network.handle(view, present, commits, {
       semanticScene: semantics, contributorFrame: () => network.transferFrame(groups),
       relations(id) { return network.owner.relations(id) }
     })
-    present(network.owner.snapshot())
-    return handle
   } catch (error) {
     view?.dispose()
     network.dispose()

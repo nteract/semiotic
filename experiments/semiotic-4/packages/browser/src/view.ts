@@ -1,30 +1,35 @@
-import { createTooltip } from "./core/tooltip.js"
+import { createTooltip } from "@semiotic-experiment/host-core/core/tooltip.js"
 import type { MarkStamp } from "./input.js"
-import type { HighlightSurface, LinkRow } from "./core/keyed-table.js"
-import { cursorIndex, navigationIntent, pointerMoved } from "./core/keyboard.js"
-import { statusRegion } from "./core/status.js"
-import { chartObservations, type ChartState, type ObservedMark } from "./core/observations.js"
-import { attachAnimation, type AnimationFrame, type AnimationSource, type AnimationSpec } from "./animation.js"
-import { animationStatus } from "./svg-marks.js"
+import type { HighlightSurface, LinkRow } from "@semiotic-experiment/host-core/core/keyed-table.js"
+import { cursorIndex, navigationIntent, pointerMoved } from "@semiotic-experiment/host-core/core/keyboard.js"
+import { statusRegion } from "@semiotic-experiment/host-core/core/status.js"
+import { brushOverlay } from "@semiotic-experiment/host-core/core/brush-surface.js"
+import * as brushEngine from "@semiotic-experiment/host-core/core/brush.js"
+import { requestBrushes, withBrushes, type ReadAxes } from "@semiotic-experiment/host-core/core/furniture-request.js"
+import { chartObservations, type ChartState, type ObservedMark } from "@semiotic-experiment/host-core/core/observations.js"
+import { attachAnimation, type AnimationFrame, type AnimationSource, type AnimationSpec } from "@semiotic-experiment/host-core/animation.js"
+import { animationStatus } from "@semiotic-experiment/host-core/svg-marks.js"
 import type { Plot, ScatterCommand, ScatterDelta, ScatterFit, ScatterFrame, ScatterHit, ScatterProject, ScatterScene, SourceId } from "./types.js"
-import { scatterTable, indexScene } from "./core/scatter-table.js"
+import { scatterTable, indexScene } from "@semiotic-experiment/host-core/core/scatter-table.js"
 import { sceneFromDelta } from "./delta.js"
 import { validFullFrame, validRevision } from "./frame-policy.js"
 import { scatterSurface } from "./surface.js"
 import type { ScatterRenderer, ScatterSurface } from "./surface.js"
-import { keyboardTarget, type AnswerCallout, type PlacedAnnotation, type PlacedAnnotationScene, type SemanticScene } from "./core/semantic.js"
+import { keyboardTarget, type AnswerCallout, type PlacedAnnotation, type PlacedAnnotationScene, type SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 
 /** What a host is told about a point before it words the tooltip itself. */
 export interface ScatterReading { id: string; cells: string[]; columns: string[]; text: string }
-export type { ChartState, ObservedMark } from "./core/observations.js"
+export type { ChartState, ObservedMark } from "@semiotic-experiment/host-core/core/observations.js"
 
 const unseen = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0"
 
 export interface ScatterMountOptions {
   /** `false` shows no tooltip. A function words it; what it returns is shown as text. */
   tooltip?: false | ((reading: ScatterReading) => string)
-  /** Called with `state()` after the hovered, focused or selected point, or the data, changed. */
+  /** Called with `state()` after the hovered, focused or selected point, what is brushed, or the data, changed. */
   onChange?: (state: ChartState) => void
+  /** Words for the ends of a brush on each axis, as its sliders read them out. */
+  format?: { x?(value: number): string, y?(value: number): string }
   renderer?: ScatterRenderer
   autoResize?: boolean
   animation?: AnimationSpec
@@ -45,6 +50,9 @@ interface ViewOptions extends ScatterMountOptions {
   reading?: boolean
   /** What the request or its mode left out. */
   leftOut?: ScatterFit["leftOut"]
+  /** The brushes the request's axes asked for, and the labels that name them. */
+  brushes?: ReadAxes["brushes"]
+  labels?: ReadAxes["labels"]
 }
 
 /** DOM and hit testing are scoped to the last atomically published frame. */
@@ -129,6 +137,12 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
   const motionStatus = doc.createElement("div")
   motionStatus.dataset.animationStatus = ""
   motionStatus.setAttribute("role", "status")
+  // A brush lies over the plot, above the drawing and under the tooltip.
+  const brush = brushOverlay(plot, node => surface!.element.after(node), () => {
+    if (!displayed) return undefined
+    const { xDomain, yDomain, presentation: { viewport, plotRect, theme } } = displayed.scene
+    return { viewport, plot: plotRect, x: xDomain, y: yDomain, accent: theme?.selection.color ?? "#121d28" }
+  }, () => observations.geometryChanged())
   let painter: ReturnType<ScatterSurface["motion"]> | undefined
   let shownId: number | null = null
   let resetMotion = false
@@ -220,6 +234,11 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
 
   function active() {
     return !disposed && displayed !== undefined && (presentedRevision === committedRevision || animation?.paused === true) && presentationError === null
+  }
+
+  /** The picture can be read while a newer one is on its way. Only `active` may change the data or the selection. */
+  function legible() {
+    return !disposed && displayed !== undefined && presentationError === null
   }
 
   function hideTooltip() {
@@ -427,6 +446,16 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     }
     commit(frame.scene.sourceRevision)
     present(frame)
+    openBrushes()
+  }
+  // The brushes the request's axes asked for, laid over the plot once it is drawn.
+  // A scatterplot mounts in one step, so it carries the code that draws a brush with it.
+  let brushes: ReturnType<typeof requestBrushes> | undefined
+  function openBrushes() {
+    if (brushes || disposed || !surface) return
+    withBrushes(brushEngine)
+    brushes = requestBrushes(options.brushes ?? {}, options.labels ?? {}, options.format ?? {}, () => brush.surface(["x", "y"]),
+      (brushed, brushing) => { observations.update({ brushed, brushing }) })
   }
 
   function present({ scene, svg }: ScatterFrame, stamp = presentedMarks) {
@@ -486,6 +515,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
 
   function finishPresentation(reading: number | null) {
     focusAfterSelection = null
+    brush.placed()
     if (reading !== null) showTooltip(reading)
     announce()
     scheduleResize()
@@ -542,7 +572,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     // A replaced surface can report its parent as the pointerover target.
     const target = event.type === "pointerover" && event.target === plot
       ? elementAtPointer(event.clientX, event.clientY) : event.target
-    const id = active() && surface ? surface.hit(target, event.clientX, event.clientY) : null
+    const id = legible() && surface ? surface.hit(target, event.clientX, event.clientY) : null
     if (id !== null) showTooltip(id)
     else hideTooltip()
   }
@@ -608,6 +638,7 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
         },
         highlightRows: (next, token) => table.highlightRows(next, token, id => displayed?.sources.get(id)),
         markRevision: () => presentedMarks.revision,
+        brushRegions: () => brush.inUnits(brushes?.regions() ?? []),
         readMarks() {
           if (!displayed) throw Error("Wait for the scatterplot to be presented")
           const { scene, sources } = displayed
@@ -635,6 +666,16 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
     },
     /** Hear every later change of `state()`. Returns the function that stops it. */
     subscribe(listener: (state: ChartState) => void) { return observations.subscribe(listener) },
+    /**
+     * Set what is brushed, or clear the brush with null. Each key is an axis
+     * whose request asked for a brush; the two axes of a rectangle are given
+     * together. Throws until the chart is ready, and on a chart with no brush.
+     */
+    brush(next: Readonly<Record<string, readonly [number, number]>> | null) {
+      if (disposed) throw Error("Chart is disposed")
+      if (!brushes) throw Error("Wait for the chart to be ready before brushing it")
+      brushes.set(next as Parameters<typeof brushes.set>[0])
+    },
     /**
      * Select the point with this source ID, or clear the selection with null.
      * The engine owns the selection, so `state().selected` follows once the
@@ -705,6 +746,8 @@ export function createScatterView(container: HTMLElement, options: ViewOptions,
       clearOutlines()
       annotations?.dispose()
       listeners.abort()
+      brushes?.dispose()
+      brush.dispose()
       observer?.disconnect()
       if (resizeFrame !== undefined) win!.cancelAnimationFrame(resizeFrame)
       resolution?.removeEventListener("change", onResolution)

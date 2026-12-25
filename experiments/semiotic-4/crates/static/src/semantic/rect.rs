@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 pub use crate::scene::rect::Refusal;
 
 /// The version of the packets and operations below.
-pub const ABI: u32 = 1;
+pub const ABI: u32 = 2;
 /// A count owner's snapshot lists every cell of its grid.
 pub const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
 
@@ -163,7 +163,8 @@ impl RectView {
     /// Open on `{ "view": <presentation request>, "snapshot": <owner snapshot>,
     /// "legend"?: false, "axes"?: { "x"?, "y"? }, "labels"?: { "xLabel"?, "yLabel"? } }`.
     /// A histogram with categories lists them in a row above its plot unless
-    /// `legend` is false. An axis set to false is not drawn and takes no
+    /// `legend` is false. A heatmap lists its color scale there when `legend`
+    /// is true. An axis set to false is not drawn and takes no
     /// margin, and a label is the title of the axis it names.
     #[inline]
     pub fn open(input: &[u8]) -> Result<Self, Refusal> {
@@ -215,7 +216,8 @@ impl RectView {
             columns: scene.columns(),
             look,
             around,
-            keyed: layout.is_some() && legend != Some(false),
+            keyed: (layout.is_some() && legend != Some(false))
+                || (legend == Some(true) && matches!(&scene, Scene::Count(scene) if scene.heat())),
             legend: Vec::new(),
             scene,
             chrome: None,
@@ -339,6 +341,11 @@ impl RectView {
     fn keys(&self) -> Vec<(String, String)> {
         if !self.keyed {
             return Vec::new();
+        }
+        if let Scene::Count(scene) = &self.scene {
+            if scene.heat() {
+                return scene.value_key(&self.look);
+            }
         }
         let mut found: Vec<(Option<&str>, Vec<(&str, usize)>)> = Vec::new();
         for mark in self.scene.marks() {

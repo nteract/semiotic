@@ -48,7 +48,8 @@ writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><ti
   "@semiotic-experiment/static-host": "/packages/static-host/dist/index.js",
   "@semiotic-experiment/scatter-host": "/packages/browser/dist/index.js",
   "@semiotic-experiment/scatter-host/framework": "/packages/browser/dist/framework.js",
-  "@semiotic-experiment/chart-feeds/framework": "/packages/layout-feed/framework.mjs"
+  "@semiotic-experiment/chart-feeds/framework": "/packages/layout-feed/framework.mjs",
+  "@semiotic-experiment/host-core/": "/packages/host-core/dist/"
 } })}</script>
 <button id="outside">Outside</button><div id="root"></div>
 <script type="module" src="/target/adapter-rerender/app.js"></script>`)
@@ -148,7 +149,7 @@ try {
   assert.equal(await page.locator("[data-record-view] svg").getAttribute("aria-label"), "New studio")
 
   // ---- StaticChart: an equal request in a new object changes nothing.
-  const line = { version: 3, chart: "line", plot: { width: 420, height: 200 }, labels: { title: "Hourly temperature", xLabel: "Hour", yLabel: "Degrees" },
+  const line = { version: 4, chart: "line", plot: { width: 420, height: 200 }, title: "Hourly temperature", axes: { x: { label: "Hour" }, y: { label: "Degrees" } },
     rows: [{ id: "start", x: 0, y: 1 }, { id: "mid", x: 2, y: 4 }, { id: "end", x: 3, y: 8 }] }
   const staticParts = { live: "[data-static-live]", plot: "[data-static-live] > div", svg: "[data-static-live] svg", table: "[data-static-live] table" }
   await show("static", { request: line })
@@ -181,7 +182,7 @@ try {
   await page.evaluate(() => { window.harness.log.length = 0 })
   await rerender(3)
   assert.deepEqual((await report({})).log, [], "an unchanged request is not retried")
-  await show("static", { request: { ...line, labels: { ...line.labels, title: "Retry" } }, source: "./missing-engine.wasm" })
+  await show("static", { request: { ...line, title: "Retry" }, source: "./missing-engine.wasm" })
   await page.waitForFunction(() => window.harness.log.filter(entry => entry[1] === "wasmLoadFailed").length === 1)
   assert.match((await report({})).log.find(entry => entry[0] === "error")[2], /HTTP 404/)
 
@@ -304,8 +305,8 @@ try {
     ["line", { request: { xField: "minute", yField: "load" }, data: readings }, '[data-semiotic-chart="line"]'],
     ["points", { request: { xField: "minute", yField: "load" }, data: readings }, '[data-semiotic-chart="scatterplot"]'],
     ["static", { request: line }, "[data-static-live]"],
-    ["scatter", { request: { version: 2, idType: "string", capacity: 100, plot: { width: 420, height: 200 },
-      labels: { title: "Trips", xLabel: "Distance", yLabel: "Time", seriesLabel: "Trips" } }, data: [{ id: "a", x: 1, y: 2 }, { id: "b", x: 2, y: 5 }] }, "[data-semiotic-scatter]"]
+    ["scatter", { request: { version: 3, idType: "string", capacity: 100, plot: { width: 420, height: 200 },
+      title: "Trips", axes: { x: { label: "Distance" }, y: { label: "Time" } }, seriesLabel: "Trips" }, data: [{ id: "a", x: 1, y: 2 }, { id: "b", x: 2, y: 5 }] }, "[data-semiotic-scatter]"]
   ]) {
     await page.evaluate(() => { window.harness.states.length = 0; window.harness.log.length = 0 })
     await show(kind, props, true)
@@ -333,8 +334,8 @@ try {
   }
 
   // ---- The scatterplot adapter with configuration in the request.
-  const scatter = { version: 2, idType: "string", capacity: 100, plot: { width: 420, height: 200 },
-    labels: { title: "Trips", xLabel: "Distance", yLabel: "Time", seriesLabel: "Trips" } }
+  const scatter = { version: 3, idType: "string", capacity: 100, plot: { width: 420, height: 200 },
+    title: "Trips", axes: { x: { label: "Distance" }, y: { label: "Time" } }, seriesLabel: "Trips" }
   const trips = [{ id: "a", x: 1, y: 2 }, { id: "b", x: 2, y: 5 }]
   await show("scatter", { request: scatter, data: trips })
   await page.locator("[data-semiotic-scatter] table").waitFor()

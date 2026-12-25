@@ -18,6 +18,115 @@ export async function checkLinkedRecovery(page, { nodes, edges, plot }) {
   }, snapshot, subsequent)
   await page.evaluate(restoreTypedIds)
   await page.evaluate(restoreDismissedMarks)
+  await checkLinkedBrushRecovery(page)
+}
+
+export async function checkLinkedBrushRecovery(page) {
+  await page.evaluate(restoreLinkedBrushes)
+}
+
+// A checkpoint carries what each view's brushes hold. A replacement of the
+// views restores them with the pin, and a refused one leaves them where they were.
+async function restoreLinkedBrushes() {
+  const { createLinkedDashboard, linkCharts, mountChart } = await import("@semiotic-experiment/static-host")
+  const { mountScatterplot } = await import("@semiotic-experiment/scatter-host")
+  const { mountHistogram } = await import("@semiotic-experiment/chart-feeds")
+  const host = document.body.appendChild(document.createElement("div"))
+  const check = (ok, message) => { if (!ok) throw Error(message) }
+  const same = (actual, expected, message) =>
+    check(JSON.stringify(actual) === JSON.stringify(expected), message + ": " + JSON.stringify(actual))
+  const refuses = async (run, pattern) => {
+    let message
+    try { await run() } catch (error) { message = error.message }
+    check(message !== undefined && pattern.test(message), "Expected a refusal like " + pattern + ", got " + message)
+  }
+  const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame) }
+  // A dashboard builds its views out of the page. A link joins the brushes of a line, bar or scatterplot once the page lays them out.
+  const joined = async (links, count) => {
+    for (let i = 0; i < 60 && Object.keys(links.state().brushed ?? {}).length !== count; i++) await new Promise(requestAnimationFrame)
+  }
+  const idle = { highlight: null, brushed: null, brushing: false, passing: null }
+  const rows = Array.from({ length: 12 }, (_, i) => ({ id: "r" + i, x: i, y: i * 5 % 12 }))
+  const plot = { width: 300, height: 160 }
+  const build = (data, brushes = true) => async (root, keep) => ({
+    trend: { chart: keep(mountChart(root, { version: 4, chart: "line", plot, rows: data,
+      ...(brushes && { axes: { x: { brush: true } } }) }, { animation: false })), members: "id" },
+    dots: { chart: keep(await mountScatterplot(root, { plot, idField: "id", data,
+      axes: { x: { brush: true }, y: { brush: true } }, animation: false })), members: "id" },
+    bins: { chart: keep(await mountHistogram(root, { plot, data, idField: "id", xField: "x",
+      x: { start: 0, step: 3, bins: 4 }, axes: { x: { brush: true } } }, { animation: false })) },
+  })
+  const veiled = () => Array.from(host.querySelectorAll("[data-link-veiled]"), node => Number(node.dataset.linkVeiled))
+  const held = { trend: { x: [2, 5] }, dots: { x: [3.5, 8.5], y: [5.5, 10.5] } }
+  const dashboard = createLinkedDashboard(host)
+  try {
+    const first = await dashboard.replace("brushes:1", build(rows))
+    const { views, links } = first
+    for (const [view, extent] of Object.entries(held)) views[view].chart.brush(extent)
+    links.pin({ view: "bins", id: "bin:1" })
+    await settle()
+    // The line holds r2 to r5 and the points hold r4 and r6.
+    same([links.state().brushed, links.state().passing, veiled()], [held, ["r4"], [11, 11, 4]], "Two brushes did not meet on one record")
+    same([links.state().highlight.kind, links.state().highlight.source, [...links.state().highlight.members].sort()],
+      ["pin", { view: "bins", id: "bin:1" }, ["r3", "r4", "r5"]], "A pin was lost under the brushes")
+    const saved = JSON.parse(JSON.stringify(links.checkpoint()))
+    same(saved, { version: 1, scope: "brushes:1", locks: [], brushed: held,
+      pin: { source: { view: "bins", id: "bin:1" }, members: ["r3", "r4", "r5"] } }, "A checkpoint lost a brush")
+    // Editing a returned checkpoint moves no brush.
+    const loose = links.checkpoint()
+    try { loose.brushed.trend.x[0] = 0 } catch { /* A frozen extent refuses the edit. */ }
+    same([links.checkpoint(), views.trend.chart.state().brushed], [saved, held.trend], "Mutable brush escaped through a checkpoint")
+
+    // A write across the views retires the wash until the views are read again.
+    const extra = { id: "r12", x: 4.5, y: 9 }
+    links.suspend()
+    same([links.state(), veiled()], [idle, []], "A suspended link kept its wash")
+    await refuses(() => links.checkpoint(), /refresh/)
+    await Promise.all(Object.values(views).map(({ chart }) => chart.push(extra)))
+    await links.refresh()
+    same([links.state().brushed, [...links.state().passing].sort(), veiled()], [held, ["r12", "r4"], [11, 11, 4]],
+      "A record that arrived inside both brushes did not pass")
+    same(links.checkpoint(), saved, "New records changed a saved brush or pin")
+
+    // Fresh mounts take the saved brushes, and the pin, before they are shown.
+    const all = [...rows, extra]
+    const next = await dashboard.replace("brushes:1", build(all), { resume: saved })
+    check(host.querySelectorAll("[data-chart-brush]").length === 3, "The replaced views were left mounted")
+    await refuses(() => views.trend.chart.brush(null), /disposed/)
+    same(Object.fromEntries(Object.entries(next.views).map(([view, { chart }]) => [view, chart.state().brushed])),
+      { ...held, bins: null }, "A fresh mount did not take its saved brush")
+    await joined(next.links, 2)
+    same([next.links.state().brushed, [...next.links.state().passing].sort(), veiled()], [held, ["r12", "r4"], [11, 11, 4]],
+      "A replacement lost the brushes' records")
+    same([next.links.state().highlight?.kind, next.links.state().highlight?.source], ["pin", saved.pin.source], "A replacement lost the pin")
+    same(next.links.checkpoint(), saved, "A restored checkpoint did not save as it was")
+
+    // A refused replacement leaves the mounts and their brushes live.
+    await refuses(() => dashboard.replace("brushes:1", build(all, false), { resume: saved }), /brush/)
+    await refuses(() => dashboard.replace("brushes:2", build(all), { resume: saved }), /scope/)
+    for (const brushed of [{ gone: { x: [0, 1] } }, { trend: { x: [1] } }, { trend: "all" }, { trend: { x: ["2", "5"] } }])
+      await refuses(() => linkCharts("brushes:1", next.views, { resume: { ...saved, brushed } }), /Invalid linked brush/)
+    await refuses(() => linkCharts("brushes:1", next.views, { resume: { ...saved, brushed: [] } }), /Invalid linked brushes/)
+    await settle()
+    same([next.links.checkpoint(), next.links.state().brushed, veiled()], [saved, held, [11, 11, 4]], "A refused replacement changed the brushes")
+
+    // The way brushes combine belongs to each link, so the same checkpoint restores under another.
+    const wide = await dashboard.replace("brushes:1", build(all), { resume: saved, brush: "union" })
+    await joined(wide.links, 2)
+    same([wide.links.state().brushed, [...wide.links.state().passing].sort(), veiled()],
+      [held, ["r12", "r2", "r3", "r4", "r5", "r6"], [7, 7, 3]], "A union did not restore")
+    // A reader clears one brush and the link follows with what is left.
+    wide.views.trend.chart.brush(null)
+    await settle()
+    same([wide.links.state().brushed, [...wide.links.state().passing].sort(), wide.links.checkpoint().brushed],
+      [{ dots: held.dots }, ["r12", "r4", "r6"], { dots: held.dots }], "A cleared brush stayed in the link")
+    wide.links.dispose()
+    same([wide.links.state(), veiled(), wide.views.dots.chart.state().brushed], [idle, [], held.dots], "A disposed link kept a wash or took a chart's brush")
+  } finally {
+    dashboard.dispose()
+    check(!host.querySelector("[data-link-highlights], [data-link-relation], [data-chart-brush]"), "Leaked a wash or a brush after disposal")
+    host.remove()
+  }
 }
 
 // Escape dismisses the reading. The next arrow should still move from the
@@ -30,7 +139,7 @@ async function restoreDismissedMarks() {
   const plot = { width: 300, height: 180 }
   const data = ["A", "B", "C"].map((id, i) => ({ id, category: id, value: i + 1 }))
   const show = renderer => dashboard.replace("keys", async (root, keep) => ({
-    bars: { chart: keep(mountChart(root, { chart: "bar", version: 3, plot, rows: data }, { renderer, animation: false })), members: "id" },
+    bars: { chart: keep(mountChart(root, { chart: "bar", version: 4, plot, rows: data }, { renderer, animation: false })), members: "id" },
     falls: { chart: keep(await mountWaterfall(root, { plot, idField: "id", data }, { renderer, animation: false })), members: "id" },
     sets: { chart: keep(await mountIntersections(root, { sets: ["Clay", "Print", "Glass"],
       data: ["Clay", "Print", "Glass"].map((label, i) => ({ id: data[i].id, sets: [label] })) })) }
@@ -54,7 +163,7 @@ async function restoreDismissedMarks() {
       for (let swap = 0; swap < 2; swap++) {
         group = await show(to)
         if (active.isConnected || surface().markId(document.activeElement) !== id ||
-            chart().state().focused || group.links.state() || host.querySelector('[role="tooltip"]:not([hidden])'))
+            chart().state().focused || group.links.state().highlight || host.querySelector('[role="tooltip"]:not([hidden])'))
           throw Error(view + " " + from + " to " + to + " lost focus or reopened a dismissed reading")
       }
       press("ArrowRight")
@@ -77,7 +186,7 @@ async function restoreTypedIds() {
     const data = ids.map((id, x) => ({ id, x, y: x + 1 }))
     const spec = { plot: { width: 320, height: 160 }, idType: typeof ids[0] === "string" ? "string" : "u32", capacity: ids.length, data }
     const options = { animation: false }
-    const chart = keep(worker ? mountWorkerScatter(root, { version: 2, ...spec }, options) :
+    const chart = keep(worker ? mountWorkerScatter(root, { version: 3, ...spec }, options) :
       await mountScatterplot(root, spec, options))
     const legend = { container: root, title: "Comparison", series: () => "Sample",
       entries: [{ label: "Sample", fill: "#194583" }] }
@@ -127,10 +236,10 @@ async function restoreTypedIds() {
       throw Error("External legend lost focus or acquired an unwanted lock")
     key().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
     group = await show(["7", "8"])
-    if (document.activeElement !== key() || group.links.state()) throw Error("Restored a dismissed legend preview")
+    if (document.activeElement !== key() || group.links.state().highlight) throw Error("Restored a dismissed legend preview")
     surface().focusMark("7")
     group = await show(["8", "9"])
-    if (document.activeElement !== host.firstElementChild || group.links.state())
+    if (document.activeElement !== host.firstElementChild || group.links.state().highlight)
       throw Error("A removed reading gave its focus or preview to another point")
   } finally {
     dashboard.dispose()
@@ -183,7 +292,7 @@ async function restart({ scope, nodes, edges, plot, url }) {
       const flow = keep(await mountSankey(root, { nodes, edges: current, plot }))
       const circle = keep(await mountChord(root, { nodes, edges: current, plot }))
       const series = saved ? ["South", "East", "North"] : ["North", "South", "East"]
-      const bars = keep(await mountGroupedBar(root, { plot, legendInteraction: "highlight",
+      const bars = keep(await mountGroupedBar(root, { plot, legend: { interaction: "highlight" },
         data: totals(series, current, Number(Boolean(saved))) }))
       const views = { flow: { chart: flow }, circle: { chart: circle }, bars: { chart: bars },
         trend: { chart: trend, members: "id" } }
@@ -223,20 +332,20 @@ async function restart({ scope, nodes, edges, plot, url }) {
         await refuses(() => linked.checkpoint(), /refresh/)
         return result
       }
-      check(publications.length === 1 && linked.state().kind === "pin", "Published a partial restart or stale preview")
+      check(publications.length === 1 && linked.state().highlight.kind === "pin", "Published a partial restart or stale preview")
       same(linked.checkpoint().locks, saved.links.locks, "An absent label was restored")
       for (const label of ["North", "East"]) check(button(label).getAttribute("aria-pressed") === "true", "Missing pressed key")
-      same([...linked.state().members].sort(), ["ew", "ns"], "Locks retained the old sender")
+      same([...linked.state().highlight.members].sort(), ["ew", "ns"], "Locks retained the old sender")
       linked.clearLegends()
-      same(linked.state().members, ["ns", "ne"], "Clearing restored locks repinned the changed node")
-      const relation = (view, id) => linked.state().matches.find(m => m.view === view && m.id === id)?.relation
+      same(linked.state().highlight.members, ["ns", "ne"], "Clearing restored locks repinned the changed node")
+      const relation = (view, id) => linked.state().highlight.matches.find(m => m.view === view && m.id === id)?.relation
       check(relation("flow", "node:North") === "part-of" && relation("flow", "link:ne") === "part-of" &&
         relation("circle", "South") === "part-of" && relation("circle", "East") === "overlap" && relation("trend", "ne") === "part-of", "Wrong corrected relations")
       linked.suspend()
       await flow.reset({ nodes, edges })
       await circle.reset({ nodes, edges: [...edges, { id: "sn", source: "South", target: "North", value: 1 }] })
       await linked.refresh()
-      check(!linked.state() && linked.checkpoint().pin === null, "A reset must still retire the source pin")
+      check(!linked.state().highlight && linked.checkpoint().pin === null, "A reset must still retire the source pin")
       linked.pin({ view: "flow", id: "node:North" })
       same(circle.contributorFrame().marks.find(m => m.id === "North").members.sort(), ["ne", "ns", "sn"],
         "Lost directed transfer in a bundled chord")
@@ -262,9 +371,9 @@ async function restart({ scope, nodes, edges, plot, url }) {
       await bars.reset(totals(series, fresh, 2))
       await refuses(() => linkCharts(log.stream, views, { resume: retired }), /scope/)
       linked = await linkCharts(log.stream, views)
-      check(!linked.state() && !linked.checkpoint().locks.length, "New stream inherited a lock")
+      check(!linked.state().highlight && !linked.checkpoint().locks.length, "New stream inherited a lock")
       trend.select("ne")
-      check(trend.state().selected.cells.includes("108") && linked.state()?.members[0] === "ne", "Cannot select in new stream")
+      check(trend.state().selected.cells.includes("108") && linked.state().highlight?.members[0] === "ne", "Cannot select in new stream")
       return snapshot
     } finally { dispose() }
   }
@@ -298,7 +407,7 @@ async function restart({ scope, nodes, edges, plot, url }) {
       const rows = deliveries?.at(-1).rows ?? next?.rows
       const transfers = rows ? rows.map(({ id, source, target, y }) => ({ id, source, target, value: y })) : edges
       const flow = keep(await mountSankey(root, { plot, nodes, edges: transfers }))
-      const bars = keep(await mountGroupedBar(root, { plot, legendInteraction: "highlight",
+      const bars = keep(await mountGroupedBar(root, { plot, legend: { interaction: "highlight" },
         data: totals(reverse ? ["East", "South", "North"] : ["North", "South", "East"], transfers, next ? 2 : 1) }))
       check(!root.isConnected, "A staged view entered the document")
       const circle = keep(await mountChord(root, { plot, edges: transfers, nodes: invalid ? [...nodes, nodes[0]] : nodes }))
@@ -335,12 +444,12 @@ async function restart({ scope, nodes, edges, plot, url }) {
     await refuses(() => replace(snapshot), /pending/)
     const fresh = await retry
     check(document.activeElement === status, "Reused a focused key across different streams")
-    check(!key.isConnected && !fresh.links.state() && changes.at(-1) === null, "Retry retained an old choice")
+    check(!key.isConnected && !fresh.links.state().highlight && changes.at(-1).highlight === null, "Retry retained an old choice")
     same(fresh.views.trend.log.checkpoint(), { stream: snapshot.stream, offset: 0, selected: null }, "Wrong new cursor")
     await refuses(() => first.links.checkpoint(), /refresh/)
     fresh.views.trend.chart.select("ne")
     check(fresh.views.trend.chart.state().selected.cells.includes("USD 108.00") &&
-      fresh.links.state().matches.some(m => m.view === "flow" && m.id === "link:ne"), "Retry lost corrected links")
+      fresh.links.state().highlight.matches.some(m => m.view === "flow" && m.id === "link:ne"), "Retry lost corrected links")
     const delivery = { stream: snapshot.stream, offset: 1, op: "replace", rows: snapshot.rows }
     const { log } = fresh.views.trend
     check(await log.apply(delivery) === "accepted" && await log.apply(delivery) === "duplicate", "Retry replayed a correction twice")

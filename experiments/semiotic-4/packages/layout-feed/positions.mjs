@@ -1,5 +1,5 @@
-import { key } from "./dist/author-data.js"
-import { coordinate } from "./dist/author-geometry.js"
+import { key } from "@semiotic-experiment/host-core/core/author-data.js"
+import { coordinate } from "@semiotic-experiment/host-core/core/author-geometry.js"
 
 // Preserve source order and identity, even if a layout sorts or clusters its input.
 export function positions(result, rows) {

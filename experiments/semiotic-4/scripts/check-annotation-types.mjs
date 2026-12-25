@@ -21,7 +21,7 @@ const rows = [
 ]
 function scene(chart, rows, extra = {}) {
   const req = {
-    version: 3,
+    version: 4,
     chart,
     plot: { width: 240, height: 120 },
     rows,
@@ -33,7 +33,7 @@ function scene(chart, rows, extra = {}) {
     })
   )
 }
-const line = scene("line", rows, { forecastSteps: 2, yExtent: [-1, 5] })
+const line = scene("line", rows, { forecastSteps: 2, axes: { y: { extent: [-1, 5] } } })
 const bar = scene("bar", [
   { id: "a", category: "North", value: -2 },
   { id: "b", category: "South", value: 2 }

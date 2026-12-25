@@ -200,7 +200,7 @@ async function narrowingStroke(page, renderer) {
     // Keep this reading and its center, but remove the wide outline under the pointer.
     await page.evaluate(async kind => {
       const { chart } = window.station
-      if (kind === "network") await chart.setTheme()
+      if (kind === "network") await chart.update({ styleRules: undefined })
       else chart.reset([{ id: "stop", x: 1, y: 2 }])
     }, kind)
     assert.equal(await tip.isVisible(), false, kind + " kept a stale stroke tooltip")
@@ -234,7 +234,7 @@ async function clippedStroke(page, renderer) {
   const tip = group.locator('[role="tooltip"]')
   const visible = () => page.evaluate(() => window.outline.chart.semanticScene().evidence.markCount)
   assert.equal(await visible(), 0)
-  await page.evaluate(() => window.outline.chart.setTheme(undefined, [{ when: true, style: { stroke: "#ab12ef", strokeWidth: 20 } }]))
+  await page.evaluate(() => window.outline.chart.update({ styleRules: [{ when: true, style: { stroke: "#ab12ef", strokeWidth: 20 } }] }))
   assert.equal(await visible(), 1)
   await graphic.hover({ position: { x: 4, y: 60 } })
   assert.match(await tip.innerText(), /rim · 0 links/)
@@ -242,7 +242,7 @@ async function clippedStroke(page, renderer) {
   assert.equal(await visible(), 1)
   await graphic.hover({ position: { x: 2, y: 60 } })
   assert.match(await tip.innerText(), /rim · 0 links/)
-  await page.evaluate(() => window.outline.chart.setTheme())
+  await page.evaluate(() => window.outline.chart.update({ styleRules: undefined }))
   assert.equal(await visible(), 0)
   assert.equal(await tip.isVisible(), false)
   assert.equal(await page.evaluate(() => {
@@ -266,7 +266,7 @@ async function exercise(page, renderer) {
     let layouts = 0
     const request = {
       plot: { width: 400, height: 220 }, title: "Orders", zoomable: true,
-      id: "code", label: d => d.data.title, colorBy: "team", legendInteraction: "highlight",
+      id: "code", label: d => d.data.title, colorBy: "team", legend: { interaction: "highlight" },
       source: "from", target: d => d.to, edgeId: "order", value: "units", edgeWidth: 8,
       data: { nodes, edges },
       layout({ nodes, plot }) {
@@ -285,7 +285,7 @@ async function exercise(page, renderer) {
     }
     const other = {
       data: edges, id: "order", x: d => d.units === 5 ? "First" : "Second", y: "units",
-      yExtent: [0, 10], plot: request.plot, title: "Fulfilled",
+      axes: { y: { extent: [0, 10] } }, plot: request.plot, title: "Fulfilled",
       styleRules: [{ when: { axis: "y", gte: 7 }, style: { fill: "#ab12ef" } }],
       mark: (row, { x, y, scales }) => ({ shape: "rect", x: x - 12, width: 24, y, height: scales.y(0) - y })
     }
@@ -330,7 +330,7 @@ async function exercise(page, renderer) {
   }
   await hover(200, 110, null)
   await hover(200, 62, /Mill → Shop · 5/)
-  const matches = await page.evaluate(() => window.custom.linked.state()?.matches)
+  const matches = await page.evaluate(() => window.custom.linked.state().highlight?.matches)
   assert.ok(matches.some(r => r.view === "orders" && r.id === "first" && r.relation === "shared"))
   await hover(200, 158, /Shop · 8/)
   await hover(132, 110, /Mill · 2 links/, 400, false)
@@ -341,7 +341,7 @@ async function exercise(page, renderer) {
     const { network, linked } = window.custom
     network.pan(500, 0)
     await linked.refresh()
-    const matches = linked.state()?.matches.map(row => row.id).sort()
+    const matches = linked.state().highlight?.matches.map(row => row.id).sort()
     const hidden = linked.checkpoint().pin?.source.id
     network.fit()
     await linked.refresh()
@@ -399,7 +399,7 @@ async function exercise(page, renderer) {
     network.push({ edges: [{ order: "third", from: 1, to: 0, units: 2 }] })
     chart.push([{ order: "third", units: 2 }])
     await linked.refresh()
-    const locked = linked.state().matches
+    const locked = linked.state().highlight.matches
     const count = network.semanticScene().table.totalRows
     const snapshot = network.snapshot()
     snapshot.data.nodes.reverse()
@@ -418,7 +418,7 @@ async function exercise(page, renderer) {
   await group.focus()
   const pinned = await page.evaluate(() => {
     window.custom.linked.pin({ view: "orders", id: "third" })
-    return window.custom.linked.state().matches
+    return window.custom.linked.state().highlight.matches
   })
   assert.ok(pinned.some(r => r.id === "link:third" && r.relation === "shared"))
   assert.ok(pinned.some(r => r.id === "node:1" && r.relation === "part-of"))
@@ -427,7 +427,7 @@ async function exercise(page, renderer) {
     network.push({ nodes: [{ code: "third", team: "West", data: { title: "Isolated" } }] })
     await linked.refresh()
     const mark = network.contributorFrame().marks.find(row => row.id === "node:third")
-    const matches = linked.state().matches
+    const matches = linked.state().highlight.matches
     return [mark.members, matches.some(m => m.id === mark.id), matches.some(m => m.id === "link:third")]
   }), [[], false, true])
   await page.evaluate(async () => {

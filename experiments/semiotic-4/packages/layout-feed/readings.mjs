@@ -173,7 +173,7 @@ export function relationshipReader(scene, kind, mounted = false) {
     }
   }
   return key => {
-    const prefixed = mounted && (kind === "sankey" || kind === "network")
+    const prefixed = mounted && (kind === "sankey" || kind === "process" || kind === "network")
     if (prefixed && key.startsWith("link:")) return { kind: "link", link: { ...records.get(key.slice(5)) } }
     const id = prefixed ? key.slice(5) : key
     return { kind: "node", id, links: (incident.get(id) ?? []).map(link => ({ ...link })) }
@@ -195,3 +195,7 @@ export function readRelations(report, id, revision) {
   }
   return { sourceRevision: revision, id, status: "answered", relations: [...seen.values()] }
 }
+
+/** Name a link by its ID and ends. An ID that only repeats the ends adds nothing to read. */
+export const linkLabel = ({ id, source, target }, name = id => id) =>
+  (id === JSON.stringify([source, target]) ? "" : id + " · ") + name(source) + " → " + name(target)

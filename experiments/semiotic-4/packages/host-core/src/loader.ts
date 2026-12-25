@@ -94,24 +94,117 @@ export function engineFault(error: unknown, what: string): HostError | undefined
   return new HostError({ error: "engineFault" }, "The " + what + " engine stopped and cannot continue: " + error.message)
 }
 
+/** The instance of a module that the charts on a page share, and the handles they hold in it. */
+interface SharedEngine {
+  module: WebAssembly.Module
+  /** Absent once a call stopped it. A stopped instance is never entered again. */
+  instance: WebAssembly.Instance | undefined
+  /** Handles are counted apart for each kind of state, by the export that lets go of one. */
+  lanes: Map<string, { free: number[], next: number }>
+}
+const sharedEngines = new WeakMap<WebAssembly.Module, SharedEngine>()
+
+function sharedEngine(module: WebAssembly.Module): SharedEngine {
+  let shared = sharedEngines.get(module)
+  if (!shared) sharedEngines.set(module, shared = { module, instance: new WebAssembly.Instance(module), lanes: new Map() })
+  return shared
+}
+
+function retire(shared: SharedEngine): void {
+  if (sharedEngines.get(shared.module) === shared) sharedEngines.delete(shared.module)
+  shared.instance = undefined
+}
+
+function claim(shared: SharedEngine, lane: string | undefined): number {
+  if (lane === undefined) return 0
+  if (typeof shared.instance!.exports[lane] !== "function") throw new HostError({ error: "incompatibleWasm" })
+  let seats = shared.lanes.get(lane)
+  if (!seats) shared.lanes.set(lane, seats = { free: [], next: 0 })
+  return seats.free.pop() ?? seats.next++
+}
+
+/** One chart's place in the instance that the charts of a module share. */
+export interface EngineSeat {
+  /**
+   * Run `operation(instance, handle)`. The chart passes `handle` to every
+   * export that keeps its state. Read the instance's exports inside the
+   * operation and keep none of them: a later call may be given another instance.
+   */
+  enter<T>(operation: (instance: WebAssembly.Instance, handle: number) => T): T
+  /** Let go of what the chart keeps in the engine. Later calls to `enter` throw. */
+  leave(): void
+  /** Let go as well when `holder` is collected without `leave` having been called. */
+  follow(holder: object): void
+}
+
+// A chart that is dropped without being disposed gives its handle back when it is collected.
+const dropped = typeof FinalizationRegistry === "function"
+  ? new FinalizationRegistry<() => void>(leave => leave()) : undefined
+
 /**
- * Guard every call into one engine instance. A refusal passes through and
- * leaves the engine as it was. A trap is reported as `engineFault`, `release`
- * lets go of the instance, and each later call reports the same fault without
- * entering the engine again.
+ * Take a place in the one instance of `module` that serves every chart on
+ * the page. `what` names the engine in the message a reader sees.
+ *
+ * `lane` names the export that lets go of one handle, for a chart that keeps
+ * state in the engine between calls. A module without that export keeps a
+ * single chart and is `incompatibleWasm`. Without a lane the chart keeps
+ * nothing there and its handle is zero.
+ *
+ * A refusal passes through and leaves the engine as it was. A trap, such as a
+ * panic, an overflow or an exhausted memory, leaves Rust state borrowed or
+ * half applied, so that instance is never entered again by any chart. The
+ * chart whose call trapped reports `engineFault` from then on. So does every
+ * other chart that kept state in it, since its state went with it, unless it
+ * gives `restore(instance, handle)`: that runs once in a fresh instance,
+ * before the chart's next operation, and puts back what the chart kept. A
+ * chart with no lane keeps nothing, and simply carries on in the fresh instance.
  */
-export function guardEngine(what: string, release: () => void = () => {}): <T>(operation: () => T) => T {
+export function seatEngine(module: WebAssembly.Module, what: string,
+    { lane, restore }: { lane?: string, restore?: (instance: WebAssembly.Instance, handle: number) => void } = {}): EngineSeat {
+  let shared = sharedEngine(module)
+  let handle = claim(shared, lane)
   let fault: HostError | undefined
-  return operation => {
-    if (fault) throw fault
-    try { return operation() } catch (error) {
+  let left = false
+  function run<T>(operation: (instance: WebAssembly.Instance, handle: number) => T): T {
+    try { return operation(shared.instance!, handle) } catch (error) {
       const stopped = engineFault(error, what)
       if (!stopped) throw error
-      fault = stopped
-      release()
-      throw stopped
+      retire(shared)
+      throw fault = stopped
     }
   }
+  function leave() {
+    if (left) return
+    left = true
+    dropped?.unregister(seat)
+    if (fault || !shared.instance || lane === undefined) return
+    try {
+      (shared.instance.exports[lane] as (handle: number) => void)(handle)
+      shared.lanes.get(lane)!.free.push(handle)
+    } catch (error) {
+      if (!engineFault(error, what)) throw error
+      retire(shared)
+    }
+  }
+  const seat: EngineSeat = {
+    enter(operation) {
+      if (fault) throw fault
+      if (left) throw new DOMException("The " + what + " was disposed", "InvalidStateError")
+      if (!shared.instance) {
+        if (lane !== undefined && !restore) {
+          throw fault = new HostError({ error: "engineFault" },
+            "The " + what + " engine stopped and cannot continue: another chart stopped the engine they shared")
+        }
+        shared = sharedEngine(module)
+        handle = claim(shared, lane)
+        if (restore) run(restore)
+      }
+      return run(operation)
+    },
+    leave,
+    follow(holder) { dropped?.register(holder, leave, seat) }
+  }
+  return seat
 }
 
 /** Copy request bytes into the engine. Rust may grow memory on any call, so no view outlives one exchange. */

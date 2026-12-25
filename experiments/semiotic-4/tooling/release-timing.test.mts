@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { sampling } from "../graduation/scorecard.mts"
 import {
-  digest, fixtures, moduleNames, order, percentiles, summarize, type Pair
+  digest, fixtures, moduleNames, order, percentiles, sideOrders, summarize, type Pair
 } from "../scripts/release-timing.mts"
 
 function controls(): Pair[] {
@@ -15,7 +15,8 @@ function controls(): Pair[] {
     trial, ...order(trial), revision: "a".repeat(40),
     modules: Object.fromEntries(moduleNames.map(name => [name, digest(name)])),
     runner: { node: "22", platform: "test", cpu: "cpu", os: "os", arch: "test" },
-    same: structuredClone(frames), doubleSolve: structuredClone(frames)
+    rounds: sideOrders(trial).map(candidateFirst => ({ candidateFirst,
+      same: structuredClone(frames), doubleSolve: structuredClone(frames) }))
   }))
 }
 
@@ -25,22 +26,45 @@ test("nearest ranks and the first side, snapshot and control are balanced", () =
   assert.equal(new Set(trials.map(({ expandedFirst, candidateFirst }) => expandedFirst + "/" + candidateFirst)).size, 4)
   for (const key of ["expandedFirst", "candidateFirst", "slowFirst"] as const)
     assert.equal(trials.filter(trial => trial[key]).length, 2)
+  for (const trial of [0, 1, 2, 3]) {
+    assert.deepEqual([...sideOrders(trial)].sort(), [false, true])
+    assert.equal(sideOrders(trial)[0], order(trial).candidateFirst)
+  }
 })
 
 test("the boundary passes, two noisy snapshots fail one run, refinement is diagnostic only", () => {
   const pairs = controls()
-  for (const pair of pairs) {
-    for (const frame of pair.doubleSolve) frame.candidate.p99 = 200
-    for (const frame of pair.same) if (frame.id === "refinement") frame.candidate.p99 = 200
+  for (const round of pairs.flatMap(pair => pair.rounds)) {
+    for (const frame of round.doubleSolve) frame.candidate.p99 = 200
+    for (const frame of round.same) if (frame.id === "refinement") frame.candidate.p99 = 200
   }
-  for (const frame of pairs[0].same) if (frame.id === "matrix") frame.candidate.p99 = 126
+  for (const frame of pairs[0].rounds[1].same) if (frame.id === "matrix") frame.candidate.p99 = 126
   const summary = summarize(pairs)
   assert.equal(summary.rows.length, 126)
-  assert.deepEqual(summary.same, { flaggedFrames: 2, frames: 496, flaggedRuns: 1, runs: 4 })
-  assert.deepEqual(summary.doubleSolve, { flaggedFrames: 496, frames: 496, flaggedRuns: 4, runs: 4 })
-  assert.deepEqual(summary.runs.map(run => run.same), [2, 0, 0, 0])
+  assert.deepEqual(summary.same, { flaggedFrames: 2, frames: 992, flaggedRuns: 1, runs: 8 })
+  assert.deepEqual(summary.doubleSolve, { flaggedFrames: 992, frames: 992, flaggedRuns: 8, runs: 8 })
+  assert.deepEqual(summary.runs.map(run => run.same), [0, 2, 0, 0, 0, 0, 0, 0])
   assert.deepEqual(summary.rows.filter(row => row.id === "matrix").map(row => row.same), [1, 1])
-  assert.deepEqual(summary.rows.filter(row => !row.gated).map(row => row.same), [4, 4])
+  assert.deepEqual(summary.rows.filter(row => !row.gated).map(row => row.same), [8, 8])
+  // Trial 0 starts with the base first, so its second round is the candidate-first one.
+  assert.deepEqual(summary.sides, [
+    { candidateFirst: false, same: 0, frames: 496 }, { candidateFirst: true, same: 2, frames: 496 }
+  ])
+})
+
+test("calculated slowdowns scale both ranks and leave the allowance strict", () => {
+  const pairs = controls()
+  for (const round of pairs.flatMap(pair => pair.rounds)) for (const frame of round.same) {
+    frame.candidate = { p50: 50, p99: 100 }
+    // The refinement frames stay out of every denominator.
+    if (frame.id === "refinement") frame.candidate = { p50: 500, p99: 1000 }
+  }
+  // A noisy base tail hides a 1.5x slowdown at p99 and leaves p50 alone.
+  pairs[0].rounds[0].same[0].base.p99 = 150
+  const { slowdowns } = summarize(pairs)
+  assert.deepEqual(slowdowns.map(({ factor, p50, p99 }) => [factor, p50, p99]), [
+    [1, 0, 0], [1.1, 0, 0], [1.25, 0, 0], [1.4, 992, 991], [1.5, 992, 991], [1.75, 992, 991], [2, 992, 992]
+  ])
 })
 
 test("incomplete or incomparable controls cannot produce a report", () => {
@@ -52,12 +76,14 @@ test("incomplete or incomparable controls cannot produce a report", () => {
     pair => pair.runner.cpu = "",
     pair => pair.revision = "f".repeat(40),
     pair => pair.modules[moduleNames[0]] = digest("another build"),
-    pair => pair.same.pop(),
-    pair => pair.doubleSolve[0] = pair.doubleSolve[1],
-    pair => pair.same[0].input = digest("another input"),
-    pair => pair.same[0].output = digest("another scene"),
-    pair => pair.doubleSolve[0].samples--,
-    pair => pair.same[0].candidate.p50 = 126
+    pair => pair.rounds[0].same.pop(),
+    pair => pair.rounds[0].doubleSolve[0] = pair.rounds[0].doubleSolve[1],
+    pair => pair.rounds[0].same[0].input = digest("another input"),
+    pair => pair.rounds[1].same[0].output = digest("another scene"),
+    pair => pair.rounds[1].doubleSolve[0].samples--,
+    pair => pair.rounds[0].same[0].candidate.p50 = 126,
+    pair => pair.rounds.pop(),
+    pair => pair.rounds.reverse()
   ]
   for (const corrupt of corruptions) {
     const pairs = structuredClone(baseline)

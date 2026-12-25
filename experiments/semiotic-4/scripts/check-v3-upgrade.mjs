@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url"
 import { checkDashboardImports } from "./dashboard-imports.mjs"
 import { packDashboard } from "./dashboard-packages.mjs"
 import { packPackage, reactToolchain } from "./build-framework-consumer.mjs"
+import { withDependencies } from "./packed-dependencies.mjs"
 
 // Keep the same app and lockfile throughout. Each build starts a new process
 // so cached modules cannot mask an import left behind after removing v3.
@@ -82,7 +83,8 @@ async function upgrade(packs, plain) {
   node(probe, "--reference", cwd, "3.15.2")
   npm("install", "semiotic@3.15.3")
   node(probe, "--reference", cwd, "3.15.3")
-  npm("install", packs.migrate, packs["static-host"], packs["scatter-host"], ...(plain ? [] : [packs.react]))
+  // The two hosts depend on the package they share. Its archive sits beside theirs.
+  npm("install", packs.migrate, ...withDependencies([packs["static-host"], packs["scatter-host"]]), ...(plain ? [] : [packs.react]))
   node(probe, "--reference", cwd, "3.15.3")
   checkApp()
   if (!plain) await checkSkew(cwd, packs.react)
@@ -99,9 +101,12 @@ async function upgrade(packs, plain) {
 }
 
 try {
-  const packs = named ? Object.fromEntries(names.map((name, i) => [name, inputs[i]])) : await packDashboard(work, inputs)
-  if (output && new Set(Object.values(packs).map(path => basename(path))).size !== names.length) {
-    throw Error("Use distinct archive filenames for the four packages")
+  const packed = named ? Object.fromEntries(names.map((name, i) => [name, inputs[i]])) : await packDashboard(work, inputs)
+  const packs = Object.fromEntries(names.map(name => [name, packed[name]]))
+  // What is saved is every archive an install needs: the four named ones and what the hosts depend on.
+  const archives = withDependencies(Object.values(packs))
+  if (output && new Set(archives.map(path => basename(path))).size !== archives.length) {
+    throw Error("Use distinct archive filenames for the packages")
   }
   await checkDashboardImports(work, packs)
   await copyFile(new URL("regional-orders.mjs", examples), join(work, "regional-orders.mjs"))
@@ -112,7 +117,7 @@ try {
     await cp(react, output, { recursive: true })
     await cp(vanilla, join(output, "plain"), { recursive: true })
     await mkdir(join(output, "packages"))
-    for (const path of Object.values(packs)) await copyFile(path, join(output, "packages", basename(path)))
+    for (const path of archives) await copyFile(path, join(output, "packages", basename(path)))
   }
   console.log("Verified React and plain JavaScript upgrades, peer skew, coexistence and clean reinstall without v3.")
 } finally {

@@ -1,5 +1,6 @@
+import { buildAnimation } from "./build-animation.mjs"
 import { execFileSync } from "node:child_process"
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
@@ -8,27 +9,41 @@ const core = join(root, "packages/host-core")
 let built = false
 
 /**
- * Compile the shared host core once per process. A consumer's `tsconfig.json`
- * lists `../host-core/dist` in `rootDirs`, so its sources import
- * `./core/tooltip.js` and resolve the declarations written here.
+ * Compile the shared host core once per process, into `dist/core` of its own
+ * package. The hosts import it by name, `@semiotic-experiment/host-core/core/tooltip.js`,
+ * so one installed copy serves every host on a page.
  */
 export function buildCore() {
   if (built) return
-  rmSync(join(core, "dist"), { recursive: true, force: true })
+  rmSync(join(core, "dist/core"), { recursive: true, force: true })
   execFileSync("tsc", ["-p", join(core, "tsconfig.json")], { cwd: core, stdio: "inherit" })
+  linkCore()
   built = true
 }
 
 /**
- * Copy the compiled core into a consumer's `dist/core`. Each package's
- * tarball then carries its own copy and installs with no sibling package.
+ * The whole shared package: the core and, beside it, the animation client
+ * with its engine. This is what a host compiles against and what is packed.
  */
-export function vendorCore(dist) {
+export function buildShared() {
   buildCore()
-  const destination = join(dist, "core")
-  rmSync(destination, { recursive: true, force: true })
-  mkdirSync(dist, { recursive: true })
-  cpSync(join(core, "dist/core"), destination, { recursive: true })
+  buildAnimation(join(core, "dist"))
+}
+
+/**
+ * The experiment installs nothing, so a host compiled or run from this
+ * checkout finds the shared package through one link in `node_modules`,
+ * the place an installed tarball would sit. A link this build did not make
+ * is left alone.
+ */
+function linkCore() {
+  const scope = join(root, "node_modules/@semiotic-experiment")
+  const link = join(scope, "host-core")
+  const present = lstatSync(link, { throwIfNoEntry: false })
+  if (present?.isSymbolicLink() && resolve(scope, readlinkSync(link)) === core) return
+  if (present) throw new Error(link + " is not the link to packages/host-core that this build keeps")
+  mkdirSync(scope, { recursive: true })
+  symlinkSync(relative(scope, core), link, "junction")
 }
 
 /**
@@ -58,4 +73,7 @@ export function vendorReachable(dist) {
   }
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) buildCore()
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  if (process.argv.includes("--package")) buildShared()
+  else buildCore()
+}

@@ -36,12 +36,13 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
     "const prepared = prepareBoxPlot({data: [{id:'sale',region:'North',amount:25}], categoryField:'region', valueField:'amount', unit:'USD', revision:1})",
     "const trace: BoxTrace = prepared.trace",
     "await mountViolin(host, {data: {groups: [], orientation: 'radial', valueExtent: [0, 10], bins: 25, showIQR: true}})",
+    "await mountViolin(host, {data: {groups: [], orientation: 'horizontal', ridge: 1.5}})",
     "await mountBox(host, {data: {...prepared.data, orientation: 'horizontal', outlierRadius: 6, showOutliers: true}})",
     "const box = await mountBox(host, {data: prepared.data})",
     "box.select(trace.groups[0].median.markId)",
-    "await mountPie(host, { data: { rows: [{ id: 'a', value: 1 }] }, legendInteraction: 'highlight' })",
+    "await mountPie(host, { data: { rows: [{ id: 'a', value: 1 }] }, legend: { interaction: 'highlight' } })",
     "// @ts-expect-error a value ramp has no named series to highlight",
-    "await mountChoropleth(host, { data: [], legendInteraction: 'highlight' })",
+    "await mountChoropleth(host, { data: [], legend: { interaction: 'highlight' } })",
     "// @ts-expect-error a donut needs identified part values",
     "await mountDonut(host, { data: { rows: [{ id: 'a', values: [1] }] } })",
     "const owner = await mountWordCloud(host, {data: [{id:'a', text:'alpha', fontSize:16, weight:1}]})",
@@ -221,6 +222,43 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
     }
     await page.evaluate(() => { window.owner.dispose(); window.owner.dispose() })
     assert.equal(await canvas.count(), 0)
+  }
+  {
+    // Two ridges overlap. The pointer reads the one in front, and each name stands at its own foot.
+    const ridge = await page.evaluate(async ({ name }) => {
+      const { mountViolin } = await import(name), samples = (id, at) => [-2, -1, -.5, 0, 0, .5, 1, 2].map((n, i) => ({ id: id + i, value: at + n }))
+      const data = { orientation: "horizontal", ridge: 2, valueExtent: [0, 10], groups: [
+        { id: "Back", samples: samples("b", 5) }, { id: "Front", samples: samples("f", 5) }, { id: "Empty", samples: [] }] }
+      const owner = window.owner = await mountViolin(document.querySelector("main"), { plot: { width: 300, height: 200 }, data })
+      const main = document.querySelector("main"), refused = []
+      const ticks = Array.from(main.querySelectorAll('text[data-axis="y"]'), text => [text.textContent, Number(text.getAttribute("y"))])
+      for (const bad of [{ ridge: 0 }, { ridge: 9 }, { orientation: "vertical" }]) {
+        try { owner.reset({ ...data, ...bad }) } catch (error) { refused.push(error.message) }
+      }
+      const feet = owner.snapshot().marks.map(mark => mark.points[0][1])
+      return { ticks, feet, refused: refused.length, revision: owner.snapshot().sourceRevision, ids: owner.contributorFrame().marks.map(mark => mark.members.length) }
+    }, { name })
+    const band = 200 / 4.15
+    assert.deepEqual(ridge.ticks.map(([label]) => label), ["Back", "Front", "Empty"])
+    ridge.ticks.forEach(([, y], i) => assert.ok(Math.abs(y - band * (i + 2)) < 0.02, "name " + i + " stands at " + y))
+    ridge.feet.forEach((y, i) => assert.ok(Math.abs(y - band * (i + 2)) < 1e-6))
+    assert.equal(ridge.refused, 3)
+    assert.equal(ridge.revision, 0, "a refused ridge keeps the chart")
+    assert.deepEqual(ridge.ids, [8, 8])
+    const tip = page.locator('main [role="tooltip"]')
+    for (const width of ["", "180px"]) {
+      await page.locator("main").evaluate((el, w) => { el.style.width = w }, width)
+      const box = await page.locator("main canvas").boundingBox()
+      for (const [y, reads] of [[0.6, "Back"], [2.5, "Front"], [1.6, "Front"]]) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height * y * band / 200)
+        await tip.waitFor({ timeout: 3000 })
+        assert.match(await tip.innerText(), new RegExp("^" + reads + " · density · 8 · samples"))
+      }
+      await page.keyboard.press("Escape")
+      await tip.waitFor({ state: "hidden" })
+      await page.mouse.move(800, 500)
+    }
+    await page.evaluate(() => { document.querySelector("main").style.width = ""; window.owner.dispose() })
   }
   for (const mount of ["mountDot", "mountSwarm", "mountBox", "mountViolin"]) {
     for (const orientation of ["horizontal", "radial"]) {

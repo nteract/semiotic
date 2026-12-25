@@ -1,14 +1,14 @@
-import { readingPage } from "./readings.mjs"
+import { readingPage, strokeBox } from "./readings.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
-import { chartMembers, framePlot, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis } from "./chart-frame.mjs"
+import { chartMembers, framePlot, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk } from "./chart-frame.mjs"
 import { xyAxes } from "./solver-furniture.mjs"
 
 const riseFill = "#1f7a4d"
 const fallFill = "#a33b3b"
+const rangeFill = "#267582"
 const wickFill = "#16323d"
 const cursorStroke = "#0e1c22"
-const columns = ["Open", "Close"]
 
 function copyRows(rows) {
   if (!Array.isArray(rows)) throw new TypeError("Expected candlestick rows")
@@ -16,15 +16,18 @@ function copyRows(rows) {
     if (!row || typeof row !== "object" || Array.isArray(row)) throw new TypeError("Expected a candlestick row")
     const { id, x, open, high, low, close, ...rest } = row
     if (Object.keys(rest).length) throw new TypeError("Unknown candlestick field " + Object.keys(rest)[0])
-    return { id, x, open, high, low, close }
+    return { id, x, ...(open != null && { open }), high, low, ...(close != null && { close }) }
   })
 }
 
-function summary(count) {
-  return count + (count === 1 ? " candle" : " candles")
-}
-
 const prices = ["open", "high", "low", "close"]
+/** Rows without an open and a close are ranges from low to high. The solver refuses a mix of the two. */
+const rangesIn = rows => rows.length > 0 && rows[0].open === undefined
+
+function summary(count, ranges) {
+  const noun = ranges ? "range" : "candle"
+  return count + " " + noun + (count === 1 ? "" : "s")
+}
 
 /** The request's `data`, which `reset` takes too. */
 function readData(data) {
@@ -44,7 +47,9 @@ export async function mountCandlestick(container, request = {}, options = {}) {
   let rows = readData(data)
   const [frame, engine] = await openTogether(openChartFrame("candlestick", shared, options, { furnished: true, plot: { width, height } }),
     loadChartSolvers(options.source))
-  const edge = frame.sizes({ width, height }).edge
+  const { edge, point: dot } = frame.sizes({ width, height })
+  const measures = () => rangesIn(rows) ? ["low", "high"] : prices
+  const columns = () => rangesIn(rows) ? ["Low", "High"] : ["Open", "Close"]
   let view
   let members
   let revision = 0
@@ -69,7 +74,7 @@ export async function mountCandlestick(container, request = {}, options = {}) {
         byId.set(id, candle)
         order.push(candle)
       }
-      if (mark.role === "wick" && mark.shape === "path" && mark.points?.length === 2)
+      if ((mark.role === "wick" || mark.role === "range") && mark.shape === "path" && mark.points?.length === 2)
         candle.wick = mark
       else if ((mark.role === "rise" || mark.role === "fall") && mark.shape === "rect")
         candle.body = mark
@@ -78,6 +83,16 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     if (order.length !== nextRows.length) throw new Error("Candlestick scene does not match the submitted rows")
     return { scales: scene.scales ?? [], candles: order.map(candle => {
       const { source, wick, body } = candle
+      if (wick?.role === "range" && !body && source.open === undefined) {
+        const [[mid, wickY0], [, wickY1]] = wick.points
+        const top = Math.min(wickY0, wickY1), tall = Math.abs(wickY1 - wickY0)
+        return {
+          id: candle.id, role: "range", key: wick.key,
+          box: strokeBox({ left: mid, top, width: 0, height: tall }, 2 * dot, { width, height }),
+          x: mid, y: top, width: 0, height: tall, mid, wickY0, wickY1,
+          high: source.high, low: source.low, label: candle.id, sourceX: source.x
+        }
+      }
       const rising = source.close >= source.open
       if (!wick || !body || body.role !== (rising ? "rise" : "fall"))
         throw new Error("Candlestick scene does not match the source OHLC for " + candle.id)
@@ -96,15 +111,19 @@ export async function mountCandlestick(container, request = {}, options = {}) {
   function semantics(offset, limit) {
     const pageRows = candles.map(candle => ({
       id: candle.id,
-      cells: [candle.open, candle.close],
+      cells: candle.role === "range" ? [candle.low, candle.high] : [candle.open, candle.close],
       shape: { kind: "rect", x: candle.box.left, y: candle.box.top, width: candle.box.width, height: candle.box.height }
     }))
     return readingPage({
       component: "CandlestickChart", frameType: "xy", title, basis: "render", scope: "source rows",
-      columns, width, height, revision, ...members?.place
+      columns: columns(), width, height, revision, ...members?.place
     }, pageRows, offset, limit)
   }
   function contains(_context, mark, x, y) {
+    if (mark.role === "range") {
+      const reach = Math.max(3, dot)
+      return Math.abs(x - mark.mid) <= reach && y >= mark.y - reach && y <= mark.y + mark.height + reach
+    }
     const { left, top: bodyTop, width, height } = mark.box
     const inBody = x >= left && x <= left + width && y >= bodyTop && y <= bodyTop + height
     const top = Math.min(mark.wickY0, mark.wickY1)
@@ -119,6 +138,31 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     context.clip()
     paint()
     context.restore()
+  }
+  /** A line from low to high with a dot at each end, so an interval of no length is still seen. */
+  function range(context, index, look, emphasis) {
+    const { mid, wickY0, wickY1 } = candles[index], style = look.style(index)
+    const ink = style?.fill ?? look.ink("series", rangeFill)
+    const line = () => {
+      context.beginPath()
+      context.moveTo(mid, wickY0)
+      context.lineTo(mid, wickY1)
+    }
+    const ends = () => {
+      context.beginPath()
+      for (const y of [wickY0, wickY1]) {
+        context.moveTo(mid + dot, y)
+        traceDisk(context, mid, y, style?.radius ?? dot)
+      }
+    }
+    line()
+    paintStyled(context, "none", { fill: "none", stroke: style?.stroke ?? ink, strokeWidth: style?.strokeWidth ?? edge,
+      opacity: style?.opacity, strokeOpacity: style?.strokeOpacity, dash: style?.dash })
+    ends()
+    paintStyled(context, ink, style && { fill: ink, opacity: style.opacity, fillOpacity: style.fillOpacity })
+    if (!emphasis) return
+    ends()
+    strokeEmphasis(context, look, emphasis, cursorStroke)
   }
   function wick(context, candle, look) {
     const top = Math.min(candle.wickY0, candle.wickY1)
@@ -138,33 +182,40 @@ export async function mountCandlestick(container, request = {}, options = {}) {
   }
   function draw(context, cursor, { look }) {
     clipped(context, () => {
+      if (rangesIn(rows)) {
+        for (const index of candles.keys()) range(context, index, look, index === cursor && "cursor")
+        return
+      }
       for (const candle of candles) wick(context, candle, look)
       for (const index of candles.keys()) body(context, index, look, index === cursor && "cursor")
     })
   }
   function emphasize(context, index, kind, look) {
     clipped(context, () => {
+      if (candles[index].role === "range") return range(context, index, look, kind)
       wick(context, candles[index], look)
       body(context, index, look, kind)
     })
   }
   function present() {
-    view.present(candles, summary(candles.length), {
-      axes: xyAxes(scales), series: [{ label: "rise", fill: riseFill }, { label: "fall", fill: fallFill }],
-      records: ruledRecords(frame, () => candles.map(candle => ({ id: candle.id, value: candle.close, x: candle.sourceX,
-        y: candle.close, category: candle.role, mark: "fill" })))
+    const ranges = rangesIn(rows)
+    view.present(candles, summary(candles.length, ranges), {
+      axes: xyAxes(scales), series: ranges ? [{ label: "range", fill: rangeFill }] : [{ label: "rise", fill: riseFill }, { label: "fall", fill: fallFill }],
+      records: ruledRecords(frame, () => candles.map(candle => ({ id: candle.id, value: candle.close ?? candle.high, x: candle.sourceX,
+        y: candle.close ?? candle.high, ...(!ranges && { category: candle.role }), mark: "fill" })))
     }, members.source)
   }
   function snapshot() {
     guard()
     return {
       chart: "candlestick", width, height, sourceRevision: revision,
-      rows: rows.map(row => ({ id: row.id, x: row.x, open: row.open, high: row.high, low: row.low, close: row.close })),
+      rows: rows.map(row => ({ ...row })),
       marks: candles.map(candle => ({
         role: candle.role, key: [...candle.key], id: candle.id,
         x: candle.x, y: candle.y, width: candle.width, height: candle.height,
         mid: candle.mid, wickY0: candle.wickY0, wickY1: candle.wickY1,
-        open: candle.open, high: candle.high, low: candle.low, close: candle.close
+        ...(candle.role === "range" ? { high: candle.high, low: candle.low }
+          : { open: candle.open, high: candle.high, low: candle.low, close: candle.close })
       }))
     }
   }
@@ -195,10 +246,10 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     ({ candles, scales } = solve(rows))
     view = networkCanvasView(container, {
       name: "candlestick", title, description, width, height, semantics, draw, emphasize, contains, columns, frame,
-      cells: mark => [frame.word("y", mark.open), frame.word("y", mark.close)],
-      dataTable: { columns: ["Session", "X", "Open", "High", "Low", "Close"],
-        cells: mark => [mark.id, frame.word("x", mark.sourceX), ...prices.map(key => frame.word("y", mark[key]))] },
-      tip: mark => mark.id + " · " + prices.map(key => key + " " + frame.word("y", mark[key])).join(", ")
+      cells: mark => (mark.role === "range" ? [mark.low, mark.high] : [mark.open, mark.close]).map(value => frame.word("y", value)),
+      dataTable: { columns: () => ["Session", "X", ...measures().map(key => key[0].toUpperCase() + key.slice(1))],
+        cells: mark => [mark.id, frame.word("x", mark.sourceX), ...measures().map(key => frame.word("y", mark[key]))] },
+      tip: mark => mark.id + " · " + measures().map(key => key + " " + frame.word("y", mark[key])).join(", ")
     })
     members = chartMembers(frame, view, () => revision, () => { guard(); present() })
     present()

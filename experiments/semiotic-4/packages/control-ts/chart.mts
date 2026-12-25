@@ -12,27 +12,50 @@ export const defaultLabels: Readonly<ChartLabels> = Object.freeze({
   title: "Scatterplot", xLabel: "X", yLabel: "Y", seriesLabel: "Records"
 })
 
-type LabelError = { error: "invalidInput" } | { error: "invalidLabel"; field: keyof ChartLabels }
+/** The members of a request that word a chart. This control draws every part, so it reads no `draw`, `brush` or `legend`. */
+export interface ChartWords {
+  title?: string | { text?: string }
+  axes?: { x?: { label?: string }; y?: { label?: string } }
+  seriesLabel?: string
+}
+
+type LabelError = { error: "invalidInput" } | { error: "invalidLabel"; field: "title" | "axes.x.label" | "axes.y.label" | "seriesLabel" }
+
+function members(input: unknown, allowed: string[]): input is Record<string, unknown> {
+  return input !== null && typeof input === "object" && !Array.isArray(input) &&
+    Object.keys(input).every(key => allowed.includes(key))
+}
 
 /** Match the structural wire admission before checking authored label contents. */
 export function validateLabels(input: unknown): LabelError | null {
-  if (input === null || typeof input !== "object" || Array.isArray(input)) return { error: "invalidInput" }
-  const labels = input as Record<string, unknown>
-  const fields = ["title", "xLabel", "yLabel", "seriesLabel"] as const
-  for (const [key, value] of Object.entries(labels)) {
-    if (!Object.hasOwn(defaultLabels, key) || typeof value !== "string" || /[\ud800-\udfff]/u.test(value)) {
-      return { error: "invalidInput" }
-    }
+  if (!members(input, ["title", "axes", "seriesLabel"])) return { error: "invalidInput" }
+  const { title = {}, axes = {}, seriesLabel } = input
+  const name = typeof title === "string" ? { text: title } : title
+  if (!members(name, ["text"]) || !members(axes, ["x", "y"])) return { error: "invalidInput" }
+  const { x = {}, y = {} } = axes
+  if (!members(x, ["label"]) || !members(y, ["label"])) return { error: "invalidInput" }
+  const words = [["title", name.text], ["axes.x.label", x.label], ["axes.y.label", y.label], ["seriesLabel", seriesLabel]] as const
+  for (const [, value] of words) {
+    if (value !== undefined && (typeof value !== "string" || /[\ud800-\udfff]/u.test(value))) return { error: "invalidInput" }
   }
-  for (const field of fields) {
-    if (!Object.hasOwn(labels, field)) continue
-    const value = labels[field] as string
+  for (const [field, value] of words) {
+    if (typeof value !== "string") continue
     if (/^ *$/.test(value) || Array.from(value).length > 120 ||
         /[\u0000-\u001f\u007f-\u009f\ufffe\uffff]/u.test(value)) {
       return { error: "invalidLabel", field }
     }
   }
   return null
+}
+
+/** The words a chart is drawn with, from its request and the defaults. */
+export function readLabels({ title, axes, seriesLabel }: ChartWords): ChartLabels {
+  return {
+    title: (typeof title === "string" ? title : title?.text) ?? defaultLabels.title,
+    xLabel: axes?.x?.label ?? defaultLabels.xLabel,
+    yLabel: axes?.y?.label ?? defaultLabels.yLabel,
+    seriesLabel: seriesLabel ?? defaultLabels.seriesLabel
+  }
 }
 
 function tickLabel(value: number): string {
@@ -100,10 +123,10 @@ function axisTicks(domain: [number, number] | null, extent: number, vertical: bo
 }
 
 /** Derive display layers and accessible projections from a single committed scene. */
-export function preparePresentation(scene: ScatterScene, selected: number | null, supplied: Partial<ChartLabels> = {}) {
+export function preparePresentation(scene: ScatterScene, selected: number | null, supplied: ChartWords = {}) {
   const bad = validateLabels(supplied)
   if (bad) throw new TypeError(bad.error, { cause: bad })
-  const labels = { ...defaultLabels, ...supplied }
+  const labels = readLabels(supplied)
   const { width, height } = scene.plot
   // The live scatter size contract fits the default point and selection stroke to the shorter side.
   const short = Math.min(width, height)

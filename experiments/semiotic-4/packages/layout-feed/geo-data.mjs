@@ -1,6 +1,7 @@
 // One source record may produce many Rust marks (islands, waypoints,
 // date-line splits). Internal keys never escape as observation IDs.
 import { encode } from "./engine.mjs"
+import { greatCircle, splitAt, wrapLongitude } from "./geo-projections.mjs"
 
 export const layers = ["areas", "lines", "points"]
 
@@ -112,16 +113,55 @@ export function mergeGeo(previous, patch) {
   return data
 }
 
+// A coast around a pole has no far side in degrees. Close it along the pole,
+// starting where the ring never turns back, as near to the map edge as we can.
+// An outline and a hole that both go around the world close over the pole on
+// the hole's side, so the hole stays inside and the two bound the band between them.
+function closeOverPole(ring, meridian, chosen) {
+  const n = ring.length - 1, along = [ring[0][0]]
+  // An open ring is the solver's to refuse. Closing it here would drop its last place.
+  if (ring[0][0] !== ring[n][0] || ring[0][1] !== ring[n][1]) return ring
+  for (let i = 1; i <= n; i++) {
+    const d = ring[i][0] - ring[i - 1][0]
+    along.push(along[i - 1] + d - 360 * Math.round(d / 360))
+  }
+  const turned = Math.round((along[n] - along[0]) / 360)
+  if (Math.abs(turned) !== 1) return ring
+  // Every later vertex lies ahead of a clean start, and every earlier one behind.
+  const ahead = along.map(x => x * turned)
+  const behind = [], front = []
+  for (let i = 0, top = Math.max(...ahead.slice(0, n).map(x => x - 360)); i < n; i++) behind.push(top = Math.max(top, ahead[i]))
+  for (let i = n - 1, low = Math.min(...ahead.slice(0, n).map(x => x + 360)); i >= 0; i--) front[i] = low = Math.min(low, ahead[i])
+  const edge = i => 180 - Math.abs(wrapLongitude(ring[i][0] - meridian))
+  let start = -1
+  for (let i = 0; i < n; i++)
+    if (behind[i] === ahead[i] && front[i] === ahead[i] && (start < 0 || edge(i) < edge(start))) start = i
+  if (start < 0) return ring
+  const [lon] = ring[start], pole = chosen ?? (ring.reduce((sum, p) => sum + p[1], 0) < 0 ? -90 : 90)
+  const back = [0, 90, 180, 270].map(d => [wrapLongitude(lon - turned * d), pole])
+  return [...ring.slice(start, n), ...ring.slice(0, start + 1), ...back, [lon, pole], ring[start]]
+}
+
+const middle = ring => ring.reduce((sum, p) => sum + p[1], 0) / ring.length
+
+// The solver refuses anything else with a reason of its own.
+const closed = ring => Array.isArray(ring) && ring.length > 3 && ring.every(p => {
+  try { return position(p) } catch { return false }
+})
+
 const world = { width: 256, height: 256 }
-export function solveGeo(engine, data, projection, distance) {
+export function solveGeo(engine, data, { type: projection, surface }, distance) {
   // Precondition the ordinate so Rust can perform identical seam and hole
-  // handling in either cylindrical projection, including both poles.
-  const flat = projection === "equirectangular"
+  // handling in every projection, including both poles.
+  const flat = projection === "equirectangular" || !!surface
+  const globe = !!surface?.facing, meridian = surface?.meridian ?? 0
   function input(p) {
     if (!flat) return p
     const [lon, lat] = position(p)
-    return [lon, Math.atan(Math.sinh(lat * Math.PI / 180)) * 180 / Math.PI]
+    return [meridian ? wrapLongitude(lon - meridian) : lon, Math.atan(Math.sinh(lat * Math.PI / 180)) * 180 / Math.PI]
   }
+  // Undo it for a sheet, which measures degrees from its middle meridian.
+  const relative = ([x, y]) => [x / 256 * 360 - 180, (.5 - y / 256) * 360]
   const { areas, points, lines } = data
   const sites = new Map(points.map(p => [p.id, p]))
   const endpoint = key => {
@@ -134,21 +174,31 @@ export function solveGeo(engine, data, projection, distance) {
   const solve = (chart, records, owners) => {
     if (!records.length) return
     for (const mark of engine.solve({ chart, plot: world, data: records }).marks) {
-      const id = owners[Number(mark.key[0])]
-      geometry.push({ ...mark, id, key: [id, ...mark.key] })
+      const row = Number(mark.key[0]), id = owners[row]
+      // The solver splits a polygon at the date line. A globe has no such edge.
+      if (globe && mark.shape === "polygon" && geometry.at(-1)?.row === row) continue
+      geometry.push({ ...mark, id, key: [id, ...mark.key], ...(surface && { row, degrees: degreesOf(mark, row) }) })
     }
   }
-  const polygons = [], regions = []
-  for (const a of areas) for (const rings of a.polygons) {
+  const polygons = [], regions = [], outlines = []
+  for (const a of areas) for (const given of a.polygons) {
+    const around = given.map(ring => closed(ring) && closeOverPole(ring, meridian) !== ring)
+    const hole = around[0] && given.find((_, i) => i && around[i])
+    const pole = hole ? middle(hole) > middle(given[0]) ? 90 : -90 : undefined
+    const rings = given.map((ring, i) => around[i] ? closeOverPole(ring, meridian, pole) : ring)
     polygons.push({ id: String(polygons.length), rings: flat ? rings.map(ring => ring.map(input)) : rings, value: a.value ?? 0 })
     regions.push(a.id)
+    outlines.push({ filled: rings, drawn: given })
   }
+  // A globe has no edge at the date line. Keep each polygon whole there.
+  const degreesOf = (mark, row) => mark.shape === "point" ? points[row].position :
+    globe ? outlines[row] : mark.rings.map(ring => ring.map(relative))
   if (!distance) solve("choropleth", polygons, regions)
   const paths = [], routes = [], endpoints = new Map()
   if (distance && lines.length > 1024) throw RangeError("Too many cartogram links")
   for (const row of lines) {
     const stops = [row.from, ...row.via, row.to].map(endpoint)
-    if (flat && stops.some(p => Math.abs(p[1]) > 85.0511287798066))
+    if (flat && !surface && stops.some(p => Math.abs(p[1]) > 85.0511287798066))
       throw RangeError("Split polar routes within the great-circle solver’s latitude range")
     endpoints.set(row.id, stops)
     if (distance) continue
@@ -157,7 +207,13 @@ export function solveGeo(engine, data, projection, distance) {
       routes.push(row.id)
     }
   }
-  if (!distance) solve("flow-map", paths, routes)
+  if (surface && paths.length > 1024) throw RangeError("too many routes")
+  if (surface) for (const [i, { from, to }] of paths.entries()) {
+    // The solver works on a square that ends before the poles. These maps do not.
+    const path = greatCircle(from, to), id = routes[i]
+    for (const [part, degrees] of (globe ? [path] : splitAt(path, meridian)).entries())
+      geometry.push({ role: "route", shape: "path", id, key: [id, String(i), String(part)], degrees })
+  } else if (!distance) solve("flow-map", paths, routes)
   if (!distance) solve("proportional-symbol-map", points.map((r, i) => ({
     id: String(i), position: input(r.position), value: r.value ?? 0
   })), points.map(p => p.id))

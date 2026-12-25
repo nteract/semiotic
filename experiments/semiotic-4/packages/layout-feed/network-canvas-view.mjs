@@ -1,14 +1,16 @@
 import { observeSize } from "./observe-size.mjs"
-import { createTooltip } from "./dist/tooltip.js"
-import { cursorIndex, navigationIntent } from "./dist/keyboard.js"
-import { keyboardTarget } from "./dist/semantic.js"
-import { retainSeries, seriesLegend } from "./dist/series.js"
-import { keyedTable } from "./dist/keyed-table.js"
-import { admitSvg } from "./dist/svg-admission.js"
-import { HostError } from "./dist/errors.js"
-import { systemInk, watchDisplay } from "./dist/display.js"
-import { bitmapLimits } from "./dist/scatter-canvas.js"
+import { plotLayers } from "./plot-layers.mjs"
+import { createTooltip } from "@semiotic-experiment/host-core/core/tooltip.js"
+import { cursorIndex, navigationIntent } from "@semiotic-experiment/host-core/core/keyboard.js"
+import { keyboardTarget } from "@semiotic-experiment/host-core/core/semantic.js"
+import { retainSeries, seriesFilter, seriesLegend } from "@semiotic-experiment/host-core/core/series.js"
+import { keyedTable } from "@semiotic-experiment/host-core/core/keyed-table.js"
+import { admitSvg } from "@semiotic-experiment/host-core/core/svg-admission.js"
+import { HostError } from "@semiotic-experiment/host-core/core/errors.js"
+import { systemInk, watchDisplay } from "@semiotic-experiment/host-core/core/display.js"
+import { bitmapLimits } from "@semiotic-experiment/host-core/core/scatter-canvas.js"
 import { plainChartFrame } from "./chart-frame.mjs"
+import { linkKeys } from "./link-keys.mjs"
 
 const svgNS = "http://www.w3.org/2000/svg"
 // Read by assistive technology, and takes no room on the page.
@@ -35,6 +37,18 @@ const percent = share => (share * 100) + "%"
  */
 export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, emphasize, contains, pick,
   palette, legendInteraction, drawSvg, onActivate, embedded = false, nestedReadings = false, keyboardAll = false,
+  // A legend that takes series out of the drawing: `hidden()` gives the names
+  // the mount has left out, and `ask(label)` asks it to turn one, or with no
+  // label to show them all. The series the mount presents include the hidden ones.
+  filter,
+  // What each reading stands for in a graph whose links are readings, and
+  // how to bring one that a camera has moved out of sight back into the plot.
+  relations, reveal,
+  // How a graph whose links are not readings shows one of them, while the
+  // cursor waits on a node: `read(link, node, reading)` gives its text and
+  // box, or nothing if it is not drawn, and `paint(context, link, look, cursor)`
+  // brings it forward.
+  links,
   columns = ["Node", "Value"], cells = mark => [mark.label, String(mark.value)],
   // A table can expose more fields than the two cells of the public reading.
   dataTable = { columns, cells },
@@ -73,6 +87,9 @@ export function networkCanvasView(container, { name, title, description, width, 
   const legend = legendInteraction === "highlight" && frame.legend && !inline
     ? seriesLegend(plot, title, paint) : undefined
   if (legend) root.append(legend.element)
+  const key = legendInteraction === "filter" && filter && frame.legend && !inline
+    ? seriesFilter(plot, title, filter.ask) : undefined
+  if (key) root.append(key.element)
   root.append(plot)
   // The reading a keyboard reaches is spoken as well as shown.
   let status
@@ -121,6 +138,8 @@ export function networkCanvasView(container, { name, title, description, width, 
   let selected = -1
   let selectedId
   let pointer = false, pointerPosition
+  /** The link the keyboard has stepped to from the node under the cursor. */
+  let followed
   let resizeFrame
   let plotWidth = width
   let plotHeight = height
@@ -129,6 +148,16 @@ export function networkCanvasView(container, { name, title, description, width, 
   let look = frame.place({ plot: { width, height } }).look
   let furniture = {}
   let system
+  // A control an application lays over the plot: where it is drawn, and who it tells when the plot is drawn again.
+  let overlay, closed = false
+  /** The axes that hold a brush: false for the plot's own, true for the right-hand one. */
+  const brushed = new Set()
+  const placedListeners = new Set(), closedListeners = new Set()
+  const still = { zoom: 0, x: 0, y: 0 }
+  function placed() {
+    overlay?.update({ width: plotWidth, height: plotHeight }, still)
+    for (const listener of placedListeners) listener()
+  }
 
   /** Put the Canvas over the plot rectangle of the chrome surface, or alone when there is no chrome. */
   function arrange(next) {
@@ -164,10 +193,14 @@ export function networkCanvasView(container, { name, title, description, width, 
 
   function place() {
     const placed = frame.place({ plot: { width: plotWidth, height: plotHeight }, ...furniture,
-      legend: legend ? false : furniture.legend }, system)
+      legend: legend || key ? false : furniture.legend }, system)
     viewport = placed.viewport
     look = placed.look
-    legend?.update(furniture.series, look.series)
+    // Without a key to show, as for points with no category, the toolbar is empty and hidden.
+    legend?.update(furniture.keyless ? [] : furniture.series, look.series)
+    key?.update(furniture.keyless ? [] : furniture.series, look.series, filter.hidden())
+    // What the legend holds out of the drawing is part of what the reader did, with the mark they chose and the span they brushed.
+    if (filter) frame.observations.update({ hidden: [...filter.hidden()] })
     arrange(placed.chrome)
     const theme = look.forced ? undefined : look.theme ?? undefined
     if (theme !== themed) {
@@ -202,6 +235,11 @@ export function networkCanvasView(container, { name, title, description, width, 
     context.setTransform(w / plotWidth, 0, 0, h / plotHeight, 0, 0)
     context.clearRect(0, 0, plotWidth, plotHeight)
     draw(context, cursor, { selected, look, highlighted: legend?.indices() })
+    emphasizeSelected()
+    if (followed) links.paint(context, followed.link, look, cursor)
+  }
+
+  function emphasizeSelected() {
     if (!marks[selected]) return
     if (!emphasize) return ring(marks[selected])
     // Every other mark steps back by the same share, whatever is behind the chart.
@@ -236,9 +274,12 @@ export function networkCanvasView(container, { name, title, description, width, 
     return String(frame.tooltip({ id: mark.id, cells: strings(mark), columns: [...(typeof columns === "function" ? columns() : columns)], text }))
   }
 
+  /** What the tooltip stands beside: the mark under the cursor, or the link followed from it. */
+  const anchor = () => clientBox(followed ?? marks[cursor])
   function show() {
     const mark = marks[cursor]
-    if (mark && mark.selectable !== false && frame.tooltip !== false) tooltip.show(reading(mark), clientBox(mark), undefined, plot, mark.id)
+    if (followed && frame.tooltip !== false) tooltip.show(followed.text, anchor(), undefined, plot, mark.id)
+    else if (mark && mark.selectable !== false && frame.tooltip !== false) tooltip.show(reading(mark), clientBox(mark), undefined, plot, mark.id)
     else tooltip.hide()
   }
 
@@ -250,9 +291,12 @@ export function networkCanvasView(container, { name, title, description, width, 
   }
   function say(text) { if (status && status.textContent !== text) status.textContent = text }
 
-  function move(index, byPointer = false) {
-    // A stationary cursor can change from hover to a spoken keyboard reading.
-    if (cursor === index && (index < 0 || pointer === byPointer)) return
+  function move(index, byPointer = false, travelled = false) {
+    // A stationary cursor can change from hover to a spoken keyboard reading,
+    // or come back from a link to the node it was read from.
+    if (cursor === index && (index < 0 || pointer === byPointer) && !followed) return
+    if (!travelled) travel?.left()
+    followed = undefined
     pointer = byPointer
     if (!pointer) pointerPosition = undefined
     cursor = index
@@ -329,8 +373,33 @@ export function networkCanvasView(container, { name, title, description, width, 
     }
     return { children, reachable }
   }
+  const travel = relations && readable ? linkKeys({
+    relations, say, readings: () => marks, name: mark => String(cells(mark)[0]),
+    reach(id) {
+      let index = keyboardIndex(id)
+      if (index < 0 && reveal?.(id)) index = keyboardIndex(id)
+      return index
+    },
+    go(index, text) {
+      move(index, false, true)
+      if (text) say(reading(marks[index]) + ". " + text)
+    },
+    followed: () => followed?.link,
+    ...(links && { follow(link, node, text) {
+      const found = links.read(link, node, reading)
+      if (!found) return false
+      followed = { ...found, link, node }
+      show()
+      paint()
+      say(found.text + ". " + text)
+      return true
+    } })
+  }) : undefined
+  if (travel) plot.setAttribute("aria-description", [description,
+    "Press L to step through the links of a node, and N to go to the node at the other end."].filter(Boolean).join(" "))
   function keyed(event) {
     if (event.target !== plot) return
+    if (travel?.press(event, marks[cursor])) return event.preventDefault()
     if ((event.key === "Enter" || event.key === " ") && !event.altKey && !event.ctrlKey && !event.metaKey) {
       if (cursor < 0) return
       event.preventDefault()
@@ -378,7 +447,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     if (!tooltip.visible || resizeFrame !== undefined) return
     resizeFrame = win.requestAnimationFrame(() => {
       resizeFrame = undefined
-      if (tooltip.visible && marks[cursor]) tooltip.reposition(clientBox(marks[cursor]))
+      if (tooltip.visible && marks[cursor]) tooltip.reposition(anchor())
     })
   }
   const observer = readable ? observeSize(canvas, schedulePosition) : undefined
@@ -396,6 +465,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     paint()
     annotate()
     if (tooltip.visible) show()
+    placed()
   }
   // A bitmap follows neither the pixel ratio nor forced colors by itself.
   const display = watchDisplay(win, state => {
@@ -413,6 +483,10 @@ export function networkCanvasView(container, { name, title, description, width, 
       if (pointer && !(pointerPosition && marks[cursor] &&
         stillOver?.(context, pointerPosition.left, pointerPosition.top, marks[cursor].id))) move(-1)
     },
+    /** The mark whose painted region holds this plot point, or -1. */
+    markAt: (x, y) => pick(context, x, y),
+    /** Tell a screen reader what a control on the chart just did. */
+    say,
     /** Paint the answer layer again, after its callouts changed. */
     annotate,
     /** The outer size the chart is drawn at, and the plot's rectangle within it. */
@@ -425,6 +499,7 @@ export function networkCanvasView(container, { name, title, description, width, 
         controls: legend,
         series(row) {
           const mark = marks[row.rowIndex]
+          if (furniture.keyless) return
           if (mark?.id !== row.id) throw Error("Legend reading changed during projection")
           // Every solver reading retains its painted item's series. Radar
           // uses one polygon per row. Both follow the current palette order.
@@ -467,18 +542,73 @@ export function networkCanvasView(container, { name, title, description, width, 
     /** The look the chart is painted with now. */
     get look() { return look },
     /**
+     * What a brush is drawn on and reads. `layer` lies over the plot and is
+     * measured in the plot's own pixels, `target` is the element a drag begins
+     * on, and `x` and `y` are the numeric axes as `{ domain, range }`, absent
+     * where the chart has none. `claim()` takes the plot for one brush and
+     * returns the function that gives it back. `subscribe(place, close)` hears
+     * each time the plot is drawn again and when the chart is disposed.
+     * `second` asks for the right-hand axis of a chart that has two, as the
+     * surface's `y`. A chart without one gives nothing.
+     */
+    brushSurface(second = false) {
+      if (closed) throw Error("Chart is disposed")
+      if (!readable) throw Error("A chart that answers no pointer has no brush")
+      const linear = dimension => furniture.axes?.find(axis => axis.scale === "linear" && axis.dimension === dimension)
+      const numeric = dimension => {
+        const found = second ? dimension === "y" && linear("y2") : furniture.spans?.[dimension] ?? linear(dimension)
+        // A host words a brush's values the way it words the axis's ticks.
+        return found ? { domain: [...found.domain], range: [...found.range], format: found.format } : undefined
+      }
+      if (second && !numeric("y")) return undefined
+      return {
+        target: canvas,
+        get layer() {
+          overlay ??= plotLayers(canvas)
+          overlay.update({ width: plotWidth, height: plotHeight }, still)
+          return overlay.get("foreground")
+        },
+        get plot() { return { width: plotWidth, height: plotHeight } },
+        get x() { return numeric("x") },
+        get y() { return numeric("y") },
+        /** The ink the chart marks its selection with, which stands out from whatever is behind it. */
+        get accent() { return look.ink("selection", "#182831") },
+        claim() {
+          if (brushed.has(second)) throw Error("This chart already has a brush")
+          brushed.add(second)
+          return () => { brushed.delete(second) }
+        },
+        subscribe(place, close) {
+          placedListeners.add(place)
+          closedListeners.add(close)
+          return () => {
+            placedListeners.delete(place)
+            closedListeners.delete(close)
+          }
+        }
+      }
+    },
+    /**
      * Draw a frame: its marks, its summary line, the furniture around its
      * plot, and where the data now stands (`{ sourceRevision, generation }`).
      */
     present(next, text, around = {}, source, tableRows = next) {
       const id = marks[cursor]?.id, chosen = selectedId
       marks = next
+      travel?.changed()
       nested = groups(next)
-      furniture = palette
+      furniture = palette && !around.keyless
         ? { ...around, series: retainSeries(furniture.series ?? [], around.series, palette) }
         : around
       cursor = pointer ? drawnIndex(id) : keyboardIndex(id)
       selected = drawnIndex(chosen)
+      if (followed) {
+        // Read the link again as the new data has it, or go back to its node.
+        const { node, link: { id: way } } = followed
+        const link = marks[cursor]?.id === node && relations(node)?.links.find(link => link.id === way)
+        const found = link && links.read(link, node, reading)
+        followed = found ? { ...found, link, node } : undefined
+      }
       // Keep a selection outside the camera while its record is still in the table.
       if (selected < 0 && chosen !== undefined && !tableRows.some(r => r.id === chosen)) selectedId = undefined
       place()
@@ -499,6 +629,7 @@ export function networkCanvasView(container, { name, title, description, width, 
       annotate()
       if (tooltip.visible || keyboardAll && !pointer && cursor >= 0) show()
       announce(source)
+      placed()
     },
     refresh,
     /** Select the mark with this id, or clear the selection with null. Returns whether that mark is drawn. */
@@ -514,12 +645,16 @@ export function networkCanvasView(container, { name, title, description, width, 
       if (!surface) arrange("")
     },
     dispose() {
+      closed = true
+      for (const listener of [...closedListeners]) listener()
+      overlay?.dispose()
       display.dispose()
       observer?.disconnect()
       if (resizeFrame !== undefined) win.cancelAnimationFrame(resizeFrame)
       listeners.abort()
       layer?.dispose()
       legend?.dispose()
+      key?.dispose()
       tableSource = undefined
       table?.dispose()
       tooltip.dispose()

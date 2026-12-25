@@ -40,7 +40,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       const receipt: typeof pushed = pushed
       void receipt.revision
       void receipt.changes
-      chart.setShowValues(false)
+      void chart.update({ showValues: false })
       function inspectBins(owner: Pick<Awaited<ReturnType<typeof createCountChart>>, "binTrace">) {
         const trace: BinTrace = owner.binTrace({ unit: "orders" })
         return trace.inputs.map(row => row.omission ?? row.markId)
@@ -89,9 +89,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       if (!chart.select("bin:1")) throw Error("Expected a selectable second cell")
       const selected = digitContrast()
       chart.select(null)
-      await chart.setTheme(undefined, [{ when: true, style: { fillOpacity: 0.25 } }])
+      await chart.update({ styleRules: [{ when: true, style: { fillOpacity: 0.25 } }] })
       const translucent = digitContrast()
-      chart.setShowValues(false)
+      await chart.update({ showValues: false })
       return { before, selected, translucent, hidden: digitContrast() }
     } finally { chart.dispose() }
   }, pkg)
@@ -173,14 +173,14 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     contrastChart.push({ x: 1, y: 0, value: 1 })
     if (mutations.takeRecords().length) throw Error("An unrelated label was rewritten")
     mutations.disconnect()
-    await contrastChart.setTheme(undefined, [{ when: true, style: { fillOpacity: 0.25 } }])
+    await contrastChart.update({ styleRules: [{ when: true, style: { fillOpacity: 0.25 } }] })
     const outlined = aside.querySelectorAll('[data-layer="values"] text')
     if (outlined.length !== 5) throw Error("Restyling lost cell labels")
     for (const label of outlined) {
       if (label.getAttribute("paint-order") !== "stroke" ||
           label.getAttribute("stroke") === label.getAttribute("fill")) throw Error("Missing contrast outline")
     }
-    await contrastChart.setTheme()
+    await contrastChart.update({ styleRules: undefined })
     if (aside.querySelector('[data-layer="values"] text[stroke]')) throw Error("Stale contrast outline")
     contrastChart.dispose()
     const histogram = await mountHistogram(aside, { x: grid.x, capacity: 3, data: [{ x: 1 }, { x: 1 }], animation: false })
@@ -264,7 +264,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   await tip.waitFor({ state: "hidden" })
   assert.equal(await page.getByRole("tooltip").count(), 0)
 
-  const updated = await page.evaluate(() => {
+  const updated = await page.evaluate(async () => {
     function scene() { return chart.semanticScene() }
     const pushed = chart.push({ x: 0, y: 1 })
     if (pushed && typeof pushed.then === "function") throw Error("push returned a promise")
@@ -289,12 +289,12 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const labelsSame = [...document.querySelectorAll('[data-layer="values"] text')].map(node => node.textContent).sort().join() === labels.join()
     const snapshotSame = JSON.stringify(chart.snapshot()) === snap
     let badToggle
-    try { chart.setShowValues("no") } catch (error) { badToggle = error.message }
-    chart.setShowValues(false)
+    try { await chart.update({ showValues: "no" }) } catch (error) { badToggle = error.message }
+    await chart.update({ showValues: false })
     const hidden = { texts: document.querySelectorAll('[data-layer="values"] text').length,
       rects: [nodes["bin:1"].rect, nodes["bin:3"].rect].every(rect => rect.isConnected),
       scene: JSON.stringify(scene()) === stable }
-    chart.setShowValues(true)
+    await chart.update({ showValues: true })
     const restored = pair()
     const on = { texts: [restored["bin:1"].label.textContent, restored["bin:3"].label.textContent],
       rects: restored["bin:1"].rect === nodes["bin:1"].rect && restored["bin:3"].rect === nodes["bin:3"].rect,
@@ -325,6 +325,36 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.equal(updated.left.rect1, false)
   assert.deepEqual(updated.recovered.counts, [3])
   await page.evaluate(() => { chart.dispose(); document.querySelector("main").style.width = "" })
+  // Asked for a legend, a heatmap lists its color scale above the plot, and the list follows the data.
+  const key = await page.evaluate(async pkg => {
+    const { mountHeatmap } = await import(pkg), host = document.querySelector("main")
+    const request = { animation: false, valueField: "v", aggregation: "sum", x: { start: 0, step: 1, bins: 2 }, y: { start: 0, step: 1, bins: 2 },
+      data: [{ x: 0, y: 0, v: 4 }, { x: 1, y: 0, v: 2 }] }
+    const texts = () => Array.from(host.querySelectorAll('[data-layer="legend"] text'), text => text.textContent)
+    const swatches = () => Array.from(host.querySelectorAll('[data-layer="legend"] rect'), rect => rect.getAttribute("fill"))
+    const plain = await mountHeatmap(host, request)
+    const without = [texts(), plain.semanticScene().evidence.plot.y]
+    plain.dispose()
+    const keyed = await mountHeatmap(host, { ...request, legend: true })
+    const first = [texts(), swatches(), keyed.semanticScene().evidence.plot.y, keyed.semanticScene().table.totalRows]
+    keyed.push([{ x: 1, y: 1, v: -8 }])
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const later = texts()
+    keyed.dispose()
+    const small = await mountHeatmap(host, { ...request, legend: true, mode: "sparkline" })
+    const sparkline = texts()
+    small.dispose()
+    return { without, first, later, sparkline }
+  }, pkg)
+  assert.deepEqual(key.without[0], [])
+  // Each stop is painted, from the color of an empty cell to the color of the fullest.
+  assert.deepEqual(key.first[0], ["0", "1", "2", "3", "4"])
+  assert.deepEqual([key.first[1].length, new Set(key.first[1]).size, key.first[1][0], key.first[1][4]], [5, 5, "#e3eded", "#0a5466"])
+  assert.ok(key.first[2] > key.without[1], "the key takes its row above the plot")
+  assert.equal(key.first[3], 2)
+  assert.deepEqual(key.later, ["-8", "-4", "0", "2", "4"])
+  // A request's own legend wins over its mode. A plot 120 pixels wide has room for two stops, and counts the rest.
+  assert.deepEqual(key.sparkline, ["0", "1", "+3 more"])
   assert.equal(await page.locator("#keep").count(), 1)
   assert.equal(await page.locator("main svg").count(), 0)
   console.log(browserEngine + " heatmap cells read 2 and 1, then 1 and 2, then 3 after eviction")

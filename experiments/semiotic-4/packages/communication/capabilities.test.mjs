@@ -6,7 +6,9 @@ import { chartCapabilities, describeFrameReadings, frameCapabilities, intentCapa
 import { suggestChartViews } from "./interop.mjs"
 
 const vocabulary = JSON.parse(readFileSync(new URL("../../contracts/frame-vocabulary.json", import.meta.url)))
-const activeRoutes = pages.filter(p => p.path.startsWith("/charts/") && p.support.status !== "planned").map(p => p.path)
+// A BigNumber is one number that valueView prepares for the custom plot. It is read through the plot and has no contract of its own.
+const prepared = new Set(["/charts/big-number"])
+const activeRoutes = pages.filter(p => p.path.startsWith("/charts/") && p.support.status !== "planned" && !prepared.has(p.path)).map(p => p.path)
 
 test("every active handbook chart has exactly one communication contract", () => {
   const capabilities = chartCapabilities()

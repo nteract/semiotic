@@ -552,6 +552,106 @@ fn a_histogram_with_categories_lists_them_above_its_plot() {
 }
 
 #[test]
+fn a_heatmap_lists_its_color_scale_when_asked() {
+    let (source, mut view) = heatmap();
+    view["theme"] = theme();
+    let owner = Owner::open(&source).unwrap();
+    let scale = |legend: Value, view: &Value, owner: &Owner| {
+        let mut opening = json!({ "view": view, "snapshot": owner.snapshot() });
+        if !legend.is_null() {
+            opening["legend"] = legend
+        }
+        read(
+            &RectView::open(&bytes(&opening))
+                .expect("the view opens")
+                .present(),
+        )
+    };
+    // Unasked, a heatmap is the chart it was before it had a key.
+    let plain = scale(Value::Null, &view, &owner);
+    assert_eq!(legend(plain["chrome"].as_str().unwrap()), [""; 0]);
+    assert_eq!(plain, scale(json!(false), &view, &owner));
+    // Asked, it lists its scale from zero to its largest cell, lowest first.
+    let keyed = scale(json!(true), &view, &owner);
+    let chrome = keyed["chrome"].as_str().unwrap();
+    assert_eq!(legend(chrome), ["0", "1", "2", "3", "4"]);
+    // Each stop wears the color a cell of that value has.
+    assert_eq!(
+        fills(&keyed),
+        [
+            ("bin:0", "#20466e"),
+            ("bin:1", "#8a9eb3"),
+            ("bin:3", "#f4f6f8")
+        ]
+    );
+    let swatches: Vec<&str> = chrome
+        .split(r#"<g data-layer="legend""#)
+        .nth(1)
+        .unwrap()
+        .split(r#"fill=""#)
+        .skip(1)
+        .filter_map(|piece| piece.split('"').next())
+        .filter(|fill| fill.starts_with('#'))
+        .collect();
+    assert_eq!(
+        [swatches[0], swatches[2], swatches[4]],
+        ["#f4f6f8", "#8a9eb3", "#20466e"],
+        "{chrome}"
+    );
+    // The row is part of the margin, and the cells keep their size and colors.
+    let top = |packet: &Value| packet["viewport"]["plot"]["y"].as_f64().unwrap();
+    assert!(top(&keyed) > top(&plain) + 12.0);
+    assert_eq!(
+        keyed["viewport"]["plot"]["height"],
+        plain["viewport"]["plot"]["height"]
+    );
+    assert_eq!(fills(&keyed), fills(&plain));
+    // A scale that crosses zero lists both sides around it, and the key follows the
+    // scale, whose ends are the round ones the summary names.
+    let axis = json!({ "start": 0, "step": 1, "bins": 2 });
+    let signed = json!({ "chart": "heatmap", "capacity": 8, "x": axis, "y": axis, "valueField": "v", "aggregation": "sum",
+        "data": [{ "x": 0, "y": 0, "v": 4 }, { "x": 1, "y": 0, "v": -8 }] });
+    let mut owner = Owner::open(&signed).unwrap();
+    let opening = json!({ "view": view, "snapshot": owner.snapshot(), "legend": true });
+    let mut held = RectView::open(&bytes(&opening)).expect("the view opens");
+    let first = read(&held.present());
+    assert_eq!(
+        legend(first["chrome"].as_str().unwrap()),
+        ["-8", "-4", "0", "2", "4"]
+    );
+    let receipt = owner.push(&json!([{ "x": 0, "y": 1, "v": 12 }])).unwrap();
+    held.apply(&bytes(&receipt)).unwrap();
+    let next = read(&held.present());
+    assert_eq!(
+        legend(next["chrome"].as_str().unwrap()),
+        ["-8", "-4", "0", "8", "16"]
+    );
+    // The built-in look paints a cell `rgb()`, which a host's SVG does not admit.
+    // Its swatches are the same colors written as hex.
+    let (source, bare) = heatmap();
+    let owner = Owner::open(&source).unwrap();
+    let built_in = scale(json!(true), &bare, &owner);
+    let chrome = built_in["chrome"].as_str().unwrap();
+    assert!(fills(&built_in).contains(&("bin:0", "rgb(10 84 102)")));
+    assert!(
+        chrome.contains(r##"fill="#e3eded"/>"##) && chrome.contains(r##"fill="#0a5466"/>"##),
+        "{chrome}"
+    );
+    assert!(!chrome.contains("rgb("), "{chrome}");
+    // A histogram or a waterfall has no scale to list.
+    let (source, view) = histogram();
+    let owner = Owner::open(&source).unwrap();
+    assert_eq!(
+        legend(
+            scale(json!(true), &view, &owner)["chrome"]
+                .as_str()
+                .unwrap()
+        ),
+        [""; 0]
+    );
+}
+
+#[test]
 fn an_axis_turned_off_takes_no_margin_and_a_label_titles_its_axis() {
     let (source, view) = histogram();
     let owner = Owner::open(&source).unwrap();

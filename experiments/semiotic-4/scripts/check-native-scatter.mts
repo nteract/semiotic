@@ -102,7 +102,7 @@ for (const [index, fixture] of fixtures.cases.entries()) {
 }
 
 const valid = { version: 1, sourceRevision: 0, plot: fixtures.plot, rows: [] }
-rejectInput("snapshot-body", JSON.stringify({ version: 2 }), { error: "unsupportedMode" }, "producer snapshot only")
+rejectInput("snapshot-body", JSON.stringify({ version: 3 }), { error: "unsupportedMode" }, "producer snapshot only")
 const maxRows = 50_000
 const maxBytes = 4 * 1024 * 1024
 const sizedRows = Array.from({ length: maxRows }, (_, id) => ({ id }))
@@ -127,7 +127,7 @@ assert.equal(atByteLimit.status, 0, atByteLimit.stderr)
 assert.deepEqual(JSON.parse(atByteLimit.stdout).rows, [])
 
 const invalidRequests: [string, string, object][] = [
-  ["unknown version", JSON.stringify({ ...valid, version: 3 }), { error: "unsupportedVersion" }],
+  ["unknown version", JSON.stringify({ ...valid, version: 2 }), { error: "unsupportedVersion" }],
   ["positional version header", "[3]", { error: "invalidInput" }],
   ["positional plot", JSON.stringify({ ...valid, plot: [100, 80] }), { error: "invalidInput" }],
   ["positional row", JSON.stringify({ ...valid, rows: [[7, 1, 2]] }), { error: "invalidInput" }],

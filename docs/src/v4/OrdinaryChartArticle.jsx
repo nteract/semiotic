@@ -14,10 +14,9 @@ const stock = {
   orderField: "day",
   direction: true,
   animation: false,
-  xExtent: [15, 45],
-  yExtent: [20, 36],
   annotations: [{ type: "label", pointId: "Tuesday", label: "Low stock" }],
-  labels: { title: "Shop inventory", xLabel: "Stock on hand", yLabel: "Orders filled" },
+  title: "Shop inventory",
+  axes: { x: { label: "Stock on hand", extent: [15, 45] }, y: { label: "Orders filled", extent: [20, 36] } },
   data: [
     { id: "Wednesday", day: 3, x: 30, y: 26 },
     { id: "Monday", day: 1, x: 42, y: 32 },
@@ -39,10 +38,12 @@ const chart = mountConnectedScatterplot(document.querySelector("#chart"), {
   orderField: "day",
   direction: true,
   animation: false,
-  xExtent: [${stock.xExtent.join(", ")}],
-  yExtent: [${stock.yExtent.join(", ")}],
   annotations: [{ type: "label", pointId: "Tuesday", label: "Low stock" }],
-  labels: { title: "Shop inventory", xLabel: "Stock on hand", yLabel: "Orders filled" },
+  title: "${stock.title}",
+  axes: {
+    x: { label: "${stock.axes.x.label}", extent: [${stock.axes.x.extent.join(", ")}] },
+    y: { label: "${stock.axes.y.label}", extent: [${stock.axes.y.extent.join(", ")}] }
+  },
   data: [
 ${stock.data.map(day => "    " + stockPointCode(day)).join(",\n")}
   ]
@@ -93,8 +94,8 @@ chart.push({ shift: "Morning", clinic: "North", visits: 3 })`,
     code: `import { mountLine } from "@semiotic/static-host"
 
 const chart = mountLine(document.querySelector("#chart"), {
-  curve: "stepAfter", fitWidth: true, yExtent: [10, 20],
-  labels: { title: "Station inventory", xLabel: "Minute", yLabel: "Bikes" },
+  curve: "stepAfter", fitWidth: true, title: "Station inventory",
+  axes: { x: { label: "Minute" }, y: { label: "Bikes", extent: [10, 20] } },
   data: [
     { id: "Opening", time: 0, value: 12 },
     { id: "Delivery", time: 10, value: 18 }
@@ -127,7 +128,7 @@ const prepare = (data, revision) => prepareBoxPlot({
 })
 const first = prepare(orders, 1)
 const chart = await mountBox(document.querySelector("#chart"), {
-  data: first.data, labels: { yLabel: "Amount (USD)" }
+  data: first.data, axes: { y: { label: "Amount (USD)" } }
 })
 
 const corrected = prepare(orders.map(order => order.id === "Refund"
@@ -144,7 +145,7 @@ chart.select(north.median.markId) // $12.50 from Gift and Sale`,
     code: `import { mountScatterplot } from "@semiotic/scatter-host"
 
 const chart = await mountScatterplot(document.querySelector("#chart"), {
-  labels: { title: "Orders by day", xLabel: "Day", yLabel: "Items" },
+  title: "Orders by day", axes: { x: { label: "Day" }, y: { label: "Items" } },
   xField: "day", yField: "items", categoryField: "region", sizeField: "magnitude",
   points: {
     colors: { North: "#196783", South: "#b84919" }, fill: "#475561",

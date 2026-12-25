@@ -12,6 +12,7 @@ fn rollback_of_aggregate_overflow_keeps_the_raw_id_index_empty() {
         hop: None,
         stat: Stat::Sum,
         retain: None,
+        contributors: false,
     };
     let mut stream = LineStream::new(Some(event), Some(aggregate), None).unwrap();
     let row = |x| LineRow {

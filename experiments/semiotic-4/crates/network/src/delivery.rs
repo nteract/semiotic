@@ -358,11 +358,14 @@ fn paint_edges(
                 width,
                 height: width,
             };
-            let label = format!(
-                "{id} · {} → {}",
-                text(edge, "source")?,
-                text(edge, "target")?
-            );
+            let (source, target) = (text(edge, "source")?, text(edge, "target")?);
+            // An ID that only repeats the two ends adds nothing to read.
+            let named = if id == json!([source, target]).to_string() {
+                String::new()
+            } else {
+                format!("{id} · ")
+            };
+            let label = format!("{named}{source} → {target}");
             let key = format!("link:{id}");
             let rule = look.rule(
                 Datum {

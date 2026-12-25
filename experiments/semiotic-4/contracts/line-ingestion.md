@@ -115,7 +115,9 @@ await sales.ready
 await sales.push({ id: "s1", region: "South", time: 1, value: -2 })
 ```
 
-The refund sorts before the second sale in South. North has two points separated by a gap. Keep the declared series list when filtering with `setData` to preserve the colors. Use distinct IDs across the table. The capacity counts arrivals across all regions. Without `seriesField`, the key comes from each row’s `series` field.
+The refund sorts before the second sale in South. North has two points separated by a gap. To hide a region, pass the other rows to `setData`. The declared series list stays, so each region keeps its color. Use distinct IDs across the table. The capacity counts arrivals across all regions. Without `seriesField`, the key comes from each row’s `series` field.
+
+A missing `y` keeps its time and sorts with the readings around it. A late reading joins the run on its side of the gap, and no path passes over the missing observation. A row with no `x` has no time to sort by, so it stays where it arrived and readings do not move across it. Semiotic 3 sorts each run between gaps separately and leaves a late reading after the gap. [The converter](v3-react-profile.md#choosing-the-same-order) keeps that picture for a converted chart. [Combined replay](../scripts/check-line-canvas.mjs)
 
 Windowing, event time, automatic direction and fitted annotations require a single series. Calculate a summary separately for each group before joining series if the question calls for it.
 
@@ -127,7 +129,8 @@ Windowing, event time, automatic direction and fitted annotations require a sing
 import { mountLine } from "@semiotic-experiment/static-host"
 
 const chart = mountLine(element, {
-  labels: { title: "Sensor load", xLabel: "Time (ms)", yLabel: "Mean load" },
+  title: "Sensor load",
+  axes: { x: { label: "Time (ms)" }, y: { label: "Mean load" } },
   eventTime: { lateness: "2s", latePolicy: "drop" },
   aggregate: { window: "tumbling", size: "10s", stat: "mean", retain: 60 },
   data: [{ id: "sample-1", x: 1000, y: 60 }]
@@ -152,6 +155,32 @@ For an admitted observation with a time and value, a tumbling grid counts it onc
 The Rust owner computes each start from its integer grid index and the hop. An integral number of hops ends at the corresponding indexed edge. For other widths the end is the start plus the requested width. Both endpoints are the binary64 numbers actually exposed to readers. For example, with `size: 0.1`, the timestamp `0.6` belongs to `window:0.5`, whose right edge is `6 * 0.1` (`0.6000000000000001`). An observation at that edge belongs to the next window. Integer milliseconds are convenient when a particular decimal boundary must be exactly representable.
 
 The owner rejects unrepresentable grids with `unrepresentableWindow` and rolls the batch back. This includes a required index outside the safe integer range, indistinguishable adjacent starts in the visited windows, or a nonfinite endpoint. The [Lean proofs and replay instructions](https://github.com/nteract/semiotic-math-lab/tree/77e20479e06a302164c94f52c32095f91eccaf52/experiments/semiotic-4/verification/window-ownership) specify the assumptions for half-open membership and count conservation. CI checks native and WASM results against an independent scan. Floating-point sums and means have separate numerical behavior.
+
+### Following a window to its observations
+
+Set `contributors: true` in `aggregate` to keep the IDs behind each window. A window then has `sourceIds`, in the order they were counted, in `scene.rows` and in the details of its semantic row. The plotted line and every statistic stay the same. [`linkCharts`](interaction.md#cross-highlighting-by-source-record) reads these IDs without a mapping, so pointing at a window marks its observations in the other charts. A line that generated its own IDs still needs a mapping.
+
+The observations that no window counted are not in the chart. `traceWindows` reads them from your ledger and says why each was left out.
+
+```js
+import { readTrace, traceWindows } from "@semiotic-experiment/communication"
+
+const { scene } = await chart.push([])
+const trace = traceWindows(samples, { scene, time: "x", value: "y", aggregate: "mean", unit: "ms", revision, lateness: 2000 })
+readTrace(trace).follow("sample-2") // Its value and window, or the reason below
+```
+
+| Reason | The observation |
+| --- | --- |
+| `missingValue`, `missingTime` | Has no value, or a value and no time |
+| `held` | Waits for later arrivals or a flush. It has not been counted yet |
+| `late` | Falls inside a drawn window and was dropped, because it came after that time was released |
+| `noWindow` | Falls inside no drawn window. Its window passed the `retain` limit, or it was dropped and nothing else fell there |
+
+* `aggregate` and `lateness` repeat the line's own settings, with `lateness` in milliseconds. The trace refuses a ledger that disagrees with the chart on a counted record, a total, the latest time, or the number held. Read `scene` and the ledger at the same moment. While an animation is paused, `push([])` can be ahead of the picture.
+* A hopping window shares its observations with its neighbors. `follow` then returns every window in `groups`, and `group` only when there is one. Such a trace links charts as usual. It cannot be [joined](continuity.md#following-a-total-to-its-records) into a larger total or have a `rest`, since a record would count twice.
+* A trace of tumbling sums works in [`explainTotalChange`](chart-communication.md#explain-a-change-in-totals). A replayed ledger can show that a late record moved a window's lead.
+* Every observation needs a distinct ID while its ID is held or in a drawn window. A repeat rejects the push with `duplicateId`, and so does a retry that arrives too late to be counted, which would otherwise be dropped and raise the late count for a record the chart already has. The windows together name up to 50,000 IDs, counting one again in each window that holds it. Beyond that the push is refused with `tooManyContributors`, so set `retain`. Answers and tables leave the IDs out. The frame includes them, so keep it private if its readers should not see them.
 
 **Reading progress.** `chart.push([])` returns the current frame. Its `scene.ingestion` fields report held events, late arrivals, the largest event time seen by the reorder buffer, and the last release boundary. A rejected batch preserves the displayed rows, pending observations and all window statistics. `clear()` resets the plot and those counters together. The owner supports up to 50,000 held events, 50,000 retained windows, and 1,000 hopping windows per observation.
 

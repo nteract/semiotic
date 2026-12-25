@@ -29,6 +29,8 @@ use semiotic_chart_core::object;
 
 pub use live::Session;
 pub use semiotic_chart_core::project as project_coordinate;
+// Scatterplots that share one WASM instance each keep their owner at a handle of their own.
+pub use semiotic_chart_core::{seat, vacate, MAX_CHARTS};
 use semiotic_scatter::{prepare_scatter, Coordinate, Error, Plot, Row, Scene};
 use serde::Deserialize;
 use serde_json::{json, value::RawValue, Value};
@@ -240,7 +242,7 @@ pub fn render(input: &[u8], mode: RenderMode) -> Result<Vec<u8>, Value> {
             )
         }
         1 if mode == RenderMode::SnapshotBody => snapshot_body(prepare(input)?),
-        2 if mode == RenderMode::SnapshotBody => Err(json!({"error": "unsupportedMode"})),
+        3 if mode == RenderMode::SnapshotBody => Err(json!({"error": "unsupportedMode"})),
         1 if matches!(mode, RenderMode::Trace | RenderMode::DeltaTrace) => {
             Err(json!({"error": "unsupportedMode"}))
         }
@@ -252,7 +254,7 @@ pub fn render(input: &[u8], mode: RenderMode) -> Result<Vec<u8>, Value> {
                 scene_json(&scene).to_string().into_bytes()
             })
         }
-        2 => live::render(input, mode),
+        3 => live::render(input, mode),
         _ => Err(json!({"error": "unsupportedVersion"})),
     }
 }

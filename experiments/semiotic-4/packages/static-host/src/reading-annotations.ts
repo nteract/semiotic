@@ -3,7 +3,7 @@ import { resolveAnnotations, type AnnotationPoint } from "./annotation-spec.js"
 import { observePlotResize } from "./resize-paint.js"
 import { loadAnnotationSolver } from "./runtime.js"
 import type { StaticWasmSource } from "./types.js"
-import type { AnswerCallout } from "./core/semantic.js"
+import type { AnswerCallout } from "@semiotic-experiment/host-core/core/semantic.js"
 import { withAnswerNotes } from "./answer-notes.js"
 
 /** What a chart tells the layer about the frame it drew. */

@@ -92,15 +92,7 @@ export interface AnimationOptions {
   changes?: boolean
 }
 export type AnimationSpec = boolean | AnimationOptions
-/** Authored JSON and programmatic mount options share one top-level shape. */
-export function selectAnimation(override: AnimationSpec | undefined, authored?: AnimationSpec) {
-  const result = override === undefined ? authored : override
-  if (result !== undefined && typeof result !== "boolean" &&
-      (result === null || typeof result !== "object" || Array.isArray(result))) {
-    throw TypeError("Expected a boolean or object for animation")
-  }
-  return result
-}
+export { selectAnimation } from "./animation-spec.js"
 export type AnimationSource = string | URL | WebAssembly.Module | BufferSource
 export type AnimationPoint = [number, number]
 export interface AnimationMark {
@@ -188,8 +180,9 @@ export interface AnimationBindings {
   onTransitionEnd?(end: TransitionEnd): void
 }
 
-// Isolated family tarballs can coexist on a dashboard. Identical shipped WASM
-// bytes share one compile/fetch; an explicit custom URL keeps its own cache key.
+// This client ships in the hosts' shared package and by itself. Both can be on
+// one page. Identical shipped WASM bytes share one compile/fetch; an explicit
+// custom URL keeps its own cache key.
 const registryKey = Symbol.for("@semiotic-experiment/animation/modules/1")
 function moduleRegistry(): Map<string, Promise<WebAssembly.Module>> {
   const host = globalThis as unknown as Record<symbol, Map<string, Promise<WebAssembly.Module>>>
@@ -222,9 +215,29 @@ async function load(source: AnimationSource, packaged: boolean) {
 interface MotionExports {
   memory: WebAssembly.Memory
   motion_input(size: number): number
-  motion_call(): number
+  motion_call(handle: number): number
+  motion_close(handle: number): void
   motion_output_ptr(): number
   motion_output_len(): number
+}
+
+// Every chart that plays a module shares one instance of it and keeps its marks at its own
+// handle, so the charts on a page are not counted against a browser's limit on WebAssembly
+// instances. The registry is shared by the copies of this file that the chart packages ship.
+interface Stage { api: MotionExports | undefined, free: number[], next: number }
+const stagesKey = Symbol.for("@semiotic-experiment/animation/instances/1")
+function stageOf(module: WebAssembly.Module): Stage {
+  const host = globalThis as unknown as Record<symbol, WeakMap<WebAssembly.Module, Stage>>
+  const stages = host[stagesKey] ??= new WeakMap()
+  let stage = stages.get(module)
+  // An instance that stopped is never entered again. The next chart to need it makes another.
+  if (!stage?.api) {
+    const api = new WebAssembly.Instance(module).exports as unknown as MotionExports
+    if (!api.memory || typeof api.motion_call !== "function" || typeof api.motion_close !== "function") throw Error("Incompatible animation WASM")
+    stage = { api, free: [], next: 0 }
+    stages.set(module, stage)
+  }
+  return stage
 }
 
 function sameTarget(a: AnimationMark, b: AnimationMark) {
@@ -316,9 +329,24 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
   // A trap ends the current transition and releases this owner's WASM.
   // Keep the error so later commits observe the same failure.
   let fault: Error | undefined
-  function command(input: object, measured?: (bytes: number) => void): AnimationFrame {
+  let module: WebAssembly.Module | undefined
+  let stage: Stage | undefined
+  let seat = 0
+  function enter() {
+    stage = stageOf(module!)
+    seat = stage.free.pop() ?? stage.next++
+    api = stage.api
+  }
+  function command(input: { op: string, [member: string]: unknown }, measured?: (bytes: number) => void): AnimationFrame {
     if (fault) throw fault
     if (!api) throw Error("Animation is not ready")
+    if (stage && !stage.api) {
+      // Another chart stopped the instance this one shared, and its marks went with it.
+      // Open again in a fresh instance where the marks last came to rest, then carry on.
+      enter()
+      if (opened && input.op !== "open")
+        command({ op: "open", animation: config, marks: Array.from(sent.values()), now: now(), sourceAt, reduced: true })
+    }
     const bytes = encoder.encode(JSON.stringify(input, (_key, value) => {
       if (typeof value === "number" && !Number.isFinite(value)) throw TypeError("Expected finite animation coordinates and times")
       return value
@@ -329,11 +357,12 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
       const ptr = api.motion_input(bytes.length)
       if (!ptr) throw RangeError("Animation input exceeds the engine limit")
       new Uint8Array(api.memory.buffer, ptr, bytes.length).set(bytes)
-      status = api.motion_call()
+      status = api.motion_call(seat)
       result = JSON.parse(decoder.decode(new Uint8Array(api.memory.buffer, api.motion_output_ptr(), api.motion_output_len())))
     } catch (error) {
       if (!(error instanceof WebAssembly.RuntimeError)) throw error
       fault = Object.assign(Error("The animation engine stopped and cannot continue: " + error.message), { code: "engineFault" })
+      if (stage) stage.api = undefined
       api = undefined
       cancel()
       interrupt()
@@ -503,10 +532,9 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
   doc?.addEventListener("visibilitychange", visibility)
   preference?.addEventListener("change", media)
   const ready = (async () => {
-    const module = await load(bindings.source ?? new URL("./semiotic_motion.wasm", import.meta.url), bindings.source === undefined)
+    module = await load(bindings.source ?? new URL("./semiotic_motion.wasm", import.meta.url), bindings.source === undefined)
     if (disposed) return
-    api = new WebAssembly.Instance(module).exports as unknown as MotionExports
-    if (!api.memory || typeof api.motion_call !== "function") throw Error("Incompatible animation WASM")
+    enter()
     // Validate options even for a feed still waiting for its first scene.
     submit()
     if (!opened) command({ op: "open", animation: config, marks: [], now: now(), sourceAt, reduced: reduced() })
@@ -565,6 +593,15 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
       listeners.clear()
       doc?.removeEventListener("visibilitychange", visibility)
       preference?.removeEventListener("change", media)
+      if (api && stage?.api === api) {
+        try {
+          api.motion_close(seat)
+          stage.free.push(seat)
+        } catch (error) {
+          if (!(error instanceof WebAssembly.RuntimeError)) throw error
+          stage.api = undefined
+        }
+      }
       api = undefined
       current = null
       latest = undefined

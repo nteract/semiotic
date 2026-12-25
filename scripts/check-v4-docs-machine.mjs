@@ -48,7 +48,7 @@ for (const folder of ["browser", "static-host", "layout-feed"]) {
 }
 for (const { migrations } of report.charts) {
   for (const { name, action, module, api } of migrations) {
-    if (action === "request" || action === "layout") {
+    if (action === "request" || action === "prepare") {
       assert.equal(typeof hosts.get(module)?.[api], "function", name + " needs " + api + " from " + module)
     }
   }

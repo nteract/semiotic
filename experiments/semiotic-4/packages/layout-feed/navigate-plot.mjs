@@ -1,5 +1,5 @@
 /** All input uses logical plot coordinates, including a CSS-scaled canvas. */
-export function navigatePlot(canvas, chart, size, subject) {
+export function navigatePlot(canvas, chart, size, subject, held) {
   const win = canvas.ownerDocument.defaultView
   const controller = new win.AbortController()
   const listen = (node, event, fn) => node.addEventListener(event, fn, {
@@ -21,8 +21,11 @@ export function navigatePlot(canvas, chart, size, subject) {
   })
   listen(canvas, "pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return
-    drag = { id: event.pointerId, start: point(event) }
+    // A pan by touch ends without a click, so the next press starts afresh.
     moved = false
+    // A pointer that picked up a node moves the node, not the view.
+    if (held?.(event)) return
+    drag = { id: event.pointerId, start: point(event) }
     canvas.setPointerCapture(event.pointerId)
     plot.style.cursor = "grabbing"
   })

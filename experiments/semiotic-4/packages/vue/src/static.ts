@@ -1,7 +1,7 @@
 import type { AnimationSpec } from "@semiotic-experiment/static-host"
 import { toRaw, computed, defineComponent, h, onBeforeUnmount, onMounted, shallowRef, watch, type PropType } from "vue"
 import { mountChart, staticFallback, type MountedChart, type StaticChartInputs } from "@semiotic-experiment/static-host"
-import { liveOptions, optionShape, valueKey, wasDisposed } from "./framework-data.js"
+import { liveOptions, optionShape, replacing, valueKey, wasDisposed } from "./framework-data.js"
 import type { ChartState } from "./framework-types.js"
 
 export const StaticChart = defineComponent({
@@ -30,7 +30,7 @@ export const StaticChart = defineComponent({
     let given: StaticChartInputs["request"] | undefined
     let failedWith: unknown
     // The chart answers an equal request with the promise it gave before, which is reported once.
-    let answered: Promise<void> | undefined
+    let answered: Promise<unknown> | undefined
     const mount = shallowRef(0)
     // Read when the chart asks, so it words a reading with the function now given.
     const words = () => ({ tooltip: props.tooltip })
@@ -52,7 +52,8 @@ export const StaticChart = defineComponent({
             emit("chartError", error)
           } })
         chart = mounted
-        answered = mounted.ready
+        // A change of nothing gives the promise the chart answers an equal request with.
+        answered = mounted.update({})
         cleanup(() => {
           if (chart === mounted) chart = undefined
           mounted.dispose()
@@ -62,14 +63,15 @@ export const StaticChart = defineComponent({
       stopRequest = watch(() => props.request, next => {
         const request = toRaw(next)
         const mounted = chart
-        if (!mounted || given === request) return
+        const before = given
+        if (!mounted || before === request) return
         given = request
         if (failedWith !== undefined) {
           // A chart that could not be mounted is tried again once its request says something else.
           if (valueKey(request) !== failedWith) mount.value++
           return
         }
-        const answer = mounted.setRequest(request)
+        const answer = mounted.update(replacing(before, request))
         if (answer === answered) return
         answered = answer
         answer.catch(error => {

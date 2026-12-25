@@ -292,7 +292,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     assert.equal(await tip.innerText(), "east · 1")
     await page.keyboard.press("Escape")
     await tip.waitFor({ state: "hidden", timeout: 3000 })
-    await page.evaluate(() => window.chart.setTheme("light"))
+    await page.evaluate(() => window.chart.update({ theme: "light" }))
     assert.equal(await tip.isVisible(), false, renderer + " reopened a dismissed hover after redraw")
     assert.equal(await page.evaluate(() => window.chart.state().hovered), null)
     for (const [x, name] of [[299, "west"], [300, "east"], [301, "east"]]) {
@@ -302,10 +302,10 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     }
     // The west cell has only an outline. The east cell owns the seam but
     // has no visible ink, even where the west stroke would extend over it.
-    await page.evaluate(() => window.chart.setTheme(undefined, [
+    await page.evaluate(() => window.chart.update({ theme: undefined, styleRules: [
       { when: { field: "id", eq: "west" }, style: { fillOpacity: 0, stroke: "#135579", strokeWidth: 6 } },
       { when: { field: "id", eq: "east" }, style: { fillOpacity: 0 } }
-    ]))
+    ] }))
     assert.equal(await tip.isVisible(), false, renderer + " stale hover after restyling")
     for (const x of [450, 300, 150]) {
       await page.mouse.move(bounds.x + x, bounds.y + 200)

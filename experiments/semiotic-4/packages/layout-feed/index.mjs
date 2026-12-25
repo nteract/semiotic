@@ -1,5 +1,5 @@
-export * from "./dist/marks.js"
-export * from "./dist/partition.js"
+export * from "@semiotic-experiment/host-core/core/marks.js"
+export * from "@semiotic-experiment/host-core/core/partition.js"
 import { animateOwner, animationOptions, networkMarks, physicsMarks, needsMarks } from "./animation.mjs"
 import { openTransaction } from "./transaction.mjs"
 import { encode, loadEngine } from "./engine.mjs"
@@ -48,8 +48,7 @@ async function owner(request, source, fields, primary, options, family) {
   const bodyIds = family === "physics" && !request.recipe ? request.bodies.map(row => row.id) : undefined
   let revision = 0
   const bodies = options.animation && family === "physics" && !request.recipe ? structuredClone(request.bodies) : undefined
-  const engine = await loadEngine(source)
-  if (needsMarks(options.animation) && !options.projectAnimation && family === "network") engine.enableMotionRoutes()
+  const engine = await loadEngine(source, { motionRoutes: needsMarks(options.animation) && !options.projectAnimation && family === "network" })
   const transaction = openTransaction(engine, initial)
   // The direct PhysicsFrame report contains positions in source order. Keep just the
   // accepted body metadata needed to interpret those positions when animation is enabled.

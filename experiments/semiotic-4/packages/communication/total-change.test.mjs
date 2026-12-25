@@ -67,6 +67,17 @@ test("a tie with zeroes is evidence, a missing side cannot be ranked", () => {
   assert.equal("shift" in empty, false)
 })
 
+test("a bar that no record reached is read as zero, and as nothing else", () => {
+  // A joined trace can hold a bar whose rows were all declared and empty.
+  const idle = (value, more, from = after) => ({ ...from, groups: [...from.groups, { category: "West", markId: "West", sourceIds: [], value, ...more }] })
+  const read = explainTotalChange({ before: idle(0, {}, before), after: idle(0), left: "North", right: "West" })
+  assert.deepEqual([read.status, read.before.right, read.after.right, read.after.margin, read.after.leader], ["answered", 0, 0, 155, "North"])
+  assert.throws(() => explainTotalChange({ ...request, after: idle(5) }), /disagree with the input rows/)
+  assert.throws(() => explainTotalChange({ ...request, after: idle(0, { sourceIds: ["ghost"] }) }), /disagree with the input rows/)
+  // A bar with records still needs its total.
+  assert.throws(() => explainTotalChange({ ...request, after: { ...after, groups: after.groups.slice(1) } }), /Missing bar total/)
+})
+
 test("keeps floating point residuals visible and refuses overflow", () => {
   const a = trace([row("a", "North", 1e16), row("b", "South", 1)])
   const b = trace([...a.inputs, row("extra", "North", 1)])

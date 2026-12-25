@@ -16,7 +16,7 @@ impl Tree {
         let ranks = positions(order);
         let mut children = g.children.clone();
         for siblings in &mut children {
-            siblings.sort_by_key(|&i| ranks[i]);
+            crate::sort_by_key(siblings, |&i| ranks[i]);
         }
         order.clear();
         let mut stack = vec![root];

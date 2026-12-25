@@ -51,8 +51,8 @@ function nativeLabel(value, fallback) {
 }
 
 function barAnswer(title, measure, values) {
-  return { version: 3, chart: "bar", plot: { width: 440, height: 220 },
-    labels: { title: nativeLabel(title, "Chart answer"), xLabel: "Source", yLabel: nativeLabel(measure, "Value") },
+  return { version: 4, chart: "bar", plot: { width: 440, height: 220 }, title: nativeLabel(title, "Chart answer"),
+    axes: { x: { label: "Source" }, y: { label: nativeLabel(measure, "Value") } },
     rows: values }
 }
 

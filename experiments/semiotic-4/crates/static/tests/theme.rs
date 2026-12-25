@@ -19,10 +19,12 @@ fn request(chart: &str, extra: Value) -> Vec<u8> {
         ])
     };
     let mut request = json!({
-        "version": 3,
+        "version": 4,
         "chart": chart,
         "plot": { "width": 300, "height": 150 },
-        "labels": { "title": "Orders", "xLabel": "Week", "yLabel": "Units", "seriesLabel": "2026" },
+        "title": "Orders",
+        "axes": { "x": { "label": "Week" }, "y": { "label": "Units" } },
+        "seriesLabel": "2026",
         "rows": rows
     });
     request

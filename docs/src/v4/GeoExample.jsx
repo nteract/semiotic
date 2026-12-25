@@ -29,6 +29,7 @@ const crossings = [
   ["Visby", "Gdańsk", 80], ["Visby", "Klaipėda", 56], ["Riga", "Tallinn", 70]
 ].map(([from, to, value], i) => ({ id: "F" + (i + 1), from, to, value }))
 const home = { center: [21.3, 57.65], zoom: 5.2 }
+const globe = { center: home.center, zoom: 3 }
 const plotSize = element => ({ width: Math.max(240, Math.round(element.clientWidth)), height: 408 })
 const views = [
   ["GeoFrame", "Where does the traffic go?", "Circle area shows daily boardings. Wider arrows carry more passengers. Pick a port or route, then update the counts."],
@@ -74,7 +75,7 @@ function open(element, mode, view, extra, onChange) {
     case 5: return mountDistanceCartogram(element, { ...shared, geo: { pointLabels: true }, data: { origin: [18.07, 59.33], rows: sites } }, options)
     case 6: return mountGeoCustomChart(element, { ...shared, ...geo, data: { areas: coast, points },
       layout: stems, layoutConfig: { pixelsPerPassenger: 0.05 } }, options)
-    default: return mountGeoFrame(element, { ...shared, ...geo, data: { areas: coast, points, lines } }, options)
+    default: return mountGeoFrame(element, { ...shared, ...geo, graticule: true, data: { areas: coast, points, lines } }, options)
   }
 }
 
@@ -84,6 +85,7 @@ export default function GeoExample() {
   const [current, setCurrent] = useState(null)
   const extra = useRef(false)
   const [arrival, setArrival] = useState(false)
+  const [round, setRound] = useState(false)
   const [error, setError] = useState("")
   const [ready, setReady] = useState(false)
   useEffect(() => {
@@ -91,6 +93,7 @@ export default function GeoExample() {
     host.current.append(element)
     let retired = false, observer, redraw, width = plotSize(element).width
     setReady(false)
+    setRound(false)
     setError("")
     setCurrent(null)
     open(element, mode, view.current, extra.current, state => {
@@ -131,6 +134,10 @@ export default function GeoExample() {
     extra.current = !extra.current
     setArrival(extra.current)
   }
+  function turn() {
+    map.current.setProjection(round ? "mercator" : "orthographic", round ? home : globe)
+    setRound(!round)
+  }
   return <section className="hb-geo" aria-label="Baltic ferry maps">
     <div className="hb-geo-head">
       <small>Ferries on the Baltic · Illustrative passenger counts and schedules</small>
@@ -146,8 +153,9 @@ export default function GeoExample() {
       {mode !== 5 && <>
         <button disabled={!ready} onClick={() => map.current.zoomBy(1)} aria-label="Zoom in">+</button>
         <button disabled={!ready} onClick={() => map.current.zoomBy(-1)} aria-label="Zoom out">−</button>
-        <button disabled={!ready} onClick={() => map.current.setView(home)}>Baltic view</button>
+        <button disabled={!ready} onClick={() => map.current.setView(round ? globe : home)}>Baltic view</button>
       </>}
+      {!mode && <button disabled={!ready} onClick={turn}>{round ? "Show the flat map" : "Show the globe"}</button>}
       {!mode && <button disabled={!ready} onClick={next}>{arrival ? "Restore counts" : "Add 225 passengers"}</button>}
       {current && <button onClick={() => { pin.current = null; map.current.select(null) }}>Clear selection</button>}
     </div>

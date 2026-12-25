@@ -72,8 +72,8 @@ export const solverReadingIds = {
 // compound group IDs and individual readings on multi-observation paths.
 export const styledCharts = Object.entries(solverCharts).map(([component, source]) => [component, {
   ...source, theme: "dark",
-  ...(!records.has(source.chart) && { axes: { x: { ticks: 4 }, y: true },
-    labels: { xLabel: "Across", yLabel: "Amount", y2Label: "Other" } }),
+  ...(!records.has(source.chart) && { axes: { x: { label: "Across", ticks: 4 },
+    y: { label: "Amount" }, y2: { label: "Other" } } }),
   styleRules: [{ when: { field: "id", eq: solverReadingIds[component][0] },
     style: { fill: "#e83571", opacity: 0.8 } }]
 }])

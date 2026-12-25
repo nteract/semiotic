@@ -2,7 +2,7 @@ import { hoverCanvasMark } from "./canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { readFile } from "node:fs/promises"
-import { dirname, resolve } from "node:path"
+import { dirname, join, resolve, sep } from "node:path"
 import { assertBesideTooltip, auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball, cli] = process.argv.slice(2).map(arg => resolve(arg))
@@ -227,7 +227,7 @@ async function checkSizedPoints(page, renderer, worker = false) {
     { id: "missing", x: 1, y: 1, size: null },
     { id: "other", x: 4, y: 5, size: 25 }
   ]
-  const request = { version: 2, idType: "string", capacity: 4, plot: { width: 410, height: 230 },
+  const request = { version: 3, idType: "string", capacity: 4, plot: { width: 410, height: 230 },
     points: { fill: "#2468ac", size: { label: "Units", domain: [0, 100], range: [2, 14] } },
     commands: [{ op: "replace", expectedRevision: 0, rows }] }
   await page.evaluate(async ({ pkg, renderer, worker, request }) => {
@@ -345,7 +345,7 @@ async function checkSizedPoints(page, renderer, worker = false) {
 }
 
 async function checkSymbolHits(page, renderer, worker, animate = false) {
-  const request = { version: 2, idType: "string", capacity: 4, plot: { width: 300, height: 200 },
+  const request = { version: 3, idType: "string", capacity: 4, plot: { width: 300, height: 200 },
     points: { radius: 14, fill: "#2468ac" },
     commands: [{ op: "replace", expectedRevision: 0, rows: [
       { id: "back", x: 4, y: 5, symbol: "square" },
@@ -465,13 +465,19 @@ async function checkFrameworkCleanup(page) {
   }
 }
 
-async function checkKeepSelectedDemo(page, url) {
+async function checkKeepSelectedDemo(page, url, consumer) {
   const html = await readFile(new URL("../examples/browser-scatter.html", import.meta.url), "utf8")
   await page.route("**/examples/browser-scatter.html", route => route.fulfill({ contentType: "text/html", body: html }))
   await page.route("**/examples/live-scatter.json", route => route.fulfill({ json: example }))
   // Exercise the unchanged example script, resolving its developer import to the installed tarball.
   await page.route("**/packages/browser/dist/index.js", route =>
     route.fulfill({ contentType: "text/javascript", body: 'export * from "/package/dist/index.js"' }))
+  // The example's own import map names the shared package's folder in a checkout. Serve the installed one there.
+  const shared = join(consumer, "node_modules/@semiotic-experiment/host-core/dist")
+  await page.route("**/packages/host-core/dist/**", route => {
+    const file = resolve(shared, new URL(route.request().url()).pathname.split("/packages/host-core/dist/")[1])
+    return file.startsWith(shared + sep) ? route.fulfill({ path: file }) : route.abort()
+  })
   await page.goto(url + "examples/browser-scatter.html")
   const plot = page.locator("[data-scatter-plot]")
   await hoverCanvasMark(plot.locator("canvas"), "trip-02")
@@ -509,12 +515,12 @@ async function checkKeepSelectedDemo(page, url) {
   }
 }
 
-await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, entry, url }) => {
+await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, entry, url, consumer }) => {
   await checkInteraction(page)
   await checkFailedPresentation(page)
   await checkFrameLineage(page)
   const large = await page.evaluate(() => {
-    const source = { version: 2, capacity: 101, plot: { width: 360, height: 200 },
+    const source = { version: 3, capacity: 101, plot: { width: 360, height: 200 },
       commands: [{ op: "replace", expectedRevision: 0, rows: Array.from({length: 100}, (_, id) => ({ id, x: id, y: id })) }] }
     window.large = window.mountChart("first", source)
     return window.large.push({id:100, x: 100, y:100})
@@ -555,6 +561,6 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, wasmRequests, ent
   }
   await checkAnimatedSize(page, "canvas")
   await checkAnimatedSize(page, "svg")
-  await checkKeepSelectedDemo(page, url)
+  await checkKeepSelectedDemo(page, url, consumer)
   console.log(`Packed vanilla consumer passed in ${browserEngine}. Native scene/SVG, sized points, motion, hover after resize, keyboard selection, independent owners, recovery, disposal and the main/worker keep-selected demo passed.`)
 }, pkg, [{ name: pkg, specifier: pkg + "/framework", tarball }])

@@ -5,11 +5,13 @@ use serde_json::{json, Value};
 
 fn request(plot: Value, extra: Value) -> Vec<u8> {
     let mut request = json!({
-        "version": 2,
+        "version": 3,
         "capacity": 8,
         "idType": "string",
         "plot": plot,
-        "labels": { "title": "Orders", "xLabel": "Week", "yLabel": "Units", "seriesLabel": "2026" },
+        "title": { "text": "Orders" },
+        "axes": { "x": { "label": "Week" }, "y": { "label": "Units" } },
+        "seriesLabel": "2026",
         "commands": [
             { "op": "appendBatch", "expectedRevision": 0, "rows": [
                 { "id": "A", "x": 1, "y": 2 },
@@ -19,11 +21,20 @@ fn request(plot: Value, extra: Value) -> Vec<u8> {
             { "op": "select", "expectedRevision": 1, "id": "A" }
         ]
     });
-    request
-        .as_object_mut()
-        .unwrap()
-        .extend(extra.as_object().unwrap().clone());
+    merge(&mut request, extra);
     serde_json::to_vec(&request).unwrap()
+}
+
+/// Lay `extra` over a request, member by member, so a test states only what it changes.
+fn merge(onto: &mut Value, extra: Value) {
+    match (onto.as_object_mut(), extra) {
+        (Some(onto), Value::Object(extra)) => {
+            for (key, value) in extra {
+                merge(onto.entry(key).or_insert(Value::Null), value)
+            }
+        }
+        (_, extra) => *onto = extra,
+    }
 }
 
 fn usual() -> Value {
@@ -42,14 +53,15 @@ fn presentation(plot: Value, extra: Value) -> Value {
 }
 
 fn sparkline() -> Value {
-    json!({ "axes": false, "legend": false, "drawTitle": false })
+    json!({ "axes": { "x": { "draw": false }, "y": { "draw": false } }, "legend": false, "title": { "draw": false } })
 }
 
 #[test]
 fn stating_that_every_part_is_drawn_changes_nothing() {
-    let all = json!({ "axes": true, "legend": true, "drawTitle": true });
+    let all = json!({ "axes": { "x": { "draw": true }, "y": { "draw": true } }, "legend": true, "title": { "draw": true } });
     assert_eq!(svg(usual(), json!({})), svg(usual(), all.clone()));
-    let each = json!({ "axes": { "x": true, "y": true } });
+    // A brush is the host's to draw, so asking for one changes nothing here.
+    let each = json!({ "axes": { "x": { "brush": true }, "y": { "brush": { "step": 1, "extent": [0, 2] } } } });
     assert_eq!(svg(usual(), json!({})), svg(usual(), each));
     let shown = presentation(usual(), all);
     assert!(shown.get("chrome").is_none() && shown.get("sizes").is_none());
@@ -88,13 +100,16 @@ fn a_scatterplot_with_nothing_around_it_is_all_plot() {
 
 #[test]
 fn each_part_is_left_out_on_its_own() {
-    let out = svg(usual(), json!({ "axes": { "y": false } }));
+    let out = svg(usual(), json!({ "axes": { "y": { "draw": false } } }));
     assert!(
         out.contains(r#"d="M0 200.0H300.0""#),
         "the x axis line alone: {out}"
     );
     assert!(out.contains(">Week<") && !out.contains(">Units<") && out.contains(">2026<"));
-    let out = svg(usual(), json!({ "legend": false, "drawTitle": false }));
+    let out = svg(
+        usual(),
+        json!({ "legend": false, "title": { "draw": false } }),
+    );
     assert!(!out.contains(r#"data-layer="legend""#) && !out.contains(r#"600">Orders<"#));
     assert!(out.contains(">Week<") && out.contains(">Units<"));
 }
@@ -107,7 +122,10 @@ fn a_stated_radius_is_drawn_as_stated_and_a_small_plot_fits_the_rest() {
         shown["sizes"],
         json!({ "pointRadius": 0.75, "selectionWidth": 0.75, "crowded": ["point", "selection"] })
     );
-    let stated = presentation(tiny, json!({ "axes": false, "points": { "radius": 2 } }));
+    let stated = presentation(
+        tiny,
+        json!({ "axes": { "x": { "draw": false }, "y": { "draw": false } }, "points": { "radius": 2 } }),
+    );
     assert_eq!(stated["legend"]["radius"], 2.0);
     assert_eq!(stated["sizes"]["pointRadius"], 2.0);
     assert_eq!(stated["sizes"]["crowded"], json!(["selection"]));
@@ -118,8 +136,19 @@ fn a_part_named_wrong_is_refused() {
     for extra in [
         json!({ "axes": { "z": false } }),
         json!({ "axes": "none" }),
+        json!({ "axes": { "x": { "draw": 0 } } }),
+        json!({ "axes": { "x": { "ticks": 4 } } }),
+        json!({ "axes": { "x": { "extent": [0, 4] } } }),
+        json!({ "axes": { "x": { "brush": "on" } } }),
+        json!({ "axes": { "x": { "brush": { "step": 0 } } } }),
+        json!({ "axes": { "y": { "brush": { "extent": [2, 1] } } } }),
+        json!({ "axes": { "y2": { "label": "Rate" } } }),
         json!({ "legend": "no" }),
-        json!({ "drawTitle": 0 }),
+        json!({ "legend": { "interaction": "filter" } }),
+        json!({ "title": { "draw": 0 } }),
+        json!({ "title": { "words": "Orders" } }),
+        json!({ "title": null }),
+        json!({ "seriesLabel": null }),
         json!({ "axes": null }),
     ] {
         assert!(

@@ -93,8 +93,19 @@ impl Drawing<'_> {
                 .filter_map(|(i, row)| {
                     let label = name(&row["id"]);
                     let at = match spans.get(label) {
+                        // Ridges overlap upward. Each name stands level with its own foot.
+                        Some((_, foot)) if !self.data["ridge"].is_null() => *foot,
                         Some((lo, hi)) => (lo + hi) / 2.,
-                        None => length * (i as f64 + 0.5) / groups?.len() as f64,
+                        None => {
+                            let count = groups?.len() as f64;
+                            match self.data["ridge"].as_f64() {
+                                Some(ridge) => {
+                                    let room = ridge.max(0.85);
+                                    length * (i as f64 + room) / (count - 0.85 + room)
+                                }
+                                None => length * (i as f64 + 0.5) / count,
+                            }
+                        }
                     };
                     Some(json!({"label": label, "at": at}))
                 })
@@ -190,6 +201,7 @@ impl Drawing<'_> {
                 | "funnel"
                 | "radar"
         ) || self.data["orientation"] == "radial"
+            || self.grouped
         {
             let entries = groups
                 .iter()
@@ -208,6 +220,8 @@ impl Drawing<'_> {
             f["legend"] = true.into();
             if matches!(self.chart, "bump" | "multi-axis-line") {
                 f["swatch"] = "line".into()
+            } else if self.grouped {
+                f["swatch"] = "circle".into()
             }
         }
         if self.chart == "radar" {
@@ -248,6 +262,7 @@ impl Drawing<'_> {
             let labels: Vec<&str> = match self.chart {
                 "bubble" | "scatterplot-matrix" => vec!["Points"],
                 "quadrant" => vec!["upper left", "upper right", "lower left", "lower right"],
+                "candlestick" if self.ranges => vec!["range"],
                 "candlestick" => vec!["rise", "fall"],
                 _ => groups.iter().map(String::as_str).collect(),
             };

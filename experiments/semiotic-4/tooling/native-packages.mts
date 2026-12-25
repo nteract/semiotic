@@ -1,9 +1,17 @@
 import { execFileSync } from "node:child_process"
-import { cpSync, mkdirSync, renameSync } from "node:fs"
+import { cpSync, mkdirSync, readFileSync, renameSync } from "node:fs"
 import { join } from "node:path"
 
-export const deliveryPackages = ["snapshot", "static-host", "stream-primitives", "communication"] as const
-export const archiveName = (name: typeof deliveryPackages[number]) => `semiotic4-${name}.tgz`
+export const deliveryPackages = ["snapshot", "host-core", "static-host", "stream-primitives", "communication"] as const
+export type DeliveryPackage = typeof deliveryPackages[number]
+export const archiveName = (name: DeliveryPackage) => `semiotic4-${name}.tgz`
+
+/** The archives one package is installed from: its own, and one for each delivered package it depends on. */
+export function archivesFor(root: string, name: DeliveryPackage) {
+  const { dependencies = {} } = JSON.parse(readFileSync(join(root, "packages", name, "package.json"), "utf8")) as
+    { dependencies?: Record<string, string> }
+  return deliveryPackages.filter(other => other === name || "@semiotic-experiment/" + other in dependencies).map(archiveName)
+}
 
 /** Pack the actual manifest with release outputs and the license in a private staging directory. */
 export function packDeliveryPackages(root: string, staging: string, destination: string) {

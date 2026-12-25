@@ -11,7 +11,7 @@ export async function checkDashboardPaths(page, name) {
       const entry = await import(name)
       window.owner = await entry[mount](host, {
         data: { series: [long, "Sud"], rows: [{ id: "Mai", values: [1234, 750] }] },
-        plot: { width: 640, height: 190 }, legendInteraction: "highlight", fitWidth: true
+        plot: { width: 640, height: 190 }, legend: { interaction: "highlight" }, fitWidth: true
       }, { format: { value: value => "€" + value.toLocaleString("de-DE") } })
     }, { name, mount, long })
     const key = host.getByRole("button", { name: long, exact: true })
@@ -86,7 +86,7 @@ export async function checkDashboardPaths(page, name) {
     await hoverCanvasReading(host, mount === "mountViolin" ? /3 · samples, range USD 2 to USD 8/ : /USD 5/)
     await page.mouse.move(0, 0)
     await host.getByRole("tooltip").waitFor({ state: "hidden" })
-    await page.evaluate(() => window.owner.setTheme())
+    await page.evaluate(() => window.owner.update({ theme: undefined }))
     const refreshed = await host.locator("table").textContent()
     assert.doesNotMatch(refreshed, /€/)
     if (mount === "mountBox") assert.match(refreshed, /USD 2 to USD 8/)
@@ -123,14 +123,14 @@ async function checkContributors(name) {
     check(members(charts.Box, median).join() === "a,b", "Leaked contributor storage")
     link = await linkCharts("orders", Object.fromEntries(Object.entries(charts).map(([view, chart]) => [view, { chart }])))
     link.pin({ view: "Box", id: median })
-    const match = (view, id) => link.state().matches.find(m => m.view === view && (id === undefined || m.id === id))?.relation
+    const match = (view, id) => link.state().highlight.matches.find(m => m.view === view && (id === undefined || m.id === id))?.relation
     for (const view of ["Tree", "CirclePack", "Orbit"]) {
       check(match(view, "branch") === "shared", view + " lost the shared subtree")
       check(match(view, "a") === "part-of" && !match(view, "c"), view + " linked the wrong leaves")
     }
     for (const view of ["Dot", "Swarm", "Treemap"]) check(match(view) === "part-of", "Expected individual contributors in " + view)
     check(match("Violin") === "shared", "Lost the density group")
-    check(link.state().matches.some(m => m.view === "Braid" && m.relation === "shared"), "Lost shared trajectory prefixes")
+    check(link.state().highlight.matches.some(m => m.view === "Braid" && m.relation === "shared"), "Lost shared trajectory prefixes")
     await charts.Tree.reset(tree("root"))
     await link.refresh()
     check(match("Tree", "branch") === "part-of" && match("Tree", "b") === "part-of", "Reparenting lost the pin")

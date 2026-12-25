@@ -1,6 +1,6 @@
 import type { InputRow, ScatterCommand, ScatterDelta, ScatterDiagnostic, ScatterFrame, ScatterReceipt, ScatterRequest } from "./types.js"
 
-import type { SemanticScene } from "./core/semantic.js"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { MarkStamp } from "./input.js"
 
 export type WorkerInput =

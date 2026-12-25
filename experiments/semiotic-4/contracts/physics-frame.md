@@ -6,6 +6,41 @@ The Rust frame maps identified disks to an integer board, advances a determinist
 
 Build it from `experiments/semiotic-4` with `cargo build --release --locked -p semiotic4-physics`. The binary is `target/release/semiotic4-physics`. It reads one request from stdin. Its default mode runs a canonical frame. The `chart` mode compiles supported chart rows into that frame and `project` also emits chart-specific context and semantics. Body order is stable across the canonical request, every tick and every placement.
 
+## A reading without motion
+
+Motion can explain how something came about. To compare amounts afterwards, open the same recipe as a still chart. `settledView` takes the request you give `createPhysicsChart` and returns the name of a mount and its request.
+
+```js
+import * as feeds from "@semiotic-experiment/chart-feeds"
+
+const view = feeds.settledView({ chart: "UnitPileChart", spec: {
+  unitValue: 4,
+  data: [{ id: "parcel", category: "Shipping", value: 5 }, { id: "sample", category: "Quality", value: 4 }]
+} })
+const chart = await feeds[view.mount](element, { ...view.request, title: "Orders packed" })
+```
+
+In React, Vue or Angular, `view.kind` names the component to use. Add a `plot`, `theme` or title to the request as you would for any chart.
+
+| Recipe | Still chart | What it states |
+| --- | --- | --- |
+| `UnitPileChart` | Plot | Units and a remainder, stacked to the total of each category |
+| `GaltonBoardChart` | Plot | Observations by bin, one unit each |
+| `EventDropChart` | Plot | Events in the window they belong to. Late ones are colored and named. |
+| `ProcessFlowChart` | Plot | Work by stage, including stages with none |
+| `GauntletChart` | Plot | Attachments that remain or were removed, with each viability on the axis |
+| `CollisionSwarmChart` | Swarm, or a dot plot | Every reading at its measured position |
+| `PacketFlowChart` | Network | Throughput as width on the authored positions |
+| `CrucibleChart` | Sankey | Amounts through each combine, to what remains and what was lost |
+| `ChainReactionChart` | Network | Tasks by dependency depth, marked done, ready or waiting |
+| `FlowCircuitChart` | Network | Modules in order, sized by queue length, with each pipe drawn once. An unmeasured queue is a hollow ring |
+
+A view takes up to 4,096 records and has no limit of 64 bodies or eight columns. It can be empty, and stages or columns with nothing in them yet keep their axis. It is made for the data it is given, so build a new one when the data changes. The scales of a stack do not grow with a push. A measured value outside a Galton board's `extent` is refused, where the simulation would stop it at the wall.
+
+Two views are smaller than their recipe may be, and say so before a mount would. A Crucible view is a Sankey of at most 128 ingredients, products and balance columns, 256 flows and 1,000,000 in one flow, and a larger balance is refused with `Settled view limit exceeded`. A swarm view gives each group the room its closest readings need. Where that would be taller than 1,600 pixels it uses smaller disks, and where readings still cannot stand apart it draws each at its measured place on its group's line, as a dot plot. `view.mount` and `view.kind` name the one it chose.
+
+`PhysicsCustomChart` has no still reading of its own, since its author decides what a position means. Playback stays with the application: V4 ships no shared player for recorded intervals, and a recipe is read through its still view. [The check](../scripts/check-settled-views.mjs) compares each view with the Rust projection of the same recipe.
+
 ## Canonical input
 
 | Field | Meaning |

@@ -40,6 +40,25 @@ it("agrees with v3 for union, intersection and each control's crossfilter view o
   }
 })
 
+it("agrees with v3 on Date rows, for an interval of dates and for chosen dates", () => {
+  const links = createLinkedSelection("regions")
+  const at = day => new Date(Date.UTC(2026, 2, day))
+  const rows = [1, 2, 3, 4, 5].flatMap(day => [
+    { id: day + "d", day: at(day) }, { id: day + "n", day: Number(at(day)) }, { id: day + "s", day: at(day).toISOString() },
+  ]).concat({ id: "invalid", day: new Date(NaN) }, { id: "none", day: null })
+  const v3 = (type, constraint) => buildPredicate({ name: "orders", resolution: "intersect", clauses: new Map([
+    ["brush", { clientId: "brush", type, fields: { day: { type, ...constraint } } }],
+  ]) })
+  for (let min = 1; min <= 5; min++) for (let max = min; max <= 5; max++) {
+    links.update({ clauses: { brush: { day: { min: at(min), max: at(max) } } } })
+    expect(rows.filter(links.state().matches)).toEqual(
+      rows.filter(v3("interval", { range: [Number(at(min)), Number(at(max))] })))
+    const values = [at(min), Number(at(max))]
+    links.update({ clauses: { brush: { day: { values } } } })
+    expect(rows.filter(links.state().matches)).toEqual(rows.filter(v3("point", { values: new Set(values) })))
+  }
+})
+
 it("replays the v3 intersection and reconciles the same signed orders in every dashboard interval", () => {
   const links = createLinkedSelection("regions")
   links.select({ scope: "regions", id: "North" })

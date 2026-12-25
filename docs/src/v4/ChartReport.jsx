@@ -62,7 +62,7 @@ function MigrationGuide({ report, link }) {
   const paths = [
     ["convert", totals.conversions, "Convert supported props"],
     ["request", totals.requests, "Write a v4 request"],
-    ["layout", totals.layouts, "Draw the returned layout"],
+    ["prepare", totals.prepared, "Open a prepared view"],
     ["retain", totals.retained, "Keep the v3 workflow"]
   ]
   return <details className="cr-study cr-migrations">
@@ -91,7 +91,10 @@ function MigrationNotes({ chart }) {
         <strong>{name}</strong>{" · "}
         {api ? <>Use <code>{api}</code> from <code>{module}</code>.</> : "Keep this workflow in v3."}
         {action === "convert" && <> See <Link to="/v4/reference/v3-react-profile">supported props</Link>.</>}
-        {action === "layout" && <> Your application provides drawing and interaction. <a href={sourceUrl("experiments/semiotic-4/scripts/check-stream-families.mjs")}>Layout example</a></>}
+        {action === "prepare" && <> It returns the request for a mounted chart. <Link to={api === "calendarView"
+          ? "/v4/reference/custom-charts#calendar" : api === "valueView" ? "/v4/reference/custom-charts#value"
+            : api === "rangeView" ? "/v4/reference/custom-charts#range"
+              : "/v4/reference/physics-frame#a-reading-without-motion"}>Try the example</Link></>}
         <p>{guidance}</p>
       </div>
     )}

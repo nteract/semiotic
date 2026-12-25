@@ -46,7 +46,9 @@ Coordinates are [longitude, latitude] in degrees, longitude from −180 to 180 a
 | `points` | Sites with `position` or `lon` and `lat`. | Area is proportional to a nonnegative value. A site without a value gets a fixed dot. |
 | `lines` | Routes with `from` and `to`, or `source` and `target`. Endpoints and optional `via` waypoints can be coordinates or site IDs. | Great-circle segments follow the order supplied. Width is proportional to a nonnegative amount. Unweighted routes use a fixed stroke. |
 
-Zero-size symbols and zero-width routes have table rows without painted marks. The endpoints of an antipodal route need a waypoint to choose a path. Supply valid polygon topology. The solver checks closure and longitude bounds, and rejects polar winding. It does not repair invalid polygons.
+Zero-size symbols and zero-width routes have table rows without painted marks. The endpoints of an antipodal route need a waypoint to choose a path. Supply valid polygon topology. The solver checks closure and longitude bounds. It does not repair invalid polygons. A ring that goes once around the world, such as the coast of Antarctica, is closed over the nearer pole. Where an outline and a hole both go around the world, both close over the pole on the hole's side, so they bound the band between them. The fitted view of such a band reaches to that pole. A ring whose last place is not its first is refused on every map.
+
+An edge takes the short way between its two places. One that spans half a turn or more needs a place on its way, so a band around the world names at least three longitudes on each side. An east edge that lies on the date line is drawn once, in the world it closes.
 
 ### Joining GeoJSON
 
@@ -103,11 +105,11 @@ const ports = await mountGeoCustomChart(container, {
 })
 ```
 
-The synchronous function receives copies of the normalized `points`, `areas`, `lines`, visible `nodes`, `dimensions`, `view` and `config`. The `scales` object provides `project` and `invert`. Return points, paths or polygons with `rings` in logical plot pixels. Each node must name a source ID. A path for a route gets a direction arrow. Other paths act as leaders. Geometry is clipped to the plot. The frame calls the function again on data, view and size changes. An invalid result rejects the update. Use `layout: "identity"` for the standard projections. The callback runs locally and cannot be serialized. Raw SVG overlays and selection-specific style callbacks from v3 are outside this API.
+The synchronous function receives copies of the normalized `points`, `areas`, `lines`, visible `nodes`, `dimensions`, `view` and `config`. The `scales` object provides `project` and `invert`. Return points, paths or polygons with `rings` in logical plot pixels. Each node must name a source ID. A path for a route gets a direction arrow. Other paths act as leaders. Geometry is clipped to the plot. The frame calls the function again on data, view and size changes. An invalid result rejects the update. Use `layout: "identity"` for the built-in geometry. The callback runs locally and cannot be serialized. Raw SVG overlays and selection-specific style callbacks from v3 are outside this API.
 
 ## Native snapshots
 
-Use `version: 1`, `chart: "geo-frame"`, a `plot` and the same geographic `data`. A camera `view` freezes a pan or zoom. Omit it to fit the data. The renderer supports Mercator and equirectangular projections, route arrows, distance cartograms, point labels and the offline tile grid. It never requests remote imagery. Native point labels use bounded text widths, so a browser with different fonts can choose a different free space.
+Use `version: 1`, `chart: "geo-frame"`, a `plot` and the same geographic `data`. A camera `view` freezes a pan or zoom. Omit it to fit the data. The renderer supports every [projection](#projections), the graticule, route arrows, distance cartograms, point labels and the offline tile grid. It never requests remote imagery. Native point labels use bounded text widths, so a browser with different fonts can choose a different free space.
 
 For `chart: "geo-custom-chart"`, pass `layout: "identity"` or a fixed `layout` such as the one below. This form also works in the browser.
 
@@ -124,14 +126,48 @@ For `chart: "geo-custom-chart"`, pass `layout: "identity"` or a fixed `layout` s
 
 The stem and dot share one reading. Node coordinates are plot pixels and remain fixed when the camera changes. For a moving map, use a browser callback and send its returned `{ nodes }` for the chosen snapshot. Each node must refer to a source ID. The renderer clips geometry and rejects unknown IDs, invalid coordinates and raw SVG.
 
+## Projections
+
+Set `projection` to a name. The default is `mercator`.
+
+| Name | Use it for | Notes |
+| --- | --- | --- |
+| `mercator` | Streets, regions and XYZ tiles | Clamps near ±85.05113°. |
+| `equirectangular` | A plain grid of degrees | Accepts polar points and areas. Great-circle routes must stay within Mercator's latitudes. |
+| `equalEarth` | Comparing areas across the world | Every region keeps its share of the land. |
+| `naturalEarth` | A world map to look at | A compromise between shape and area. |
+| `orthographic` | A globe | The place at `view.center` faces the reader. Drag to turn it. |
+| `albersUsa` | The United States | Alaska (at 35% of its scale) and Hawaii sit in insets. The insets cover part of Mexico and the Pacific. |
+
+The last four show one world and follow routes over the poles. For a world map centered on the Pacific, pass `projection: { type: "equalEarth", meridian: 150 }`. `naturalEarth` takes the same option. Edges of an area are straight in degrees, as GeoJSON defines them, so they bend on these maps.
+
+Zoom means the same thing on every map: the equator of the whole world is 256 × 2 raised to zoom pixels long. A fitted globe turns to the middle of the records and shows its whole disk. An area is filled on the right side of its outline from every view a reader can turn to, including one directly opposite its outline and one above a pole the outline passes through.
+
+Set `graticule: true` to draw lines of longitude and latitude behind the records. They are 5°, 10°, 15° or 30° apart, depending on the zoom. They have no reading and take no hover. A globe always draws its rim.
+
+A record that a map does not show, such as a city on the far side of a globe or outside the U.S. insets, keeps its row in the table with a null shape. `project` returns null for such a place, and `invert` returns null for a pixel off the map.
+
+To compare maps, switch without losing your place:
+
+```js
+map.select("trip")
+map.setProjection("orthographic")
+map.setProjection({ type: "equalEarth", meridian: 180 })
+map.setProjection("mercator", { center: [180, 0], zoom: 4 })
+```
+
+The records, the source revision and the selection stay. The new map is fitted unless you pass a view. A map that has no records yet fits the first ones it is given. A selected record that turns out of sight is selected again when it returns. Custom layouts run again with the new `scales`, and those can also return null.
+
+Other parallels, tilted or custom projections, and repeated worlds on the last four maps are outside this implementation.
+
 ## Navigation and tiles
 
 Use `pointLabels: true` to draw names beside the symbols and travel costs beside cartogram sites. The frame tries positions clear of symbols, labels and route lines. It skips labels without room, on plots narrower or shorter than 100 pixels, or with more than 256 visible symbols. The source table keeps every name.
 
-Choose `mercator` (default) or `equirectangular`. Mercator clamps near ±85.05113°. The equirectangular projection accepts polar points and ordinary closed areas. Its great-circle routes must remain within the solver’s Mercator latitude range. A map starts fitted across the smallest longitude interval covering its pieces. `fitPadding` is a fraction in [0, 0.5). To set the camera explicitly, pass `view: { center: [20, 58], zoom: 5 }`. The world width is 256 × 2 raised to zoom in logical pixels. Zoom can be fractional from −8 to 22.
+A map starts fitted across the smallest longitude interval covering its pieces. `fitPadding` is a fraction in [0, 0.5). To set the camera explicitly, pass `view: { center: [20, 58], zoom: 5 }`. The world width is 256 × 2 raised to zoom in logical pixels. Zoom can be fractional from −8 to 22.
 
-- Call `project([lon, lat])` and `invert([x, y])` in logical plot pixels. Longitude wraps. `setView(view)`, `pan(dx, dy)`, `zoomBy(delta, anchor?)`, `fit()` and `resize({ width, height })` change the presentation while preserving the source revision.
-- When `zoomable` is true, drag to pan, use the wheel to zoom at the pointer or press plus and minus to zoom at the center. Alt and the arrow keys pan. Zero fits every record. Arrow keys traverse visible records, Enter or Space selects one, and Escape dismisses a tooltip.
+- Call `project([lon, lat])` and `invert([x, y])` in logical plot pixels. Longitude wraps on Mercator and equirectangular maps. `setView(view)`, `pan(dx, dy)`, `zoomBy(delta, anchor?)`, `fit()` and `resize({ width, height })` change the presentation while preserving the source revision.
+- When `zoomable` is true, drag to pan, use the wheel to zoom at the pointer or press plus and minus to zoom at the center. A globe turns under the drag and always zooms at its center. Alt and the arrow keys pan. Zero fits every record. Arrow keys traverse visible records, Enter or Space selects one, and Escape dismisses a tooltip.
 - Use `tiles: true` for an offline XYZ grid. For images, supply a trusted `tileURL` template with `{z}`, `{x}` and `{y}` and a `tileAttribution` string. The provider receives requests only when configured. A wrapped tile has one image across world copies. Failed images leave the grid visible. Tiles require Mercator.
 
 ## Streaming and evidence
@@ -142,4 +178,4 @@ A split route or archipelago has one row and one selection across all painted pi
 
 `semanticFrames()` describes facts common to the records in each populated layer. `readingMarks()` gives [continuity](continuity.md) the visible IDs, member IDs, geographic references and applicable measurement and route bindings. The communication registry includes the frame with `chartCapabilities({ includeFrames: true })`.
 
-The frame retains at most 2 MiB of normalized source data. Each [Rust solver](chart-solvers.md) also applies its own bounds, including 4,096 sites and 1,024 route segments. Viewport expansion is bounded to 65,536 marks and 262,144 projected vertices. Updates draw immediately. Globe rotation, additional v3 projections and particle motion remain outside this implementation.
+The frame retains at most 2 MiB of normalized source data. Each [Rust solver](chart-solvers.md) also applies its own bounds, including 4,096 sites and 1,024 route segments. Viewport expansion is bounded to 65,536 marks and 262,144 projected vertices. Updates draw immediately. Particle motion remains outside this implementation.

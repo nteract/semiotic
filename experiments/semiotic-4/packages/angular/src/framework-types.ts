@@ -11,6 +11,12 @@ export interface ChartState {
   hoverRun: "first" | "continuing" | null
   focused: ObservedMark | null
   selected: ObservedMark | null
+  /** What the reader brushed along each axis that takes a brush, by the axis's key. Null with nothing brushed. */
+  brushed: Readonly<Record<string, readonly [number, number]>> | null
+  /** A drag on a brush is under way. A listener that wants settled extents skips these. */
+  brushing: boolean
+  /** The series a legend that filters holds out of the drawing, as the legend names them. */
+  hidden: readonly string[]
 }
 
 export interface ChartFields {

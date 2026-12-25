@@ -11,9 +11,10 @@ The earlier preview pinned above contains the first three packages below. For ch
 | Release asset | Install from an extracted archive | Public entry point |
 | --- | --- | --- |
 | `semiotic4-snapshot.tgz` | `npm install --offline ./packages/semiotic4-snapshot.tgz` | `@semiotic-experiment/snapshot` exposes `mountSnapshot` and `loadArtifact`. |
-| `semiotic4-static-host.tgz` | `npm install --offline ./packages/semiotic4-static-host.tgz` | `@semiotic-experiment/static-host` exposes `mountChart` and `loadStaticEvidenceRenderer`. |
+| `semiotic4-static-host.tgz` | `npm install --offline ./packages/semiotic4-static-host.tgz ./packages/semiotic4-host-core.tgz` | `@semiotic-experiment/static-host` exposes `mountChart` and `loadStaticEvidenceRenderer`. From the next preview it depends on `host-core`, so install both archives together. |
 | `semiotic4-stream-primitives.tgz` | `npm install --offline ./packages/semiotic4-stream-primitives.tgz` | `@semiotic-experiment/stream-primitives/retention` exposes `createRetention`. Sibling subpaths include `transaction`, `linked`, `attachment`, `worker` and `frame`. |
 | `semiotic4-communication.tgz` | `npm install --offline ./packages/semiotic4-communication.tgz` | `@semiotic-experiment/communication` exposes grounded questions, conversation, chart suggestions and portable source profiles. Included in communication-enabled previews. |
+| `semiotic4-host-core.tgz` | Installed with the static host, as above | `@semiotic-experiment/host-core` holds what the hosts share, with the animation client and its engine. A host imports it. An application does not. Included from the next preview. |
 
 In a browser with a bundler, pass the original artifact bytes to the snapshot player.
 
@@ -32,7 +33,7 @@ import { loadStaticEvidenceRenderer } from "@semiotic-experiment/static-host"
 
 const bytes = await readFile(new URL(import.meta.resolve("@semiotic-experiment/static-host/engine.wasm")))
 const render = await loadStaticEvidenceRenderer(await WebAssembly.compile(bytes))
-const result = render({ version: 3, chart: "bar", plot: { width: 320, height: 140 },
+const result = render({ version: 4, chart: "bar", plot: { width: 320, height: 140 },
   rows: [{ id: "north", category: "North", value: 12 }] })
 console.log(result.evidence.markCount)
 ```
@@ -54,7 +55,7 @@ use semiotic4_static::{render_chart, semantic_page};
 
 fn main() -> Result<(), String> {
     let source = br#"{
-        "version":3, "chart":"bar", "plot":{"width":320,"height":140},
+        "version":4, "chart":"bar", "plot":{"width":320,"height":140},
         "rows":[{"id":"s1","category":"North","value":12}]
     }"#;
     let chart = render_chart(source)?;
@@ -85,7 +86,7 @@ const render = createBoundedRenderer({
 })
 
 const source = {
-  version: 3, chart: "bar", plot: { width: 480, height: 200 },
+  version: 4, chart: "bar", plot: { width: 480, height: 200 },
   rows: [{ id: "north", category: "North", value: 12 }]
 }
 const { svg, evidence, semanticScene } = await render.native(JSON.stringify(source))
@@ -108,7 +109,7 @@ docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/nteract/semiotic-native-mcp@sha25
 The pinned image configures the native binary path. Its developer-profile `renderChart` tool accepts `nativeSource` for `LineChart` or `BarChart`. The component must match the source's `chart` field. SVG and PNG formats use the same native evidence. The reply includes the semantic scene in `structuredContent.semanticScene`. Passing component props or artifact-transfer options together with `nativeSource` returns an input error.
 
 ```json
-{"component":"LineChart","nativeSource":{"version":3,"chart":"line","plot":{"width":360,"height":160},"rows":[{"id":"a","x":0,"y":3},{"id":"b","x":1,"y":5}]}}
+{"component":"LineChart","nativeSource":{"version":4,"chart":"line","plot":{"width":360,"height":160},"rows":[{"id":"a","x":0,"y":3},{"id":"b","x":1,"y":5}]}}
 ```
 
 ### Choosing a view in a current checkout
@@ -163,7 +164,7 @@ Open a chart in the [report card](/v4/report-card) and expand **Try the native s
 
 ### Carry a style into a snapshot
 
-Send the same `theme` and `styleRules` as the mount. For histogram, heatmap and waterfall put these settings in `view`. For scatter use `theme` and `points` with the version 2 command list. Static sources carry JSON values. Choose a concrete color if the image will travel without the page’s CSS.
+Send the same `theme` and `styleRules` as the mount. For histogram, heatmap and waterfall put these settings in `view`. For scatter use `theme` and `points` with the version 3 command list. Static sources carry JSON values. Choose a concrete color if the image will travel without the page’s CSS.
 
 A useful test is to switch a weighted matrix to a network. Changing just `chart` to `"weighted-network"` keeps the same pair highlighted, even though the matrix repeats its cell and the network draws one edge.
 
@@ -190,9 +191,9 @@ A still connected scatterplot can describe either of two opposite journeys. Requ
   "component": "ConnectedScatterplot",
   "format": "png",
   "nativeSource": {
-    "version": 3, "chart": "connected-scatterplot", "direction": true,
+    "version": 4, "chart": "connected-scatterplot", "direction": true,
     "plot": { "width": 300, "height": 120 },
-    "xExtent": [0, 180], "yExtent": [0, 100],
+    "axes": { "x": { "extent": [0, 180] }, "y": { "extent": [0, 100] } },
     "rows": [{"id":"Monday","x":140,"y":45},{"id":"Tuesday","x":40,"y":60}]
   }
 }
@@ -210,11 +211,11 @@ For explicit `nativeSource` requests, supply a matching component and omit `nati
 
 | Component | Engine | Source |
 | --- | --- | --- |
-| `LineChart`, `BarChart`, `ConnectedScatterplot` | `semiotic4-static` | Version 3 with `plot`, `rows` and `chart` set to `line`, `bar` or `connected-scatterplot`. A connected path uses finite x/y pairs in arrival order. |
+| `LineChart`, `BarChart`, `ConnectedScatterplot` | `semiotic4-static` | Version 4 with `plot`, `rows` and `chart` set to `line`, `bar` or `connected-scatterplot`. A connected path uses finite x/y pairs in arrival order. |
 | [GeoFrame and GeoCustomChart](geo-frame.md) | `semiotic4-static` | Version 1 with `chart` set to `geo-frame` or `geo-custom-chart`, `plot` and geographic `data`. Custom maps require `layout`. |
 | [Record views](record-views.md) | `semiotic4-static` | Version 1 with `chart`, `data`, and `sets`, `dimensions` or `stages`. Omit `plot` as the schema and group count determine the SVG size. |
 | [32 solver charts](chart-solvers.md) | `semiotic4-static` | Version 1 with the solver key as `chart`, the mount’s `data`, a numeric `plot` and an optional accessible `title`. |
-| `Scatterplot` | `semiotic4-scatter` | Version 2 with `plot`, `capacity`, `idType` and `commands`. |
+| `Scatterplot` | `semiotic4-scatter` | Version 3 with `plot`, `capacity`, `idType` and `commands`. |
 | `Histogram`, `Heatmap`, `WaterfallChart` | `semiotic4-static` | A snapshot with matching `source.chart` and `view.chart` set to `histogram`, `heatmap` or `waterfall`. Include `source.data` and `view.plot`. MCP accepts up to 20,000 grid cells and excludes replay pushes. |
 | `TreeDiagram`, `CirclePack`, `OrbitDiagram`, `Treemap` | `semiotic4-network` | `nodes` with unique IDs. Set `kind` to `tree` (also accepts `cluster`), `circlepack`, `orbit` or `treemap`. Omit `parent` on the root and `value` on branches. |
 | `ChordDiagram`, `SankeyDiagram` | `semiotic4-network` | `kind` is `chord` or `sankey`. Supply `nodes` and `edges` with IDs. An edge has a source, a target and a positive integer value. |
@@ -269,7 +270,7 @@ Install the wheel matching the notebook kernel's platform with `pip install --no
 from semiotic_native import render
 
 chart = render({
-    "version": 3, "chart": "bar", "plot": {"width": 320, "height": 140},
+    "version": 4, "chart": "bar", "plot": {"width": 320, "height": 140},
     "rows": [{"id": "s1", "category": "North", "value": 12}],
 })
 chart.evidence["markCount"]

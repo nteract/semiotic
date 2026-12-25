@@ -68,7 +68,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       const chart = await mountWaterfall(host, request)
       const scene = chart.push({ id: "C", step: "Rise", value: 8 })
       const identity: "waterfall" = scene.chart
-      chart.setConnectors(false)
+      await chart.update({ connectors: false })
       scene.rows.map(row => row.id)
       chart.dispose()
       void identity
@@ -299,14 +299,14 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const ahead = chart.push({ id: "overlap", time: 2, value: 1 })
     ahead.marks[0].x = 999999
     chart.push([])
-    chart.setConnectors(false)
-    chart.setConnectors(true)
+    chart.update({ connectors: false })
+    chart.update({ connectors: true })
     const paused = lines()
     chart.animation.setPaused(false)
     const resumed = lines()
     const dirty = chart.push([])
-    chart.setConnectors(false)
-    chart.setConnectors(true)
+    chart.update({ connectors: false })
+    chart.update({ connectors: true })
     const revision = chart.semanticScene().evidence.presentation.presentedRevision
     chart.dispose()
     root.remove()
@@ -319,7 +319,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.ok(edgeCases.resumed[0][0] < 999999)
   assert.equal(edgeCases.revision, edgeCases.expected)
 
-  const toggled = await page.evaluate(() => {
+  const toggled = await page.evaluate(async () => {
     const chart = window.chart
     const read = () => ({
       rects: [...document.querySelectorAll("main rect[data-source-id]")].map(mark => mark.getAttribute("data-source-id") + ":" + mark.getAttribute("x") + ":" + mark.getAttribute("aria-label") + ":" + mark.getAttribute("tabindex")),
@@ -329,13 +329,13 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const before = read()
     const beforeReading = JSON.stringify(chart.semanticScene())
     let badToggle = null
-    try { chart.setConnectors("no") }
+    try { await chart.update({ connectors: "no" }) }
     catch (error) { badToggle = error.message }
     const unchanged = read()
-    chart.setConnectors(false)
+    await chart.update({ connectors: false })
     const off = read()
     const offReading = JSON.stringify(chart.semanticScene())
-    chart.setConnectors(true)
+    await chart.update({ connectors: true })
     const on = read()
     const retained = chart.snapshot()
     let sync = null
@@ -422,7 +422,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   await mark.hover()
   await tip.waitFor()
   assert.equal(await tip.innerText(), "C · Rise · change 8, 23 to 31")
-  await page.evaluate(() => window.chart.setConnectors(false))
+  await page.evaluate(() => window.chart.update({ connectors: false }))
   await mark.hover()
   await tip.waitFor()
   assert.equal(await tip.innerText(), "C · Rise · change 8, 23 to 31")

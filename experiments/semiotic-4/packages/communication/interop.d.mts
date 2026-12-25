@@ -1,10 +1,11 @@
 export * from "./metaphors.mjs"
 export type TransferFormat = "semiotic-static" | "semiotic-json" | "vega-lite"
 export interface TransferPlot { width: number; height: number }
-export interface TransferLabels { title?: string; xLabel?: string; yLabel?: string; seriesLabel?: string }
+/** The words a transferred chart carries: its title, the label of each axis and what its series are. */
+export interface TransferFurniture { title?: string; axes?: { x?: { label: string }; y?: { label: string } }; seriesLabel?: string }
 export interface TransferLineRow { id: string; x?: number | null; y?: number | null }
 export interface TransferBarRow { id: string; category: string; value?: number | null }
-interface StaticBase { version: 3; plot: TransferPlot; labels?: TransferLabels }
+interface StaticBase extends TransferFurniture { version: 4; plot: TransferPlot }
 export type TransferChart = StaticBase & (
   | { chart: "line"; rows: TransferLineRow[] }
   | { chart: "bar"; rows: TransferBarRow[] }
@@ -39,7 +40,7 @@ export interface DecodedArrowTable {
   readonly schema: { readonly fields: readonly { readonly name: string }[] }
   getChild(name: string): { readonly length?: number; get(index: number): unknown } | null | undefined
 }
-export function chartFromArrow(table: DecodedArrowTable, options: { plot?: TransferPlot; labels?: TransferLabels } & (
+export function chartFromArrow(table: DecodedArrowTable, options: { plot?: TransferPlot } & TransferFurniture & (
   | { chart: "line"; fields: LineFields }
   | { chart: "bar"; fields: BarFields }
 )): TransferResult<TransferChart>
@@ -80,6 +81,7 @@ export function suggestChartViews(options: import("./view-evidence.mjs").Evidenc
   interaction?: import("./view-evidence.mjs").EvidenceEngine): import("./view-evidence.mjs").EvidenceResponse
 export function suggestChartViews(options: import("./next-view.mjs").MetaphorOptions): import("./next-view.mjs").MetaphorResponse
 export function suggestChartViews(options: import("./insights.mjs").RateOptions): import("./insights.mjs").RateResponse
+export function suggestChartViews<K extends import("./insights.mjs").PatternKind>(options: import("./insights.mjs").PatternOptions<K>): import("./insights.mjs").PatternResponse<K>
 export interface NetworkSuggestionResponse {
   suggestions: Array<{ reasons: string[]; caveats: string[] } & (
     | { component: "TreeDiagram" | "Treemap"; request: {
@@ -109,7 +111,8 @@ export interface PointSuggestionResponse {
   reversal?: { observed: [string, string]; reversed: [string, string] }
   suggestions: Array<{ reasons: string[]; caveats: string[] } & (
     | { component: "Scatterplot" | "ConnectedScatterplot"; request: {
-        data: { id: string; x: number; y: number }[]; direction?: true; plot: TransferPlot; labels: { xLabel: string; yLabel: string }
+        data: { id: string; x: number; y: number }[]; direction?: true; plot: TransferPlot
+        axes: { x: { label: string }; y: { label: string } }
       } }
     | { component: "Table"; table: SuggestedTable }
   )>

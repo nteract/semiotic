@@ -26,18 +26,18 @@ const fitted = ["area", "bump", "stacked-area", "difference", "multi-axis-line",
   "likert", "swimlane", "box", "dot", "violin"]
 // The charts with a linear axis or a value ramp, whose numbers a `format` words.
 const numeric = ["plot", "area", "stacked-area", "difference", "multi-axis-line", "grouped-bar", "stacked-bar", "likert", "swimlane",
-  "dot", "swarm", "box", "violin", "bubble", "quadrant", "candlestick", "choropleth"]
+  "dot", "swarm", "box", "violin", "bubble", "quadrant", "candlestick", "choropleth", "process"]
 // What each chart draws around its plot unless it is told not to: axis ticks at the bottom (x) and
 // the left (y), a legend (l), and notes beside its marks (n). A chart that is not listed draws none.
 const furniture = {
   plot: "xy", bump: "xyl", area: "xyl", "stacked-area": "xyl", difference: "xyl", "multi-axis-line": "xyl",
   "grouped-bar": "xyl", "stacked-bar": "xyl", likert: "xyl", swimlane: "xyl",
   dot: "xy", swarm: "xy", box: "xy", violin: "xy", bubble: "xy", quadrant: "xy", candlestick: "xy",
-  pie: "l", donut: "l", funnel: "l", radar: "nl", "scatterplot-matrix": "xy", choropleth: "l",
-  histogram: "xyl", heatmap: "xy", waterfall: "xy"
+  pie: "l", donut: "l", funnel: "l", radar: "nl", choropleth: "l",
+  histogram: "xyl", heatmap: "xy", waterfall: "xy", process: "xy"
 }
 // The charts whose marks stand in bands along one axis. Each band's tick is centered on its marks.
-const banded = { "grouped-bar": "x", "stacked-bar": "x", dot: "x", swarm: "x", box: "x", violin: "x", likert: "y", swimlane: "y" }
+const banded = { "grouped-bar": "x", "stacked-bar": "x", dot: "x", swarm: "x", box: "x", violin: "x", likert: "y", swimlane: "y", process: "y" }
 // The charts whose ticks stand where their bins are, which take none of their own.
 const binnedCharts = ["histogram", "heatmap", "waterfall"]
 // The charts that drew more than three ticks on a numeric axis when their request asked for eight.
@@ -209,10 +209,10 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
         const color = () => getComputedStyle(first).color
         const base = color()
         const initial = chart.geometryRevision
-        await chart.setTheme(theme, [{ when: { field: "value", gt: 0 }, style: { fill: "#aa1111", stroke: "#aa1111" } }])
+        await chart.update({ theme, styleRules: [{ when: { field: "value", gt: 0 }, style: { fill: "#aa1111", stroke: "#aa1111" } }] })
         let refused = false
         const applied = chart.geometryRevision
-        try { await chart.setTheme(refusedTheme) } catch { refused = true }
+        try { await chart.update({ theme: refusedTheme }) } catch { refused = true }
         if (!(applied > initial) || applied !== chart.geometryRevision) throw Error("Invalid record geometry revision")
         return [Boolean(chart.intent), base, color(), refused, document.activeElement === first]
       } finally { chart.dispose() }
@@ -373,19 +373,19 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       const plain = await ink()
       const selectionWidths = [owner.sizes.used.selection]
       const initial = owner.geometryRevision
-      const diagnostics = await owner.setTheme(theme)
+      const diagnostics = await owner.update({ theme })
       const applied = owner.geometryRevision
       selectionWidths.push(owner.sizes.used.selection)
       const themed = await ink()
       const census = window.census(root)
       let refusal = null
-      try { await owner.setTheme(refused) } catch (error) { refusal = { name: error.name, code: error.code, path: error.path } }
+      try { await owner.update({ theme: refused }) } catch (error) { refusal = { name: error.name, code: error.code, path: error.path } }
       const kept = await ink()
       if (!(applied > initial) || applied !== owner.geometryRevision) throw Error("Invalid frame geometry revision")
-      await owner.setTheme()
+      await owner.update({ theme: undefined })
       selectionWidths.push(owner.sizes.used.selection)
       const restored = await ink()
-      await owner.setTheme(theme)
+      await owner.update({ theme })
       await window.frames()
       return { plain, themed, kept, restored, refusal, diagnostics: Array.isArray(diagnostics), census, selectionWidths }
     }, { theme, refused: refusedTheme, colors })
@@ -400,7 +400,7 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       assert.deepEqual(looks.selectionWidths, [3, 5, 3], kind + " reports the selection width of its current theme")
     assert.deepEqual([looks.census.legend.length >= 2, looks.census.frame], [drawn.includes("l"), census.frame || !rect], kind + " keeps its furniture under a theme")
     await auditMountedChart(page, "main")
-    await page.evaluate(() => window.owner.setTheme())
+    await page.evaluate(() => window.owner.update({ theme: undefined }))
 
     // ---- New data replaces the old in the mounted chart.
     const replaced = await page.evaluate(async next => {
@@ -555,12 +555,17 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   await display?.send("Emulation.clearDeviceMetricsOverride")
 
   // A categorical key changes emphasis only, including for stacks, parts and paths.
-  for (const { kind, mount, request, drawn } of charts) {
+  // A point chart has a key once its rows name a category.
+  const grouped = charts.filter(({ kind }) => ["bubble", "quadrant"].includes(kind)).map(chart => ({ ...chart, drawn: "l",
+    request: { ...chart.request, data: { ...chart.request.data,
+      rows: chart.request.data.rows.map((row, i) => ({ ...row, category: i ? "West" : "East" })) } } }))
+  assert.equal(grouped.length, 2)
+  for (const { kind, mount, request, drawn } of [...charts, ...grouped]) {
     if (!drawn.includes("l") || ["histogram", "choropleth"].includes(kind)) continue
     await ask(kind, async () => {
       const before = await page.evaluate(async ({ name, mount, request }) => {
         const host = document.querySelector("main")
-        const chart = window.owner = await (await import(name))[mount](host, { ...request, legendInteraction: "highlight" })
+        const chart = window.owner = await (await import(name))[mount](host, { ...request, legend: { interaction: "highlight" } })
         await window.frames()
         window.plainCanvas = host.querySelector("canvas").toDataURL()
         return chart.semanticScene()
@@ -572,7 +577,7 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       const keys = main.locator('[role="toolbar"][aria-label^="Highlight a series"] button')
       assert.ok(await keys.count() >= 2, kind + " exposes the key")
       assert.equal(await keys.evaluateAll(nodes => nodes.filter(n => n.tabIndex === 0).length), 1, kind)
-      const state = () => page.evaluate(() => window.linked.state())
+      const state = () => page.evaluate(() => window.linked.state().highlight)
       await page.mouse.move(0, 0)
       await keys.first().hover()
       const first = await state()
@@ -625,7 +630,7 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
     const data = series => ({ series, rows: [{ id: "morning", values: series.map(s => s === "B" ? 3 : 1) }] })
     await page.evaluate(async ({ name, request, theme }) => {
       const host = document.querySelector("main")
-      window.owner = await (await import(name)).mountGroupedBar(host, { ...request, theme, legendInteraction: "highlight" })
+      window.owner = await (await import(name)).mountGroupedBar(host, { ...request, theme, legend: { interaction: "highlight" } })
       await window.frames()
     }, { name, request, theme: themed ? theme : undefined })
     const keys = main.locator('[aria-label^="Highlight a series"] button')
@@ -668,12 +673,12 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
     await page.evaluate(data => window.owner.reset(data), data(["C", "A"]))
     assert.deepEqual(await keys.evaluateAll(nodes => nodes.map(n => n.getAttribute("aria-pressed"))), ["false", "false"])
     assert.ok(await keys.first().evaluate(button => button === document.activeElement && button.hasAttribute("data-preview")))
-    await page.waitForFunction(() => window.linked.state()?.source.id === "C")
+    await page.waitForFunction(() => window.linked.state().highlight?.source.id === "C")
     assert.equal(await keys.first().getAttribute("data-link-relation"), "shared")
     await keys.nth(1).hover()
-    assert.equal(await page.evaluate(() => window.linked.state()?.source.id), "A")
+    assert.equal(await page.evaluate(() => window.linked.state().highlight?.source.id), "A")
     await page.evaluate(data => window.owner.reset(data), data(["C"]))
-    await page.waitForFunction(() => window.linked.state()?.source.id === "C")
+    await page.waitForFunction(() => window.linked.state().highlight?.source.id === "C")
     assert.ok(await keys.first().evaluate(button => button === document.activeElement && button.hasAttribute("data-preview")))
     await page.evaluate(() => window.linked.dispose())
     await page.evaluate(() => window.owner.push({ series: ["C", "A"], rows: [] }))
@@ -759,4 +764,4 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
   assert.deepEqual(failures, [])
 }, name, ["@semiotic-experiment/static-host", answers].map(specifier => ({ name: "@semiotic-experiment/static-host", specifier, tarball: staticHost })))
 assert.ok(denser.size >= 8, "a count of ticks draws more than three on the numeric axes of most charts that have one: " + [...denser])
-console.log("Verified axes, requested ticks, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 45 furnished mounts, plus layout capture on all 50 feeds and accessible, themed, revision-bound callouts on all five record views.")
+console.log("Verified axes, requested ticks, legends, themes, refusals, tooltip and format options, state, selection, painted answers, replacement, pixel ratio and forced colors on all 45 furnished mounts, plus layout capture on all 51 feeds and accessible, themed, revision-bound callouts on all five record views.")

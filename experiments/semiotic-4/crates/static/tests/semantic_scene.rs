@@ -7,7 +7,7 @@ fn json(bytes: &[u8]) -> Value {
 
 #[test]
 fn observation_pages_join_the_painted_scene_and_respect_rollback() {
-    let request = json!({"version":3,"chart":"line","plot":{"width":200,"height":100},"capacity":4,
+    let request = json!({"version":4,"chart":"line","plot":{"width":200,"height":100},"capacity":4,
         "rows":[{"id":"z","x":2,"y":3},{"id":"gap","x":0},{"id":"a","x":1,"y":1},{"id":"tie","x":2,"y":3}]});
     let bytes = serde_json::to_vec(&request).unwrap();
     let (mut feed, _) = RowFeed::open(&bytes, Mode::Frame).unwrap();
@@ -51,7 +51,7 @@ fn observation_pages_join_the_painted_scene_and_respect_rollback() {
 
 #[test]
 fn aggregate_window_evidence_describes_retained_windows_and_their_contributors() {
-    let request = json!({"version":3,"chart":"line","plot":{"width":200,"height":100},
+    let request = json!({"version":4,"chart":"line","plot":{"width":200,"height":100},
         "aggregate":{"window":"hopping","size":8,"hop":4,"stat":"mean","retain":8},
         "rows":[{"id":"a","x":1,"y":2},{"id":"b","x":2,"y":6},{"id":"c","x":9,"y":12}]});
     let (mut feed, _) = RowFeed::open(&serde_json::to_vec(&request).unwrap(), Mode::Scene).unwrap();
@@ -69,7 +69,7 @@ fn aggregate_window_evidence_describes_retained_windows_and_their_contributors()
 
 #[test]
 fn zero_bar_geometry_and_empty_evidence_describe_actual_svg_ink() {
-    let mut input = json!({"version":3,"chart":"bar","plot":{"width":200,"height":100},
+    let mut input = json!({"version":4,"chart":"bar","plot":{"width":200,"height":100},
         "rows":[{"id":"zero","category":"A","value":0},{"id":"gap","category":"B"}]});
     let render = |input: &Value| {
         json(&semantic::render(&serde_json::to_vec(input).unwrap(), 0, 100, true).unwrap())
@@ -107,7 +107,7 @@ fn indexed_pages_match_fresh_reads_for_ties_omissions_and_extreme_offsets() {
             })
             .collect();
         let request =
-            json!({"version":3,"chart":chart,"plot":{"width":300,"height":150},"rows":rows});
+            json!({"version":4,"chart":chart,"plot":{"width":300,"height":150},"rows":rows});
         let bytes = serde_json::to_vec(&request).unwrap();
         let (feed, _) = RowFeed::open(&bytes, Mode::Scene).unwrap();
         for (offset, limit) in [(15, 1), (511, 85), (0, 512), (618, 12), (usize::MAX, 1)] {
@@ -121,8 +121,8 @@ fn indexed_pages_match_fresh_reads_for_ties_omissions_and_extreme_offsets() {
 
 #[test]
 fn direction_uses_real_mark_sizes_and_names_the_step_even_off_page() {
-    let request = json!({"version":3,"chart":"line","plot":{"width":180,"height":96},
-        "xExtent":[0,180],"direction":true,
+    let request = json!({"version":4,"chart":"line","plot":{"width":180,"height":96},
+        "axes":{"x":{"extent":[0,180]}},"direction":true,
         "rows":[{"id":"A & B","x":18,"y":1},{"id":"<C>","x":54,"y":1}],
         "styleRules":[{"when":{"field":"id","eq":"<C>"},"style":{"radius":28,"dataState":"projected"}}]});
     let bytes = serde_json::to_vec(&request).unwrap();
@@ -146,8 +146,8 @@ fn direction_uses_real_mark_sizes_and_names_the_step_even_off_page() {
 
 #[test]
 fn rank_is_shared_by_the_picture_and_table_but_never_controls_eviction() {
-    let mut req = json!({"version":3,"chart":"bar","orientation":"horizontal",
-        "plot":{"width":200,"height":150},"capacity":5,"xExtent":[-10,10],
+    let mut req = json!({"version":4,"chart":"bar","orientation":"horizontal",
+        "plot":{"width":200,"height":150},"capacity":5,"axes":{"x":{"extent":[-10,10]}},
         "styleRules":[{"when":{"field":"id","eq":"loss"},"style":{"dataState":"pending"}}],
         "rows":[{"id":"old","category":"Old","value":2},{"id":"na","category":"Unknown"},
             {"id":"zero","category":"Flat","value":0},{"id":"loss","category":"West","value":-7},
@@ -221,23 +221,24 @@ fn rank_is_shared_by_the_picture_and_table_but_never_controls_eviction() {
 }
 
 #[test]
-fn sort_within_each_line_run_keeps_ties_and_gaps_and_reports_the_displayed_step() {
-    let request = json!({"version":3,"chart":"line","sort":"x","direction":true,"capacity":6,
+fn sort_by_x_places_gaps_and_late_readings_and_reports_the_displayed_step() {
+    let request = json!({"version":4,"chart":"line","sort":"x","direction":true,"capacity":6,
         "plot":{"width":240,"height":180},"rows":[
             {"id":"last","x":4,"y":1},{"id":"a","x":2,"y":2},{"id":"b","x":2,"y":3},
             {"id":"gap","x":3},{"id":"d","x":1,"y":2},{"id":"c","x":0,"y":0}]});
     let (mut feed, frame) =
         RowFeed::open(&serde_json::to_vec(&request).unwrap(), Mode::Frame).unwrap();
     let scene = &json(&frame)["scene"];
-    assert_eq!(scene["navigation"], json!(["a", "b", "last", "c", "d"]));
-    assert_eq!(scene["segments"][0].as_array().unwrap().len(), 3);
+    assert_eq!(scene["navigation"], json!(["c", "d", "a", "b", "last"]));
+    assert_eq!(scene["segments"][0].as_array().unwrap().len(), 4);
+    assert_eq!(scene["segments"][1].as_array().unwrap().len(), 1);
     assert_eq!(scene["lastRetainedId"], "c");
-    assert_eq!(scene["direction"]["from"], "c");
-    assert_eq!(scene["direction"]["to"], "d");
-    let page = json(&feed.semantic_page(2, 3).unwrap());
-    assert_eq!(page["table"]["rows"][0]["id"], "last");
+    // One reading follows the gap, so the path ends without a step to point along.
+    assert_eq!(scene["direction"], json!(null));
+    let page = json(&feed.semantic_page(3, 3).unwrap());
+    assert_eq!(page["table"]["rows"][0]["id"], "b");
     assert_eq!(page["table"]["rows"][1]["missing"], json!(["y"]));
-    assert_eq!(page["table"]["rows"][2]["id"], "c");
+    assert_eq!(page["table"]["rows"][2]["id"], "last");
     let next = json(
         &feed
             .push(br#"[{"id":"new","x":-1,"y":5}]"#, Mode::Frame)
@@ -245,7 +246,27 @@ fn sort_within_each_line_run_keeps_ties_and_gaps_and_reports_the_displayed_step(
     );
     assert_eq!(
         next["scene"]["navigation"],
-        json!(["a", "b", "new", "c", "d"])
+        json!(["new", "c", "d", "a", "b"])
+    );
+    assert_eq!(next["scene"]["direction"], json!(null));
+    let next = json(
+        &feed
+            .push(
+                br#"[{"id":"tail","x":6,"y":4},{"id":"end","x":5,"y":2}]"#,
+                Mode::Frame,
+            )
+            .unwrap(),
+    );
+    assert_eq!(next["scene"]["direction"]["from"], "end");
+    assert_eq!(next["scene"]["direction"]["to"], "tail");
+    // A row with no x cannot be placed in time, so it still divides the sort.
+    let mut undated = request;
+    undated["rows"][3] = json!({"id":"gap","y":3});
+    undated.as_object_mut().unwrap().remove("direction");
+    let (_, frame) = RowFeed::open(&serde_json::to_vec(&undated).unwrap(), Mode::Frame).unwrap();
+    assert_eq!(
+        json(&frame)["scene"]["navigation"],
+        json!(["a", "b", "last", "c", "d"])
     );
 }
 
@@ -256,11 +277,17 @@ fn reject_conflicting_sort_and_axis_options_even_without_marks() {
         ("line", json!({"orientation":"horizontal"})),
         ("bar", json!({"sort":"x"})),
         ("bar", json!({"sort":null})),
-        ("bar", json!({"orientation":"horizontal","yExtent":[0,2]})),
-        ("bar", json!({"orientation":"vertical","xExtent":[0,2]})),
+        (
+            "bar",
+            json!({"orientation":"horizontal","axes":{"y":{"extent":[0,2]}}}),
+        ),
+        (
+            "bar",
+            json!({"orientation":"vertical","axes":{"x":{"extent":[0,2]}}}),
+        ),
     ] {
         let mut req = options;
-        req["version"] = json!(3);
+        req["version"] = json!(4);
         req["chart"] = json!(chart);
         req["plot"] = json!({"width":100,"height":100});
         req["rows"] = json!([]);
@@ -270,7 +297,7 @@ fn reject_conflicting_sort_and_axis_options_even_without_marks() {
 
 #[test]
 fn named_series_keep_their_own_breaks_and_raw_arrival_window() {
-    let mut request = json!({"version":3,"chart":"line","plot":{"width":300,"height":150},
+    let mut request = json!({"version":4,"chart":"line","plot":{"width":300,"height":150},
         "capacity":6,"sort":"x","series":["South","North"],
         "rows":[{"id":"n","series":"North","x":2,"y":6},
                 {"id":"s","series":"South","x":4,"y":1},
@@ -294,10 +321,10 @@ fn named_series_keep_their_own_breaks_and_raw_arrival_window() {
             })
             .collect::<Vec<_>>()
     };
-    assert_eq!(json!(paths(&bytes)), json!([["late", "s"], ["n"], ["new"]]));
+    assert_eq!(json!(paths(&bytes)), json!([["late", "s"], ["new", "n"]]));
     let before = json(&feed.semantic_page(0, 6).unwrap());
-    assert_eq!(before["table"]["rows"][3]["details"]["category"], "North");
-    assert_eq!(before["table"]["rows"][3]["missing"], json!(["y"]));
+    assert_eq!(before["table"]["rows"][4]["details"]["category"], "North");
+    assert_eq!(before["table"]["rows"][4]["missing"], json!(["y"]));
     assert!(feed
         .push(
             br#"[{"id":"bad","x":0,"y":1,"series":"West"}]"#,
@@ -345,7 +372,7 @@ fn fixed_labels_follow_drawn_ids_and_real_coordinates_in_frames_and_evidence() {
         anchor
     };
     let mut request = json!({
-        "version":3, "chart":"line", "sort":"x", "plot":{"width":240,"height":120},
+        "version":4, "chart":"line", "sort":"x", "plot":{"width":240,"height":120},
         "rows":[{"id":"b","x":2,"y":7},{"id":"a","x":0,"y":3},{"id":"gap","x":1}],
         "annotations":[label("by-id","A & <B>",json!({"pointId":"b"})),
                        label("by-xy","Center",json!({"x":1,"y":5})),
@@ -394,7 +421,7 @@ fn fixed_labels_follow_drawn_ids_and_real_coordinates_in_frames_and_evidence() {
         );
     }
     for annotations in [json!([]), request["annotations"].clone()] {
-        let connected = json!({"version":3, "chart":"connected-scatterplot",
+        let connected = json!({"version":4, "chart":"connected-scatterplot",
             "plot":request["plot"], "rows":[], "annotations":annotations});
         assert_eq!(
             semantic::connected(
@@ -415,7 +442,7 @@ fn fixed_labels_follow_drawn_ids_and_real_coordinates_in_frames_and_evidence() {
 #[test]
 fn fixed_bar_labels_keep_category_and_signed_endpoint_after_ranking() {
     let mut request = json!({
-        "version":3, "chart":"bar", "sort":"value-desc", "plot":{"width":240,"height":120},
+        "version":4, "chart":"bar", "sort":"value-desc", "plot":{"width":240,"height":120},
         "rows":[{"id":"loss","category":"West","value":-2},{"id":"gain","category":"East","value":6}],
         "annotations":[
           {"id":"a","label":"Loss","pointId":"loss","type":"label","placement":"fixed","noWrap":true},

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react"
-import { createTooltip } from "../../../experiments/semiotic-4/packages/static-host/dist/core/tooltip.js"
+import { createTooltip } from "../../../experiments/semiotic-4/packages/host-core/dist/core/tooltip.js"
 import { studies } from "../../../experiments/semiotic-4/examples/metaphor-atlas.mjs"
 import { alternative } from "../../../experiments/semiotic-4/examples/alternative-views.mjs"
 

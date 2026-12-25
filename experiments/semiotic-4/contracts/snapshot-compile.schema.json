@@ -13,7 +13,12 @@
         "rows": { "type": "array", "maxItems": 50000, "items": { "$ref": "urn:semiotic:scatter-artifact:0.1#/$defs/row" } }
       }
     },
-    "labels": { "$ref": "urn:semiotic:scatter-artifact:0.1#/$defs/labels" },
+    "title": { "$ref": "urn:semiotic:scatter-artifact:0.1#/$defs/text" },
+    "seriesLabel": { "$ref": "urn:semiotic:scatter-artifact:0.1#/$defs/text" },
+    "axes": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "x": { "$ref": "#/$defs/axis" }, "y": { "$ref": "#/$defs/axis" } }
+    },
     "spatialNavigation": { "type": "boolean" },
     "viewportPolicy": { "enum": ["fixed","scale","variants"] },
     "variants": {
@@ -34,5 +39,12 @@
       ]
     } }
   },
-  "else": { "properties": { "variants": { "type":"array", "maxItems":0 } } }
+  "else": { "properties": { "variants": { "type":"array", "maxItems":0 } } },
+  "$defs": {
+    "axis": {
+      "description": "A compiled snapshot draws both axes and has no brush, so an axis gives its label alone.",
+      "type": "object", "additionalProperties": false,
+      "properties": { "label": { "$ref": "urn:semiotic:scatter-artifact:0.1#/$defs/text" } }
+    }
+  }
 }

@@ -16,11 +16,11 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     catch (error) { rejected = /either orderField or sort/.test(error.message) }
     if (!rejected) throw Error("Conflicting path order should fail before mounting")
     for (const request of [
-      { version: 2, chart: "line", rows: [] }, { version: 3, chart: "bar", rows: [] },
-      { rows: [] }, { version: 3, chart: "line", rows: [], data: [] }
+      { version: 3, chart: "line", rows: [] }, { version: 4, chart: "bar", rows: [] },
+      { rows: [] }, { version: 4, chart: "line", rows: [], data: [] }
     ]) {
       let refused = false
-      try { mountLine(host, request) } catch (error) { refused = /version 3 line|one dataset/.test(error.message) }
+      try { mountLine(host, request) } catch (error) { refused = /version 4 line|one dataset/.test(error.message) }
       if (!refused || host.childElementCount) throw Error("Invalid portable input should fail before mounting")
     }
     const ranked = mountLine(host, { sort: "x", data: [row("c", 3, 1), row("a", 1, 2)] })
@@ -323,7 +323,7 @@ async function checkResync(page, renderer) {
     const root = document.querySelector("main")
     const plot = { width: 340, height: 200 }
     const row = (id, x, y) => ({ id, x, y })
-    const spec = { version: 3, chart: "line", plot, eventTime: { lateness: 5 },
+    const spec = { version: 4, chart: "line", plot, eventTime: { lateness: 5 },
       annotations: [{ type: "label", id: "old", pointId: "first", label: "Old sale", placement: "fixed", noWrap: true }],
       rows: [row("first", 1, 1), row("held", 10, 2)] }
     const snapshot = { stream: "next", rows: [row("first", 20, 10), row("held", 30, 12)] }

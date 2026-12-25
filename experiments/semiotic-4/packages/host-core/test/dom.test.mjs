@@ -7,10 +7,12 @@ import { test } from "node:test"
 import { HostError } from "../dist/core/errors.js"
 import { navigationIntent, rovingMarks } from "../dist/core/keyboard.js"
 import { keyedTable, TABLE_PAGE_SIZE } from "../dist/core/keyed-table.js"
-import { retainSeries, seriesLegend } from "../dist/core/series.js"
+import { retainSeries, seriesFilter, seriesLegend, settleHidden } from "../dist/core/series.js"
 import { statusRegion } from "../dist/core/status.js"
 import { admitSvg } from "../dist/core/svg-admission.js"
 import { beside } from "../dist/core/beside.js"
+import { brushOverlay } from "../dist/core/brush-surface.js"
+import { chartBrushes } from "../dist/core/brush.js"
 import { chartObservations } from "../dist/core/observations.js"
 import { createTooltip } from "../dist/core/tooltip.js"
 
@@ -343,6 +345,66 @@ test("unplotted rows are readable but inert and partial pins remain distinct", (
   assert.deepEqual(actions, ["team", "gap"])
 })
 
+test("what a legend hides is settled against the names there are, and is never all of them", () => {
+  const settle = (hidden, names) => [...settleHidden(hidden, names)]
+  assert.deepEqual(settle(["b"], ["a", "b", "c"]), ["b"])
+  assert.deepEqual(settle(["c", "a"], ["a", "b", "c"]), ["c", "a"])
+  // A name that left the data is forgotten.
+  assert.deepEqual(settle(["b", "gone"], ["a", "b"]), ["b"])
+  // Hiding every name there is shows them all.
+  assert.deepEqual(settle(["a", "b"], ["a", "b"]), [])
+  assert.deepEqual(settle(["a", "gone"], ["a"]), [])
+  assert.deepEqual(settle(["a"], []), [])
+  assert.deepEqual(settle([], ["a"]), [])
+})
+
+test("a filtering legend shows what is hidden, asks for one turn and keeps focus through an update", () => {
+  const { doc, plot, window } = page()
+  const asked = []
+  const legend = seriesFilter(plot, "Visits", label => asked.push(label))
+  doc.body.append(legend.element)
+  const series = ["Day", "Evening", "Night"].map(label => ({ label, fill: "red" }))
+  const color = index => ["teal", "orange", "green"][index]
+  const read = () => Array.from(legend.element.querySelectorAll("button"), button => [button.value, button.getAttribute("aria-pressed"),
+    button.firstElementChild.style.backgroundColor, button.lastElementChild.style.textDecorationLine])
+  legend.update(series, color, new Set())
+  assert.equal(legend.element.getAttribute("aria-label"), "Show or hide a series in Visits")
+  assert.deepEqual(read(), [["Day", "true", "teal", "none"], ["Evening", "true", "orange", "none"], ["Night", "true", "green", "none"]])
+  const [day, evening, night] = legend.element.querySelectorAll("button")
+  // The legend asks. Whoever owns the drawing decides, and says so in the next update.
+  evening.focus()
+  evening.click()
+  assert.deepEqual(asked, ["Evening"])
+  assert.equal(evening.getAttribute("aria-pressed"), "true")
+  legend.update(series, color, new Set(["Evening"]))
+  assert.deepEqual(read()[1], ["Evening", "false", "transparent", "line-through"])
+  assert.equal(doc.activeElement, evening)
+  // Escape asks for every series back, and only while one is hidden.
+  press(window, evening, "Escape")
+  assert.deepEqual(asked, ["Evening", undefined])
+  legend.update(series, color, new Set())
+  press(window, evening, "Escape")
+  assert.equal(asked.length, 2)
+  // A hidden name the data no longer has does not count as hiding.
+  legend.update(series, color, new Set(["Weekend"]))
+  press(window, evening, "Escape")
+  assert.equal(asked.length, 2)
+  // A reordered entry keeps focus. One that left hands it to the first.
+  legend.update([series[1], series[0], series[2]], color, new Set())
+  assert.equal(doc.activeElement, evening)
+  assert.deepEqual(read().map(([name]) => name), ["Evening", "Day", "Night"])
+  night.focus()
+  legend.update(series.slice(0, 2), color, new Set())
+  assert.equal(doc.activeElement, day)
+  assert.equal(legend.element.querySelectorAll("button").length, 2)
+  legend.update([], color, new Set())
+  assert.equal(legend.element.style.display, "none")
+  legend.dispose()
+  day.click()
+  assert.equal(asked.length, 2)
+  assert.equal(doc.querySelector('[role="toolbar"]'), null)
+})
+
 test("palette slots follow surviving names through all small changes, even a leading insertion", () => {
   const orders = names => [[], ...names.flatMap(name => orders(names.filter(n => n !== name)).map(rest => [name, ...rest]))]
   const assign = (prev, names) => retainSeries(prev, names.map(label => ({ label })), slot => "slot" + slot)
@@ -602,4 +664,138 @@ test("a display watcher reports the screen and tells its host of a change", asyn
   assert.deepEqual(Object.keys(ink), ["text", "background", "highlight"])
   for (const color of Object.values(ink)) assert.match(color, /^(rgb|#)/)
   assert.equal(host.childElementCount, 0)
+})
+
+test("a brush surface keeps to the plot, reads the axes on screen and is given to one brush", () => {
+  const { window } = new JSDOM("<!doctype html><body><div id=chart><svg id=drawing></svg><p id=tip></p></div></body>")
+  const { document } = window, chart = document.getElementById("chart")
+  let shown
+  const overlay = brushOverlay(chart, frame => document.getElementById("drawing").after(frame), () => shown)
+  // Nothing is added to a chart nobody brushes.
+  overlay.placed()
+  assert.equal(chart.children.length, 2)
+  const surface = overlay.surface(["x", "y"])
+  assert.deepEqual([surface.target, surface.axes, surface.x, surface.y, surface.accent], [chart, ["x", "y"], undefined, undefined, "#121d28"])
+  shown = { viewport: { width: 400, height: 200 }, plot: { x: 40, y: 20, width: 320, height: 150 }, x: [0, 10], y: null, accent: "#b00020" }
+  const { frame } = surface
+  assert.deepEqual([frame.previousElementSibling.id, frame.nextElementSibling.id, surface.layer], ["drawing", "tip", frame])
+  assert.deepEqual([frame.style.left, frame.style.top, frame.style.width, frame.style.height, frame.style.pointerEvents], ["10%", "10%", "80%", "75%", "none"])
+  frame.style.width = "320px"
+  frame.style.height = "150px"
+  assert.deepEqual([surface.plot, surface.x, surface.y, surface.accent],
+    [{ width: 320, height: 150 }, { domain: [0, 10], range: [0, 320] }, undefined, "#b00020"])
+  // Each draw moves the frame to the plot's new box and tells the brush.
+  const heard = []
+  const stop = surface.subscribe(() => heard.push("placed"), () => heard.push("closed"))
+  shown = { ...shown, plot: { x: 80, y: 20, width: 280, height: 150 }, y: [5, 1] }
+  overlay.placed()
+  assert.deepEqual([heard, frame.style.left, surface.y.domain], [["placed"], "20%", [5, 1]])
+  const release = surface.claim()
+  assert.throws(() => overlay.surface(["x"]).claim(), /This chart already has a brush/)
+  release()
+  overlay.surface(["x"]).claim()
+  stop()
+  overlay.placed()
+  assert.deepEqual(heard, ["placed"])
+  surface.subscribe(() => heard.push("placed"), () => heard.push("closed"))
+  overlay.dispose()
+  overlay.dispose()
+  overlay.placed()
+  assert.deepEqual([heard, frame.isConnected], [["placed", "closed"], false])
+  assert.throws(() => overlay.surface(["x"]), /Chart is disposed/)
+})
+
+test("a chart's brushes make one report keyed by axis, which code and keys move", () => {
+  const { window } = new JSDOM("<!doctype html><body><div id=plot></div><div id=right></div></body>")
+  const { document } = window
+  const ground = (id, axes) => {
+    const target = document.getElementById(id)
+    let held = false
+    return { target, layer: target, plot: { width: 200, height: 100 }, accent: "#b00020", ...axes,
+      claim() {
+        if (held) throw Error("This chart already has a brush")
+        held = true
+        return () => { held = false }
+      },
+      subscribe: () => () => {} }
+  }
+  const both = { x: { domain: [0, 10], range: [0, 200] }, y: { domain: [0, 50], range: [100, 0] } }
+  const heard = []
+  const brushes = chartBrushes([{ ground: ground("plot", both), keys: { x: "x", y: "y" }, label: "Days and visits brushed",
+    settings: { x: { step: 1 } }, format: { x: day => "day " + day } }], (brushed, brushing) => heard.push([brushed, brushing]))
+  const group = document.querySelector("#plot [data-chart-brush]")
+  const sliders = () => Array.from(group.querySelectorAll("[role=slider]"), node => node.getAttribute("aria-label") + " = " + node.getAttribute("aria-valuetext"))
+  assert.deepEqual([brushes.size, brushes.brushed(), brushes.regions(), heard, group.dataset.chartBrush, group.dataset.brushed, group.getAttribute("aria-label")],
+    [1, null, [], [], "xy", "false", "Days and visits brushed"])
+  // Code sets both axes of a rectangle together, in the units of the axes. The report is keyed as the request's axes are.
+  brushes.set({ x: [2, 4], y: [10, 30] })
+  assert.deepEqual(heard.splice(0), [[{ x: [2, 4], y: [10, 30] }, false]])
+  assert.deepEqual(brushes.regions(), [{ x: 40, y: 40, width: 40, height: 40, zero: { x: 0, y: 100 } }])
+  assert.deepEqual([group.dataset.brushed, sliders()], ["true", ["Days and visits brushed x start = day 2", "Days and visits brushed x end = day 4",
+    "Days and visits brushed y start = 10", "Days and visits brushed y end = 30"]])
+  // The same again tells nobody.
+  brushes.set({ x: [2, 4], y: [10, 30] })
+  assert.deepEqual(heard, [])
+  assert.throws(() => brushes.set({ x: [2, 4] }), /Expected x and y together/)
+  assert.throws(() => brushes.set({ z: [1, 2] }), /This chart has no brush on z/)
+  assert.throws(() => brushes.set({ x: [20, 30], y: [10, 30] }), /an extent that reaches the chart's x axis/)
+  assert.throws(() => brushes.set({ x: [4, 2], y: [10, 30] }), /extent.x as two numbers, the smaller first/)
+  assert.throws(() => brushes.set([1, 2]), /what to brush as an object, or null/)
+  assert.deepEqual([brushes.brushed(), heard], [{ x: [2, 4], y: [10, 30] }, []])
+  // An extent that runs past an axis is brought inside it.
+  brushes.set({ x: [-5, 4], y: [10, 80] })
+  assert.deepEqual(heard.splice(0), [[{ x: [0, 4], y: [10, 50] }, false]])
+  // Each end is a slider. An arrow moves it by the step, and Escape clears the brush.
+  const press = (part, key, more = {}) => group.querySelector('[data-brush-part="' + part + '"]')
+    .dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more }))
+  assert.equal(press("x-end", "ArrowRight"), false)
+  press("x-start", "Home")
+  press("y-start", "PageUp")
+  assert.deepEqual(heard.splice(0), [[{ x: [0, 5], y: [10, 50] }, false], [{ x: [0, 5], y: [20, 50] }, false]])
+  // A key held with Control is the page's, not the brush's.
+  assert.equal(press("x-end", "ArrowRight", { ctrlKey: true }), true)
+  press("x-end", "Escape")
+  assert.deepEqual([heard.splice(0), brushes.brushed(), brushes.regions(), group.dataset.brushed], [[[null, false]], null, [], "false"])
+  // Everything along both axes is no brush at all.
+  brushes.set({ x: [1, 2], y: [5, 6] })
+  brushes.set({ x: [0, 10], y: [0, 50] })
+  assert.deepEqual(heard.splice(0), [[{ x: [1, 2], y: [5, 6] }, false], [null, false]])
+  brushes.dispose()
+  assert.equal(document.querySelector("[data-chart-brush]"), null)
+
+  // Two value axes each have a brush, reported together. One can be set and the other left alone.
+  const left = ground("plot", { y: { domain: [0, 50], range: [100, 0] } }), right = ground("right", { y: { domain: [0, 1], range: [100, 0] } })
+  const pair = chartBrushes([{ ground: left, keys: { y: "y" }, label: "Visits brushed" }, { ground: right, keys: { y: "y2" }, label: "Rate brushed",
+    settings: { y: { extent: [0.2, 0.6] } } }], (brushed, brushing) => heard.push([brushed, brushing]))
+  // What a request brushes at first is reported as a reader's brush is.
+  assert.deepEqual([pair.size, heard.splice(0)], [2, [[{ y2: [0.2, 0.6] }, false]]])
+  pair.set({ y: [10, 20], y2: [0.2, 0.6] })
+  pair.set({ y: [10, 20] })
+  assert.deepEqual(heard.splice(0), [[{ y: [10, 20], y2: [0.2, 0.6] }, false], [{ y: [10, 20] }, false]])
+  const previous = pair.regions()
+  const slidersBefore = document.querySelector("#plot").innerHTML
+  assert.throws(() => pair.set({ y: [25, 35], y2: [2, 3] }), /an extent that reaches/)
+  assert.throws(() => pair.set({ y2: [0.8, 0.2] }), /smaller first/)
+  assert.deepEqual([pair.brushed(), pair.regions(), heard], [{ y: [10, 20] }, previous, []])
+  assert.equal(document.querySelector("#plot").innerHTML, slidersBefore)
+  assert.equal(document.querySelectorAll("[data-chart-brush=y]").length, 2)
+  // A brush along one axis is itself a slider, between its two ends.
+  assert.deepEqual(Array.from(document.querySelectorAll("#plot [role=slider]"), node => node.dataset.brushPart), ["y-start", "range", "y-end"])
+  pair.dispose()
+  const named = chartBrushes([{ ground: left, keys: { y: "__proto__" }, label: "Measure" },
+    { ground: right, keys: { y: "constructor" }, label: "Rate" }], () => {})
+  named.set({ ["__proto__"]: [5, 15] })
+  assert.deepEqual(named.brushed(), { ["__proto__"]: [5, 15] })
+  named.set({ constructor: [0.1, 0.5] })
+  assert.deepEqual(named.brushed(), { constructor: [0.1, 0.5] })
+  named.dispose()
+  // Two brushes cannot report under one key, and a refused set of brushes leaves nothing behind.
+  assert.throws(() => chartBrushes([{ ground: left, keys: { y: "y" }, label: "Visits brushed" }, { ground: right, keys: { y: "y" }, label: "Rate brushed" }],
+    () => {}), /Two brushes report as y/)
+  assert.throws(() => chartBrushes([{ ground: ground("plot", {}), keys: { x: "x" }, label: "Days brushed" }], () => {}), /no numeric x axis to brush/)
+  assert.throws(() => chartBrushes([{ ground: left, keys: { y: "y" }, label: "Visits brushed", settings: { y: { snap: true } } }], () => {}),
+    /snap as true with a step, or false/)
+  assert.equal(document.querySelector("[data-chart-brush]"), null)
+  // The plot is free again for the next brush.
+  chartBrushes([{ ground: left, keys: { y: "y" }, label: "Visits brushed" }], () => {}).dispose()
 })

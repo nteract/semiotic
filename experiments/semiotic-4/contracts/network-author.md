@@ -88,6 +88,30 @@ With both sides available, the router accounts for distance to endpoints and spa
 
 In **Rework and inspection** the default goals remove two forward crossings, with three return tracks above and one below. Set `{"leaveRoom":100,"avoidCrossings":20}` to use two tracks on each side. One forward crossing remains. Both settings show four complete returns and six paired fades, so the difference comes from the reading preferences.
 
+## Following transfers through time
+
+Use `mountProcess` when readers need to know when something moved as well as how much. Each node is a lane. Each edge has an integer `startTime` before its `endTime` and crosses from one lane to another between them. Its width follows `value`.
+
+```js
+import { mountProcess } from "@semiotic-experiment/chart-feeds"
+
+const orders = await mountProcess(element, {
+  title: "Orders on the floor",
+  nodes: [{ id: "orders", label: "Orders" }, { id: "pick", label: "Picking" }, { id: "pack", label: "Packing" }],
+  edges: [
+    { id: "wave-1", source: "orders", target: "pick", value: 40, startTime: 0, endTime: 4 },
+    { id: "wave-2", source: "pick", target: "pack", value: 38, startTime: 5, endTime: 9 }
+  ]
+}, { format: { x: minute => minute + " min" } })
+orders.push({ edges: [{ id: "wave-3", source: "orders", target: "pack", value: 6, startTime: 6, endTime: 12 }] })
+```
+
+The solver orders the lanes, so set `intent` or `options` to say what the order is for. The axis names each lane and its height is 56 pixels unless you give a `plot`. A lane spans the first through the last of its own transfers. One with no transfers keeps its name and draws nothing. Give lanes a `group` to color them and add a legend.
+
+The table lists transfers in order of `startTime`, then lanes. The start and end are the source values, so `format.x` can word them as dates. The narrowest transfer is one pixel wide and the pointer reaches four pixels around it. For amounts too small to compare by width, read the table.
+
+Ribbons are straight and keep one width. Animation, curved ribbons and a vertical time axis are outside this mount. A native snapshot of the same request lists lane anchors instead of times. [Browser checks](../scripts/check-process.mjs)
+
 ## Scope of the comparisons
 
 The layered profiles compare every legal row order when the order count fits the budget. On larger inputs the candidate pool includes authored, grouped, connected-neighbor, nearby and sampled orders. The default budget is 512. The maximum is 2,048 evaluated orders with a separate geometry-work limit. `comparison.exhaustive` records the coverage. Each displayed candidate’s `poolIndex` refers to its row in `comparison.metrics`. Group-aware, hierarchy and other specialized drawing modes compare named alternatives and keep their underlying data contracts. The supplied-candidate adapter can rank externally generated drawings with a declared common evidence identity. Its producer owns the measurements.

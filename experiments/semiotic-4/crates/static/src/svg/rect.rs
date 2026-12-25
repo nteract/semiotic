@@ -17,10 +17,21 @@ pub fn legend_height(look: &Look) -> f64 {
 }
 
 /// A swatch's paint as an SVG attribute every host admits. The built-in
-/// look colors a category `hsl(h s% l%)`, which a Canvas paints as written
-/// and a host's SVG allowlist does not pass, so it is written as hex.
+/// look colors a category `hsl(h s% l%)` and a heatmap cell `rgb(r g b)`,
+/// which a Canvas paints as written and a host's SVG allowlist does not
+/// pass, so both are written as hex.
 #[inline]
 fn swatch(fill: &str) -> String {
+    let rgb = || {
+        let inner = fill.strip_prefix("rgb(")?.strip_suffix(')')?;
+        let mut parts = inner.split_whitespace();
+        let mut channel = || -> Option<u8> {
+            let part: f64 = parts.next()?.parse().ok()?;
+            Some(part.round().clamp(0.0, 255.0) as u8)
+        };
+        let (red, green, blue) = (channel()?, channel()?, channel()?);
+        Some(format!("#{red:02x}{green:02x}{blue:02x}"))
+    };
     let hex = || {
         let inner = fill.strip_prefix("hsl(")?.strip_suffix(')')?;
         let mut parts = inner.split_whitespace();
@@ -43,7 +54,7 @@ fn swatch(fill: &str) -> String {
             channel(4.0)
         ))
     };
-    hex().unwrap_or_else(|| fill.to_owned())
+    hex().or_else(rgb).unwrap_or_else(|| fill.to_owned())
 }
 
 /// One row of `(label, fill)` legend entries above the plot, as the last

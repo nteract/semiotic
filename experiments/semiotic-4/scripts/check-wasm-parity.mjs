@@ -18,7 +18,7 @@ const native = (mode, request) => execFileSync(binary, [mode],
 const { traces } = json("../fixtures/live-scatter-v1.json")
 let count = 0
 for (const { name, capacity, plot, idType, steps } of traces) {
-  const request = { version: 2, capacity, plot, ...(idType && { idType }), commands: [] }
+  const request = { version: 3, capacity, plot, ...(idType && { idType }), commands: [] }
   const owner = runtime.createOwner(request)
   const trace = JSON.parse(native("trace", { ...request, commands: steps.map(s => s.command) }))
   assert.deepEqual(owner.frame().scene, trace.initial, name)
@@ -36,7 +36,7 @@ for (const { name, capacity, plot, idType, steps } of traces) {
   owner.dispose()
 }
 
-const base = { version: 2, capacity: 2, plot: { width: 100, height: 80 }, commands: [] }
+const base = { version: 3, capacity: 2, plot: { width: 100, height: 80 }, commands: [] }
 const example = json("../examples/live-scatter.json")
 const sized = { ...base, capacity: 4,
   points: { size: { label: "Volume & units", domain: [0, 100], range: [2, 14] } },
@@ -100,7 +100,7 @@ try {
 const reentrant = runtime.createOwner(base)
 assert.throws(() => reentrant.dispatch({ op: "clear", get expectedRevision() { reentrant.dispose(); return 0 } }),
   { name: "InvalidStateError" })
-fails(() => runtime.createOwner({ ...base, version: 3 }), "unsupportedVersion")
+fails(() => runtime.createOwner({ ...base, version: 2 }), "unsupportedVersion")
 fails(() => runtime.createOwner({ ...base, capacity: 50001 }), "capacityLimit")
 fails(() => runtime.createOwner({ ...base, commands: [{ op: "remove", expectedRevision: 0, id: 7 }] }), "missingId")
 const stream = runtime.createOwner({ ...base, capacity: 50000 })
@@ -146,30 +146,49 @@ function trappingEngine() {
   const reply = text('{"revision":0}')
   const exported = (name, kind, index) => [name.length, ...text(name), kind, index]
   return new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0,
-    ...section(1, vec([[0x60, 0, 1, 0x7f], [0x60, 1, 0x7f, 1, 0x7f]])),
-    ...section(3, vec([[0], [1], [0], [0], [1]])),
+    ...section(1, vec([[0x60, 0, 1, 0x7f], [0x60, 1, 0x7f, 1, 0x7f], [0x60, 2, 0x7f, 0x7f, 1, 0x7f]])),
+    ...section(3, vec([[0], [1], [0], [0], [2]])),
     ...section(5, vec([[0, 1]])),
+    // Closing a chart needs no answer here, so the version function stands in for it.
     ...section(7, vec([exported("memory", 2, 0), exported("scatter_abi_version", 0, 0), exported("scatter_input", 0, 1),
-      exported("scatter_output_ptr", 0, 2), exported("scatter_output_len", 0, 3), exported("scatter_call", 0, 4)])),
-    ...section(10, vec([body([0x41, 1]), body([0x41, 0x80, 0x08]), body([0x41, 16]), body([0x41, reply.length]),
-      // if (operation == 2) unreachable; 0
-      body([0x20, 0, 0x41, 2, 0x46, 0x04, 0x40, 0x00, 0x0b, 0x41, 0])])),
+      exported("scatter_output_ptr", 0, 2), exported("scatter_output_len", 0, 3), exported("scatter_call", 0, 4),
+      exported("scatter_close", 0, 0)])),
+    ...section(10, vec([body([0x41, 2]), body([0x41, 0x80, 0x08]), body([0x41, 16]), body([0x41, reply.length]),
+      // scatter_call(handle, operation): if (operation == 2) unreachable; 0
+      body([0x20, 1, 0x41, 2, 0x46, 0x04, 0x40, 0x00, 0x0b, 0x41, 0])])),
     ...section(11, vec([[0, 0x41, 16, 0x0b, reply.length, ...reply]]))])
 }
-const faulty = (await loadScatterRuntime(await WebAssembly.compile(trappingEngine()))).createOwner(base)
+const trapping = await loadScatterRuntime(await WebAssembly.compile(trappingEngine()))
+const faulty = trapping.createOwner(base)
+// Every scatterplot of a module shares one instance, so a second chart is in the engine that stops.
+const beside = trapping.createOwner(base)
+assert.deepEqual(beside.frame(), { revision: 0 })
 const stopped = err => err instanceof ScatterError && err.code === "engineFault" && /cannot continue/.test(err.message)
 // Nothing was decided, so a stopped engine throws where a refusal would return a receipt.
 assert.throws(() => faulty.dispatch({ op: "clear", expectedRevision: 0 }), stopped)
-// The owner let go of the instance. It reports the same fault without calling it again.
+// The instance is never entered again. The owner reports the same fault without calling it.
 assert.throws(() => faulty.dispatch({ op: "clear", expectedRevision: 0 }), stopped)
 assert.throws(() => faulty.frame(), stopped)
 assert.equal(faulty.project, undefined)
 faulty.dispose()
 assert.throws(() => faulty.frame(), stopped)
+// The chart beside it kept its rows in that instance, so it says the engine it shared was stopped.
+const shares = err => stopped(err) && /another chart stopped the engine they shared/.test(err.message)
+assert.throws(() => beside.frame(), shares)
+assert.throws(() => beside.dispatch({ op: "select", expectedRevision: 0, id: 1 }), shares)
+beside.dispose()
+// A chart mounted afterwards opens in a fresh instance.
+const renewed = trapping.createOwner(base)
+assert.deepEqual(renewed.frame(), { revision: 0 })
+renewed.dispose()
+// A module that keeps a single chart would give every scatterplot the same rows.
+const single = await loadScatterRuntime(await WebAssembly.compile(trappingPort("scatter", {
+  constants: { scatter_abi_version: 2, scatter_call: 0 } })))
+fails(() => single.createOwner(base), "incompatibleWasm")
 // Projection runs both on an owner and in a worker host's shared projector.
-// A trap retires the cached instance, including already extracted callbacks.
+// A trap retires the shared instance, including already extracted callbacks.
 const projectionModule = await WebAssembly.compile(trappingPort("scatter", {
-  version: "scatter_abi_version", constants: { scatter_call: 0 }, traps: ["scatter_project"]
+  constants: { scatter_abi_version: 2, scatter_call: 0, scatter_close: 0 }, traps: ["scatter_project"]
 }))
 const projecting = (await loadScatterRuntime(projectionModule)).createOwner(base)
 const project = projecting.project
@@ -181,7 +200,7 @@ assert.equal(scatterProjector(projectionModule), shared)
 assert.throws(() => shared(1, 0, 2, 80), stopped)
 assert.notEqual(scatterProjector(projectionModule), shared)
 assert.throws(() => shared(1, 0, 2, 80), stopped)
-// A chart mounted afterwards is unaffected: each owner has its own instance.
+// A chart drawn from another module is unaffected.
 const after = runtime.createOwner(base)
 assert.deepEqual(after.dispatch({ op: "clear", expectedRevision: 0 }), { revision: 1 })
 after.dispose()
@@ -195,4 +214,4 @@ for (let i = 0; i < 3; i++) {
 }
 assert.deepEqual(names.frame().scene.sourceMap, [[59998, "reading-59998"], [59999, "reading-59999"]])
 names.dispose()
-console.log(`WASM matched ${count} native transitions and SVGs; verified long-lived owners, disposal, a stopped engine and limit recovery.`)
+console.log(`WASM matched ${count} native transitions and SVGs; verified long-lived owners, disposal, a stopped and a shared engine and limit recovery.`)

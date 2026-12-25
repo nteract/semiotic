@@ -63,6 +63,7 @@ const openings = {
   mountOrbit: ["OrbitDiagram"],
   mountChord: ["ChordDiagram"],
   mountSankey: ["SankeyDiagram"],
+  mountProcess: ["ProcessSankey"],
   mountTreemap: ["Treemap"], mountCirclePack: ["CirclePack"], mountHeatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"],
 }
 const supportExports = new Set([
@@ -75,6 +76,13 @@ const supportExports = new Set([
   "createLinkedDashboard",
   // Replays an upstream log into an existing line. The line owns the readings.
   "createLineReplay",
+  // Turns a physics recipe into another mount's request. That mount owns the readings.
+  "calendarView",
+  "settledView",
+  "valueView",
+  "rangeView",
+  // Stands where a chart will be. It opens none and holds no readings.
+  "chartPlaceholder",
   // Prepares time-zone offsets. The chart owns the formatted readings.
   "zonedTime",
   // The list of framework charts names mounts. It opens none.
@@ -87,12 +95,15 @@ const supportExports = new Set([
   "admission", "consume", "maxPending", "presentation", "presentationProgress", "canRequestFrame",
   "confirmsRevision", "decideFrame", "followsFrame", "matchesFrame", "nextFrameRequest", "validFullFrame", "validRevision",
   "annotateChartAnswer", "answerChart", "bindExternalFinding", "chartCapabilities", "chartFromArrow",
-  "createChartConversation", "describeFrameReadings", "explainTotalChange", "frameCapabilities", "intentCapabilities", "observeChartAnswer",
+  "createChartConversation", "describeFrameReadings", "explainTotalChange", "joinTraces", "rankTrace", "readTrace", "traceRecords", "traceWindows", "frameCapabilities", "intentCapabilities", "observeChartAnswer",
   "resolveAnswerAnnotation", "suggestChartViews", "translateChart", "verifyChartAnswer",
   "ThemeError", "applyThemeVariables", "categoryColors", "defineTheme", "resolveTheme", "themeValue", "tooltipStyle"
 ])
 const compiledPackages = new Set(["browser", "static-host", "layout-feed", "animation", "communication", "stream-primitives"])
 const sourceOwners = new Set(["react", "vue", "angular", "snapshot"])
+// The package the hosts share exports their internals to them, not to an author. Each name an author
+// can reach from it is one a host exports again, and is classified there.
+const sharedInternals = new Set(["host-core"])
 const adapterSources = []
 const available = new Set()
 function registerExports(names, entry) {
@@ -111,7 +122,7 @@ for (const name of readdirSync(new URL("packages/", workspace))) {
   const manifestPath = "packages/" + name + "/package.json"
   if (!existsSync(new URL(manifestPath, workspace))) continue
   const manifest = json(manifestPath)
-  if (!manifest.exports) continue
+  if (!manifest.exports || sharedInternals.has(name)) continue
   assert.ok(compiledPackages.has(name) || sourceOwners.has(name), "Classify package " + manifest.name + " for communication coverage")
   for (const [subpath, target] of Object.entries(manifest.exports)) {
     const file = typeof target === "string" ? target : target.import ?? target.default
@@ -347,7 +358,8 @@ const axis = { start: 0, step: 1, bins: 2 }
 // A chart with axes, a legend or a theme asks the drawing module for them. Node cannot fetch it from a file.
 const furnished = [solverEngine, counts, time]
 const mounts = [
-  ["ScatterplotMatrix", mountScatterplotMatrix, solverEngine,
+  // The matrix is a plot for each pair of fields and a histogram for each field, so its engine is the one that counts.
+  ["ScatterplotMatrix", mountScatterplotMatrix, counts,
     { data: { series: ["left", "right"], rows: [{ id: "a", values: [2, 5] }] } },
     [[JSON.stringify(["left", "right", "a"]), [2, 5]], [JSON.stringify(["right", "left", "a"]), [5, 2]]]],
   ["RadarChart", mountRadar, solverEngine,
@@ -365,7 +377,7 @@ const mounts = [
   ["LineChart", mountLine, staticEngine, { data: points }, pointValues],
   ["Scatterplot", mountScatterplot, scatterEngine, { data: points }, pointValues],
   ["ConnectedScatterplot", mountConnectedScatterplot, staticEngine, { data: points }, pointValues],
-  ["BarChart", mountChart, staticEngine, { version: 3, chart: "bar", plot: { width: 280, height: 140 },
+  ["BarChart", mountChart, staticEngine, { version: 4, chart: "bar", plot: { width: 280, height: 140 },
     data: [{ id: "before", category: "First", value: 5 }, { id: "after", category: "Last", value: -2 }] },
     [["before", ["First", 5]], ["after", ["Last", -2]]]],
   ["Histogram", mountHistogram, counts,
@@ -393,7 +405,8 @@ function checkRects(rows) {
 try {
   for (const [component, mount, source, request, expected] of mounts) {
     const profile = capabilities.find(c => c.component === component)
-    const owner = await mount(host, request, { source, animation: false, ...((component === "Scatterplot" || rects.includes(component)) && { renderer: "svg" }), ...(furnished.includes(source) && { viewSource: rectView }) })
+    const owner = await mount(host, request, { source, animation: false, ...((component === "Scatterplot" || rects.includes(component)) && { renderer: "svg" }), ...(furnished.includes(source) && { viewSource: rectView }),
+      ...(component === "ScatterplotMatrix" && { indexSource: staticEngine }) })
     try {
       await owner.ready
       const page = await owner.semanticScene()

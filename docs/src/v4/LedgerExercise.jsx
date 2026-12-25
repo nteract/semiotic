@@ -24,7 +24,7 @@ function TotalsChart({ snapshot }) {
     chart.ready.catch(e => { if (active) setError(e.message) })
     return () => { active = false; chart.dispose() }
   }, [snapshot])
-  return <section aria-label={snapshot.chart.labels.title + " totals"}>
+  return <section aria-label={snapshot.chart.title + " totals"}>
     {error && <p role="alert">{error}</p>}
     <div className="v4-quickstart-plot" ref={host} />
   </section>

@@ -35,6 +35,8 @@ function rate(name, measure, c) {
   if (measure === "cue" && !paths.has(c.component)) return "na"
   if (!hasView) return "gap"
   if (measure === "read") return browser && !mounts.has(c.mount) ? "unknown" : "met"
+  // The mounted process chart lists transfers and their times. Native output lists lane anchors.
+  if (measure === "match" && browser && c.id === "process") return "gap"
   if (measure === "match") return snapshot ? "met" : "gap"
   if (measure === "keys") return "met"
   if (measure === "push") return liveKinds.includes(mounts.get(c.mount)) ? "met" : "unknown"

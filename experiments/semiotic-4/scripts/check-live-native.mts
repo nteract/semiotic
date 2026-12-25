@@ -5,21 +5,20 @@ import { resolve } from "node:path"
 import { AuthoredLiveScatter } from "../packages/control-ts/authored-live.mts"
 import type { AuthoredReceipt, AuthoredSnapshot } from "../packages/control-ts/authored-live.mts"
 import { preparePresentation } from "../packages/control-ts/chart.mts"
-import type { ChartLabels } from "../packages/control-ts/chart.mts"
+import type { ChartWords } from "../packages/control-ts/chart.mts"
 import type { ScatterPlot } from "../packages/control-ts/scatter.mts"
 
-interface Request {
-  version: 2
+interface Request extends ChartWords {
+  version: 3
   capacity: number
   plot: ScatterPlot
   idType?: "string" | "u32"
-  labels?: Partial<ChartLabels>
   commands: unknown[]
 }
 
-function wireSnapshot(scene: AuthoredSnapshot, labels?: Partial<ChartLabels>) {
+function wireSnapshot(scene: AuthoredSnapshot, { title, axes, seriesLabel }: ChartWords = {}) {
   return { ...scene, version: 2, sceneRevision: scene.sourceRevision,
-    presentation: preparePresentation(scene, scene.selected, labels) }
+    presentation: preparePresentation(scene, scene.selected, { title, axes, seriesLabel }) }
 }
 
 type Snapshot = ReturnType<typeof wireSnapshot>
@@ -53,7 +52,7 @@ function rejects(mode: string, input: unknown, error: object) {
   assert.equal(run.stdout, "")
   assert.deepEqual(JSON.parse(run.stderr), error)
 }
-const base: Request = { version: 2, capacity: 4, plot: { width: 240, height: 160 }, commands: [] }
+const base: Request = { version: 3, capacity: 4, plot: { width: 240, height: 160 }, commands: [] }
 
 function compare(name: string, req: Request, oracle?: Oracle) {
   const actual: TraceOutput = output("trace", req)
@@ -61,13 +60,13 @@ function compare(name: string, req: Request, oracle?: Oracle) {
   let previous = actual.initial
   let firstError: AuthoredReceipt | undefined
   assert.equal(actual.version, 2, name)
-  assert.deepEqual(previous, wireSnapshot(engine.snapshot(), req.labels), name)
+  assert.deepEqual(previous, wireSnapshot(engine.snapshot(), req), name)
   assert.equal(actual.steps.length, req.commands.length, name)
   for (const [index, command] of req.commands.entries()) {
     const { result, snapshot } = actual.steps[index]
     const where = name + " step " + (index + 1)
     assert.deepEqual(result, engine.apply(command), where)
-    assert.deepEqual(snapshot, wireSnapshot(engine.snapshot(), req.labels), where)
+    assert.deepEqual(snapshot, wireSnapshot(engine.snapshot(), req), where)
     if (oracle) {
       const step = oracle.steps[index]
       const view = oracle.views[step.view]
@@ -94,7 +93,7 @@ function compare(name: string, req: Request, oracle?: Oracle) {
 const corpus: { version: number, traces: Oracle[] } = read("../fixtures/live-scatter-v1.json")
 assert.equal(corpus.version, 1)
 for (const trace of corpus.traces) {
-  compare(trace.name, { version: 2, capacity: trace.capacity, plot: trace.plot, idType: trace.idType,
+  compare(trace.name, { version: 3, capacity: trace.capacity, plot: trace.plot, idType: trace.idType,
     commands: trace.steps.map(s => s.command) }, trace)
 }
 const example = compare("bike trips", read("../examples/live-scatter.json"))

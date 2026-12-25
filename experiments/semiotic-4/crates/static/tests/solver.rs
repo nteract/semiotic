@@ -228,6 +228,8 @@ fn static_sources_reject_geometry_injection_wrong_versions_and_bad_data() {
         ("version", json!(3)),
         ("marks", json!([])),
         ("title", json!(null)),
+        ("title", json!({"text":" "})),
+        ("title", json!({"text":"Sales","show":false})),
         ("chart", json!("missing")),
         ("plot", json!({"width":8192,"height":8192})),
         ("theme", json!("missing-preset")),
@@ -236,6 +238,11 @@ fn static_sources_reject_geometry_injection_wrong_versions_and_bad_data() {
             json!([{"when":{"field":"unknown","eq":1},"style":{"fill":"red"}}]),
         ),
         ("axes", json!({"x":{"ticks":0}})),
+        ("axes", json!({"x":{"label":4}})),
+        ("axes", json!({"x":{"draw":"no"}})),
+        ("axes", json!({"x":{"extent":[0,1]}})),
+        ("axes", json!({"y3":{"label":"Rate"}})),
+        ("labels", json!({})),
         ("legend", json!("false")),
         ("data", json!({"rows":[{"id":"x","x":null}]})),
     ] {
@@ -473,6 +480,265 @@ fn geojson_zero_and_missing_are_distinct_and_an_offscreen_record_stays_in_the_ta
 }
 
 #[test]
+fn curved_map_keeps_the_equator_sample_on_a_meridian() {
+    let mut request = input(
+        "geo-frame",
+        json!({"areas": [{"id": "west",
+            "rings": [[[-150,-40],[-100,-40],[-100,45],[-150,45],[-150,-40]]]
+        }]}),
+    );
+    request["plot"] = json!({"width":640, "height":360});
+    request["view"] = json!({"center":[0,0], "zoom":1});
+    // At the equator the western edge reaches its leftmost pixel. Its
+    // 85 degrees split into exactly 34 segments, even after projection.
+    for name in ["equalEarth", "naturalEarth"] {
+        request["projection"] = name.into();
+        let result = snapshot(&request);
+        let x = result["semanticScene"]["table"]["rows"][0]["shape"]["x"]
+            .as_f64()
+            .unwrap();
+        assert!(
+            (x - (320. - 512. * 150. / 360.)).abs() < 1e-9,
+            "{name}: {x}"
+        );
+    }
+}
+
+#[test]
+fn single_world_maps_place_points_where_d3_does_and_keep_hidden_records() {
+    let site = |id: &str, position: [f64; 2]| json!({"id":id,"position":position});
+    let mut request = input("geo-frame", json!({}));
+    request["graticule"] = true.into();
+    // Expected pixels come from d3-geo 3.1.1.
+    for (projection, view, places) in [
+        (
+            json!("equalEarth"),
+            json!({"center":[0,0],"zoom":1}),
+            vec![([-20., 12.], [151.85296211109724, 67.09534361086678])],
+        ),
+        (
+            json!({"type":"naturalEarth","meridian":150}),
+            json!({"center":[150,0],"zoom":1}),
+            vec![([160., -20.], [193.9562045975049, 122.96216219030964])],
+        ),
+        (
+            json!("orthographic"),
+            json!({"center":[-100,40],"zoom":1}),
+            vec![([-120., 55.], [164.0142477241022, 67.09768891125258])],
+        ),
+        (
+            json!("albersUsa"),
+            json!({"center":[-96.6,38.7],"zoom":2}),
+            vec![
+                ([-120., 40.], [130.04699535061926, 79.7631701680489]),
+                ([-150., 61.], [132.9257694720871, 120.21755417037053]),
+                ([-157., 21.], [154.6423846226136, 121.48404787331863]),
+            ],
+        ),
+    ] {
+        request["projection"] = projection;
+        request["view"] = view;
+        let points: Vec<_> = places
+            .iter()
+            .enumerate()
+            .map(|(i, (at, _))| site(&i.to_string(), *at))
+            .collect();
+        request["data"] = json!({ "points": points });
+        let result = snapshot(&request);
+        for (i, (_, expected)) in places.iter().enumerate() {
+            let shape = &result["semanticScene"]["table"]["rows"][i]["shape"];
+            for (key, n) in ["x", "y"].into_iter().zip(expected) {
+                assert!((shape[key].as_f64().unwrap() - n).abs() < 1e-6, "{shape}");
+            }
+        }
+        let svg = result["svg"].as_str().unwrap();
+        assert!(svg.contains("data-role=\"graticule\""));
+    }
+    // The far side keeps its row, a polar coast is one shape, and a route
+    // over the pole needs no waypoint.
+    let coast: Vec<_> = (0..=36)
+        .map(|i| [((i * 10 + 185) % 360) as f64 - 180., -70.])
+        .collect();
+    request["projection"] = "orthographic".into();
+    request["view"] = json!({"center":[0,-80],"zoom":1});
+    request["data"] = json!({
+        "areas":[{"id":"coast","rings":[coast],"value":2}],
+        "points":[site("far", [0., 80.])],
+        "lines":[{"id":"over","from":[20,-60],"to":[-150,-65]}]
+    });
+    let result = snapshot(&request);
+    let rows = &result["semanticScene"]["table"]["rows"];
+    assert_eq!(result["evidence"]["drawnRowCount"], 2);
+    assert!(rows[2]["shape"].is_null());
+    let svg = result["svg"].as_str().unwrap();
+    assert_eq!(svg.matches("data-role=\"region\"").count(), 1);
+    assert_eq!(svg.matches("data-role=\"route\"").count(), 1);
+    for projection in ["mercator", "equirectangular", "equalEarth", "naturalEarth"] {
+        request["projection"] = projection.into();
+        request["data"]["lines"] = json!([]);
+        request.as_object_mut().unwrap().remove("view");
+        assert_eq!(snapshot(&request)["evidence"]["drawnRowCount"], 2);
+    }
+    for bad in [
+        json!("peirce"),
+        json!({"type":"mercator","meridian":10}),
+        json!({"type":"equalEarth","meridian":181}),
+        json!({"type":"equalEarth","meridian":null}),
+        json!({"type":"equalEarth","rotate":[0,0]}),
+        Value::Null,
+    ] {
+        request["projection"] = bad;
+        assert!(render_chart(request.to_string().as_bytes()).is_err());
+    }
+    request["projection"] = "orthographic".into();
+    request["tiles"] = true.into();
+    assert!(render_chart(request.to_string().as_bytes()).is_err());
+}
+
+/// Whether a pixel is inside any region of the picture, by the even-odd rule.
+fn in_region(svg: &str, x: f64, y: f64) -> bool {
+    svg.split(r#"data-role="region""#).skip(1).any(|part| {
+        let d = part
+            .split_once(r#"<path d=""#)
+            .unwrap()
+            .1
+            .split_once('"')
+            .unwrap()
+            .0;
+        let mut inside = false;
+        for ring in d.split('M').skip(1) {
+            let points: Vec<[f64; 2]> = ring
+                .trim_end_matches('Z')
+                .split('L')
+                .map(|p| {
+                    let mut n = p
+                        .split([' ', ','])
+                        .filter(|t| !t.is_empty())
+                        .map(|t| t.parse().unwrap());
+                    [n.next().unwrap(), n.next().unwrap()]
+                })
+                .collect();
+            let mut a = points[points.len() - 1];
+            for &b in &points {
+                if (a[1] > y) != (b[1] > y) && x < a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+                {
+                    inside = !inside
+                }
+                a = b
+            }
+        }
+        inside
+    })
+}
+
+#[test]
+fn a_globe_fills_the_right_side_of_an_outline_from_every_view() {
+    let ring = |lat: f64| -> Vec<[f64; 2]> {
+        (0..=12)
+            .map(|i| {
+                [
+                    if i == 12 {
+                        -180.
+                    } else {
+                        i as f64 * 30. - 180.
+                    },
+                    lat,
+                ]
+            })
+            .collect()
+    };
+    let gore = json!([[[0, -90], [15, -90], [15, 90], [0, 90], [0, -90]]]);
+    let north = json!([[[0, 0], [90, 0], [180, 0], [-90, 0], [0, 0]]]);
+    // Each place is on the near side. `true` says the shape covers it.
+    for (rings, center, places) in [
+        // The point opposite the reader lies on the outline.
+        (
+            north.clone(),
+            [0., 0.],
+            vec![
+                ([10., 30.], true),
+                ([-40., 60.], true),
+                ([10., -30.], false),
+            ],
+        ),
+        (
+            north,
+            [0., 10.],
+            vec![([10., 30.], true), ([10., -30.], false)],
+        ),
+        // It lies on a pole the outline passes through.
+        (
+            gore.clone(),
+            [-172., 90.],
+            vec![
+                ([7., 40.], true),
+                ([7., 80.], true),
+                ([30., 40.], false),
+                ([-100., 50.], false),
+            ],
+        ),
+        (
+            gore,
+            [0., 90.],
+            vec![
+                ([7., 40.], true),
+                ([30., 40.], false),
+                ([-100., 50.], false),
+            ],
+        ),
+        // An outline and a hole that both go around the world bound the band between them.
+        (
+            json!([ring(-23.), ring(23.)]),
+            [40., 10.],
+            vec![
+                ([40., 0.], true),
+                ([100., 10.], true),
+                ([40., 40.], false),
+                ([40., -40.], false),
+            ],
+        ),
+        (
+            json!([ring(23.), ring(-23.)]),
+            [40., 10.],
+            vec![([40., 0.], true), ([40., 40.], false), ([40., -40.], false)],
+        ),
+        (
+            json!([ring(23.), ring(66.)]),
+            [40., 50.],
+            vec![([40., 45.], true), ([40., 80.], false), ([40., 10.], false)],
+        ),
+    ] {
+        let mut request = input("geo-frame", json!({}));
+        request["plot"] = json!({"width":360,"height":360});
+        request["projection"] = "orthographic".into();
+        request["view"] = json!({"center":center,"zoom":1.5});
+        let points: Vec<_> = places
+            .iter()
+            .enumerate()
+            .map(|(i, (at, _))| json!({"id":i.to_string(),"position":at}))
+            .collect();
+        request["data"] = json!({"areas":[{"id":"shape","rings":rings}],"points":points});
+        let result = snapshot(&request);
+        let svg = result["svg"].as_str().unwrap();
+        let rows = result["semanticScene"]["table"]["rows"].as_array().unwrap();
+        for (i, (at, covered)) in places.iter().enumerate() {
+            let shape = &rows.iter().find(|r| r["id"] == i.to_string()).unwrap()["shape"];
+            let (x, y) = (shape["x"].as_f64().unwrap(), shape["y"].as_f64().unwrap());
+            assert_eq!(in_region(svg, x, y), *covered, "{at:?} from {center:?}");
+        }
+    }
+    // A ring that stops short of where it began is refused on every map, not closed for its author.
+    let mut request = input(
+        "geo-frame",
+        json!({"areas":[{"id":"open","rings":[[[-180,-70],[-90,-70],[0,-70],[90,-70],[170,-60]]]}]}),
+    );
+    for projection in ["orthographic", "equalEarth", "mercator"] {
+        request["projection"] = projection.into();
+        assert!(render_chart(request.to_string().as_bytes()).is_err());
+    }
+}
+
+#[test]
 fn authored_nodes_are_clipped_and_a_symbol_takes_precedence_over_its_leader() {
     let mut request = input(
         "geo-custom-chart",
@@ -508,7 +774,9 @@ fn styles_share_axis_titles_ticks_and_sparkline_overrides() {
     );
     request["theme"] = "dark".into();
     request["mode"] = "sparkline".into();
-    request["labels"] = json!({"xLabel":"Time <now>","yLabel":"People"});
+    // A sparkline names its axes without drawing them.
+    request["axes"] =
+        json!({"x":{"label":"Time <now>","draw":false},"y":{"label":"People","draw":false}});
     request["styleRules"] =
         json!([{"when":{"field":"x","eq":3},"style":{"radius":9,"fill":"#e83571","opacity":0.5}}]);
     let bare = snapshot(&request);
@@ -517,7 +785,7 @@ fn styles_share_axis_titles_ticks_and_sparkline_overrides() {
     assert!(
         svg.contains("r=\"9\"") && svg.contains("#e83571") && svg.contains("fill-opacity=\"0.5\"")
     );
-    request["axes"] = json!({"x":{"ticks":[1,3]},"y":false});
+    request["axes"] = json!({"x":{"label":"Time <now>","ticks":[1,3]},"y":false});
     let titled = snapshot(&request);
     let svg = titled["svg"].as_str().unwrap();
     assert!(svg.contains("Time &lt;now&gt;"));
@@ -526,6 +794,38 @@ fn styles_share_axis_titles_ticks_and_sparkline_overrides() {
         bare["semanticScene"]["table"],
         titled["semanticScene"]["table"]
     );
+}
+
+#[test]
+fn each_axis_carries_its_own_label_and_the_right_one_follows_the_left() {
+    let mut request = input(
+        "multi-axis-line",
+        json!({"series":["Visits","Rate"],"rows":[
+            {"id":"first","values":[1,30]},{"id":"last","values":[4,20]}]}),
+    );
+    request["axes"] = json!({"x":{"label":"Week"},"y":{"label":"Sessions"},"y2":{"label":"Share"}});
+    let both = snapshot(&request);
+    let svg = both["svg"].as_str().unwrap();
+    assert!(svg.contains(">Week<") && svg.contains(">Sessions<") && svg.contains(">Share<"));
+    // The right-hand axis alone is left out, or leaves with the left one.
+    request["axes"]["y2"] = json!(false);
+    let left = snapshot(&request);
+    let svg = left["svg"].as_str().unwrap();
+    assert!(svg.contains(">Sessions<") && !svg.contains(">Share<"));
+    request["axes"] = json!({"y":{"label":"Sessions","draw":false},"y2":{"label":"Share"}});
+    let svg = snapshot(&request)["svg"].as_str().unwrap().to_owned();
+    assert!(!svg.contains(">Sessions<") && !svg.contains(">Share<"));
+    assert_eq!(
+        both["semanticScene"]["table"],
+        left["semanticScene"]["table"]
+    );
+    // A brush is the host's to draw, and a title's `draw` changes nothing in a drawing that writes none.
+    request["axes"] = json!({"x":{"label":"Week"},"y":{"label":"Sessions"},"y2":{"label":"Share"}});
+    request["title"] = "Traffic".into();
+    let worded = snapshot(&request);
+    request["title"] = json!({"text":"Traffic","draw":false});
+    request["axes"]["x"]["brush"] = json!(true);
+    assert_eq!(snapshot(&request), worded);
 }
 
 #[test]
@@ -651,5 +951,114 @@ fn sample_projections_keep_rank_readings_and_fitted_geometry() {
                 assert!(chart.svg.contains("r=\"6\""));
             }
         }
+    }
+}
+
+#[test]
+fn categories_color_native_points_and_leave_the_regions_without_a_hue() {
+    let rows = json!([{"id":"a","x":-1,"y":1,"category":"East"},{"id":"b","x":1,"y":0,"category":"West & co"}]);
+    let mut request = input(
+        "quadrant",
+        json!({"rows":rows,"quadrants":{"topLeft":"Watch <now>","bottomRight":"A name far too long for the room its region leaves to it"}}),
+    );
+    for theme in [None, Some("dark")] {
+        if let Some(theme) = theme {
+            request["theme"] = theme.into();
+        }
+        let result = snapshot(&request);
+        let svg = result["svg"].as_str().unwrap();
+        assert!(!svg.contains(r#"<g data-role="quadrant""#));
+        assert!(svg.contains(r#"<path data-role="center-lines" d="M180 0L180 180M0 180L360 180""#));
+        assert!(svg.contains(">Watch &lt;now&gt;</text>"));
+        assert!(!svg.contains("far too long"));
+        assert!(svg.contains(r#"data-layer="legend""#) && svg.contains("West &amp; co"));
+        let inks: Vec<_> = svg
+            .split(r#"<g data-role="observation""#)
+            .skip(1)
+            .map(|tag| {
+                tag.split_once("fill=\"")
+                    .unwrap()
+                    .1
+                    .split_once('"')
+                    .unwrap()
+                    .0
+            })
+            .collect();
+        assert_eq!(inks.len(), 2);
+        assert_ne!(inks[0], inks[1]);
+        if theme.is_none() {
+            assert_eq!(inks, ["#267582", "#a65325"]);
+        }
+    }
+    request["data"]["centerLines"] = false.into();
+    request["styleRules"] =
+        json!([{"when":{"field":"category","eq":"East"},"style":{"fill":"#e83571"}}]);
+    let svg = snapshot(&request)["svg"].as_str().unwrap().to_owned();
+    assert!(!svg.contains("center-lines"));
+    assert_eq!(svg.matches("#e83571").count(), 1);
+}
+
+#[test]
+fn a_native_range_reads_low_and_high_and_marks_both_ends() {
+    let request = input(
+        "candlestick",
+        json!({"rows":[{"id":"mon","x":0,"low":1,"high":5},{"id":"tue","x":1,"low":3,"high":3}]}),
+    );
+    let result = snapshot(&request);
+    let svg = result["svg"].as_str().unwrap();
+    assert_eq!(svg.matches(r#"<g data-role="range""#).count(), 2);
+    assert_eq!(svg.matches("<circle").count(), 4);
+    let table = &result["semanticScene"]["table"];
+    assert_eq!(table["columns"], json!(["Low", "High"]));
+    assert_eq!(table["rows"][0]["cells"], json!([1, 5]));
+    assert_eq!(
+        table["rows"][1]["shape"],
+        json!({"kind":"rect","x":267.0,"y":87.0,"width":6.0,"height":6.0})
+    );
+}
+
+#[test]
+fn ridge_names_stand_at_the_foot_of_each_density_and_empty_groups_keep_a_place() {
+    let samples: Vec<_> = [1, 2, 3, 4, 9]
+        .iter()
+        .map(|v| json!({"id":v.to_string(),"value":v}))
+        .collect();
+    let data = json!({"orientation":"horizontal","ridge":2,"groups":[
+        {"id":"First","samples":samples},{"id":"None","samples":[]},{"id":"Last","samples":samples}]});
+    let request = input("violin", data);
+    let height = request["plot"]["height"].as_f64().unwrap();
+    let chart = render_chart(request.to_string().as_bytes()).unwrap();
+    let ticks: Vec<f64> = ["First", "None", "Last"]
+        .iter()
+        .map(|label| {
+            let (before, _) = chart.svg.split_once(&format!(">{label}</text>")).unwrap();
+            let (_, tick) = before.rsplit_once(" y=\"").unwrap();
+            tick.split('"').next().unwrap().parse().unwrap()
+        })
+        .collect();
+    let band = height / 4.15;
+    assert!((ticks[1] - ticks[0] - band).abs() < 0.01, "{ticks:?}");
+    assert!((ticks[2] - ticks[1] - band).abs() < 0.01, "{ticks:?}");
+    assert!(mark_tag(&chart.svg, "density").contains("fill-opacity=\"0.7\""));
+}
+
+#[test]
+fn a_threshold_edge_named_after_its_ends_is_not_named_twice() {
+    for (id, name) in [
+        (r#"["Mill","Shop"]"#, "Mill → Shop"),
+        ("bread", "bread · Mill → Shop"),
+    ] {
+        let request = input(
+            "boundary-loom",
+            json!({"nodes":["Mill","Shop"],
+                "edges":[{"id":id,"source":"Mill","target":"Shop","weight":4}],"thresholds":[2]}),
+        );
+        let chart = snapshot(&request);
+        let rows = chart["semanticScene"]["table"]["rows"].as_array().unwrap();
+        let label = format!("{name} · edge-column");
+        assert!(
+            rows.iter().any(|row| row["cells"][0] == label),
+            "{label}: {rows:?}"
+        );
     }
 }

@@ -390,6 +390,45 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.match(disposed.scene, /disposed/)
   assert.equal(disposed.canvas, false)
   assert.equal(disposed.keep, true)
+
+  // Rows without an open and a close are ranges, read as low and high.
+  {
+    const seen = await page.evaluate(async rows => {
+      const { mountCandlestick } = await import("@semiotic-experiment/chart-feeds")
+      const host = document.querySelector("main")
+      const chart = window.chart = await mountCandlestick(host, { plot: { width: 240, height: 160 }, title: "Ranges", data: { rows } })
+      const canvas = host.querySelector("canvas")
+      const ink = (x, y) => [...canvas.getContext("2d").getImageData(x * 2, y * 2, 1, 1).data]
+      const first = { line: ink(60, 80), end: ink(62, 1), flat: ink(180, 80), beside: ink(68, 80) }
+      const table = { columns: chart.semanticScene().table.columns, cells: chart.semanticScene().table.rows.map(row => row.cells),
+        headers: [...host.querySelectorAll("thead th")].map(cell => cell.textContent), summary: host.querySelector("[data-candlestick] p").textContent }
+      let mixed
+      try { chart.push([rows[0], { ...rows[1], open: 3, close: 3 }]) } catch (error) { mixed = error.message }
+      return { first, table, mixed, shot: chart.snapshot() }
+    }, [{ id: "mon", x: 0, low: 1, high: 5 }, { id: "tue", x: 1, low: 3, high: 3 }])
+    for (const place of ["line", "end", "flat"]) near(seen.first[place], [38, 117, 130, 255], "range " + place)
+    assert.equal(seen.first.beside[3], 0)
+    assert.deepEqual(seen.table, { columns: ["Low", "High"], cells: [[1, 5], [3, 3]], headers: ["Session", "X", "Low", "High"], summary: "2 ranges" })
+    assert.equal(seen.mixed, "expected an open and a close on every row or on none")
+    assert.deepEqual(seen.shot.rows, [{ id: "mon", x: 0, high: 5, low: 1 }, { id: "tue", x: 1, high: 3, low: 3 }])
+    const box = await page.locator("main canvas").boundingBox()
+    const words = page.locator("main").getByRole("tooltip")
+    for (const [x, y, text] of [[60, 40, "mon · low 1, high 5"], [182, 82, "tue · low 3, high 3"]]) {
+      await page.mouse.move(box.x + x / 240 * box.width, box.y + y / 160 * box.height)
+      await page.waitForFunction(text => document.querySelector('main [role="tooltip"]')?.textContent === text, text)
+      assert.equal(await words.innerText(), text)
+    }
+    await page.mouse.move(box.x + 120, box.y + 80)
+    await words.waitFor({ state: "hidden" })
+    // The same mount reads candles again when their open and close return.
+    const back = await page.evaluate(candle => {
+      window.chart.push([candle])
+      const columns = window.chart.semanticScene().table.columns
+      window.chart.dispose()
+      return columns
+    }, rise)
+    assert.deepEqual(back, ["Open", "Close"])
+  }
   // Each module is fetched once: the solver, and the furniture view that places the axes.
   assert.deepEqual(wasmRequests.map(request => request.file.split("/").pop()).sort(), ["chart-solvers.wasm", "rect-view.wasm"])
   console.log(browserEngine + " painted rise height 80 against source close 4, narrowed bodies when a second x arrived, kept rejected pushes, and checked hover, resize, keys and dismissal.")

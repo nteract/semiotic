@@ -1,4 +1,4 @@
-import type { AnimationSource, AnimationSpec } from "./animation.js"
+import type { AnimationSource, AnimationSpec } from "@semiotic-experiment/host-core/animation.js"
 import { mountScatter, type MountedScatter, type ScatterMountOptions } from "./host.js"
 import { loadScatterRuntime, ScatterError, type InputRow, type ScatterInput, type ScatterRuntime } from "./runtime.js"
 import { mountWorkerScatter, type WorkerScatter } from "./worker.js"

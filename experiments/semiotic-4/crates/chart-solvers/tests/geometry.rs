@@ -254,6 +254,50 @@ fn a_date_line_hole_is_clipped_into_both_exterior_pieces() {
 }
 
 #[test]
+fn an_edge_on_the_date_line_has_no_twin_in_the_next_world() {
+    let boxed = |west: i32, east: i32| {
+        json!([[[west, 10], [east, 10], [east, 60], [west, 60], [west, 10]]])
+    };
+    for (rings, pieces) in [
+        (boxed(100, 180), 1),
+        (boxed(-180, -100), 1),
+        (boxed(170, -170), 2),
+        // An edge takes the short way, so a band around the world names places on its way.
+        (
+            json!([[
+                [-180, 10],
+                [-90, 10],
+                [0, 10],
+                [90, 10],
+                [180, 10],
+                [180, 60],
+                [90, 60],
+                [0, 60],
+                [-90, 60],
+                [-180, 60],
+                [-180, 10]
+            ]]),
+            1,
+        ),
+    ] {
+        let s = scene("choropleth", json!([{"id":"edge","value":1,"rings":rings}]));
+        let marks = s["marks"].as_array().unwrap();
+        assert_eq!(marks.len(), pieces, "{rings}");
+        for mark in marks {
+            let xs: Vec<f64> = mark["rings"][0]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p[0].as_f64().unwrap())
+                .collect();
+            let width = xs.iter().cloned().fold(f64::MIN, f64::max)
+                - xs.iter().cloned().fold(f64::MAX, f64::min);
+            assert!(width > 1., "{rings}");
+        }
+    }
+}
+
+#[test]
 fn typed_rows_preserve_escapes_and_ambiguous_input_is_refused() {
     // The data can precede the discriminator. A duplicate within a row must
     // reach its typed decoder instead of silently taking the last value.
@@ -494,4 +538,180 @@ fn violin_ranks_and_outlier_options_stay_local_to_their_chart() {
     let hidden = scene("box", data);
     assert_eq!(hidden["marks"].as_array().unwrap().len(), 5);
     assert_eq!(hidden["scales"][0]["domain"], json!([1., 80.]));
+}
+
+#[test]
+fn ridges_share_a_density_scale_and_stay_inside_the_plot() {
+    let group = |id: &str, values: &[f64]| {
+        let samples: Vec<_> = values
+            .iter()
+            .enumerate()
+            .map(|(i, v)| json!({"id":i.to_string(),"value":v}))
+            .collect();
+        json!({"id":id,"samples":samples})
+    };
+    let wide: Vec<f64> = (0..40).map(f64::from).collect();
+    let narrow: Vec<f64> = (0..40).map(|n| 10. + f64::from(n) / 4.).collect();
+    let mut data = json!({"orientation":"horizontal","ridge":1.5,"bandwidth":1.,"groups":[
+        group("wide", &wide), group("narrow", &narrow), group("none", &[]), group("same", &[7., 7.])]});
+    let area = |mark: &Value| {
+        let points: Vec<_> = mark["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| [p[0].as_f64().unwrap(), p[1].as_f64().unwrap()])
+            .collect();
+        let foot = points[0][1];
+        assert_eq!(points.last().unwrap()[1], foot);
+        assert!(points.iter().all(|p| p[1] >= -1e-9 && p[1] <= foot));
+        let top = points.iter().map(|p| p[1]).fold(foot, f64::min);
+        let area: f64 = points
+            .windows(2)
+            .map(|w| (w[1][0] - w[0][0]) * (2. * foot - w[0][1] - w[1][1]) / 2.)
+            .sum();
+        (area, foot, foot - top)
+    };
+    let result = scene("violin", data.clone());
+    let marks = result["marks"].as_array().unwrap();
+    assert_eq!(marks.len(), 3, "an empty group draws nothing");
+    let (a, b) = (area(&marks[0]), area(&marks[1]));
+    // Both hold 40 samples smoothed alike, so what lies between their extremes
+    // covers nearly the same area whatever the spread.
+    assert!((a.0 / b.0 - 1.).abs() < 0.12, "{} against {}", a.0, b.0);
+    // The narrow group is about four times as dense and stands that much taller.
+    assert!((3.0..4.5).contains(&(b.2 / a.2)), "{} over {}", b.2, a.2);
+    // The first ridge has the same room above it as the tallest one takes.
+    let band = result["height"].as_f64().unwrap() / 4.65;
+    assert!((a.1 - 1.5 * band).abs() < 1e-9 && (b.1 - 2.5 * band).abs() < 1e-9);
+    assert!(
+        (b.2 - 1.5 * band).abs() < 1e-9,
+        "the tallest covers the bands asked for"
+    );
+    assert_eq!(
+        marks[2]["closed"], false,
+        "equal readings have no width to share"
+    );
+    // Order changes neither the scale nor how far the tallest may reach.
+    data["groups"] = json!([group("narrow", &narrow), group("wide", &wide)]);
+    let result = scene("violin", data.clone());
+    let marks = result["marks"].as_array().unwrap();
+    let (a, b) = (area(&marks[0]), area(&marks[1]));
+    assert!(
+        (a.2 - a.1).abs() < 1e-9,
+        "the tallest reaches the top and no further"
+    );
+    assert!((3.0..4.5).contains(&(a.2 / b.2)));
+    data["showIQR"] = json!(true);
+    let ranked = scene("violin", data.clone());
+    let foot =
+        ranked["marks"][1]["y"].as_f64().unwrap() + ranked["marks"][1]["height"].as_f64().unwrap();
+    assert!((foot - a.1).abs() < 1e-9, "quartiles stand on the baseline");
+    for bad in [json!(0), json!(-1), json!(8.5), json!("tall")] {
+        data["ridge"] = bad;
+        assert!(solve(&request("violin", data.clone())).is_err());
+    }
+    data["ridge"] = json!(2);
+    assert!(solve(&request("violin", data.clone())).is_ok());
+    for (chart, orientation) in [
+        ("violin", "vertical"),
+        ("violin", "radial"),
+        ("dot", "horizontal"),
+    ] {
+        let mut other = data.clone();
+        other["orientation"] = json!(orientation);
+        other.as_object_mut().unwrap().remove("showIQR");
+        other.as_object_mut().unwrap().remove("bandwidth");
+        assert!(
+            solve(&request(chart, other)).is_err(),
+            "{chart} {orientation}"
+        );
+    }
+}
+
+#[test]
+fn a_category_never_moves_a_point_and_is_given_on_every_row_or_on_none() {
+    for (chart, plain) in [
+        (
+            "bubble",
+            json!({"rows":[{"id":"a","x":0,"y":1,"size":1},{"id":"b","x":2,"y":3,"size":4}]}),
+        ),
+        (
+            "quadrant",
+            json!({"rows":[{"id":"a","x":-1,"y":1},{"id":"b","x":2,"y":3}]}),
+        ),
+        (
+            "scatterplot-matrix",
+            json!({"series":["x","y"],"rows":[{"id":"a","values":[0,1]},{"id":"b","values":[2,3]}]}),
+        ),
+    ] {
+        let mut named = plain.clone();
+        named["rows"][0]["category"] = "East".into();
+        assert!(
+            solve(&request(chart, named.clone())).is_err(),
+            "{chart} mixed"
+        );
+        named["rows"][1]["category"] = "West".into();
+        assert_eq!(scene(chart, named.clone()), scene(chart, plain));
+        named["rows"][1]["category"] = "".into();
+        assert!(solve(&request(chart, named)).is_err(), "{chart} empty");
+    }
+    let many: Vec<_> = (0..33)
+        .map(|i| json!({"id":i.to_string(),"x":i,"y":i,"category":i.to_string()}))
+        .collect();
+    let refusal = solve(&request("quadrant", json!({"rows":many})));
+    assert_eq!(refusal.err().map(|e| e.refusal()), Some(Refusal::Limit));
+    for chart in ["area", "grouped-bar"] {
+        let data = json!({"series":["s"],"rows":[{"id":"a","values":[1],"category":"East"}]});
+        assert!(solve(&request(chart, data)).is_err(), "{chart}");
+    }
+}
+#[test]
+fn region_names_and_center_lines_belong_to_the_quadrant_chart() {
+    let rows = json!([{"id":"a","x":1,"y":1}]);
+    let named = json!({"rows":rows,"quadrants":{"topLeft":"Watch"},"centerLines":true});
+    assert_eq!(
+        scene("quadrant", named),
+        scene("quadrant", json!({"rows":rows}))
+    );
+    for quadrants in [
+        json!({"topLeft":" "}),
+        json!({"middle":"A"}),
+        json!({"topLeft":3}),
+    ] {
+        assert!(solve(&request(
+            "quadrant",
+            json!({"rows":rows,"quadrants":quadrants})
+        ))
+        .is_err());
+    }
+    let bubble = json!([{"id":"a","x":1,"y":1,"size":1}]);
+    for (key, value) in [
+        ("quadrants", json!({"topLeft":"A"})),
+        ("centerLines", json!(false)),
+    ] {
+        let mut data = json!({"rows":bubble});
+        data[key] = value;
+        assert!(solve(&request("bubble", data)).is_err(), "{key}");
+    }
+}
+#[test]
+fn rows_without_an_open_and_a_close_are_ranges() {
+    let s = scene(
+        "candlestick",
+        json!([{"id":"b","x":1,"high":4,"low":0},{"id":"a","x":0,"high":2,"low":2}]),
+    );
+    assert_eq!(
+        s["marks"],
+        json!([
+            {"role":"range","key":["a"],"shape":"path","points":[[60.,80.],[60.,80.]],"closed":false},
+            {"role":"range","key":["b"],"shape":"path","points":[[180.,160.],[180.,0.]],"closed":false}
+        ])
+    );
+    for data in [
+        json!([{"id":"a","x":0,"high":2,"low":1,"open":1}]),
+        json!([{"id":"a","x":0,"high":2,"low":1},{"id":"b","x":1,"open":1,"close":2,"high":2,"low":1}]),
+        json!([{"id":"a","x":0,"high":1,"low":2}]),
+    ] {
+        assert!(solve(&request("candlestick", data)).is_err());
+    }
 }

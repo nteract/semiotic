@@ -5,6 +5,8 @@ import { barSum } from "./bar-sum.mjs"
 function name(value) {
   return typeof value === "string" && value.trim().length > 0
 }
+const omissions = new Set(["filtered", "unmatched", "missingValue", "missingTime", "held", "late", "noWindow", "belowCut"])
+const identified = value => name(value) || Number.isSafeInteger(value)
 
 function finite(value) {
   if (!Number.isFinite(value)) throw new RangeError("Total change exceeds the finite number range")
@@ -17,15 +19,18 @@ function read(trace, left, right) {
   if (trace?.aggregate !== "sum" || !name(trace.unit) || !Number.isSafeInteger(trace.revision) ||
       trace.revision < 0 || !Array.isArray(trace.inputs) || !Array.isArray(trace.groups))
     throw new TypeError("Expected a revisioned bar sum trace with a unit")
+  const { through = [] } = trace
+  if (!Array.isArray(through) || through.some(aggregate => aggregate !== "sum"))
+    throw new TypeError("Only sums of sums can be divided among their records")
   const rows = new Map(), groups = new Map()
   for (const row of trace.inputs) {
-    if (!name(row?.sourceId) || rows.has(row.sourceId) || !name(row.category) || row.series !== undefined ||
+    if (!identified(row?.sourceId) || rows.has(row.sourceId) || !(identified(row.category) || (row.category === null && row.omission)) || row.series !== undefined ||
         !(row.value === null || Number.isFinite(row.value)))
       throw new TypeError("Expected distinct source IDs and single-series bar inputs")
     const { category, sourceId, value, omission } = row
     rows.set(sourceId, { category, value, ...(omission && { omission }) })
     if (omission !== undefined) {
-      if (row.markId !== undefined || !(omission === "filtered" || (omission === "missingValue" && value === null)))
+      if (row.markId !== undefined || row.markIds !== undefined || !omissions.has(omission) || (omission === "missingValue" && value !== null))
         throw new TypeError("Invalid omitted bar input")
       continue
     }
@@ -34,12 +39,19 @@ function read(trace, left, right) {
     groups.get(category).set(sourceId, value)
   }
   const totals = new Map()
+  let counted = 0
   for (const group of trace.groups) {
-    const members = groups.get(group?.category)
+    // A bar that every record left out is drawn at zero and has no contributors.
+    const empty = Array.isArray(group?.sourceIds) && !group.sourceIds.length && !groups.has(group.category)
+    const members = empty ? new Map() : groups.get(group?.category)
+    if (!empty) counted++
+    // A sum of rounded subtotals can miss the sum of the records by a rounding
+    // per level. A direct sum has to be exact.
+    const slack = members ? through.length * Number.EPSILON * sum([...members.values()].map(Math.abs)) : 0
     if (!members || group.markId !== group.category || group.series !== undefined ||
         group.denominator !== undefined || group.meanDivisor !== undefined || totals.has(group.category) ||
         !Array.isArray(group.sourceIds) || members.size !== group.sourceIds.length ||
-        sum(members.values()) !== group.value)
+        !(Math.abs(sum(members.values()) - group.value) <= slack))
       throw new TypeError("Bar contributors or totals disagree with the input rows")
     // Deleting each ID once catches missing, duplicated and foreign references.
     for (const id of group.sourceIds) {
@@ -47,7 +59,7 @@ function read(trace, left, right) {
     }
     totals.set(group.category, group.value)
   }
-  if (groups.size !== totals.size) throw new TypeError("Missing bar total")
+  if (groups.size !== counted) throw new TypeError("Missing bar total")
   const a = totals.get(left) ?? null, b = totals.get(right) ?? null
   const margin = a === null || b === null ? null : finite(a - b)
   const leader = margin === null || margin === 0 ? null : margin > 0 ? left : right
@@ -58,7 +70,7 @@ const contribution = (row, category) => row?.category === category && !row.omiss
 
 /** Explain the difference between two signed gaps using the records that changed. */
 export function explainTotalChange({ before, after, left, right }) {
-  if (!name(left) || !name(right) || left === right) throw new TypeError("Choose two distinct bar categories")
+  if (!identified(left) || !identified(right) || left === right) throw new TypeError("Choose two distinct bar categories")
   const first = read(before, left, right), last = read(after, left, right)
   if (before.unit !== after.unit) throw new TypeError("Cannot compare different units")
   const pair = { left, right, unit: before.unit, before: first.reading, after: last.reading }

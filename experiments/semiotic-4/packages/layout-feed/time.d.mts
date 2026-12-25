@@ -1,6 +1,6 @@
 import type { AnimatedEngineOptions, AnimationController, AnimationSpec } from "./index.mjs"
 
-import type { SemanticScene } from "./dist/semantic.js"
+import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 
 export interface TimeRow { id: string; time: number; value?: number | null; category?: string | null }
 interface Plot { width: number; height: number }

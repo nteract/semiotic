@@ -1,5 +1,6 @@
 import { matrixRowX } from "./solver-furniture.mjs"
 import { boxStatistics, rankIds } from "./box-plot.mjs"
+import { linkLabel } from "./readings.mjs"
 
 // Source joins are prepared once per accepted solve. Native keys identify geometry;
 // each reading keeps its source identity even when labels contain punctuation.
@@ -102,8 +103,7 @@ function graphReadings(data, scene) {
         "members, cycle rank " + group.cycleRank, group.group, [node])]
     }
     const edge = edges.get(key[0])
-    const label = edge.id + " · " + edge.source + " → " + edge.target
-    return [reading(label + " · " + role + (key[1] === undefined ? "" : " at " + key[1]),
+    return [reading(linkLabel(edge) + " · " + role + (key[1] === undefined ? "" : " at " + key[1]),
       edge.weight ?? 1, "edge weight", role, [edge.id])]
   }
 }
