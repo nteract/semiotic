@@ -1,7 +1,7 @@
 // Compare the packed browser hosts with the native evidence and its MCP raster.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { center, checkInk, difference, pixels, rasterPixels } from "./rendering-probes.mjs"
+import { center, checkInk, checkRectangles, difference, pixels, rasterPixels } from "./rendering-probes.mjs"
 import { withDashboard } from "./dashboard-browser.mjs"
 
 const engine = process.env.UPGRADE_BROWSER ?? "chromium"
@@ -90,6 +90,7 @@ await withDashboard(process.argv[2], engine, async (page, reports) => {
         assert.ok(box.x >= 0 && box.y >= 0 && Math.abs(box.x - x) < box.width + 50 && Math.abs(box.y - y) < box.height + 50, path)
         await page.mouse.move(900, 600)
         await tooltip.waitFor({ state: "hidden" })
+        await checkRectangles(page, evidence, expected, native, live, path)
         await page.evaluate(() => {
           window.owner.dispose()
           document.querySelector("main").replaceChildren()

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
-import { center, difference, pixels, rasterPixels } from "./rendering-probes.mjs"
+import { center, checkRectangles, difference, pixels, rasterPixels } from "./rendering-probes.mjs"
 
 const [staticHost, feeds] = process.argv.slice(2)
 const hostPkg = "@semiotic-experiment/static-host"
@@ -98,6 +98,7 @@ await withPackedBrowser(staticHost, async ({ page, browserEngine }) => {
           box.y + box.height <= clip.height + 1, name + " " + JSON.stringify(box))
         await page.mouse.move(900, 600)
         await tip.waitFor({ state: "hidden" })
+        await checkRectangles(page, evidence, expected, native, live, name)
         await page.evaluate(() => window.chart.dispose())
         checked++
       }

@@ -2,13 +2,14 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { sampling } from "../graduation/scorecard.mts"
 import {
-  confirmationReport, digest, fixtures, moduleNames, order, percentiles, repeatSolve, sideOrders, summarize, type Pair
+  aboveCutoff, confirmationReport, digest, fixtures, moduleNames, order, percentiles, repeatSolve, sideOrders, summarize, type Pair
 } from "../scripts/release-timing.mts"
 
 function controls(): Pair[] {
   const frames = fixtures.flatMap(({ id, family, control, input }) => [false, true].map(expanded => ({
     id, expanded, input: digest(JSON.stringify(input(expanded))), output: digest(id),
     samples: sampling(family, control).samplesPerFrame, repeated: 0,
+    aboveBaseP99: { base: 0, candidate: Math.ceil(sampling(family, control).samplesPerFrame / 10) },
     base: { p50: 50, p99: 100 }, candidate: { p50: 100, p99: 125 }
   })))
   return Array.from({ length: 4 }, (_, trial) => ({
@@ -140,6 +141,12 @@ test("incomplete or incomparable controls cannot produce a report", () => {
   }
 })
 
+test("call frequency excludes ties even when the candidate tail stays within the allowance", () => {
+  const samples = [...Array(97).fill(5), 10, 11, 11]
+  assert.equal(percentiles(samples, 0.99).p99, 11)
+  assert.equal(aboveCutoff(samples, 10), 2)
+})
+
 test("only a hit on the delayed frame counts, and two orders still have one vote", () => {
   const pairs = controls().map(pair => ({
     ...pair, rounds: pair.rounds.map(round => ({ ...round,
@@ -165,6 +172,10 @@ test("only a hit on the delayed frame counts, and two orders still have one vote
   assert.equal(confirmation.same.length, 124)
   assert.ok(confirmation.same.every(v => v.flagged.length === 0))
   const frame = target(0, 1)
+  const { candidate } = frame.aboveBaseP99
+  frame.aboveBaseP99.candidate = 0
+  assert.throws(() => confirmationReport(pairs), /Invalid candidate tail count/)
+  frame.aboveBaseP99.candidate = candidate
   frame.repeated--
   assert.throws(() => confirmationReport(pairs), assert.AssertionError)
   frame.repeated++

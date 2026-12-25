@@ -26,7 +26,7 @@ Keep the initial migration recommendation to the following paths. Expanding a ro
 | Grouped and stacked bars | Packed Canvas, both orientations, signed cells, native SVG and raster | Live marks are Canvas. The SVG layer supplies axes and keys. |
 | Contributor traces and model answers | Evidence can disclose records. Keep publication opt-in and citations verifiable. | No automated answer guarantee. Preserve a path to inspect the records. |
 
-The [family comparison](../scripts/check-family-rendering.mjs) checks the four experimental views at 230 and 440 plot pixels in light and dark. The connected path changes direction, the histogram has unequal counts, and the two bar views contain a negative cell. From the experiment, with a release static binary and packed experiment hosts, run `node scripts/check-family-rendering.mjs <static-host.tgz> <chart-feeds.tgz>`. Set `SCATTER_BROWSER` to chromium, firefox or webkit.
+The [family comparison](../scripts/check-family-rendering.mjs) checks the four experimental views at 230 and 440 plot pixels in light and dark. The connected path changes direction, the histogram has unequal counts, and the two bar views contain a negative cell. The [shared probes](../scripts/rendering-probes.mjs) sample just outside each visible rectangle edge, including adjacent bins or series. A deliberately enlarged rectangle must fail that comparison while the reported geometry stays unchanged. From the experiment, with a release static binary and packed experiment hosts, run `node scripts/check-family-rendering.mjs <static-host.tgz> <chart-feeds.tgz>`. Set `SCATTER_BROWSER` to chromium, firefox or webkit.
 
 ## Convert at the data boundary
 

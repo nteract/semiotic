@@ -82,6 +82,11 @@ export function percentiles(samples: number[], percentile: number) {
   return { p50: samples[Math.ceil(samples.length / 2) - 1], p99: samples[Math.ceil(samples.length * percentile) - 1] }
 }
 
+// Count after measurement. Ties at the base cutoff are not overruns.
+export function aboveCutoff(samples: number[], cutoff: number) {
+  return samples.reduce((total, ns) => total + Number(ns > cutoff), 0)
+}
+
 export function order(trial: number) {
   assert.ok(Number.isSafeInteger(trial) && trial >= 0)
   const expandedFirst = Boolean(trial & 1)
@@ -158,12 +163,21 @@ export function measure(dir: string, trial: number, mode: Control | "isolated", 
         return percentiles(side[fi], schedule.percentile)
       })
       return { id, expanded, input: digest(JSON.stringify(inputs[fi])), output: digest(expected[fi]),
+        aboveBaseP99: { base: aboveCutoff(samples[0][fi], base.p99), candidate: aboveCutoff(samples[1][fi], base.p99) },
         samples: schedule.samplesPerFrame, repeated: repeated[fi], base, candidate }
     })
   })
 }
 
 type Result = ReturnType<typeof measure>
+function checkFrequency(frame: Result[number], percentile: number) {
+  const { base, candidate } = frame.aboveBaseP99
+  const upper = frame.samples - Math.ceil(frame.samples * percentile)
+  assert.ok(Number.isSafeInteger(base) && base >= 0 && base <= upper, "Invalid base tail count")
+  assert.ok(Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= frame.samples &&
+    (candidate > upper) === (frame.candidate.p99 > frame.base.p99), "Invalid candidate tail count")
+}
+
 export type Pair = ReturnType<typeof order> & {
   trial: number
   revision: string
@@ -287,7 +301,11 @@ export function confirmationReport(trials: Trial[]) {
   const gated = summary.rows.filter(row => row.gated)
   const bars = gated.filter(row => isolatedIds.includes(row.id))
   assert.equal(bars.length, 4)
+  const targetRow = bars.find(row => delayed(row.id, row.expanded))!
+  const ranks = new Map(summary.rows.map(row => [row.id + "/" + row.expanded, row.percentile]))
   const runs = trials.flatMap(pair => pair.rounds.map(round => {
+    for (const mode of controls) for (const frame of round[mode])
+      checkFrequency(frame, ranks.get(frame.id + "/" + frame.expanded)!)
     assert.ok(Array.isArray(round.isolated) && round.isolated.length === bars.length, "Incomplete isolated run")
     const hits = new Set<string>()
     for (const row of bars) {
@@ -296,14 +314,19 @@ export function confirmationReport(trials: Trial[]) {
       assert.equal(frame.input, row.input)
       assert.equal(frame.output, row.output)
       assert.equal(frame.samples, row.samplesPerFrame)
+      checkFrequency(frame, row.percentile)
       const target = delayed(row.id, row.expanded)
       assert.equal(frame.repeated, target ? Math.ceil((frame.samples - sparseOffset(pair.trial)) / sparseStride) : 0)
       for (const { p50, p99 } of [frame.base, frame.candidate])
         assert.ok(Number.isSafeInteger(p50) && Number.isSafeInteger(p99) && p50 > 0 && p99 >= p50)
       if (frame.candidate.p99 > frame.base.p99 * row.allowance) hits.add(row.id + "/" + row.expanded)
     }
-    const found = hits.delete("chart/grouped-bar/true")
-    return { trial: pair.trial, candidateFirst: round.candidateFirst, found, unrelated: [...hits] }
+    const found = hits.delete(targetRow.id + "/" + targetRow.expanded)
+    const target = (frames: Result) => frames.find(f => delayed(f.id, f.expanded))!
+    const same = target(round.same)
+    const isolated = target(round.isolated)
+    return { trial: pair.trial, candidateFirst: round.candidateFirst, found, unrelated: [...hits],
+      samples: isolated.samples, same: same.aboveBaseP99, isolated: isolated.aboveBaseP99 }
   }))
 
   // One vote per fixture, snapshot and runner. Reversing the order on a
@@ -319,5 +342,5 @@ export function confirmationReport(trials: Trial[]) {
   }
   const confirmation = { same: votes("same"), sparse: votes("sparse"), doubleSolve: votes("doubleSolve"),
     isolated: votes("isolated") }
-  return { ...summary, confirmation, isolated: { id: "chart/grouped-bar", expanded: true, runs } }
+  return { ...summary, confirmation, isolated: { id: targetRow.id, expanded: targetRow.expanded, runs } }
 }
