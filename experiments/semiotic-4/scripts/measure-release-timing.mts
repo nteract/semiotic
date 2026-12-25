@@ -3,23 +3,23 @@ import { execFileSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { cpus, release } from "node:os"
 import { fileURLToPath } from "node:url"
-import { binaries, confirmationReport, controls, measure, order, sideOrders, type Trial } from "./release-timing.mts"
+import { binaries, confirmationReport, controls, measure, modes, order, sideOrders, type Trial } from "./release-timing.mts"
 
 const [command, path, ...args] = process.argv.slice(2)
 if (command === "sample") {
   const [trial, mode, first] = args
-  assert.ok(mode === "same" || mode === "sparse" || mode === "doubleSolve" || mode === "isolated")
+  assert.ok(modes.some(item => item === mode))
   assert.ok(first === "base" || first === "candidate")
-  console.log(JSON.stringify(measure(path, Number(trial), mode, first === "candidate")))
+  console.log(JSON.stringify(measure(path, Number(trial), mode as typeof modes[number], first === "candidate")))
 } else if (command === "pair" && args.length === 2) {
   const [index, output] = args
   const trial = Number(index)
   const head = () => execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
   const revision = head()
   const modules = binaries(path)
-  const modes = [...controls, "isolated"]
-  if (order(trial).slowFirst) modes.reverse()
-  const rounds = sideOrders(trial).map(candidateFirst => ({ candidateFirst, ...Object.fromEntries(modes.map(mode => {
+  const sequence = [...modes]
+  if (order(trial).slowFirst) sequence.reverse()
+  const rounds = sideOrders(trial).map(candidateFirst => ({ candidateFirst, ...Object.fromEntries(sequence.map(mode => {
     const data = execFileSync(process.execPath, [fileURLToPath(import.meta.url), "sample", path, index, mode,
       candidateFirst ? "candidate" : "base"], { encoding: "utf8" })
     assert.deepEqual(binaries(path), modules, "Build changed during measurement")
@@ -56,16 +56,19 @@ if (command === "sample") {
     const votes = summary.confirmation[key]
     console.log("| " + [key, ...[1, 2, 3].map(n => rate(votes.filter(v => v.flagged.length >= n).length, votes.length))].join(" | ") + " |")
   }
-  const isolated = summary.isolated.runs
-  const target = summary.confirmation.isolated.find(v => v.id === summary.isolated.id && v.expanded === summary.isolated.expanded)!
-  console.log("\nExpanded grouped bar alone delayed: " + rate(isolated.filter(r => r.found).length, isolated.length) +
-    " runs detected it on " + target.flagged.length + " machines. Unrelated flags: " +
-    rate(isolated.flatMap(r => r.unrelated).length, isolated.length * 3) + ".")
-  console.log("\n| Expanded grouped bar | Base calls above base p99 | Candidate calls above base p99 |\n| --- | ---: | ---: |")
-  const samples = isolated.reduce((n, r) => n + r.samples, 0)
-  for (const mode of ["same", "isolated"] as const) {
-    const fraction = (side: "base" | "candidate") => rate(isolated.reduce((n, r) => n + r[mode][side], 0), samples)
-    console.log("| " + mode + " | " + fraction("base") + " | " + fraction("candidate") + " |")
+  console.log("\n| Frequency above 1.5% in both orders | At least two trials |\n| --- | ---: |")
+  for (const key of controls) {
+    const rows = summary.confirmation[key]
+    console.log("| " + key + " | " + rate(rows.filter(v => v.repeated.length >= 2).length, rows.length) + " |")
+  }
+  console.log("\n| Isolated target | p99 flags | Unchanged tail | Delayed tail | Trials above 1.5% twice | Other frames confirmed |\n| --- | ---: | ---: | ---: | ---: | ---: |")
+  for (const { id, expanded, runs, votes } of summary.experiments) {
+    const target = votes.find(v => v.id === id && v.expanded === expanded)!
+    const samples = runs.reduce((n, r) => n + r.samples, 0)
+    const tail = (key: "same" | "isolated") => rate(runs.reduce((n, r) => n + r[key].candidate, 0), samples)
+    console.log("| " + [id + (expanded ? " expanded" : " initial"), rate(runs.filter(r => r.found).length, runs.length),
+      tail("same"), tail("isolated"), rate(target.repeated.length, pairs.length),
+      rate(votes.filter(v => v !== target && v.repeated.length >= 2).length, votes.length - 1)].join(" | ") + " |")
   }
   console.log("\n| Calculated slowdown | Detected at p50 | Detected at p99 |\n| ---: | ---: | ---: |")
   for (const { factor, p50, p99 } of summary.slowdowns)

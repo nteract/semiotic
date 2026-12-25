@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { ledgerSuite, scoreLedgers } from "./lib/v4-ledger-eval.mjs"
 
-const [fixtures, destination, port, modelId, clientVersion, variant = "original", ...extra] = process.argv.slice(2)
+const [fixtures, destination, port, modelId, clientVersion, variant = "original", set, ...extra] = process.argv.slice(2)
 assert.ok(!extra.length && ["original", "examples"].includes(variant), "Use original or examples")
 // Hold the observations, questions and scoring key fixed. Use names absent
 // from both ledgers to demonstrate the response format without disclosing answers.
@@ -18,7 +18,7 @@ const examples = [
 assert.ok(fixtures && destination && /^\d+$/.test(port) && Number(port) > 0 && Number(port) <= 65535 &&
   modelId && clientVersion, "Expected <prepared directory> <new directory> <port> <model ID> <client version>")
 const { sha256, ...queue } = JSON.parse(await readFile(join(fixtures, "jobs.json"), "utf8"))
-const suite = ledgerSuite()
+const suite = ledgerSuite(set)
 assert.deepEqual(queue, suite.queue, "Use the current ledger jobs without edits")
 const instruction = variant === "original" ? queue.instruction : queue.instruction + "\n" + examples
 const images = new Map()

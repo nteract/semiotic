@@ -1,6 +1,6 @@
 import { mountChart, staticFallback } from "@semiotic/static-host"
 import { mountScatterplot } from "@semiotic/scatter-host"
-import { linkReport, loadReport } from "./live.mjs"
+import { linkReport, loadReport, reportFailure } from "./live.mjs"
 
 const reports = JSON.parse(document.querySelector("#reports").textContent)
 const live = id => document.querySelector("#" + id + " [data-static-live]")
@@ -60,10 +60,11 @@ async function present(index) {
   attempt = new AbortController()
   const { signal } = attempt
   const snapshot = reports[index]
-  const fail = () => {
+  const fail = error => {
     if (signal.aborted) return
     preview()
     dispose()
+    alert.textContent = reportFailure(error)
     retry.hidden = alert.hidden = false
     restoreFocus(retry)
   }
@@ -110,7 +111,7 @@ async function present(index) {
     }
     describeSelection(regional.state())
     restoreFocus(button)
-  } catch { fail() }
+  } catch (error) { fail(error) }
 }
 
 button.onclick = () => present(1 - shown)

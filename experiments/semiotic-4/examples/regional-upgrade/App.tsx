@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { StaticChart } from "@semiotic/react/static"
 import { Scatterplot } from "@semiotic/react/scatter"
 import { staticFallback, type StaticFrame } from "@semiotic/static-host"
-import { linkReport, loadReport, type Owners, type Report } from "./live.mjs"
+import { linkReport, loadReport, reportFailure, type Owners, type Report } from "./live.mjs"
 import reports from "./reports.json"
 
 type Preview = typeof reports[number]["posted"]["fallback"] | NonNullable<ReturnType<typeof staticFallback>>
@@ -30,7 +30,7 @@ export function App() {
   const [loaded, load] = useState<{ index: number, report: Report } | null>(null)
   const [owners, attach] = useState<Partial<Owners>>({})
   const [selected, select] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState("")
   const correct = useRef<HTMLButtonElement>(null)
   const retry = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
@@ -38,8 +38,8 @@ export function App() {
   const snapshot = reports[shown]
   const { daily, regional } = previews[shown]
 
-  function fail() {
-    setFailed(true)
+  function fail(error?: unknown) {
+    setFailed(reportFailure(error))
     request(null)
     load(null)
     attach({})
@@ -48,7 +48,7 @@ export function App() {
 
   function change(index: number) {
     restoreFocus.current = document.activeElement === (failed ? retry : correct).current
-    setFailed(false)
+    setFailed("")
     request(index)
   }
 
@@ -74,7 +74,7 @@ export function App() {
     if (!loaded || !daily || !regional || !posted) return
     let active = true
     let dispose: (() => void) | undefined
-    const refused = () => { if (active) fail() }
+    const refused = (error: unknown) => { if (active) fail(error) }
     linkReport({ daily, regional, posted }, reports[loaded.index], refused).then(stop => {
       if (!active) return stop()
       dispose = stop
@@ -90,7 +90,7 @@ export function App() {
     <p>Excluded until posted — {snapshot.pending.join(", ")}</p>
     <button ref={correct} disabled={!ready} onClick={() => change(1 - shown)}>{shown ? "Undo correction" : "Correct refund"}</button>
     {failed && <>
-      <p role="alert">Interactive report unavailable. Showing the last complete report.</p>
+      <p role="alert">{failed}</p>
       <button ref={retry} onClick={() => change(shown)}>Retry interactive report</button>
     </>}
     <p aria-live="polite">{snapshot.refund}</p>

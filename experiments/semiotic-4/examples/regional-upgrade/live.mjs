@@ -1,5 +1,14 @@
 import { linkCharts } from "@semiotic/static-host"
 
+class MissingReading extends Error {}
+
+export function reportFailure(error) {
+  const message = error instanceof MissingReading
+    ? "This dashboard needs newer chart packages. Update the dashboard packages together and reload."
+    : "Interactive report unavailable."
+  return message + " Showing the last complete report."
+}
+
 export async function loadReport(snapshot, corrected, signal) {
   const response = await fetch(corrected ? "./corrected.json" : "./original.json", {
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]), cache: "no-store"
@@ -44,6 +53,7 @@ export async function linkReport({ daily, regional, posted }, snapshot, onError)
     posted: { chart: posted, members: "id" }
   }, { selection: false, onError })
   try {
+    if (typeof links.reading !== "function") throw new MissingReading()
     const reading = links.reading()
     if (!reading) throw Error("Views changed while linking")
     const days = snapshot.daily.fallback.scene.rows

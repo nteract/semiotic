@@ -4,10 +4,10 @@ import { createHash } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { ledgerSuite, scoreLedgers } from "./lib/v4-ledger-eval.mjs"
+import { compareRouting, ledgerSuite, scoreLedgers } from "./lib/v4-ledger-eval.mjs"
 
-const [command, path] = process.argv.slice(2)
-const suite = ledgerSuite()
+const [command, path, set] = process.argv.slice(2)
+const suite = ledgerSuite(set)
 if (command === "prepare" && path) {
   const { default: sharp } = await import("sharp")
   const binary = process.env.SEMIOTIC4_STATIC_BIN ??
@@ -45,9 +45,10 @@ if (command === "prepare" && path) {
   }
   await writeFile(join(path, "jobs.json"), JSON.stringify({ ...suite.queue, sha256 }, null, 2) + "\n")
   console.log("Prepared", suite.queue.jobs.length, "jobs with fixture revision", suite.queue.fixtureRevision)
-} else if (command === "score" && path) {
+} else if (["score", "compare"].includes(command) && path) {
   const results = JSON.parse(await readFile(path, "utf8"))
-  console.log(JSON.stringify(scoreLedgers(results, suite), null, 2))
+  const evaluate = command === "score" ? scoreLedgers : compareRouting
+  console.log(JSON.stringify(evaluate(results, suite), null, 2))
 } else {
-  throw new Error("Use prepare <directory> or score <responses.json>")
+  throw new Error("Use prepare <directory> or score|compare <responses.json> [original|holdout]")
 }

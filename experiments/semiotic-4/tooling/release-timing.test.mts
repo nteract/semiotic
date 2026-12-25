@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { sampling } from "../graduation/scorecard.mts"
 import {
-  aboveCutoff, confirmationReport, digest, fixtures, moduleNames, order, percentiles, repeatSolve, sideOrders, summarize, type Pair
+  aboveCutoff, confirmationReport, digest, fixtures, frequent, moduleNames, order, percentiles, probes, repeatSolve, sideOrders, summarize, type Pair
 } from "../scripts/release-timing.mts"
 
 function controls(): Pair[] {
@@ -147,13 +147,43 @@ test("call frequency excludes ties even when the candidate tail stays within the
   assert.equal(aboveCutoff(samples, 10), 2)
 })
 
-test("only a hit on the delayed frame counts, and two orders still have one vote", () => {
-  const pairs = controls().map(pair => ({
-    ...pair, rounds: pair.rounds.map(round => ({ ...round,
-      isolated: round.same.filter(f => ["chart/grouped-bar", "chart/stacked-bar"].includes(f.id)).map(f =>
-        structuredClone(f.id === "chart/grouped-bar" && f.expanded
-          ? round.sparse.find(r => r.id === f.id && r.expanded)! : f)) }))
+function trials() {
+  return controls().map(pair => ({
+    ...pair, rounds: pair.rounds.map(round => {
+      function sample({ target, expanded, neighbor }: typeof probes.isolated) {
+        return round.same.filter(f => f.id === target || f.id === neighbor).map(f =>
+          structuredClone(f.id === target && f.expanded === expanded
+            ? round.sparse.find(r => r.id === target && r.expanded === expanded)! : f))
+      }
+      return { ...round, isolated: sample(probes.isolated), distribution: sample(probes.distribution), layout: sample(probes.layout) }
+    })
   }))
+}
+
+test("frequency confirmation needs two orders on the same snapshot and distinct trial votes", () => {
+  assert.ok(!frequent({ samples: 200, aboveBaseP99: { base: 2, candidate: 3 } }))
+  assert.ok(frequent({ samples: 200, aboveBaseP99: { base: 2, candidate: 4 } }))
+  const pairs = trials()
+  for (const pair of pairs) for (const round of pair.rounds) {
+    for (const f of round.distribution) {
+      const hit = f.id === "chart/violin" && !f.expanded && (pair.trial < 2 || round.candidateFirst)
+      f.aboveBaseP99.candidate = hit ? 62 : 61
+    }
+    round.distribution.reverse()
+  }
+  const results = confirmationReport(pairs).experiments
+  assert.deepEqual(results.map(r => [r.id, r.expanded]),
+    [["chart/grouped-bar", true], ["chart/violin", false], ["matrix", true]])
+  assert.deepEqual(results[1].votes.filter(r => r.repeated.length).map(r => [r.id, r.expanded, r.repeated]),
+    [["chart/violin", false, [0, 1]]])
+  assert.ok(results[1].runs.every(run => !run.found))
+  const layout = pairs[1].rounds[1].layout
+  layout[0] = layout[1]
+  assert.throws(() => confirmationReport(pairs), /Missing isolated snapshot/)
+})
+
+test("only a hit on the delayed frame counts, and two orders still have one vote", () => {
+  const pairs = trials()
   const target = (trial: number, round: number) => pairs[trial].rounds[round].isolated.find(
     f => f.id === "chart/grouped-bar" && f.expanded)!
   target(0, 0).candidate.p99 = 126

@@ -18,11 +18,12 @@ if (named) args.shift()
 const names = ["react", "migrate", "static-host", "scatter-host"]
 const count = named ? names.length : 3
 const inputs = args.splice(0, count).map(path => resolve(path))
-const previous = args[0] === "--from" ? args.splice(0, count + 1).slice(1).map(path => resolve(path)) : null
+const legacy = args[0] === "--from-legacy"
+const previous = legacy || args[0] === "--from" ? args.splice(0, count + 1).slice(1).map(path => resolve(path)) : null
 const [flag, output] = args
 if (inputs.length !== count || (previous && (!named || previous.length !== count)) ||
     (args.length && (args.length !== 2 || flag !== "--out" || !output))) {
-  throw Error("Usage: check-v3-upgrade.mjs [<scatter-react> <static-host> <scatter-host> | --packages <react> <migrate> <static-host> <scatter-host> [--from <old-react> <old-migrate> <old-static-host> <old-scatter-host>]] [--out <new-directory>]")
+  throw Error("Usage: check-v3-upgrade.mjs [<scatter-react> <static-host> <scatter-host> | --packages <react> <migrate> <static-host> <scatter-host> [--from|--from-legacy <old-react> <old-migrate> <old-static-host> <old-scatter-host>]] [--out <new-directory>]")
 }
 const work = await mkdtemp(join(tmpdir(), "semiotic4-upgrade-"))
 const probe = fileURLToPath(new URL("./check-v3-profile.mjs", import.meta.url))
@@ -63,12 +64,16 @@ async function upgrade(packs, plain) {
   const node = (...args) => execFileSync(process.execPath, args, { cwd, stdio: "inherit", env })
   const npm = (command, ...packages) => execFileSync("npm", [command, "--ignore-scripts", "--no-fund", "--no-audit",
     "--package-lock=true", "--save-exact", ...packages], { cwd, stdio: "inherit" })
-  function checkApp() {
+  async function checkApp(expectLegacy = false) {
     execFileSync("npm", ["ls", "--all", "--json"], { cwd })
     node("convert.mjs")
-    if (plain) node("plain-server.mjs")
-    else node("check-v3-profile.mjs", "--dashboard")
-    node(dashboard, ...(plain ? ["--plain"] : []))
+    if (plain) {
+      // Mirror Vite's clean output directory. A file dropped from the new
+      // package must not survive in a previously copied module tree.
+      await rm(join(cwd, "plain"), { recursive: true, force: true })
+      node("plain-server.mjs")
+    } else node("check-v3-profile.mjs", "--dashboard")
+    node(dashboard, ...(plain ? ["--plain"] : []), ...(expectLegacy ? ["--legacy"] : []))
   }
 
   await mkdir(cwd)
@@ -116,13 +121,12 @@ async function upgrade(packs, plain) {
     const prior = withDependencies(plain ? previous.slice(1) : previous)
     npm("install", ...prior)
     await checkInstall(prior)
-    execFileSync("npm", ["ls", "--all"], { cwd })
-    node("convert.mjs")
+    await checkApp(legacy)
   }
   npm("install", ...selected)
   await checkInstall(selected)
   node(probe, "--reference", cwd, "3.15.3")
-  checkApp()
+  await checkApp()
   if (!plain) await checkSkew(cwd, packs.react)
   npm("uninstall", "semiotic")
   npm("ci")
@@ -133,7 +137,7 @@ async function upgrade(packs, plain) {
       assert.throws(() => import.meta.resolve(name), { code: "ERR_MODULE_NOT_FOUND" })
     }
   `, "semiotic", ...(plain ? ["react", "react-dom", "@semiotic/react/static"] : []))
-  checkApp()
+  await checkApp()
   return join(cwd, plain ? "plain" : "dist")
 }
 

@@ -131,3 +131,31 @@ done
 | mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf | `c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd` |
 
 To check the recorded runs without inference, pass either archived JSON file to `score` directly. No model or server is needed.
+
+## Held-out ledgers and arithmetic
+
+The new fixtures use different categories, units, IDs and values. West keeps a lead of 29 rides that falls to 16. Pier moves from 14 crates behind Yard to 7 ahead when C7 changes both destination and amount. The absolute changes are 13 and 21. The model sees only the inputs for the current question. Both [original instructions](reports/v4-ledgers-qwen3vl-8b-2026-12-25/holdout-original.json) and [fictional examples](reports/v4-ledgers-qwen3vl-8b-2026-12-25/holdout-examples.json) use the same 8B model, server and sampling settings as above. The requests took 281.1 and 302.9 seconds respectively.
+
+The [comparison](../scripts/lib/v4-ledger-eval.mjs) preserves the raw first attempts and computes a separate result for the four swing questions with record evidence. It rebuilds sums from those records, checks them against the supplied totals and uses `explainTotalChange` to reconcile the signed change. It refuses inconsistent revisions, units, omissions, totals and unreconciled changes. Only the supplied job enters the calculation. All image-only answers remain the model's. This is a replay of two ways to answer the same evaluation jobs. It makes no change to model weights or a production API.
+
+| Fixtures and instructions | Raw correct / 34 | With calculation / 34 | Correct with complete citations, raw → calculated | Abstentions / 8 |
+| --- | ---: | ---: | ---: | ---: |
+| Orders and books, original | 23 | 27 | 4 → 8 | 8 |
+| Orders and books, examples | 28 | 32 | 20 → 24 | 8 |
+| Rides and crates, original | 26 | 28 | 4 → 7 | 7 |
+| Rides and crates, examples | 31 | 33 | 19 → 22 | 7 |
+
+The remaining errors with examples on the new fixtures were an image-only swing of 11 instead of 21 and a guess of West for a record ID unavailable in the image. The key lesson for a consumer is to require record evidence for a record claim. A correct answer alone says nothing about the quality of the citations. Two new ledgers and one run per instruction cannot establish general accuracy.
+
+Use the same local server and working directory as above. The optional final argument selects the new set. Keep the original outputs for scoring.
+
+```sh
+jobs=experiments/semiotic-4/target/ledger-eval/holdout
+node scripts/evaluate-v4-ledgers.mjs prepare "$jobs" holdout
+for variant in original examples
+do
+  node scripts/run-v4-ledgers-local.mjs "$jobs" "$destination/held-$variant" 18642 qwen3-vl-8b-instruct-q4-k-m llama.cpp-b13712 "$variant" holdout
+done
+```
+
+Replay without inference using `node scripts/evaluate-v4-ledgers.mjs compare evals/reports/v4-ledgers-qwen3vl-8b-2026-12-25/holdout-examples.json holdout`. Use `score` for the unmodified attempts. Omit `holdout` for the original fixtures.

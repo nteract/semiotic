@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { judgeReading, readingLedgers, readingQuestions } from "../../experiments/semiotic-4/examples/ledger-readings.mjs"
+import { judgeReading, ledger, readingLedgers, readingQuestions } from "../../experiments/semiotic-4/examples/ledger-readings.mjs"
+import { ledgerTotals } from "../../experiments/semiotic-4/examples/ledger-totals.mjs"
+import { explainTotalChange } from "../../experiments/semiotic-4/packages/communication/total-change.mjs"
 
 const conditions = ["png-only", "png-plus-grounding", "grounding-only"]
 const instruction = "Use only the supplied observations. Answer with an exact category name, a JSON number, an exact ID, " +
@@ -8,8 +10,27 @@ const instruction = "Use only the supplied observations. Answer with an exact ca
   "as stage/category and each relevant record as stage/ID. Use lowercase before or after for stage. " +
   "For comparisons cite both sides. For a changed ID cite that record in both versions. For null cite nothing."
 
-export function ledgerSuite() {
-  const ledgers = readingLedgers()
+// Hold out both names and values. One correction keeps the leader, the other
+// moves a record and changes its value. Neither appears in the prompt examples.
+function holdout() {
+  return [
+    ledger("rides", "West", "East", "rides", 100, corrected => [
+      { id: "W1", category: "West", value: 64 },
+      { id: "E1", category: "East", value: 53 },
+      { id: "W2", category: "West", value: corrected ? 5 : 18 }
+    ]),
+    ledger("crates", "Pier", "Yard", "crates", 100, corrected => [
+      { id: "P1", category: "Pier", value: 49 },
+      { id: "Y1", category: "Yard", value: 48 },
+      { id: "C7", category: corrected ? "Pier" : "Yard", value: corrected ? 6 : 15 },
+      { id: "Y2", category: "Yard", value: null }
+    ])
+  ]
+}
+
+export function ledgerSuite(set = "original") {
+  assert.ok(set === "original" || set === "holdout", "Expected original or holdout")
+  const ledgers = set === "original" ? readingLedgers() : holdout()
   const jobs = []
   const key = new Map()
   for (const ledger of ledgers) {
@@ -28,6 +49,52 @@ export function ledgerSuite() {
   const charts = ledgers.flatMap(l => [l.before.chart, l.after.chart])
   const fixtureRevision = createHash("sha256").update(JSON.stringify([instruction, jobs, charts, [...key]])).digest("hex")
   return { ledgers, key, queue: { fixtureRevision, instruction, jobs } }
+}
+
+// Only the job sent to the client is available here. Never read the rubric,
+// hidden chart requests, or records from a different evidence condition.
+export function groundedSwing(job) {
+  if (!job.fixtureId.endsWith("/swing") || job.condition === "png-only") return null
+  assert.deepEqual(job.grounding?.map(g => g.stage), ["before", "after"])
+  const [first, last] = job.grounding
+  assert.ok(last.revision > first.revision)
+  const categories = first.totals.map(t => t.category)
+  assert.equal(categories.length, 2)
+  const [left, right] = categories
+  function trace({ records, revision, unit, totals }) {
+    for (const r of records) {
+      assert.ok(categories.includes(r.category))
+      assert.equal(r.omission, r.value === null ? "missingValue" : undefined)
+      assert.ok(r.value === null || Number.isSafeInteger(r.value))
+    }
+    const { trace } = ledgerTotals(records, { revision, unit })
+    const sums = new Map(trace.groups.map(g => [g.category, g.value]))
+    assert.equal(sums.size, 2)
+    assert.equal(totals.length, 2)
+    for (const name of categories) {
+      assert.ok(Number.isSafeInteger(sums.get(name)))
+      assert.equal(totals.find(t => t.category === name)?.value, sums.get(name))
+    }
+    return trace
+  }
+  const change = explainTotalChange({ before: trace(first), after: trace(last), left, right })
+  assert.ok(change.status === "answered" && change.residual === 0 &&
+    [change.before.margin, change.after.margin, change.shift].every(Number.isSafeInteger))
+  return { answer: Math.abs(change.shift), citations: job.grounding.flatMap(g => categories.map(c => g.stage + "/" + c)) }
+}
+
+export function compareRouting(input, suite) {
+  const raw = scoreLedgers(input, suite)
+  const jobs = new Map(suite.queue.jobs.map(job => [job.fixtureId + "/" + job.condition, job]))
+  const routed = []
+  const responses = input.responses.map(row => {
+    const id = row.fixtureId + "/" + row.condition
+    const result = groundedSwing(jobs.get(id))
+    if (!result) return row
+    routed.push(id)
+    return { ...row, attempts: [result] }
+  })
+  return { raw, routed, assisted: scoreLedgers({ ...input, responses }, suite) }
 }
 
 const nonempty = value => typeof value === "string" && value.trim().length > 0

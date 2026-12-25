@@ -73,3 +73,23 @@ The summary leaves out codes, URLs, device details and notes. Counts in small gr
 | | | | | | | |
 
 Record failures and incomplete runs as well as successes. File reproducible defects with device and build details. Repeat the blocked step after a fix. Keep raw observations separate from automated browser checks and summarize the participants and tasks actually covered before making a release claim.
+
+## Score a first answer and a return visit
+
+Record the initial answer before offering help. Score **Correct** only for both South and the initial $4 lead. Mark a wrong leader or amount **Incorrect**. Use **No answer** when asked without a response and **Unscored** for a skipped task. Record help independently. For a later visit, ask before showing the page, record elapsed minutes and reuse the code. The offline summary counts return passes that include a positive interval and a phone or speech session under that code. Check the order, interval and original notes before interpreting these as recall.
+
+## Author pass
+
+Use the checkout and the five private archives from the same run. Give the author the [migration guide](contracts/v3-react-profile.md) and a clean app. Keep the reading key and expected outcomes private.
+
+1. Ask the author to install the packages needed by the React dashboard. Repeat with plain JavaScript and omit the React adapter. Check the dependency tree and WASM requests.
+2. Ask how the dashboard renders without a renderer option, how currency and time are set and which orders count. Verify that Gift survives and Pending is omitted.
+3. Ask for a regional sum with repeated categories. Try a formatter callback in the converter. Record whether the author can find the aggregate setting and explain the refused option.
+4. Interrupt a data request, restore it and retry. Verify that the reader still has a complete report and can correct and undo the refund.
+5. Remove V3, run a clean reinstall and inspect the SVG and table. Record any undocumented steps or assistance. The summary keeps author tasks separate from reading scores.
+
+## Device profile
+
+Run this separately from the timed reading. Extract the matching `semiotic-4-regional-upgrade` archive. Serve only its `plain` folder on the trusted test network and open `/profile.html`. Use the platform profiler for the browser processes on the actual device. Start with an idle browser, record a baseline, tap **Start six replacements**, then continue through disposal. Repeat from a fresh page. Each report uses 10,000 synthetic orders. Expect three canvases live, six during replacement and zero at completion. If interrupted, record the failure and last completed step.
+
+Record the largest measured peak in MiB and name the profiler, processes, graphics coverage, sampling interval, display density and workload. Report graphics allocations separately when available. Leave an unavailable measurement blank. The form saves these details privately. The summary only counts measured passes. The browser page displays stages and cannot measure device memory itself.

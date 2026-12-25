@@ -12,7 +12,7 @@ for (const name of ["static-host", "scatter-host"]) {
 // Both hosts import the package they share by name: one more tree, mapped as a prefix.
 await cp(new URL(".", import.meta.resolve("@semiotic/host-core/animation.js")), "plain/host-core", { recursive: true })
 imports["@semiotic/host-core/"] = "./host-core/"
-for (const file of ["demo.css", "plain.mjs", "live.mjs"]) await cp(file, "plain/" + file)
+for (const file of ["demo.css", "plain.mjs", "live.mjs", "profile.mjs", "run-profile.mjs"]) await cp(file, "plain/" + file)
 await cp("public", "plain", { recursive: true })
 const reports = await readFile("reports.json", "utf8")
 const [initial] = JSON.parse(reports)
@@ -44,3 +44,18 @@ ${section("regional", staticFallback(initial.regional.fallback))}
 <a download="regional-totals.svg" href="${text(staticFallback(initial.regional.fallback).image)}">Save regional totals with order IDs</a>
 ${section("posted", initial.posted.fallback)}
 </main><script type="module" src="./plain.mjs"></script></html>`)
+
+// This separate page lets a facilitator measure real device memory without
+// developer tools on the participant's page or any remote telemetry.
+await writeFile("plain/profile.html", `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Measure report replacement</title>
+<script type="importmap">${JSON.stringify({ imports })}</script>
+<style>body{font:1rem/1.5 system-ui;margin:1rem auto;max-width:56rem;padding:0 1rem}
+button{font:inherit;padding:.6rem 1rem}main{overflow:auto}</style>
+<h1>Measure report replacement</h1>
+<p>Start the device profiler. Watch for the second copy of the report during each swap.
+Record the peak and the sampling method separately. Reload for a fresh run.</p>
+<button disabled>Start six replacements</button>
+<p role="status">Loading chart packages…</p><main></main>
+<script type="module" src="./run-profile.mjs"></script></html>`)
