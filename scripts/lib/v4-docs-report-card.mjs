@@ -301,7 +301,9 @@ const rubric = [
       c => ["line", "connected-scatterplot"].includes(c.id) ?
         result(met, "Native SVG, WASM and MCP PNG honor direction at the requested size. Tests compare Canvas and SVG wings, omitted cues and decoded PNG pixels. Browser-only annotations can change placement.") : na),
     check("fidelity", "Full fidelity", "Has one fixture demonstrated the same readings, geometry, labels, styles and annotations across browser renderers, all three adapters, Rust, Python, Node and MCP?", render,
-      c => c.nativeSvg ? result(unknown, "Individual parity checks do not establish this whole chain.") : gap)
+      c => ["line", "bar", "scatter"].includes(c.id) ?
+        result(unknown, "Regional orders compares packed SVG and Canvas with native evidence and the MCP rasterizer at two widths in light and dark themes. The same fixture has yet to cover all adapters and language bindings.") :
+        c.nativeSvg ? result(unknown, "Individual parity checks do not establish this whole chain.") : gap)
   ]),
   group("adapters", "Frameworks", "chart-furniture", [
     ...["React", "Vue", "Angular"].map(name => check(name.toLowerCase(), name,

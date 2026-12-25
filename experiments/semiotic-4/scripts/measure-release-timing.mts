@@ -3,21 +3,21 @@ import { execFileSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { cpus, release } from "node:os"
 import { fileURLToPath } from "node:url"
-import { binaries, measure, order, sideOrders, summarize, type Pair } from "./release-timing.mts"
+import { binaries, controls, measure, order, sideOrders, summarize, type Pair } from "./release-timing.mts"
 
 const [command, path, ...args] = process.argv.slice(2)
 if (command === "sample") {
   const [trial, mode, first] = args
-  assert.ok(mode === "same" || mode === "doubleSolve")
+  assert.ok(mode === "same" || mode === "sparse" || mode === "doubleSolve")
   assert.ok(first === "base" || first === "candidate")
-  console.log(JSON.stringify(measure(path, Number(trial), mode === "doubleSolve", first === "candidate")))
+  console.log(JSON.stringify(measure(path, Number(trial), mode, first === "candidate")))
 } else if (command === "pair" && args.length === 2) {
   const [index, output] = args
   const trial = Number(index)
   const head = () => execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
   const revision = head()
   const modules = binaries(path)
-  const modes = ["same", "doubleSolve"]
+  const modes = [...controls]
   if (order(trial).slowFirst) modes.reverse()
   const rounds = sideOrders(trial).map(candidateFirst => ({ candidateFirst, ...Object.fromEntries(modes.map(mode => {
     const data = execFileSync(process.execPath, [fileURLToPath(import.meta.url), "sample", path, index, mode,
@@ -34,19 +34,20 @@ if (command === "sample") {
   const summary = summarize(pairs.sort((a, b) => a.trial - b.trial))
   writeFileSync(path, JSON.stringify({ units: "ns", ...summary, pairs }) + "\n")
   console.log("Diagnostic only. No graduation decision.\n")
-  console.log("| Control | Frames above allowance | Runs with any flag |")
-  console.log("| --- | ---: | ---: |")
+  console.log("Sparse repeats one candidate solve every " + summary.sparseStride + " calls per frame.\n")
+  console.log("| Control | Frames above at p50 | Frames above at p99 | Runs with any p99 flag |")
+  console.log("| --- | ---: | ---: | ---: |")
   const rate = (n: number, total: number) => n + "/" + total + " (" + (100 * n / total).toFixed(1) + "%)"
-  for (const key of ["same", "doubleSolve"] as const) {
+  for (const key of controls) {
     const { flaggedFrames, frames, flaggedRuns, runs } = summary[key]
-    console.log("| " + key + " | " + rate(flaggedFrames, frames) + " | " + rate(flaggedRuns, runs) + " |")
+    console.log("| " + key + " | " + rate(summary.medianFlags[key], frames) + " | " + rate(flaggedFrames, frames) + " | " + rate(flaggedRuns, runs) + " |")
   }
   console.log("\n| Unchanged, by first side | Frames above allowance |\n| --- | ---: |")
   for (const { candidateFirst, same, frames } of summary.sides)
     console.log("| " + (candidateFirst ? "candidate" : "base") + " | " + rate(same, frames) + " |")
   console.log("\n| Matched by trial and frame | Neither | Base first only | Candidate first only | Both | Trials with a repeated flag |")
   console.log("| --- | ---: | ---: | ---: | ---: | ---: |")
-  for (const key of ["same", "doubleSolve"] as const) {
+  for (const key of controls) {
     const { neither, baseFirstOnly, candidateFirstOnly, both, trialsWithRepeat } = summary.matched[key]
     console.log("| " + [key, neither, baseFirstOnly, candidateFirstOnly, both, rate(trialsWithRepeat, pairs.length)].join(" | ") + " |")
   }

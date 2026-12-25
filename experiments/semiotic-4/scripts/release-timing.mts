@@ -96,7 +96,18 @@ export function sideOrders(trial: number) {
   return [candidateFirst, !candidateFirst]
 }
 
-export function measure(dir: string, trial: number, slow: boolean, candidateFirst: boolean) {
+export const controls = ["same", "sparse", "doubleSolve"] as const
+type Control = typeof controls[number]
+
+// Odd spacing alternates which side went first on a delayed call. Move the
+// starting position between trials, independently of the order on that machine.
+export const sparseStride = 49
+const sparseOffset = (trial: number) => ((trial % sparseStride) * 13) % sparseStride
+export function repeatSolve(control: Control, trial: number, index: number) {
+  return control === "doubleSolve" || (control === "sparse" && index % sparseStride === sparseOffset(trial))
+}
+
+export function measure(dir: string, trial: number, mode: Control, candidateFirst: boolean) {
   const { expandedFirst } = order(trial)
   const engines = [chartSolver(dir), chartSolver(dir)]
   return fixtures.flatMap(({ id, family, input, inspectChart, control }) => {
@@ -114,6 +125,7 @@ export function measure(dir: string, trial: number, slow: boolean, candidateFirs
       return bytes
     })
     const samples = runs.map(() => frames.map(() => [] as number[]))
+    const repeated = [0, 0]
     // The headless chart gate completes one snapshot before starting the next.
     // The other gates interleave snapshots on every iteration.
     const batches = family === "chart-solvers" ? [[0], [1]] : [[0, 1]]
@@ -126,7 +138,10 @@ export function measure(dir: string, trial: number, slow: boolean, candidateFirs
             const side = (i + k + Number(candidateFirst)) % 2
             const solve = runs[side][fi]
             let ns = solve(expected[fi]) as number
-            if (slow && side === 1) ns += solve(expected[fi]) as number
+            if (side === 1 && repeatSolve(mode, trial, i)) {
+              ns += solve(expected[fi]) as number
+              if (timed) repeated[fi]++
+            }
             if (timed) samples[side][fi].push(ns)
           }
         }
@@ -138,7 +153,7 @@ export function measure(dir: string, trial: number, slow: boolean, candidateFirs
         return percentiles(side[fi], schedule.percentile)
       })
       return { id, expanded, input: digest(JSON.stringify(inputs[fi])), output: digest(expected[fi]),
-        samples: schedule.samplesPerFrame, base, candidate }
+        samples: schedule.samplesPerFrame, repeated: repeated[fi], base, candidate }
     })
   })
 }
@@ -149,7 +164,7 @@ export type Pair = ReturnType<typeof order> & {
   revision: string
   modules: Record<string, string>
   runner: { node: string, platform: string, cpu: string, os: string, arch: string, image?: string }
-  rounds: { candidateFirst: boolean, same: Result, doubleSolve: Result }[]
+  rounds: ({ candidateFirst: boolean } & Record<Control, Result>)[]
 }
 
 // Uniform slowdowns calculated from the unchanged samples. Scaling every call
@@ -173,13 +188,13 @@ export function summarize(pairs: Pair[]) {
   const rows = fixtures.flatMap(({ id, family, control, input }) => [false, true].map(expanded => ({
     id, expanded, family, gated: id !== "refinement", allowance: equivalenceAllowance(family),
     ...sampling(family, control), input: digest(JSON.stringify(input(expanded))), output: "",
-    same: 0, doubleSolve: 0
+    same: 0, sparse: 0, doubleSolve: 0
   })))
   const calculated = slowdowns.map(factor => ({ factor, p50: 0, p99: 0 }))
   const keys = new Map(rows.map(row => [row.id + "/" + row.expanded, row]))
   assert.equal(keys.size, rows.length)
-  const matched = { same: pairedFlags(), doubleSolve: pairedFlags() }
-  const modes = ["same", "doubleSolve"] as const
+  const matched = { same: pairedFlags(), sparse: pairedFlags(), doubleSolve: pairedFlags() }
+  const medianFlags = { same: 0, sparse: 0, doubleSolve: 0 }
   const runs = pairs.flatMap((pair, i) => {
     assert.equal(pair.trial, i, "Missing or repeated trial")
     const { expandedFirst, candidateFirst, slowFirst } = pair
@@ -189,13 +204,14 @@ export function summarize(pairs: Pair[]) {
     assert.equal(pair.revision, reference.revision)
     assert.deepEqual(pair.modules, reference.modules)
     assert.deepEqual(pair.rounds.map(round => round.candidateFirst), sideOrders(i), "Incorrect side orders")
-    const flags = () => ({ same: new Set<string>(), doubleSolve: new Set<string>() })
+    const flags = () => ({ same: new Set<string>(), sparse: new Set<string>(), doubleSolve: new Set<string>() })
     const baseFirst = flags(), candidateFirstFlags = flags()
     const trialRuns = pair.rounds.map(round => {
-      const counts = { same: 0, doubleSolve: 0 }
+      const counts = { same: 0, sparse: 0, doubleSolve: 0 }
       const flagged = round.candidateFirst ? candidateFirstFlags : baseFirst
-      for (const mode of modes) {
+      for (const mode of controls) {
         const seen = new Set()
+        assert.ok(Array.isArray(round[mode]), "Missing timing control " + mode)
         for (const frame of round[mode]) {
           assert.equal(typeof frame.expanded, "boolean")
           const key = frame.id + "/" + frame.expanded
@@ -203,6 +219,10 @@ export function summarize(pairs: Pair[]) {
           assert.ok(row && !seen.has(key), "Unknown or repeated frame " + key)
           seen.add(key)
           assert.equal(frame.samples, row.samplesPerFrame)
+          const offset = sparseOffset(i)
+          const repeats = mode === "sparse" ? Math.ceil((frame.samples - offset) / sparseStride)
+            : mode === "doubleSolve" ? frame.samples : 0
+          assert.equal(frame.repeated, repeats, "Wrong extra solve count for " + mode + " " + key)
           assert.equal(frame.input, row.input)
           assert.match(frame.output, /^[0-9a-f]{64}$/)
           if (!row.output) row.output = frame.output
@@ -210,6 +230,7 @@ export function summarize(pairs: Pair[]) {
           for (const { p50, p99 } of [frame.base, frame.candidate]) {
             assert.ok(Number.isSafeInteger(p50) && Number.isSafeInteger(p99) && p50 > 0 && p99 >= p50)
           }
+          if (row.gated && frame.candidate.p50 > frame.base.p50 * row.allowance) medianFlags[mode]++
           if (frame.candidate.p99 > frame.base.p99 * row.allowance) {
             row[mode]++
             if (row.gated) flagged[mode].add(key)
@@ -222,7 +243,7 @@ export function summarize(pairs: Pair[]) {
       }
       return { trial: i, expandedFirst, candidateFirst: round.candidateFirst, slowFirst, ...counts }
     })
-    for (const mode of modes) {
+    for (const mode of controls) {
       const totals = matched[mode]
       let repeated = false
       for (const [key, row] of keys) {
@@ -240,7 +261,7 @@ export function summarize(pairs: Pair[]) {
     return trialRuns
   })
   const gated = rows.filter(row => row.gated)
-  const totals = (mode: "same" | "doubleSolve") => ({
+  const totals = (mode: Control) => ({
     flaggedFrames: runs.reduce((n, run) => n + run[mode], 0), frames: gated.length * runs.length,
     flaggedRuns: runs.filter(run => run[mode] > 0).length, runs: runs.length
   })
@@ -248,5 +269,6 @@ export function summarize(pairs: Pair[]) {
   const sides = [false, true].map(candidateFirst => ({ candidateFirst,
     same: runs.filter(run => run.candidateFirst === candidateFirst).reduce((n, run) => n + run.same, 0),
     frames: gated.length * pairs.length }))
-  return { same: totals("same"), doubleSolve: totals("doubleSolve"), sides, matched, slowdowns: calculated, runs, rows }
+  return { same: totals("same"), sparse: totals("sparse"), doubleSolve: totals("doubleSolve"),
+    sparseStride, medianFlags, sides, matched, slowdowns: calculated, runs, rows }
 }

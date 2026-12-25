@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join, resolve } from "node:path"
@@ -17,9 +18,11 @@ if (named) args.shift()
 const names = ["react", "migrate", "static-host", "scatter-host"]
 const count = named ? names.length : 3
 const inputs = args.splice(0, count).map(path => resolve(path))
+const previous = args[0] === "--from" ? args.splice(0, count + 1).slice(1).map(path => resolve(path)) : null
 const [flag, output] = args
-if (inputs.length !== count || (args.length && (args.length !== 2 || flag !== "--out" || !output))) {
-  throw Error("Usage: check-v3-upgrade.mjs [<scatter-react> <static-host> <scatter-host> | --packages <react> <migrate> <static-host> <scatter-host>] [--out <new-directory>]")
+if (inputs.length !== count || (previous && (!named || previous.length !== count)) ||
+    (args.length && (args.length !== 2 || flag !== "--out" || !output))) {
+  throw Error("Usage: check-v3-upgrade.mjs [<scatter-react> <static-host> <scatter-host> | --packages <react> <migrate> <static-host> <scatter-host> [--from <old-react> <old-migrate> <old-static-host> <old-scatter-host>]] [--out <new-directory>]")
 }
 const work = await mkdtemp(join(tmpdir(), "semiotic4-upgrade-"))
 const probe = fileURLToPath(new URL("./check-v3-profile.mjs", import.meta.url))
@@ -84,12 +87,46 @@ async function upgrade(packs, plain) {
   npm("install", "semiotic@3.15.3")
   node(probe, "--reference", cwd, "3.15.3")
   // The two hosts depend on the package they share. Its archive sits beside theirs.
-  npm("install", packs.migrate, ...withDependencies([packs["static-host"], packs["scatter-host"]]), ...(plain ? [] : [packs.react]))
+  const selected = withDependencies([packs.migrate, packs["static-host"], packs["scatter-host"], ...(plain ? [] : [packs.react])])
+  // Two builds can have the same private preview version. Check which tarballs
+  // npm actually locked, including the transitive host core, at each step.
+  async function checkInstall(files) {
+    const { packages } = JSON.parse(await readFile(join(cwd, "package-lock.json"), "utf8"))
+    for (const file of files) {
+      const { name, version } = JSON.parse(execFileSync("tar", ["-xOzf", file, "package/package.json"]))
+      const key = "node_modules/" + name
+      assert.deepEqual(Object.keys(packages).filter(path => path === key || path.endsWith("/" + key)), [key])
+      assert.equal(packages[key].version, version)
+      assert.equal(packages[key].integrity, "sha512-" + createHash("sha512").update(await readFile(file)).digest("base64"), file)
+      assert.equal(JSON.parse(await readFile(join(cwd, key, "package.json"), "utf8")).version, version)
+      if (previous) {
+        // A changed lock alone does not ensure a same-version reinstall replaced the files.
+        const members = execFileSync("tar", ["-tzf", file], { encoding: "utf8" }).trimEnd().split("\n")
+        const installed = createHash("sha256")
+        for (const member of members) {
+          assert.ok(member.startsWith("package/") && !member.split("/").includes(".."))
+          if (!member.endsWith("/")) installed.update(await readFile(join(cwd, key, member.slice(8))))
+        }
+        const expected = execFileSync("tar", ["-xOzf", file], { maxBuffer: 32 * 1024 ** 2 })
+        assert.equal(installed.digest("hex"), createHash("sha256").update(expected).digest("hex"), file)
+      }
+    }
+  }
+  if (previous) {
+    const prior = withDependencies(plain ? previous.slice(1) : previous)
+    npm("install", ...prior)
+    await checkInstall(prior)
+    execFileSync("npm", ["ls", "--all"], { cwd })
+    node("convert.mjs")
+  }
+  npm("install", ...selected)
+  await checkInstall(selected)
   node(probe, "--reference", cwd, "3.15.3")
   checkApp()
   if (!plain) await checkSkew(cwd, packs.react)
   npm("uninstall", "semiotic")
   npm("ci")
+  await checkInstall(selected)
   node("--input-type=module", "-e", `
     import assert from "node:assert/strict"
     for (const name of process.argv.slice(1)) {

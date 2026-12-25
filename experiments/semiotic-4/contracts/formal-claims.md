@@ -14,6 +14,12 @@ The short version: **a proof is about a model, a replay is about one result, and
 
 A result the engine returns at run time has not been replayed. It becomes a certified result when its request and response bytes are put through the replay. Until then it is the output of tested Rust that has passed replay on the fixtures.
 
+## Publishing a linked report
+
+The laboratory's [publication model and replay](https://github.com/nteract/semiotic-math-lab/tree/e2da8d4ee26348c175e5ca087100e9674f13ed79/experiments/semiotic-4/verification/view-evidence) cover a fully disclosed ledger of posted orders with integer amounts. Six additional theorem roots cover replacement, stale request stamps, membership, conservation of signed amounts under partition, and the sum and revision of each published bar. A matching revision alone does not make a delayed report current.
+
+Seven checks replay native point, daily and regional readings from [the two order snapshots](../examples/regional-orders.mjs) and test the correction, a delayed response, mixed views, a wrong generation and a lost zero-dollar contribution. Lean and nanoda check the exported terms. The bridge selects posted orders, supplies the stamp and encodes the readings. It assumes unique IDs and the previous report. The model does not verify the bridge, floating-point arithmetic, browser scheduling or the renderer. The [browser checks](../scripts/check-upgrade-dashboard.mjs) exercise the implementation separately. This extends the laboratory evidence without changing the registered solver receipt.
+
 ## What is not claimed
 
 - **No Rust is generated from Lean, and for these families no Lean is extracted from the Rust.** The solvers are ordinary Rust. A defect in one can produce a wrong layout. Replay would reject that layout; nothing prevents the engine from returning it. The only code emitted from Lean is five small TypeScript policy modules (worker admission, worker posting, frame policy, feed attachment and answer grounding), whose digests are pinned here and checked by `tooling/check-wall.mts`. The retention kernel and the scatter snapshot projection are a different arrangement, extracted from Rust and proved on the extraction, and are described in [Data retention](retention-v1.md) and [Snapshot contents](snapshot-body.md).

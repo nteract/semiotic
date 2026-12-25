@@ -94,6 +94,15 @@ jobs:
       - name: Build the handbook and restored documentation
         shell: bash .github/v4-browser-shell.sh --build {0}
         run: npm run docs:v4:build
+      - name: Render and verify the two ledger evaluation fixtures
+        run: |
+          (cd experiments/semiotic-4 && cargo build --locked -p semiotic4-static --bin semiotic4-static)
+          node --experimental-transform-types scripts/evaluate-v4-ledgers.mjs prepare experiments/semiotic-4/target/ledger-eval
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-ledger-eval
+          path: experiments/semiotic-4/target/ledger-eval/
+          if-no-files-found: error
       - name: Build the v4 Pages namespace from the same prepared charts
         run: npm run docs:v4:pages:from-prepared
       - name: Exercise the production site and the archive
@@ -231,7 +240,7 @@ jobs:
       - name: Prepare WASM and browser tools
         run: |
           rustup target add wasm32-unknown-unknown
-          npm install --prefix "$RUNNER_TEMP/chart-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0 jsdom@30.1.3
+          npm install --prefix "$RUNNER_TEMP/chart-tools" --ignore-scripts --no-fund --no-audit typescript@6.0.3 playwright@1.64.1 esbuild@0.28.2 d3-scale@4.0.3 ajv@8.20.0 jsdom@30.1.3 sharp@0.35.5
           echo "$RUNNER_TEMP/chart-tools/node_modules/.bin" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/chart-tools/node_modules" >> "$GITHUB_ENV"
       - name: Build and pack the separate engines
@@ -306,7 +315,14 @@ jobs:
         run: |
           for engine in ${ENGINES:?}; do
             UPGRADE_BROWSER="$engine" node scripts/check-upgrade-dashboard.mjs --artifact target/regional-upgrade
+            UPGRADE_BROWSER="$engine" node scripts/check-dashboard-rendering.mjs target/regional-upgrade
           done
+          node scripts/measure-dashboard-memory.mjs target/regional-upgrade target/dashboard-memory.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: semiotic-4-dashboard-memory
+          path: experiments/semiotic-4/target/dashboard-memory.json
+          if-no-files-found: error
       - name: Replay the two independently released static hosts
         run: |
           packages=target/regional-upgrade/packages
