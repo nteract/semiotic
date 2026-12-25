@@ -53,12 +53,21 @@ function edition(root: HTMLElement, scope: string, capacity: number) {
     root, scope, charts, legends, published: false, check,
     register,
     get remaining() { return closed || !building ? 0 : capacity - charts.size },
-    finish() { building = false; check() },
-    connect(group: Links, entries: Views) {
+    finish(entries: Views) {
+      building = false
+      check()
+      // Focus restoration must use the same mounts we validated before
+      // linking, even when the caller reuses its configuration during join.
+      for (const [view, { chart, legend }] of Object.entries(entries)) {
+        if (!charts.has(chart as Mount)) throw Error("Register each dashboard chart with keep")
+        if (legend && !root.contains(legend.container)) throw Error("Build legends inside the dashboard root")
+        views.set(view, chart)
+      }
+    },
+    connect(group: Links) {
       if (closed) release(group)
       check()
       links = group
-      for (const [view, { chart }] of Object.entries(entries)) views.set(view, chart)
     },
     capture(active: Element): Focus | undefined {
       for (const [view, chart] of views) {
@@ -132,16 +141,12 @@ export function createLinkedDashboard<Options extends LinkOptions>(container: HT
         return next.register(chart)
       }, "remaining", { get: () => next.remaining }) as Keep
       const views = await build(next.root, keep)
-      next.finish()
-      for (const { chart, legend } of Object.values(views)) {
-        if (!next.charts.has(chart as Mount)) throw Error("Register each dashboard chart with keep")
-        if (legend && !next.root.contains(legend.container)) throw Error("Build legends inside the dashboard root")
-      }
+      next.finish(views)
       const links = await join(scope, views, {
         ...options,
         onChange(state) { if (next.published && current === next) options.onChange?.(state) }
       }, next.legends)
-      next.connect(links, views)
+      next.connect(links)
       const old = current
       const active = old && activeElement(old.root)
       const inside = active && old?.root.contains(active)

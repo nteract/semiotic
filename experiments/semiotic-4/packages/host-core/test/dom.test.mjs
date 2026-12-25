@@ -34,6 +34,37 @@ function page() {
   return { window, doc: window.document, plot: window.document.getElementById("plot") }
 }
 
+test("reusing a view configuration cannot swap out a linked chart behind the index", async () => {
+  const { plot } = page()
+  function mount(value) {
+    const rows = [{ id: "A", cells: [1, value], shape: { kind: "point", x: 5, y: 5, radius: 1 } }]
+    const evidence = { width: 100, height: 80, plot: {} }
+    return {
+      state: () => ({ sourceRevision: 1, generation: 0, selected: null, hovered: null, focused: null }),
+      subscribe: () => () => {},
+      highlightSurface: () => ({ element: plot, readMarks: () => ({ rows, evidence }) }),
+      semanticScene: () => ({ sourceRevision: 1, evidence, table: { rows } }),
+    }
+  }
+  const spec = { chart: mount(5), members: row => ["sale-" + row.cells[1]] }
+  const pending = linkViews("sales", { daily: spec }, {}, new Map(), async () => ({ publish: () => ({}), dispose() {} }))
+  spec.chart = mount(11)
+  const links = await pending
+  try {
+    spec.chart = mount(27)
+    const first = links.reading()
+    assert.deepEqual((await first.page("daily", 0, 1)).table.rows[0].cells, [1, 5])
+    assert.deepEqual(first.members("daily", "A"), ["sale-5"])
+    spec.members = row => [row.cells[1]]
+    spec.records = id => ["order-" + id]
+    await links.refresh()
+    const next = links.reading()
+    assert.equal(first.isCurrent(), false)
+    assert.deepEqual((await next.page("daily", 0, 1)).table.rows[0].cells, [1, 5])
+    assert.deepEqual(next.members("daily", "A"), ["order-5"])
+  } finally { links.dispose() }
+})
+
 test("a linked reading follows one publication across independently numbered, delayed views", async () => {
   const { plot } = page()
   const rows = [{ id: "one", shape: { kind: "point", x: 5, y: 5, radius: 1 } }]

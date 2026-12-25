@@ -31,10 +31,11 @@ async function readAcrossReplacement() {
   const host = document.body.appendChild(document.createElement("div"))
   const dashboard = createLinkedDashboard(host)
   const check = (ok, message) => { if (!ok) throw Error(message) }
+  let config
   const show = (amount, resume) => dashboard.replace("orders", (root, keep) => {
     const mount = request => keep(mountChart(root, { version: 4, plot: { width: 300, height: 160 }, ...request },
       { renderer: "svg", animation: false }))
-    return {
+    config = {
       totals: { chart: mount({ chart: "bar", rows: [
         { id: "A", category: "A", value: amount }, { id: "B", category: "B", value: 7 }
       ] }), members: row => row.id === "A" ? [1, "1"] : ["other"] },
@@ -42,6 +43,7 @@ async function readAcrossReplacement() {
         { id: "first", x: 1, y: 3 }, { id: "last", x: 2, y: amount - 3 }
       ] }), members: row => row.id === "first" ? [1] : ["1"] },
     }
+    return config
   }, { resume })
   const query = {
     totals: { kind: "compare", left: "A", right: "B", column: 1 },
@@ -49,12 +51,18 @@ async function readAcrossReplacement() {
   }
   const read = group => observeLinkedAnswers(group.links, query, { pageSize: 1 })
   try {
-    const original = await show(5)
+    // Reuse the view object while the link awaits chart readiness. Both the
+    // readings and the keyboard focus map must keep the registered mount.
+    const mounting = show(5)
+    await Promise.resolve()
+    const totals = config.totals.chart
+    config.totals.chart = config.days.chart
+    const original = await mounting
     const first = await read(original)
     check(first.status === "answered" && first.answers.totals.comparison.difference === -2, "Missing first comparison")
     const ids = first.members("totals", "A")
     check(Object.isFrozen(ids) && ids[0] === 1 && ids[1] === "1", "Lost typed contributors")
-    original.views.totals.chart.highlightSurface().tableFocus.restore("A")
+    totals.highlightSurface().tableFocus.restore("A")
     original.links.pin({ view: "days", id: "last" })
     const saved = original.links.checkpoint()
     let refused = false

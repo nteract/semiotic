@@ -273,6 +273,8 @@ The [packed browser checks](../scripts/check-cross-highlights.mjs) link every mo
 
 ### Reading several views together
 
+Each link stays attached to the charts and legends supplied when it was created. Calling `refresh()` rereads the contributor mappings. To switch mounts, create a new link or [replace the dashboard](#replacing-a-linked-dashboard).
+
 Call `links.reading()` after the group has refreshed. It returns `null` during suspension, refresh or disposal. Otherwise it gives the current `scope` and three methods.
 
 | Method | Result |

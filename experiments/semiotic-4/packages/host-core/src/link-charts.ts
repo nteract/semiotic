@@ -276,7 +276,15 @@ interface Brushing {
  * index: each package that links charts brings its own copy of the engine. */
 export async function linkViews(scope: string, views: Record<string, LinkedView>, options: LinkOptions,
   legends: Map<string, Legend>, load: (scope: string) => Promise<ContinuityReader>) {
-  const entries = Object.entries(views)
+  // Bind the mounts before awaiting readiness. A caller can reuse its view
+  // configuration for another chart with the same counters and mark IDs.
+  // Only the contributor mappings are meant to change on refresh.
+  const attached: Record<string, LinkedView> = Object.fromEntries(Object.entries(views).map(([name, view]) => [name, {
+    chart: view.chart, legend: view.legend,
+    get members() { return view.members },
+    get records() { return view.records },
+  }]))
+  const entries = Object.entries(attached)
   if (!entries.length || entries.some(([name]) => !name)) throw TypeError("Expected named views")
   const mode = options.brush ?? "intersect"
   if (mode !== false && mode !== "intersect" && mode !== "union" && mode !== "crossfilter")
@@ -463,7 +471,7 @@ export async function linkViews(scope: string, views: Record<string, LinkedView>
     // Wait for the first complete index. Never publish a choice from just
     // one remounted view or replace original IDs with a new group's members.
     if (resume) {
-      for (const [view] of resume.brushed) if (!views[view].chart.brush) throw Error("Cannot restore brush for " + view)
+      for (const [view] of resume.brushed) if (!attached[view].chart.brush) throw Error("Cannot restore brush for " + view)
       if (resume.pin?.source.legend && !legends.has(resume.pin.source.view))
         throw Error("Cannot restore legend for " + resume.pin.source.view)
       for (const view of resume.locks.keys()) {
@@ -478,7 +486,7 @@ export async function linkViews(scope: string, views: Record<string, LinkedView>
       }
       const saved = resume.brushed
       resume = undefined
-      for (const [view, extents] of saved) views[view].chart.brush!(extents)
+      for (const [view, extents] of saved) attached[view].chart.brush!(extents)
     }
     if (pin && !original) {
       if (targets.get(pin.view)?.stamp === pinVersion) original = capture(pin)
@@ -638,7 +646,7 @@ export async function linkViews(scope: string, views: Record<string, LinkedView>
   }
   try {
     for (const [view, { chart }] of entries) {
-      const legend = connectLegend(views[view], stops)
+      const legend = connectLegend(attached[view], stops)
       if (legend) {
         legends.set(view, legend)
         stops.push(legend.controls.subscribe(() => {
