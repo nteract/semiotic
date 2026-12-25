@@ -309,7 +309,7 @@ jobs:
           semiotic-xtask pack dashboard "$packages"/semiotic-experiment-scatter-react-*.tgz \
             "$packages"/semiotic-experiment-static-host-*.tgz "$packages"/semiotic-experiment-scatter-host-*.tgz target/dashboard-packages
           packages=target/dashboard-packages
-          semiotic-xtask check v3-upgrade --packages "$packages"/semiotic-react-*.tgz "$packages"/semiotic-migrate-*.tgz \
+          GITHUB_SHA=${{ github.sha }} semiotic-xtask check v3-upgrade --packages "$packages"/semiotic-react-*.tgz "$packages"/semiotic-migrate-*.tgz \
             "$packages"/semiotic-static-host-*.tgz "$packages"/semiotic-scatter-host-*.tgz --out target/regional-upgrade
       - name: Exercise both dashboards from the staged archive
         shell: bash ../../.github/v4-browser-shell.sh {0}
@@ -319,6 +319,7 @@ jobs:
             UPGRADE_BROWSER="$engine" node scripts/check-dashboard-rendering.mjs target/regional-upgrade
             UPGRADE_BROWSER="$engine" node scripts/check-dashboard-device.mjs target/regional-upgrade
           done
+          node scripts/check-author-starter.mjs target/regional-upgrade/author
           node scripts/measure-dashboard-memory.mjs target/regional-upgrade target/dashboard-memory.json
       - name: Rehearse staggered private dashboard versions offline
         shell: bash ../../.github/v4-browser-shell.sh {0}
@@ -497,6 +498,11 @@ jobs:
           exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
+          name: semiotic-4-shipment-review
+          path: experiments/semiotic-4/target/shipment-review/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
           name: semiotic-4-animation-review
           path: experiments/semiotic-4/target/animation/
           if-no-files-found: error
@@ -578,3 +584,26 @@ jobs:
                   (del(.documentation) | all(.[]; .result == "skipped")))
                else false end))
           ' <<< "$RESULTS"
+
+      - if: needs.scope.outputs.deep == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - if: needs.scope.outputs.deep == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .node-version
+      - if: needs.scope.outputs.deep == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: semiotic-4-{documentation,regional-observer,regional-upgrade,shipment-review}
+          path: ${{ runner.temp }}/inputs
+      - name: Check the private review kit and public entry points
+        if: needs.scope.outputs.deep == 'true'
+        run: node experiments/semiotic-4/scripts/assemble-review.mjs "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/kit"
+      - if: needs.scope.outputs.deep == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: semiotic-4-review-kit
+          path: ${{ runner.temp }}/kit/
+          if-no-files-found: error

@@ -9,8 +9,14 @@ trap 'rm -rf "$venv"' EXIT
 python3 -m venv "$venv"
 "$venv/bin/pip" --disable-pip-version-check --no-cache-dir install --no-index "$out/$wheel"
 node tooling/check-native-consumers.mts "$out" "$venv"
+# Execute the actual author instructions in an empty folder, then compare
+# their SVGs and readings with the independent in-process Rust application.
+example=examples/frameworks/shipments
+cp "$example/routes.json" "$venv/"
+awk '/^```python$/{inside=1;next} /^```$/{inside=0} inside' "$example/README.md" > "$venv/review.py"
 # Check what the wheel installed even if a developer has local engine overrides.
 unset SEMIOTIC_STATIC_BINARY SEMIOTIC_NETWORK_BINARY SEMIOTIC_SCATTER_BINARY
+(cd "$venv" && bin/python -I review.py)
 "$venv/bin/python" -I - "$venv/references.json" <<'PY'
 import json
 import sys
@@ -42,6 +48,14 @@ for case in cases:
     chart = render(case["input"])
     frame = case["frame"]
     assert chart.svg == frame["svg"], name
+    if name.startswith(("routes ", "branches ")):
+        assert Path(sys.argv[1]).with_name(name.replace(" ", "-") + ".svg").read_text() == chart.svg, name
+        cells = {r["id"]: r["cells"][1] for r in chart.semantic_scene["table"]["rows"]}
+        depot, grove, lake = (18, 22, 13) if name.endswith("before") else (10, 14, 21)
+        if name.startswith("routes "):
+            assert (cells["link:DG"], cells["node:Grove"], cells["node:Lake"]) == (depot, grove, lake)
+        else:
+            assert cells['["bar",["Grove","Depot"]]'] == depot and sum(cells.values()) == 35
     assert ET.fromstring(chart.svg).tag == "{http://www.w3.org/2000/svg}svg", name
     assert chart.evidence == frame["evidence"], name
     assert chart.semantic_scene == frame["semanticScene"], name

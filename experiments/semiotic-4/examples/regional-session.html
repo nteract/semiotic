@@ -30,6 +30,9 @@
           <option value="phone">Physical phone</option>
           <option value="speech">Screen reader with participant</option>
           <option value="author">Dashboard author</option>
+          <option value="vue">Vue deliveries</option>
+          <option value="angular">Angular deliveries</option>
+          <option value="notebook">Python deliveries</option>
           <option value="return">Later visit</option>
         </select>
       </label>
@@ -67,6 +70,7 @@
     <p>Keep the first answer, where it came from, help given and corrections. For speech, quote the words heard or note silence and repetition. For touch, describe gestures and barriers.</p>
     <div id="tasks"></div>
     <div id="author" hidden></div>
+    <div id="extension" hidden></div>
     <label>Follow-up and reasons for any skipped steps <textarea name="followUp" rows="3"></textarea></label>
     <button type="submit">Download notes</button>
     <p role="status"></p>
@@ -104,8 +108,15 @@
     recovery: "Check fallback and correction after a failed load",
     removal: "Remove v3, reinstall and verify the download"
   }
-  for (const [id, prompt] of Object.entries({ ...tasks, ...authorTasks })) {
-    const list = document.getElementById(id in authorTasks ? "author" : "tasks")
+  const extensions = {
+    routes: "Trace a route before and after the correction",
+    stacks: "Compare branch totals, supplier and overall volume",
+    attribution: "Explain what can be identified from grouped deliveries"
+  }
+  const forPass = pass => pass === "author" ? authorTasks :
+    ["vue", "angular", "notebook"].includes(pass) ? extensions : tasks
+  for (const [id, prompt] of Object.entries({ ...tasks, ...authorTasks, ...extensions })) {
+    const list = document.getElementById(id in extensions ? "extension" : id in authorTasks ? "author" : "tasks")
     const group = document.createElement("fieldset")
     group.innerHTML = `<legend>${prompt}</legend>
       <label>Outcome<select name="${id}">
@@ -119,7 +130,8 @@
 
   function choosePass() {
     const pass = form.elements.pass.value
-    for (const [id, show] of Object.entries({ reader: pass !== "author", tasks: pass !== "author",
+    for (const [id, show] of Object.entries({ reader: forPass(pass) === tasks, tasks: forPass(pass) === tasks,
+      extension: forPass(pass) === extensions,
       author: pass === "author", later: pass === "return", memory: pass === "phone" })) {
       const section = document.getElementById(id)
       section.hidden = !show
@@ -134,20 +146,41 @@
   }
   form.elements.reading.addEventListener("change", validateScore)
   form.elements.accuracy.onchange = validateScore
-  form.elements.pass.onchange = choosePass
+  // A phone observation or a timer must never carry into a speech or return visit.
+  let previous = ""
+  form.elements.pass.onchange = () => {
+    const next = form.elements.pass.value
+    if (previous && next !== previous) {
+      if (!confirm("Start another pass? This clears the entire sheet. Cancel to save your current notes first.")) {
+        form.elements.pass.value = previous
+        return
+      }
+      form.reset()
+      form.elements.pass.value = next
+      for (const note of form.querySelectorAll("fieldset textarea[name$=Notes]")) note.required = false
+      form.elements.method.required = false
+      start = undefined
+      timer.disabled = false
+      timer.textContent = "Start first answer timer"
+      validateScore()
+      document.querySelector("[role=status]").textContent = ""
+    }
+    previous = next
+    choosePass()
+  }
   form.elements.peak.oninput = () => { form.elements.method.required = !!form.elements.peak.value }
   choosePass()
 
   form.onsubmit = event => {
     event.preventDefault()
     const data = Object.fromEntries(new FormData(form))
-    const observations = Object.keys(data.pass === "author" ? authorTasks : tasks).map(task => ({
+    const observations = Object.keys(forPass(data.pass)).map(task => ({
       task, outcome: data[task], notes: data[task + "Notes"]
     }))
     const { code, pass, build, setup, seconds, confidence, followUp } = data
     const record = { code, pass, build, setup, savedAt: new Date().toISOString(),
       seconds: seconds ? Number(seconds) : null, confidence: confidence ? Number(confidence) : null,
-      ...(pass !== "author" && { accuracy: data.accuracy }),
+      ...(forPass(pass) === tasks && { accuracy: data.accuracy }),
       ...(pass === "return" && data.minutes && { minutes: Number(data.minutes) }),
       ...(pass === "phone" && data.peak && { peakMiB: Number(data.peak), method: data.method }),
       observations, followUp }

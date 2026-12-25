@@ -146,3 +146,9 @@ node "$script" summary "$out/timing-report.json" "$out"/pair-*.json
 ```
 
 Keep the report with the release evidence before CI artifacts expire. Changes to the thresholds require separate review.
+
+## Sample counts and replication
+
+For each of 1.25%, 1.50%, 1.75% and 2.00%, the report’s `sensitivity` rows count a frame only when both orders strictly exceed the cutoff on at least two distinct trials. Separate the 32 frames with 320 observations from the 92 with 4,096. The 1.50% minimum counts are 5 and 62. With 320 observations, 1.25% also needs 5. Treat these neighboring cutoffs as a sensitivity check and leave the graduation gate unchanged.
+
+Replaying the four [existing trial artifacts](https://github.com/nteract/semiotic/actions/runs/51849715946) at 1.50% recovered all 124 sparse delays and 124 double solves with zero unchanged warnings. At 2.00% the sparse counts fell to 31 of 32 and 91 of 92. Each fresh workflow measures four new trials. Inspect unchanged controls, isolated neighbors and the real candidate before interpreting any warning.

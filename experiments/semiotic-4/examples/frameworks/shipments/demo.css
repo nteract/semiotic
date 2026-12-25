@@ -1,0 +1,13 @@
+body { margin: 0; color: #163a39; background: #f7f6ef; font: 1rem/1.5 system-ui, sans-serif }
+main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 385px), 1fr)); gap: 1rem; max-width: 55rem; margin: auto; padding: clamp(.5rem, 3vw, 2rem) }
+header { grid-column: 1 / -1 }
+header p:first-child { color: #845114; font-weight: 680; letter-spacing: .06em }
+h1 { font: bold clamp(2rem, 5vw, 3.3rem)/1.05 Georgia, serif; margin: 0 }
+section { background: white; min-width: 0; overflow: auto; border-top: 3px solid #176d63; padding: clamp(.5rem, 1.3vw, 1rem) }
+h2 { margin: 0 0 .7rem; font-size: 1.15rem }
+header button { background: #16564f; color: white; padding: .7rem 1rem; border: 0; border-radius: .35rem; font: inherit; cursor: pointer }
+output { margin-left: .8rem }
+:focus-visible { outline: 3px solid #b85d04; outline-offset: 2px }
+section > p { color: #405e59; max-width: 38ch; min-height: 3em; margin: 0 0 1rem }
+ul { display: flex; flex-wrap: wrap; gap: .65rem; padding: 0; margin: .35rem 0; font-size: .8rem; list-style: none }
+li { border-left: .65rem solid; padding-left: .28rem }

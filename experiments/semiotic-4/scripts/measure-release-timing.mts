@@ -61,6 +61,9 @@ if (command === "sample") {
     const rows = summary.confirmation[key]
     console.log("| " + key + " | " + rate(rows.filter(v => v.repeated.length >= 2).length, rows.length) + " |")
   }
+  console.log("\n| Samples | Cutoff | Minimum count | Unchanged | Sparse | Double solve |\n| ---: | ---: | ---: | ---: | ---: | ---: |")
+  for (const { samples, basisPoints, minimumCount, frames, same, sparse, doubleSolve } of summary.sensitivity)
+    console.log("| " + [samples, basisPoints / 100 + "%", minimumCount, ...[same, sparse, doubleSolve].map(n => rate(n, frames))].join(" | ") + " |")
   console.log("\n| Isolated target | p99 flags | Unchanged tail | Delayed tail | Trials above 1.5% twice | Other frames confirmed |\n| --- | ---: | ---: | ---: | ---: | ---: |")
   for (const { id, expanded, runs, votes } of summary.experiments) {
     const target = votes.find(v => v.id === id && v.expanded === expanded)!
