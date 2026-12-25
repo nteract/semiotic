@@ -12,6 +12,7 @@
         "chart": { "const": "connected-scatterplot" },
         "plot": { "$ref": "static-chart.schema.json#/properties/plot" },
         "title": { "$ref": "static-chart.schema.json#/$defs/title" },
+        "seriesLabel": { "$ref": "static-chart.schema.json#/properties/seriesLabel" },
         "axes": { "$ref": "static-chart.schema.json#/properties/axes" },
         "legend": { "type": "boolean" },
         "capacity": { "$ref": "static-chart.schema.json#/properties/capacity" },

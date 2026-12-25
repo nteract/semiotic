@@ -10,6 +10,7 @@ import { systemInk, watchDisplay } from "@semiotic-experiment/host-core/core/dis
 import { canvasInk, ThemeError } from "@semiotic-experiment/host-core/core/theme.js"
 import { createTooltip } from "@semiotic-experiment/host-core/core/tooltip.js"
 import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
+import { loadAnimation } from "./animation.mjs"
 import { encode, seatEngine } from "./engine.mjs"
 
 const svgNS = "http://www.w3.org/2000/svg"
@@ -51,7 +52,7 @@ const usual = { transition: true, changes: true }
  */
 export async function loadRectAnimation(animation) {
   if (!selectAnimation(animation, usual) || player) return
-  const [client, marks] = await Promise.all([import("@semiotic-experiment/host-core/animation.js"), import("@semiotic-experiment/host-core/svg-marks.js")])
+  const [client, marks] = await Promise.all([loadAnimation(), import("@semiotic-experiment/host-core/svg-marks.js")])
   player = { ...client, ...marks }
 }
 

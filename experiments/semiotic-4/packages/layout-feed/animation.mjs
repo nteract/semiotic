@@ -3,6 +3,12 @@ import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.j
 // The animation player, fetched the first time a chart animates.
 let player
 
+// Both mounted and headless owners await this before delivering the first frame.
+export async function loadAnimation() {
+  player ??= await import("@semiotic-experiment/host-core/animation.js")
+  return player
+}
+
 /**
  * Paint a frame's decorative cues in plot coordinates, on an SVG group or a
  * Canvas context. A frame only exists once a chart animates, which is when
@@ -121,9 +127,7 @@ export function animationOptions(options, animation) {
 
 export async function animateOwner(options, getMarks, snapshot) {
   if (options.animation === undefined || options.animation === false) return undefined
-  // The player is fetched only for a chart that animates.
-  player ??= await import("@semiotic-experiment/host-core/animation.js")
-  const { attachAnimation } = player
+  const { attachAnimation } = await loadAnimation()
   const project = !needsMarks(options.animation) ? () => [] : options.projectAnimation ? () => options.projectAnimation(snapshot()) : getMarks
   const initial = project()
   let projectionError = null

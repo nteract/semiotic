@@ -140,6 +140,11 @@ assert(evidence(bar))
 for (const { name, input } of [...directionCases, ...orderingCases]) assert(evidence(input), name + " " + ajv.errorsText(evidence.errors))
 const connected = directionCases.find(c => c.component === "ConnectedScatterplot").input
 check(connected, false)
+for (const input of [line, bar, connected]) {
+  assert(evidence({ ...input, seriesLabel: "Route" }), ajv.errorsText(evidence.errors))
+  for (const seriesLabel of [null, 1, "", "x".repeat(121)])
+    assert.equal(evidence({ ...input, seriesLabel }), false)
+}
 for (const invalid of [{ annotations: [] }, { rows: [{ id: "a", x: 1 }] }, { rows: [{ id: "a", x: 1, y: null }] },
   { rows: [{ id: "a", x: 1, y: 2, lowerBounds: 0 }] }, { orderField: "date" }, { sort: "x" }, { curve: "step" }, { orientation: "horizontal" },
   { eventTime: { lateness: 0 } }, { aggregate: { size: 1 } }, { forecastSteps: 1 }])

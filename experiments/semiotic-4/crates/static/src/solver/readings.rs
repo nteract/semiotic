@@ -336,7 +336,9 @@ impl<'a> Sources<'a> {
                 group = role.into();
                 let (source, target) = (name(&edge["source"]), name(&edge["target"]));
                 // An ID that only repeats the two ends adds nothing to read.
-                let named = if *first == json!([source, target]).to_string() {
+                let named = if first.starts_with('[')
+                    && serde_json::to_string(&[source, target]).is_ok_and(|pair| pair == *first)
+                {
                     String::new()
                 } else {
                     format!("{first} · ")

@@ -94,6 +94,19 @@ await withPackedBrowser(
           ],
           treemap: [feeds.mountTreemap, { nodes: tree }, { id: "c", parent: "root", value: 2 }]
         }
+        // On a fresh page no headless owner has loaded the exported painter.
+        for (const kind of ["histogram", "heatmap", "waterfall", "treemap"]) {
+          const [mount, request] = entries[kind]
+          const overlay = document.createElementNS("http://www.w3.org/2000/svg", "g")
+          const chart = await mount(document.querySelector("main"), request, {
+            renderer: kind === "heatmap" ? "svg" : "canvas",
+            animation: { changes: true },
+            onAnimation: frame => feeds.paintAnimationOverlay(overlay, frame)
+          })
+          await chart.animation.ready
+          if (!overlay.querySelector("[data-animation-overlay]")) throw Error(kind + " did not paint its first frame")
+          chart.dispose()
+        }
         window.openPair = async (kind) => {
           const [mount, request, row] = entries[kind]
           const normal = await mount(document.querySelector("main"), request, { animation: false })

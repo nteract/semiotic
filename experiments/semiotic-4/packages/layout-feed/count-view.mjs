@@ -21,7 +21,7 @@ export async function mountCountChart(container, request, options = {}) {
   const { furniture, asked } = rectFurniture({ axes: setting.axes, legend: setting.legend }, request.chart === "heatmap")
   const observations = rectObservations(options)
   const { chart, categoryField, xField, yField, valueField, aggregation, x, y } = source
-  const { plot = setting.sparkline ? { ...sparklineBox } : { width: 440, height: 200 }, description } = options
+  const { plot = setting.sparkline ? { ...sparklineBox } : { width: 440, height: 200 }, description, animation = request.animation } = options
   const title = readTitle(options.title).text
   let frame
   const owner = await createCountChart(source, { source: options.source, animation: false, onInitialFrame: initial => { frame = initial } })
@@ -30,7 +30,7 @@ export async function mountCountChart(container, request, options = {}) {
   let revision = 0
   try {
     if (![plot.width, plot.height].every(n => Number.isFinite(n) && n > 0)) throw new RangeError("Expected a positive plot width and height")
-    await Promise.all([loadBrushes(asked.brushes), loadRectAnimation(options.animation)])
+    await Promise.all([loadBrushes(asked.brushes), loadRectAnimation(animation)])
     presentation = await loadRectPresentation(options.viewSource)
     presentation.open(given({ chart, plot, title, description, theme, styleRules, categoryLayout, categoryField,
       xField, yField, valueField, aggregation, x, y, intent }), frame, furniture)
@@ -52,7 +52,7 @@ export async function mountCountChart(container, request, options = {}) {
         return { cells: [labels.join(" · "), mark.value],
           details: { bin: { dimensions, count: mark.count, aggregation: operation } } }
       },
-      animation: options.animation === undefined ? request.animation : options.animation })
+      animation })
     members = rectMembers(view, observations, () => revision, (look, rules) => {
       // A refused look throws here and leaves the one in force.
       const report = presentation.restyle(plainJson({ theme: look, styleRules: rules }))
