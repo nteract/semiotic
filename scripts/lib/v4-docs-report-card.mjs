@@ -308,7 +308,7 @@ const rubric = [
       "Is there a " + name + " component for this chart, directly or through its matching static host?", "tooling/adapter-charts.test.mts", frameworkStatus)),
     check("hydrate", "Hydration", "Can a reader see a chart and its table before JavaScript starts, then interact with the same data after hydration?", "packages/source-emitter/delivery.mjs",
       c => c.id === "connected-scatterplot" ? result(gap, "The framework fixtures serve a placeholder until the browser mounts the path and table.") :
-        c.emitted ? result(limited, "The source emitter can supply fallback content. This does not verify every adapter’s server path.") : c.adapter ? unknown : gap)
+        c.emitted ? result(limited, "The React and JavaScript upgrades keep server images and tables through failed loads and corrections. Other adapters need separate recovery checks.") : c.adapter ? unknown : gap)
   ]),
   group("change", "Updates", "chart-updates", [
     check("replace", "Live updates", "Can new data be presented without remounting the chart?", "contracts/chart-updates.md", hostsOnly),
@@ -405,6 +405,7 @@ function profile(entry, chartFrames, studiesByChart) {
       (id === "connected-scatterplot" ? "scripts/check-framework-chart-feeds.mjs" : "packages/" + name + "/src/index.ts")
   }
   if (id === "connected-scatterplot") outcomes.hydrate.evidence = base + "scripts/check-framework-chart-feeds.mjs"
+  if (emitted) outcomes.hydrate.evidence = base + "scripts/check-upgrade-dashboard.mjs"
   if (record) {
     for (const key of ["contrast", "answer", "audit"]) outcomes[key].evidence = base + furniture
     for (const key of ["theme", "rules", "notes", "receipt"]) outcomes[key].evidence = base + "contracts/record-views.md"

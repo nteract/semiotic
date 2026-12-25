@@ -156,6 +156,12 @@ export type Pair = ReturnType<typeof order> & {
 // scales p50 and p99 alike, so these need no extra runs and share their noise.
 export const slowdowns = [1, 1.1, 1.25, 1.4, 1.5, 1.75, 2]
 
+// Match one fixture and snapshot on one machine. A pair of noisy runs can
+// flag entirely different frames, and the second order need not run second.
+function pairedFlags() {
+  return { neither: 0, baseFirstOnly: 0, candidateFirstOnly: 0, both: 0, trialsWithRepeat: 0 }
+}
+
 // Count a run once if any gated snapshot flags. A single bad tail can
 // account for a failed run even when the overall frame rate looks good.
 export function summarize(pairs: Pair[]) {
@@ -172,6 +178,8 @@ export function summarize(pairs: Pair[]) {
   const calculated = slowdowns.map(factor => ({ factor, p50: 0, p99: 0 }))
   const keys = new Map(rows.map(row => [row.id + "/" + row.expanded, row]))
   assert.equal(keys.size, rows.length)
+  const matched = { same: pairedFlags(), doubleSolve: pairedFlags() }
+  const modes = ["same", "doubleSolve"] as const
   const runs = pairs.flatMap((pair, i) => {
     assert.equal(pair.trial, i, "Missing or repeated trial")
     const { expandedFirst, candidateFirst, slowFirst } = pair
@@ -181,9 +189,12 @@ export function summarize(pairs: Pair[]) {
     assert.equal(pair.revision, reference.revision)
     assert.deepEqual(pair.modules, reference.modules)
     assert.deepEqual(pair.rounds.map(round => round.candidateFirst), sideOrders(i), "Incorrect side orders")
-    return pair.rounds.map(round => {
+    const flags = () => ({ same: new Set<string>(), doubleSolve: new Set<string>() })
+    const baseFirst = flags(), candidateFirstFlags = flags()
+    const trialRuns = pair.rounds.map(round => {
       const counts = { same: 0, doubleSolve: 0 }
-      for (const mode of ["same", "doubleSolve"] as const) {
+      const flagged = round.candidateFirst ? candidateFirstFlags : baseFirst
+      for (const mode of modes) {
         const seen = new Set()
         for (const frame of round[mode]) {
           assert.equal(typeof frame.expanded, "boolean")
@@ -201,15 +212,32 @@ export function summarize(pairs: Pair[]) {
           }
           if (frame.candidate.p99 > frame.base.p99 * row.allowance) {
             row[mode]++
-            if (row.gated) counts[mode]++
+            if (row.gated) flagged[mode].add(key)
           }
           if (mode === "same" && row.gated) for (const slower of calculated) for (const rank of ["p50", "p99"] as const)
             if (frame.candidate[rank] * slower.factor > frame.base[rank] * row.allowance) slower[rank]++
         }
         assert.equal(seen.size, rows.length, "Incomplete run")
+        counts[mode] = flagged[mode].size
       }
       return { trial: i, expandedFirst, candidateFirst: round.candidateFirst, slowFirst, ...counts }
     })
+    for (const mode of modes) {
+      const totals = matched[mode]
+      let repeated = false
+      for (const [key, row] of keys) {
+        if (!row.gated) continue
+        const base = baseFirst[mode].has(key), candidate = candidateFirstFlags[mode].has(key)
+        if (base && candidate) {
+          totals.both++
+          repeated = true
+        } else if (base) totals.baseFirstOnly++
+        else if (candidate) totals.candidateFirstOnly++
+        else totals.neither++
+      }
+      if (repeated) totals.trialsWithRepeat++
+    }
+    return trialRuns
   })
   const gated = rows.filter(row => row.gated)
   const totals = (mode: "same" | "doubleSolve") => ({
@@ -220,5 +248,5 @@ export function summarize(pairs: Pair[]) {
   const sides = [false, true].map(candidateFirst => ({ candidateFirst,
     same: runs.filter(run => run.candidateFirst === candidateFirst).reduce((n, run) => n + run.same, 0),
     frames: gated.length * pairs.length }))
-  return { same: totals("same"), doubleSolve: totals("doubleSolve"), sides, slowdowns: calculated, runs, rows }
+  return { same: totals("same"), doubleSolve: totals("doubleSolve"), sides, matched, slowdowns: calculated, runs, rows }
 }

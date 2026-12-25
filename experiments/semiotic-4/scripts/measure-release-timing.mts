@@ -44,6 +44,12 @@ if (command === "sample") {
   console.log("\n| Unchanged, by first side | Frames above allowance |\n| --- | ---: |")
   for (const { candidateFirst, same, frames } of summary.sides)
     console.log("| " + (candidateFirst ? "candidate" : "base") + " | " + rate(same, frames) + " |")
+  console.log("\n| Matched by trial and frame | Neither | Base first only | Candidate first only | Both | Trials with a repeated flag |")
+  console.log("| --- | ---: | ---: | ---: | ---: | ---: |")
+  for (const key of ["same", "doubleSolve"] as const) {
+    const { neither, baseFirstOnly, candidateFirstOnly, both, trialsWithRepeat } = summary.matched[key]
+    console.log("| " + [key, neither, baseFirstOnly, candidateFirstOnly, both, rate(trialsWithRepeat, pairs.length)].join(" | ") + " |")
+  }
   console.log("\n| Calculated slowdown | Detected at p50 | Detected at p99 |\n| ---: | ---: | ---: |")
   for (const { factor, p50, p99 } of summary.slowdowns)
     console.log("| " + factor + "× | " + rate(p50, summary.same.frames) + " | " + rate(p99, summary.same.frames) + " |")

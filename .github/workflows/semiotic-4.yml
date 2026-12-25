@@ -301,6 +301,12 @@ jobs:
           packages=target/dashboard-packages
           semiotic-xtask check v3-upgrade --packages "$packages"/semiotic-react-*.tgz "$packages"/semiotic-migrate-*.tgz \
             "$packages"/semiotic-static-host-*.tgz "$packages"/semiotic-scatter-host-*.tgz --out target/regional-upgrade
+      - name: Exercise both dashboards from the staged archive
+        shell: bash ../../.github/v4-browser-shell.sh {0}
+        run: |
+          for engine in ${ENGINES:?}; do
+            UPGRADE_BROWSER="$engine" node scripts/check-upgrade-dashboard.mjs --artifact target/regional-upgrade
+          done
       - name: Replay the two independently released static hosts
         run: |
           packages=target/regional-upgrade/packages

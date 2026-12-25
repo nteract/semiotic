@@ -6,55 +6,77 @@ import { compileDashboard } from "./build-framework-consumer.mjs"
 import { assertBesideTooltip } from "./packed-browser-consumer.mjs"
 import { serve } from "./serve-consumer.mjs"
 
-// This helper writes build configuration into the disposable app only.
-assert.equal(JSON.parse(await readFile("package.json", "utf8")).name, "regional-upgrade",
-  "Run check-v3-upgrade.mjs with the three packed packages")
-const plain = process.argv[2] === "--plain"
-const app = plain ? resolve("plain") : await compileDashboard(process.cwd())
-const { chromium } = createRequire(import.meta.url)("playwright")
-const browser = await chromium.launch()
+// Replay both delivered URLs without installing packages or rebuilding the artifact.
+const [mode, directory, ...extra] = process.argv.slice(2)
+const artifact = mode === "--artifact"
+if (extra.length || (artifact ? !directory : directory || (mode && mode !== "--plain")))
+  throw Error("Expected --artifact <extracted-directory>, --plain, or no arguments")
+if (!artifact) {
+  // Only the disposable app may receive build configuration.
+  assert.equal(JSON.parse(await readFile("package.json", "utf8")).name, "regional-upgrade",
+    "Run check-v3-upgrade.mjs with the three packed packages")
+}
+const plain = mode === "--plain"
+const app = artifact ? resolve(directory) : plain ? resolve("plain") : await compileDashboard(process.cwd())
+const engine = process.env.UPGRADE_BROWSER ?? "chromium"
+assert.ok(["chromium", "firefox", "webkit"].includes(engine), "Unknown UPGRADE_BROWSER")
+const browser = await createRequire(import.meta.url)("playwright")[engine].launch()
 try {
   const site = await serve(app)
   try {
-    const disabled = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 360, height: 820 } })
-    disabled.setDefaultTimeout(8000)
-    await disabled.goto(site.url)
-    await checkReport(disabled, "fallback", false)
-    await disabled.close()
-
-    const page = await browser.newPage({ viewport: { width: 960, height: 960 } })
-    page.setDefaultTimeout(8000)
-    const errors = []
-    page.on("pageerror", error => errors.push(error.message))
-    page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()) })
-    await page.goto(site.url)
-    const wide = await checkReport(page, "live", false)
-    await page.setViewportSize({ width: 360, height: 820 })
-    const narrow = await checkReport(page, "live", false)
-    assert.ok(narrow.every((width, i) => width < wide[i]))
-    const refundX = () => page.locator('#posted circle[data-source-id="Refund"]').evaluate(point => point.getBoundingClientRect().x)
-    const before = await refundX()
-    const refund = page.locator("#posted tbody button").filter({ hasText: "Refund" })
-    await refund.focus()
-    await refund.press("Enter")
-    await page.locator('#posted tbody button[aria-pressed=true]').filter({ hasText: "Refund" }).waitFor()
-    const south = page.locator('#regional rect[data-source-id="South"]')
-    await south.focus()
-    await south.press("Enter")
-    await page.getByText("Selected region — South").waitFor()
-    await page.getByRole("button", { name: "Correct refund" }).click()
-    await checkReport(page, "live", true)
-    assert.ok(await refundX() > before, "The refund moves from March 2 to March 3")
-    await checkDownload(page)
-    await page.getByRole("button", { name: "Undo correction" }).click()
-    await checkReport(page, "live", false)
-    assert.ok(Math.abs(await refundX() - before) < 1, "Undo restores the original point")
-    assert.deepEqual(errors, [])
-    console.log(plain ? "JavaScript" : "React", "dashboard passed server fallback, live charts, resize, keyboard selection, refund, SVG download and undo")
+    await checkClient(site.url, plain)
+    if (artifact) await checkClient(site.url + "plain/", true)
   } finally { await site.close() }
 } finally { await browser.close() }
 
-async function checkReport(page, mode, corrected) {
+async function checkClient(url, plain) {
+  const disabled = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 360, height: 820 } })
+  disabled.setDefaultTimeout(8000)
+  await disabled.goto(url)
+  await checkReport(disabled, "fallback", false)
+  assert.ok(await disabled.getByRole("button", { name: "Correct refund" }).isDisabled())
+  await checkDownload(disabled, false)
+  await disabled.close()
+
+  const page = await browser.newPage({ viewport: { width: 960, height: 960 } })
+  page.setDefaultTimeout(8000)
+  const errors = []
+  page.on("pageerror", error => errors.push(error.message))
+  page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()) })
+  await page.goto(url)
+  const wide = await checkReport(page, "live", false)
+  await page.setViewportSize({ width: 360, height: 820 })
+  const narrow = await checkReport(page, "live", false)
+  assert.ok(narrow.every((width, i) => width < wide[i]))
+  // Firefox includes the selection stroke in the bounding box. Compare the plotted center.
+  const refundX = () => page.locator('#posted circle[data-source-id="Refund"]').evaluate(point => {
+    const { x, width } = point.getBoundingClientRect()
+    return x + width / 2
+  })
+  const before = await refundX()
+  const refund = page.locator("#posted tbody button").filter({ hasText: "Refund" })
+  await refund.focus()
+  await refund.press("Enter")
+  await page.locator('#posted tbody button[aria-pressed=true]').filter({ hasText: "Refund" }).waitFor()
+  const south = page.locator('#regional rect[data-source-id="South"]')
+  await south.focus()
+  await south.press("Enter")
+  await page.getByText("Selected region — South").waitFor()
+  await page.getByRole("button", { name: "Correct refund" }).click()
+  await checkReport(page, "live", true)
+  assert.ok(await refundX() > before, "The refund moves from March 2 to March 3")
+  await checkDownload(page, true)
+  await page.getByRole("button", { name: "Undo correction" }).click()
+  await checkReport(page, "live", false)
+  assert.ok(Math.abs(await refundX() - before) < 1, "Undo restores the original point")
+  assert.deepEqual(errors, [])
+  await page.close()
+  await checkRecovery(url, "static")
+  await checkRecovery(url, "scatter")
+  console.log(engine, plain ? "JavaScript" : "React", "dashboard passed server fallback, linked charts, resize, keyboard selection, refund, SVG download, undo and recovery")
+}
+
+async function checkReport(page, mode, corrected, selected = corrected) {
   const chart = name => page.locator("#" + name + " [data-static-" + mode + "]")
   const daily = chart("daily"), regional = chart("regional"), posted = chart("posted")
   const rows = root => root.locator("tbody tr").evaluateAll(rows =>
@@ -80,7 +102,7 @@ async function checkReport(page, mode, corrected) {
     return
   }
   assert.equal(await posted.locator("circle[data-source-id]").count(), 11)
-  if (corrected) {
+  if (selected) {
     assert.deepEqual(await posted.locator("tbody button[aria-pressed=true]").allTextContents(), ["Refund"],
       "Selection must follow the refund across the correction")
     assert.equal(await page.getByText("Selected region — South", { exact: true }).count(), 1)
@@ -110,13 +132,19 @@ async function checkReport(page, mode, corrected) {
   for (const word of ["Refund", "March day", "Amount (USD)", corrected ? "-7" : "-5"]) assert.ok(content.includes(word), content)
   assert.match(content, corrected ? /March day[^0-9]*3\b/ : /March day[^0-9]*2\b/)
   await assertBesideTooltip(point, tip)
+  for (const [view, id] of [[daily, corrected ? "day-3" : "day-2"], [regional, corrected ? "South" : "North"]]) {
+    const match = view.locator('tbody button[data-link-relation="part-of"]')
+    await match.waitFor()
+    assert.deepEqual(await match.allTextContents(), [id])
+    assert.match(await match.getAttribute("aria-description"), /1 of \d+ records/)
+  }
   await page.keyboard.press("Escape")
   await tip.waitFor({ state: "hidden" })
   widths.push((await posted.locator("svg").first().boundingBox()).width)
   return widths
 }
 
-async function checkDownload(page) {
+async function checkDownload(page, corrected) {
   const downloaded = page.waitForEvent("download")
   await page.getByRole("link", { name: "Save regional totals with order IDs" }).click()
   const file = await downloaded
@@ -128,12 +156,118 @@ async function checkDownload(page) {
       label: rect.getAttribute("aria-label"), trace: JSON.parse(rect.getAttribute("data-bar-trace"))
     }))
   }, svg)
-  assert.deepEqual(marks.map(mark => mark.label), ["North, USD 155.00", "South, USD 147.00"])
-  assert.match(svg, /Lead \$8/)
-  assert.doesNotMatch(svg, /Pending|Lead \$4/)
-  assert.deepEqual(marks.map(({ trace }) => trace.revision), [2, 2])
-  assert.deepEqual(marks.map(({ trace }) => trace.inputs.reduce((sum, row) => sum + row.value, 0)), [155, 147])
-  assert.deepEqual(marks[0].trace.inputs.find(row => row.sourceId === "Gift"), { sourceId: "Gift", value: 0 })
+  assert.deepEqual(marks.map(mark => mark.label), corrected
+    ? ["North, USD 155.00", "South, USD 147.00"] : ["South, USD 154.00", "North, USD 150.00"])
+  assert.match(svg, corrected ? /Lead \$8/ : /Lead \$4/)
+  assert.doesNotMatch(svg, corrected ? /Pending|Lead \$4/ : /Pending|Lead \$8/)
+  assert.deepEqual(marks.map(({ trace }) => trace.revision), corrected ? [2, 2] : [1, 1])
+  assert.deepEqual(marks.map(({ trace }) => trace.inputs.reduce((sum, row) => sum + row.value, 0)),
+    corrected ? [155, 147] : [154, 150])
+  assert.deepEqual(marks[corrected ? 0 : 1].trace.inputs.find(row => row.sourceId === "Gift"), { sourceId: "Gift", value: 0 })
   assert.deepEqual(marks.map(({ trace }) => trace.inputs.filter(row => row.sourceId === "Refund")),
-    [[], [{ sourceId: "Refund", value: -7 }]])
+    [[], [{ sourceId: "Refund", value: corrected ? -7 : -5 }]])
+}
+
+async function checkRecovery(url, module) {
+  const page = await browser.newPage({ viewport: { width: 360, height: 820 } })
+  page.setDefaultTimeout(8000)
+  const errors = []
+  page.on("pageerror", error => errors.push(error.message))
+  page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()) })
+  const correct = page.getByRole("button", { name: "Correct refund" })
+  const undo = page.getByRole("button", { name: "Undo correction" })
+  const retry = page.getByRole("button", { name: "Retry interactive report" })
+
+  async function preview(corrected) {
+    assert.ok(await (corrected ? undo : correct).isDisabled())
+    await checkReport(page, "fallback", corrected)
+    assert.equal(await page.locator("[data-static-live]:visible").count(), 0)
+    await checkDownload(page, corrected)
+  }
+
+  async function recover(corrected, failAgain = false) {
+    await page.getByRole("alert").filter({ hasText: "last complete report" }).waitFor()
+    await preview(corrected)
+    assert.equal(await page.locator("[data-static-live] svg, [data-link-highlights]").count(), 0)
+    if (failAgain) {
+      await page.route("**/original.json", route => route.fulfill({ json: { daily: [] } }), { times: 1 })
+      const refused = page.waitForResponse("**/original.json")
+      await retry.click()
+      await refused
+      await retry.waitFor()
+      await preview(false)
+    }
+    await retry.focus()
+    await retry.press("Enter")
+    await (corrected ? undo : correct).and(page.locator(":enabled:focus")).waitFor()
+    await checkReport(page, "live", corrected, false)
+    assert.equal(await page.getByRole("alert").count(), 0)
+    assert.equal(await page.locator("tbody button[aria-pressed=true]").count(), 0)
+    assert.equal(await page.locator("[data-static-live]:visible").count(), 3)
+  }
+
+  // Let the sibling finish mounting while one engine is still in flight.
+  const wasm = "**/semiotic_" + module + "_wasm.wasm"
+  const blocked = Promise.withResolvers()
+  const requested = page.waitForRequest(wasm)
+  await page.route(wasm, async route => {
+    await blocked.promise
+    await route.fulfill({ contentType: "application/wasm", body: "broken" })
+  }, { times: 1 })
+  await page.goto(url)
+  await requested
+  const sibling = module === "static" ? "#posted" : "#regional"
+  await page.locator(sibling + " [data-static-live] svg").first().waitFor({ state: "attached" })
+  await preview(false)
+  blocked.resolve()
+  await recover(false, module === "static")
+
+  const corrupt = (file, change) => page.route("**/" + file + ".json", async route => {
+    const rows = await (await route.fetch()).json()
+    change(rows)
+    await route.fulfill({ json: rows })
+  }, { times: 1 })
+
+  // Refuse a replacement after a sibling could already have changed.
+  await corrupt("corrected", rows => {
+    if (module === "scatter") rows.posted[0].id = rows.posted[1].id
+    else rows.daily[0].id = rows.daily[1].id
+  })
+  await correct.focus()
+  await correct.press("Enter")
+  await retry.and(page.locator(":focus")).waitFor()
+  await recover(false)
+  const held = Promise.withResolvers()
+  await page.route("**/corrected.json", async route => {
+    await held.promise
+    await route.continue()
+  }, { times: 1 })
+  const requestedCorrection = page.waitForRequest("**/corrected.json")
+  await correct.focus()
+  await correct.press("Enter")
+  await requestedCorrection
+  const download = page.getByRole("link", { name: "Save regional totals with order IDs" })
+  await download.focus()
+  held.resolve()
+  await undo.waitFor()
+  assert.ok(await download.evaluate(link => link === document.activeElement), "Keep focus on the download")
+  await checkReport(page, "live", true, false)
+
+  // A valid request with the wrong order ID or date still draws plausible
+  // charts. Undo must leave the corrected tables and SVG intact.
+  await corrupt("original", rows => {
+    if (module === "scatter") rows.posted.find(row => row.id === "Refund").x = 4
+    else rows.regional[0].barTrace.inputs.find(row => row.sourceId === "Gift").sourceId = "Other"
+  })
+  await undo.click()
+  await recover(true)
+  if (module === "scatter") {
+    await corrupt("original", rows => { rows.posted.find(row => row.id === "Refund").category = "South" })
+    await undo.click()
+    await recover(true)
+  }
+  await undo.click()
+  await checkReport(page, "live", false)
+  assert.deepEqual(errors, [])
+  await page.close()
 }
