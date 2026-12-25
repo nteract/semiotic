@@ -89,6 +89,18 @@ The v3 app formats numeric timestamps and amounts with callbacks. The converter 
 
 The scatterplot uses the 11 posted orders. Its native request contains a replace command. Separate the rows from that command before passing them to the React `data` prop or to `mountScatterplot` with `idField: "id"`. Set the next rows with `setData`. Keep the chart mounted so the selection follows the order when its date and amount change.
 
+### Keeping the report consistent
+
+The page includes the two native snapshots. Serve `original.json` and `corrected.json` beside it for the live rows. With JavaScript disabled, the initial images, tables and SVG download work and **Correct refund** stays disabled. While loading a report, the three interactive views are inert and the last complete snapshot stays visible.
+
+[Both clients](../examples/regional-upgrade/live.mjs) link the daily totals to order IDs by day, read the regional contributors from the bar traces and use each point’s own ID. Hover or focus Refund to follow it from March 2 and North to March 3 and South. Each chart retains its own selection. Before showing new totals, the clients read the three displayed tables together and compare IDs, raw values, regions, trace revisions and contributors with the snapshot. The tables fit in one page in this example.
+
+If a load fails, a chart refuses rows or the readings disagree, the app closes all three charts. **Retry interactive report** reloads the last complete report and clears local selections. A rejected correction still needs a fresh **Correct refund** action. A failed undo leaves the corrected report and its SVG available.
+
+The [browser check](../scripts/check-upgrade-dashboard.mjs) delays each engine until a sibling mounts, sends invalid WASM, refuses duplicate IDs and tries well-formed rows with the wrong date, region or zero-dollar contributor. It checks the tables, keyboard retry, real tooltips, cross-highlights and the downloaded SVG. Set `UPGRADE_BROWSER=firefox` or `UPGRADE_BROWSER=webkit` to run the staged upgrade in another installed Playwright browser. The default is Chromium.
+
+### Running the upgrade
+
 Use the `semiotic-4-regional-upgrade` CI artifact to try both apps or run the [generated consumer build](../README.md#generate-editable-react-vue-and-angular-source) first. From the experiment with the native commands, TypeScript and Playwright Chromium available, choose new output directories.
 
 ```sh

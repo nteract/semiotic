@@ -12,8 +12,10 @@ for (const name of ["static-host", "scatter-host"]) {
 // Both hosts import the package they share by name: one more tree, mapped as a prefix.
 await cp(new URL(".", import.meta.resolve("@semiotic/host-core/animation.js")), "plain/host-core", { recursive: true })
 imports["@semiotic/host-core/"] = "./host-core/"
-for (const file of ["demo.css", "plain.mjs", "reports.json"]) await cp(file, "plain/" + file)
-const [initial] = JSON.parse(await readFile("reports.json", "utf8"))
+for (const file of ["demo.css", "plain.mjs", "live.mjs"]) await cp(file, "plain/" + file)
+await cp("public", "plain", { recursive: true })
+const reports = await readFile("reports.json", "utf8")
+const [initial] = JSON.parse(reports)
 const text = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;")
 function section(id, frame) {
   const { title, image, columns, rows, caption } = frame
@@ -22,19 +24,23 @@ function section(id, frame) {
     <table><caption>${text(caption ?? title)}</caption>
       <thead><tr>${columns.map(label => `<th scope="col">${text(label)}</th>`).join("")}</tr></thead>
       <tbody>${rows.map(row => `<tr>${(row.cells ?? row).map(value => `<td>${text(value)}</td>`).join("")}</tr>`).join("")}</tbody>
-    </table></div><div data-static-live></div></section>`
+    </table></div><div class="interactive" data-static-live inert></div></section>`
 }
 
 await writeFile("plain/index.html", `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Regional orders</title><link rel="stylesheet" href="./demo.css">
 <script type="importmap">${JSON.stringify({ imports })}</script>
+<script type="application/json" id="reports">${reports.replaceAll("<", "\\u003c")}</script>
 <main><h1>Regional orders</h1><p>March 1–4, 2026 · UTC · USD</p>
 <p>Excluded until posted — ${text(initial.pending.join(", "))}</p>
-<button id="correct" disabled>Correct refund</button><p id="refund">${text(initial.refund)}</p>
+<button id="correct" disabled>Correct refund</button>
+<p role="alert" hidden>Interactive report unavailable. Showing the last complete report.</p>
+<button id="retry" hidden>Retry interactive report</button>
+<p id="refund" aria-live="polite">${text(initial.refund)}</p>
 ${section("daily", staticFallback(initial.daily.fallback))}
 ${section("regional", staticFallback(initial.regional.fallback))}
-<p id="selection" aria-live="polite">Select a region to inspect it.</p>
+<p id="selection" aria-live="polite"></p>
 <a download="regional-totals.svg" href="${text(staticFallback(initial.regional.fallback).image)}">Save regional totals with order IDs</a>
 ${section("posted", initial.posted.fallback)}
 </main><script type="module" src="./plain.mjs"></script></html>`)

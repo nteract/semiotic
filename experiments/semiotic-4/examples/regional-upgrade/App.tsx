@@ -1,51 +1,105 @@
-import { useState } from "react"
-import { StaticChart, type StaticChartProps } from "@semiotic/react/static"
-import { Scatterplot, type ScatterplotProps } from "@semiotic/react/scatter"
+import { useEffect, useState } from "react"
+import { StaticChart } from "@semiotic/react/static"
+import { Scatterplot } from "@semiotic/react/scatter"
+import { staticFallback, type StaticFrame } from "@semiotic/static-host"
+import { linkReport, loadReport, type Owners, type Report } from "./live.mjs"
 import reports from "./reports.json"
 
-type Snapshot = Required<Pick<StaticChartProps, "request" | "fallback">>
-type Orders = Pick<ScatterplotProps, "request" | "data"> & { fallback: typeof reports[number]["posted"]["fallback"] }
-const snapshots = reports as unknown as {
-  daily: Snapshot, regional: Snapshot, posted: Orders, refund: string, pending: string[]
-}[]
+type Preview = typeof reports[number]["posted"]["fallback"] | NonNullable<ReturnType<typeof staticFallback>>
+const previews = reports.map(snapshot => ({
+  daily: staticFallback(snapshot.daily.fallback as unknown as StaticFrame)!,
+  regional: staticFallback(snapshot.regional.fallback as unknown as StaticFrame)!
+}))
+
+function PreviewTable({ frame }: { frame: Preview }) {
+  return <div data-static-fallback="">
+    <img src={frame.image} alt={frame.title} style={{ maxWidth: "100%" }} />
+    <table>
+      <caption>{"caption" in frame ? frame.caption : frame.title}</caption>
+      <thead><tr>{frame.columns.map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+      <tbody>{frame.rows.map((row, i) => <tr key={i}>
+        {("cells" in row ? row.cells : row).map((value, j) => <td key={j}>{value}</td>)}
+      </tr>)}</tbody>
+    </table>
+  </div>
+}
 
 export function App() {
-  const [corrected, setCorrected] = useState(false)
+  const [shown, show] = useState(0)
+  const [pending, request] = useState<number | null>(0)
+  const [loaded, load] = useState<{ index: number, report: Report } | null>(null)
+  const [owners, attach] = useState<Partial<Owners>>({})
   const [selected, select] = useState<string | null>(null)
-  const [ready, setReady] = useState(false)
-  const { daily, regional, posted, refund, pending } = snapshots[Number(corrected)]
-  const svg = regional.fallback.svg
-  const { image, title, columns, rows } = posted.fallback
+  const [failed, setFailed] = useState(false)
+  const ready = !failed && pending === null
+  const snapshot = reports[shown]
+  const { daily, regional } = previews[shown]
+
+  function fail() {
+    setFailed(true)
+    request(null)
+    load(null)
+    attach({})
+    select(null)
+  }
+
+  useEffect(() => {
+    if (pending === null) return
+    const abort = new AbortController()
+    loadReport(reports[pending], !!pending, abort.signal).then(
+      report => { if (!abort.signal.aborted) load({ index: pending, report }) },
+      () => { if (!abort.signal.aborted) fail() })
+    return () => abort.abort()
+  }, [pending])
+
+  useEffect(() => {
+    const { daily, regional, posted } = owners
+    if (!loaded || !daily || !regional || !posted) return
+    let active = true
+    let dispose: (() => void) | undefined
+    const refused = () => { if (active) fail() }
+    linkReport({ daily, regional, posted }, reports[loaded.index], refused).then(stop => {
+      if (!active) return stop()
+      dispose = stop
+      show(loaded.index)
+      request(null)
+    }, refused)
+    return () => { active = false; dispose?.() }
+  }, [loaded, owners])
+
   return <main>
     <h1>Regional orders</h1>
     <p>March 1–4, 2026 · UTC · USD</p>
-    <p>Excluded until posted — {pending.join(", ")}</p>
-    <button onClick={() => setCorrected(!corrected)}>{corrected ? "Undo correction" : "Correct refund"}</button>
-    <p>{refund}</p>
+    <p>Excluded until posted — {snapshot.pending.join(", ")}</p>
+    <button disabled={!ready} onClick={() => request(1 - shown)}>{shown ? "Undo correction" : "Correct refund"}</button>
+    {failed && <>
+      <p role="alert">Interactive report unavailable. Showing the last complete report.</p>
+      <button onClick={() => { setFailed(false); request(shown) }}>Retry interactive report</button>
+    </>}
+    <p aria-live="polite">{snapshot.refund}</p>
     <section id="daily">
-      <StaticChart {...daily} renderer="svg" animation={false} />
+      {!ready && <PreviewTable frame={daily} />}
+      {loaded && <div className="interactive" inert={!ready}>
+        <StaticChart request={loaded.report.daily} renderer="svg" animation={false} onChartError={fail}
+          onChartChange={chart => attach(prev => ({ ...prev, daily: chart ?? undefined }))} />
+      </div>}
     </section>
     <section id="regional">
-      <StaticChart {...regional} renderer="svg" animation={false}
-        onChartState={state => select(state.selected?.id ?? null)} />
-      <p aria-live="polite">{selected ? "Selected region — " + selected : "Select a region to inspect it."}</p>
-      <a download="regional-totals.svg" href={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)}>
-        Save regional totals with order IDs
-      </a>
+      {!ready && <PreviewTable frame={regional} />}
+      {loaded && <div className="interactive" inert={!ready}>
+        <StaticChart request={loaded.report.regional} renderer="svg" animation={false} onChartError={fail}
+          onChartChange={chart => attach(prev => ({ ...prev, regional: chart ?? undefined }))}
+          onChartState={state => select(state.selected?.id ?? null)} />
+      </div>}
+      <p aria-live="polite">{ready ? selected ? "Selected region — " + selected : "Select a region to inspect it." : ""}</p>
+      <a download="regional-totals.svg" href={regional.image}>Save regional totals with order IDs</a>
     </section>
     <section id="posted">
-      {!ready && <div data-static-fallback="">
-        <img src={image} alt={title} style={{ maxWidth: "100%" }} />
-        <table>
-          <caption>{title}</caption>
-          <thead><tr>{columns.map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
-          <tbody>{rows.map(row => <tr key={row[0]}>{row.map((value, i) => <td key={i}>{value}</td>)}</tr>)}</tbody>
-        </table>
+      {!ready && <PreviewTable frame={snapshot.posted.fallback} />}
+      {loaded && <div className="interactive" data-static-live="" inert={!ready}>
+        <Scatterplot {...loaded.report.posted} renderer="svg" animation={false} autoResize onChartError={fail}
+          onChartChange={chart => attach(prev => ({ ...prev, posted: chart ?? undefined }))} />
       </div>}
-      <div data-static-live="">
-        <Scatterplot renderer="svg" request={posted.request} data={posted.data} animation={false}
-          autoResize onChartChange={owner => setReady(!!owner)} />
-      </div>
     </section>
   </main>
 }

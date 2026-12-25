@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { writeFile } from "node:fs/promises"
+import { mkdir, writeFile } from "node:fs/promises"
 import { fromV3Chart, prepareV3Bars } from "@semiotic/migrate/v3"
 import { regionalLead } from "../regional-orders.mjs"
 import { report } from "./report.mjs"
@@ -45,4 +45,14 @@ function convert(corrected) {
   }
 }
 
-await writeFile(new URL("./reports.json", import.meta.url), JSON.stringify([convert(false), convert(true)]))
+// Ship the server snapshots with the page. Load just the rows on demand.
+const reports = [convert(false), convert(true)]
+await mkdir("public", { recursive: true })
+for (const [index, { daily, regional, posted }] of reports.entries()) {
+  const rows = { daily: daily.request.rows, regional: regional.request.rows, posted: posted.data }
+  await writeFile(index ? "public/corrected.json" : "public/original.json", JSON.stringify(rows))
+  delete daily.request.rows
+  delete regional.request.rows
+  delete posted.data
+}
+await writeFile("reports.json", JSON.stringify(reports))
