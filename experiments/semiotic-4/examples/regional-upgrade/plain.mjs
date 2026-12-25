@@ -48,6 +48,12 @@ function savePreview(id, frame) {
 }
 
 async function present(index) {
+  const trigger = document.activeElement
+  function restoreFocus(target) {
+    // WebKit can keep focus on a hidden button until another element takes it.
+    if ((trigger === button || trigger === retry) &&
+        (document.activeElement === document.body || document.activeElement === trigger)) target.focus()
+  }
   preview()
   retry.hidden = alert.hidden = true
   attempt?.abort()
@@ -59,6 +65,7 @@ async function present(index) {
     preview()
     dispose()
     retry.hidden = alert.hidden = false
+    restoreFocus(retry)
   }
   try {
     const next = await loadReport(snapshot, !!index, signal)
@@ -102,6 +109,7 @@ async function present(index) {
       live(id).inert = false
     }
     describeSelection(regional.state())
+    restoreFocus(button)
   } catch { fail() }
 }
 

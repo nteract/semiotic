@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { StaticChart } from "@semiotic/react/static"
 import { Scatterplot } from "@semiotic/react/scatter"
 import { staticFallback, type StaticFrame } from "@semiotic/static-host"
@@ -31,6 +31,9 @@ export function App() {
   const [owners, attach] = useState<Partial<Owners>>({})
   const [selected, select] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const correct = useRef<HTMLButtonElement>(null)
+  const retry = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
   const ready = !failed && pending === null
   const snapshot = reports[shown]
   const { daily, regional } = previews[shown]
@@ -42,6 +45,20 @@ export function App() {
     attach({})
     select(null)
   }
+
+  function change(index: number) {
+    restoreFocus.current = document.activeElement === (failed ? retry : correct).current
+    setFailed(false)
+    request(index)
+  }
+
+  useEffect(() => {
+    if (pending !== null || !restoreFocus.current) return
+    restoreFocus.current = false
+    // Leave a reader who moved on to the download where they are.
+    if (document.activeElement === document.body || document.activeElement === correct.current)
+      (failed ? retry : correct).current?.focus()
+  }, [pending, failed])
 
   useEffect(() => {
     if (pending === null) return
@@ -71,10 +88,10 @@ export function App() {
     <h1>Regional orders</h1>
     <p>March 1–4, 2026 · UTC · USD</p>
     <p>Excluded until posted — {snapshot.pending.join(", ")}</p>
-    <button disabled={!ready} onClick={() => request(1 - shown)}>{shown ? "Undo correction" : "Correct refund"}</button>
+    <button ref={correct} disabled={!ready} onClick={() => change(1 - shown)}>{shown ? "Undo correction" : "Correct refund"}</button>
     {failed && <>
       <p role="alert">Interactive report unavailable. Showing the last complete report.</p>
-      <button onClick={() => { setFailed(false); request(shown) }}>Retry interactive report</button>
+      <button ref={retry} onClick={() => change(shown)}>Retry interactive report</button>
     </>}
     <p aria-live="polite">{snapshot.refund}</p>
     <section id="daily">

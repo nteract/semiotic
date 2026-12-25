@@ -6,62 +6,75 @@ import { compileDashboard } from "./build-framework-consumer.mjs"
 import { assertBesideTooltip } from "./packed-browser-consumer.mjs"
 import { serve } from "./serve-consumer.mjs"
 
-// This helper writes build configuration into the disposable app only.
-assert.equal(JSON.parse(await readFile("package.json", "utf8")).name, "regional-upgrade",
-  "Run check-v3-upgrade.mjs with the three packed packages")
-const plain = process.argv[2] === "--plain"
-const app = plain ? resolve("plain") : await compileDashboard(process.cwd())
+// Replay both delivered URLs without installing packages or rebuilding the artifact.
+const [mode, directory, ...extra] = process.argv.slice(2)
+const artifact = mode === "--artifact"
+if (extra.length || (artifact ? !directory : directory || (mode && mode !== "--plain")))
+  throw Error("Expected --artifact <extracted-directory>, --plain, or no arguments")
+if (!artifact) {
+  // Only the disposable app may receive build configuration.
+  assert.equal(JSON.parse(await readFile("package.json", "utf8")).name, "regional-upgrade",
+    "Run check-v3-upgrade.mjs with the three packed packages")
+}
+const plain = mode === "--plain"
+const app = artifact ? resolve(directory) : plain ? resolve("plain") : await compileDashboard(process.cwd())
 const engine = process.env.UPGRADE_BROWSER ?? "chromium"
+assert.ok(["chromium", "firefox", "webkit"].includes(engine), "Unknown UPGRADE_BROWSER")
 const browser = await createRequire(import.meta.url)("playwright")[engine].launch()
 try {
   const site = await serve(app)
   try {
-    const disabled = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 360, height: 820 } })
-    disabled.setDefaultTimeout(8000)
-    await disabled.goto(site.url)
-    await checkReport(disabled, "fallback", false)
-    assert.ok(await disabled.getByRole("button", { name: "Correct refund" }).isDisabled())
-    await checkDownload(disabled, false)
-    await disabled.close()
-
-    const page = await browser.newPage({ viewport: { width: 960, height: 960 } })
-    page.setDefaultTimeout(8000)
-    const errors = []
-    page.on("pageerror", error => errors.push(error.message))
-    page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()) })
-    await page.goto(site.url)
-    const wide = await checkReport(page, "live", false)
-    await page.setViewportSize({ width: 360, height: 820 })
-    const narrow = await checkReport(page, "live", false)
-    assert.ok(narrow.every((width, i) => width < wide[i]))
-    // Firefox includes the selection stroke in the bounding box. Compare the plotted center.
-    const refundX = () => page.locator('#posted circle[data-source-id="Refund"]').evaluate(point => {
-      const { x, width } = point.getBoundingClientRect()
-      return x + width / 2
-    })
-    const before = await refundX()
-    const refund = page.locator("#posted tbody button").filter({ hasText: "Refund" })
-    await refund.focus()
-    await refund.press("Enter")
-    await page.locator('#posted tbody button[aria-pressed=true]').filter({ hasText: "Refund" }).waitFor()
-    const south = page.locator('#regional rect[data-source-id="South"]')
-    await south.focus()
-    await south.press("Enter")
-    await page.getByText("Selected region — South").waitFor()
-    await page.getByRole("button", { name: "Correct refund" }).click()
-    await checkReport(page, "live", true)
-    assert.ok(await refundX() > before, "The refund moves from March 2 to March 3")
-    await checkDownload(page, true)
-    await page.getByRole("button", { name: "Undo correction" }).click()
-    await checkReport(page, "live", false)
-    assert.ok(Math.abs(await refundX() - before) < 1, "Undo restores the original point")
-    assert.deepEqual(errors, [])
-    await page.close()
-    await checkRecovery(site.url, "static")
-    await checkRecovery(site.url, "scatter")
-    console.log(engine, plain ? "JavaScript" : "React", "dashboard passed server fallback, linked charts, resize, keyboard selection, refund, SVG download, undo and recovery")
+    await checkClient(site.url, plain)
+    if (artifact) await checkClient(site.url + "plain/", true)
   } finally { await site.close() }
 } finally { await browser.close() }
+
+async function checkClient(url, plain) {
+  const disabled = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 360, height: 820 } })
+  disabled.setDefaultTimeout(8000)
+  await disabled.goto(url)
+  await checkReport(disabled, "fallback", false)
+  assert.ok(await disabled.getByRole("button", { name: "Correct refund" }).isDisabled())
+  await checkDownload(disabled, false)
+  await disabled.close()
+
+  const page = await browser.newPage({ viewport: { width: 960, height: 960 } })
+  page.setDefaultTimeout(8000)
+  const errors = []
+  page.on("pageerror", error => errors.push(error.message))
+  page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()) })
+  await page.goto(url)
+  const wide = await checkReport(page, "live", false)
+  await page.setViewportSize({ width: 360, height: 820 })
+  const narrow = await checkReport(page, "live", false)
+  assert.ok(narrow.every((width, i) => width < wide[i]))
+  // Firefox includes the selection stroke in the bounding box. Compare the plotted center.
+  const refundX = () => page.locator('#posted circle[data-source-id="Refund"]').evaluate(point => {
+    const { x, width } = point.getBoundingClientRect()
+    return x + width / 2
+  })
+  const before = await refundX()
+  const refund = page.locator("#posted tbody button").filter({ hasText: "Refund" })
+  await refund.focus()
+  await refund.press("Enter")
+  await page.locator('#posted tbody button[aria-pressed=true]').filter({ hasText: "Refund" }).waitFor()
+  const south = page.locator('#regional rect[data-source-id="South"]')
+  await south.focus()
+  await south.press("Enter")
+  await page.getByText("Selected region — South").waitFor()
+  await page.getByRole("button", { name: "Correct refund" }).click()
+  await checkReport(page, "live", true)
+  assert.ok(await refundX() > before, "The refund moves from March 2 to March 3")
+  await checkDownload(page, true)
+  await page.getByRole("button", { name: "Undo correction" }).click()
+  await checkReport(page, "live", false)
+  assert.ok(Math.abs(await refundX() - before) < 1, "Undo restores the original point")
+  assert.deepEqual(errors, [])
+  await page.close()
+  await checkRecovery(url, "static")
+  await checkRecovery(url, "scatter")
+  console.log(engine, plain ? "JavaScript" : "React", "dashboard passed server fallback, linked charts, resize, keyboard selection, refund, SVG download, undo and recovery")
+}
 
 async function checkReport(page, mode, corrected, selected = corrected) {
   const chart = name => page.locator("#" + name + " [data-static-" + mode + "]")
@@ -186,6 +199,7 @@ async function checkRecovery(url, module) {
     }
     await retry.focus()
     await retry.press("Enter")
+    await (corrected ? undo : correct).and(page.locator(":enabled:focus")).waitFor()
     await checkReport(page, "live", corrected, false)
     assert.equal(await page.getByRole("alert").count(), 0)
     assert.equal(await page.locator("tbody button[aria-pressed=true]").count(), 0)
@@ -219,9 +233,24 @@ async function checkRecovery(url, module) {
     if (module === "scatter") rows.posted[0].id = rows.posted[1].id
     else rows.daily[0].id = rows.daily[1].id
   })
-  await correct.click()
+  await correct.focus()
+  await correct.press("Enter")
+  await retry.and(page.locator(":focus")).waitFor()
   await recover(false)
-  await correct.click()
+  const held = Promise.withResolvers()
+  await page.route("**/corrected.json", async route => {
+    await held.promise
+    await route.continue()
+  }, { times: 1 })
+  const requestedCorrection = page.waitForRequest("**/corrected.json")
+  await correct.focus()
+  await correct.press("Enter")
+  await requestedCorrection
+  const download = page.getByRole("link", { name: "Save regional totals with order IDs" })
+  await download.focus()
+  held.resolve()
+  await undo.waitFor()
+  assert.ok(await download.evaluate(link => link === document.activeElement), "Keep focus on the download")
   await checkReport(page, "live", true, false)
 
   // A valid request with the wrong order ID or date still draws plausible

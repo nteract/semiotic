@@ -95,13 +95,19 @@ The page includes the two native snapshots. Serve `original.json` and `corrected
 
 [Both clients](../examples/regional-upgrade/live.mjs) link the daily totals to order IDs by day, read the regional contributors from the bar traces and use each point’s own ID. Hover or focus Refund to follow it from March 2 and North to March 3 and South. Each chart retains its own selection. Before showing new totals, the clients read the three displayed tables together and compare IDs, raw values, regions, trace revisions and contributors with the snapshot. The tables fit in one page in this example.
 
-If a load fails, a chart refuses rows or the readings disagree, the app closes all three charts. **Retry interactive report** reloads the last complete report and clears local selections. A rejected correction still needs a fresh **Correct refund** action. A failed undo leaves the corrected report and its SVG available.
+If a load fails, a chart refuses rows or the readings disagree, the app closes all three charts. **Retry interactive report** reloads the last complete report and clears local selections. Keyboard focus follows the available action unless the reader has moved to the download. A rejected correction still needs a fresh **Correct refund** action. A failed undo leaves the corrected report and its SVG available.
 
 The [browser check](../scripts/check-upgrade-dashboard.mjs) delays each engine until a sibling mounts, sends invalid WASM, refuses duplicate IDs and tries well-formed rows with the wrong date, region or zero-dollar contributor. It checks the tables, keyboard retry, real tooltips, cross-highlights and the downloaded SVG. Set `UPGRADE_BROWSER=firefox` or `UPGRADE_BROWSER=webkit` to run the staged upgrade in another installed Playwright browser. The default is Chromium.
 
 ### Running the upgrade
 
-Use the `semiotic-4-regional-upgrade` CI artifact to try both apps or run the [generated consumer build](../README.md#generate-editable-react-vue-and-angular-source) first. From the experiment with the native commands, TypeScript and Playwright Chromium available, choose new output directories.
+To replay an existing build, extract `semiotic-4-regional-upgrade` from the runtime workflow into `target/regional-upgrade` in the experiment. With Playwright and the browser installed, run the following from the experiment. The check serves the archive locally and exercises both `/` and `/plain/` without rebuilding them.
+
+```sh
+node scripts/check-upgrade-dashboard.mjs --artifact target/regional-upgrade
+```
+
+To make a new build, run the [generated consumer build](../README.md#generate-editable-react-vue-and-angular-source) first. From the experiment with the native commands, TypeScript and Playwright Chromium available, choose new output directories.
 
 ```sh
 export PATH="$PWD/target/debug:$PATH"
