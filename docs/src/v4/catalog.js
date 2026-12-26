@@ -68,6 +68,7 @@ const contracts = {
   rendering: "Canvas-first rendering",
   "browser-host": "Browser scatter host",
   "static-chart": "Line and bar charts",
+  adapters: "Build a framework adapter",
   "host-core": "Keys, errors and updates shared by the browser hosts",
   theming: "Themes and style rules",
   "network-author": "Network layout controls",
@@ -119,6 +120,7 @@ const guideDescriptions = {
   "chart-furniture": "Choose numeric ticks on chart-feeds mounts, format labels, theme marks and observe hover, focus and selection. Check which options each chart accepts.",
   "chart-sizes": "Draw any chart at any size with radii and strokes that fit its plot, read what was fitted and what had no room, and set a chart inside a line of text with the sparkline mode.",
   rendering: "See which surface draws marks, motion, annotations and decoration, how browser mounts choose Canvas, and where SVG reference and file output are available.",
+  adapters: "Attach a chart in Svelte or a custom element and learn the lifecycle for supporting another environment.",
   "host-core": "Use the same keys, tab stop, tooltip, error type and in-place updates in scatter, line, bar, histogram, heatmap and waterfall charts, the snapshot player and the React, Vue and Angular adapters.",
   theming: "Theme line, bar, scatter, histogram, heatmap and waterfall charts with presets, tokens and modes, let page CSS restyle SVG line, bar and scatter charts, and style individual records with rules.",
   "temporal-stability": "Measure movement, area changes and coincident readings across mounted charts.",
@@ -198,6 +200,19 @@ const libraryFamilies = {
   physics: "Physics",
   value: "Value",
 }
+export const runtimeDashboard = {
+  path: "/v4/examples/runtime-dashboard",
+  title: "Runtime dashboard",
+  description: "Run a bindery shift in ten environments. Stream orders through a process Sankey and brush batch sizes to follow the same transfers across views.",
+  searchTerms: "JavaScript React Vue Angular Svelte web components Python Rust Node MCP linked brushing streaming",
+  section: "examples",
+  family: "Semiotic 4 stories",
+  support: {
+    status: "available",
+    available: "Six live browser hosts and four build-time native renders use the same transfer records.",
+    related: { label: "Build a framework adapter", href: "/v4/reference/adapters" }
+  }
+}
 export const chartChoice = {
   path: "/v4/examples/chart-choice",
   title: "What’s a question worth?",
@@ -250,7 +265,7 @@ export const stackStory = {
     related: { label: "Observation continuity", href: "/v4/reference/continuity" }
   }
 }
-export const nativeExamples = [chartChoice, hierarchyStory, ferryStory, stackStory]
+export const nativeExamples = [chartChoice, hierarchyStory, ferryStory, stackStory, runtimeDashboard]
 const corePages = [
   ...nativeExamples,
   {

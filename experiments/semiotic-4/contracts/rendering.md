@@ -1,8 +1,8 @@
 # Canvas-first rendering
 
-Semiotic 4 is canvas-first, as Semiotic 3 is. A chart mounted in a browser paints its data marks on Canvas. SVG is for annotations and decoration, and for delivery that needs a document. The same default applies to direct mounts, framework adapters and generated interactive applications.
+Most browser charts paint data marks on Canvas. Direct mounts, framework adapters and generated applications use the same default for a given chart. The five [record views](record-views.md) use responsive SVG with a roving tab stop. SVG also supplies annotations, decoration and standalone documents.
 
-## The rule
+## The default for Canvas mounts
 
 | Part of a chart | Surface in a browser |
 | --- | --- |
@@ -55,6 +55,7 @@ Most browser mounts draw data marks on Canvas. The five [record views](record-vi
 | Candlestick | High–low wicks and open–close bodies on Canvas | Complete-frame replacement | Plot cursor and keyed data table |
 | Scatterplot matrix | A plot for each pair of fields and a histogram for each field, each on its own Canvas and linked | Rows replaced in every panel, immediately | A plot cursor in each panel and one keyed data table |
 | Radar | Spokes and source polygons on Canvas | Complete-frame replacement | Plot cursor and keyed data table |
+| Record views | Responsive SVG | No Canvas motion | Roving mark focus and keyed data table |
 | Other chart solvers (27 mounts) | Native paths, rectangles, points, sectors, polygons with holes and measured text on Canvas | Complete-frame replacement | Pointer, keyboard cursor and keyed table. [Mounts and input](chart-solvers.md#browser-mounts) |
 | Other network layouts | Retained scenes drawn by the application | The engine returns motion frames | Left to the application |
 | Physics layouts | Headless owner. Interactive reviews paint the returned disks on Canvas | None, as for network layouts | Left to the application |
@@ -83,9 +84,9 @@ The browser checks compare mark positions in the displayed Canvas screenshot and
 
 ## Rules for new work
 
-- A new mounted chart paints data marks on Canvas by default. Its handbook record names any optional renderer and any headless-only capabilities.
-- A motion encoding is available when it paints on Canvas. An encoding that exists only as SVG is recorded as a gap.
-- Nothing new may need marks to be elements in a mounted chart. That rules out a tab stop per mark, CSS selectors on marks and DOM hit testing.
+- Start with Canvas for new browser charts. For a specialized surface, compare interaction, update cost and accessibility on its target workload. Name the default, optional renderers and headless capabilities in the handbook.
+- Test motion on the surface that draws it. Keep missing Canvas motion visible in the chart’s coverage record.
+- Keep public identity, navigation and selection independent of DOM structure. A Canvas plot cursor and a roving SVG focus target both give the keyboard one entry point. Test the reading after updates and resize, including the mark under the pointer and the corresponding table row.
 - Annotations and decoration can be SVG in any host.
 
 [Browser scatter host](browser-host.md) · [Animation and streaming encodings](animation.md) · [Line and bar charts](static-chart.md) · [Data and push updates](chart-updates.md)

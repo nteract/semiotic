@@ -1,5 +1,54 @@
 # Developing Semiotic 4
 
+## Run the docs and examples locally
+
+**Run the docs from `semiotic/`, the folder that contains `docs/` and `experiments/`.** For example, if you keep projects in `~/sites`, type `cd ~/sites/semiotic` in Terminal. If you're already in `semiotic/experiments/` or `semiotic/experiments/semiotic-4/`, the first line below takes you back to the top. The docs and interactive examples share one server.
+
+### Open a handbook you already built
+
+```sh
+cd "$(git rev-parse --show-toplevel)"
+npm run docs:v4:preview
+```
+
+Wait for **Local** to appear. Leave that Terminal window open. In your browser, try any of these pages.
+
+| Open | What to try |
+| --- | --- |
+| [Handbook](http://127.0.0.1:4185/) | Look for **The chart handbook.** |
+| [Quickstart](http://127.0.0.1:4185/v4/quickstart) | Click **Push next reading**. The count should change from 5 to 6. |
+| [Runtime dashboard](http://127.0.0.1:4185/v4/examples/runtime-dashboard) | Click **Play**, brush the batch sizes, then switch tabs. The six browser tabs run live. Python, Rust, Node.js and MCP replay checked snapshots. |
+| [Adapter gallery](http://127.0.0.1:4185/v4/reference/adapters) | Choose a chart, switch environments and open **Code and data**. |
+| [All examples](http://127.0.0.1:4185/catalog/examples) | Pick a story or try [What’s a question worth?](http://127.0.0.1:4185/v4/examples/chart-choice). |
+| [Regional dashboard](http://127.0.0.1:4185/features/linked-charts?reading=regional) | Explore the dashboard from your local build. |
+
+If Terminal prints a different port, open the **Local** address it shows. Press **Control+C** in that Terminal window to stop. Next time, repeat the two lines above.
+
+### First visit or missing build
+
+Use Node 22.23.2, npm and Python 3.8 or newer (`python3`). Install [rustup](https://rustup.rs/) for the Rust build tools, then reopen Terminal. From the top-level `semiotic` folder on the v4 branch, run each line and wait for it to finish.
+
+```sh
+npm ci
+npm run docs:v4:build
+npm run docs:v4:preview
+```
+
+The first command installs the project dependencies. The second builds the charts and handbook and can take several minutes. On its first run it downloads the Vue, Angular and Svelte build tools into `experiments/semiotic-4/target/dashboard-tools`. The build uses the local Python notebook binding with the compiled binaries. Preview needs only Node and the finished build. The third serves the finished site. Preview uses the last build, so rerun the build after source changes. For live editing, use `npm run docs:v4` in place of the build and preview commands.
+
+| If you see | What to do |
+| --- | --- |
+| `Missing script: docs:v4:preview` | Check that you are at the top of a checkout containing the v4 changes. |
+| `vite: command not found` | Run `npm ci` at the top of the checkout. |
+| A missing `target/docs` directory | Run `npm run docs:v4:build` before starting preview. |
+| `spawnSync cargo ENOENT` or `cargo: command not found` | Check that `cargo --version` works in a new Terminal after installing rustup. A built preview needs no Cargo. |
+
+### Running a reader session
+
+For participant testing, use the saved [review kit](examples/review-kit/README.md) so everyone sees the same revision. Open Terminal in the **unpacked folder containing `preview.mjs`**, then run `node preview.mjs reader`. Open the full address it prints on port 4173 on that computer. For a phone, follow the kit's network instructions. Keep the facilitator folder private.
+
+## About the experiment
+
 Start with [choosing a Semiotic 4 API](contracts/api-boundaries.md). See the [migration and reader guarantees backlog](BURNDOWN.md) for the first dashboard milestone, remaining work and verification criteria.
 
 Semiotic helps readers learn to see more of their data. Earn attention, make transformations legible, let an annotation become the chart and preserve what a reader has learned as the data changes. Start with the [design principles and review questions for each frame](contracts/visual-literacy.md).
@@ -14,7 +63,7 @@ When adding a chart or a recommendation, name the decision it opens up, a famili
 
 [Proposed transition criteria](../../rfcs/001-semiotic-4-reader-guarantees.md) follow one live reading through ingestion, motion, keyboard access, and an evidence-backed answer. The proposal distinguishes current coverage from the next migration decisions.
 
-To render a line or bar chart for a server or notebook, or embed a compiled scatterplot offline, start with the native distribution. Each native build includes both executables, the static WASM engine and a standalone HTML example. Build and verify the archive locally with `pnpm task dist`. [Native downloads and usage](contracts/native-delivery.md)
+To render a line or bar chart for a server or notebook, or embed a compiled scatterplot offline, start with the native distribution. A native archive built from this checkout includes the static, scatter and network executables, the static WASM engine and a standalone HTML example. Build and verify the archive locally with `pnpm task dist`. [Native downloads and usage](contracts/native-delivery.md)
 
 Scatter, line and bar hosts expose retained source identities, drawn marks, missing data and keyboard neighbors through a shared Rust semantic scene. React, Vue and Angular handles expose the same query as vanilla hosts. [Semantic scene and evidence](contracts/semantic-scene.md)
 
@@ -33,7 +82,7 @@ Rust crates, TypeScript hosts, generated policies and the fixed release-WASM gra
 
 Semiotic 4 uses Rust for live chart computation and WASM in the browser. Passing initial data, pushing a row, or pushing a batch uses the same chart owner. TypeScript binds that owner to the browser and frameworks. The original TypeScript scatter implementation serves as a benchmark and conformance reference. [Data and push API](contracts/chart-updates.md) · [Interactive streaming examples](examples/stream-updates/README.md) · [Performance evidence](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/benchmarks/stream-updates.md)
 
-Semiotic 4 mounts browser charts on Canvas by default. SVG supplies annotations, axes, printable exports, first paint and opt-in reference views. The HTML table and keyboard cursor expose the same source readings. [Rendering contract and chart support](contracts/rendering.md)
+Most Semiotic 4 browser charts use Canvas. The five [record views](contracts/record-views.md) use responsive SVG. SVG supplies annotations, axes, printable exports, first paint and opt-in reference views. The HTML table and keyboard cursor expose the same source readings. [Rendering contract and chart support](contracts/rendering.md)
 
 The motion engine can sweep marks into view, time them by distance or source ID, and let removed marks exit before new ones appear. The mounted handle reports when each run finishes or is interrupted. The harbor review lets you push data, pause the display and inspect the stationary cues. [Transition timing](contracts/animation.md#transition-timing) · [Interactive harbor review](examples/animation/README.md) · [v3 migration](contracts/animation-research.md)
 
@@ -84,16 +133,11 @@ To reproduce the public edition, run `npm run docs:v4:pages` at the repository r
 
 The frame explorer connects charts by the questions a reader can ask of each layer. A shipping route can support Places, Connections and Flows at once. The Rust resolver identifies the layers supplying each reading. Lean proves the membership and transfer-accounting rules for any finite set of frame declarations, and the laboratory replays the resolver's results for the handbook's charts against them. [Explore frames](http://127.0.0.1:4185/v4/frames) · [Frame API and examples](contracts/semantic-frames.md) The same explorer compares the Hierarchies placement for Tree and Cluster and the Flows placement for Sankey ribbons, with side-by-side drawings and the minimum each attains: the least horizontal branch travel for the given leaf positions, and the fewest ribbon crossings for the given node bands. [Compare branch placement](/v4/frames#branch-layout) · [Compare ribbon placement](/v4/frames#flow-ports)
 
-Run these commands at the **repository root** with the repository's Node version and rustup available. On first use, rustup installs the compiler and WASM target pinned in `experiments/semiotic-4/rust-toolchain.toml`. The handbook builds the real scatter WASM host, renders its cover with the Rust network author, and generates the v3 API reference.
-
-```sh
-npm ci
-npm run docs:v4
-```
+Follow the [local setup](#run-the-docs-and-examples-locally) at the top of this page. On first use, rustup installs the compiler and WASM target pinned in `experiments/semiotic-4/rust-toolchain.toml`. The handbook builds the real scatter WASM host, renders its cover with the Rust network author, and generates the v3 API reference.
 
 Open [the handbook](http://127.0.0.1:4185/). Quickstart mounts an interactive v4 chart. The chart library, guides, recipes, examples and API pages retain the v3 articles and demonstrations at their original paths. On each versioned reference page the banner identifies the working v4 capabilities and the v3-specific controls. The implementation status directory can be filtered by chart family and support level.
 
-For a static build run `npm run docs:v4:build`. The experiment CI publishes the resulting site as the **semiotic-4-documentation** artifact. Serve the contents of `experiments/semiotic-4/target/docs` over HTTP with an index.html fallback for application routes. From this checkout a production preview is available with `npx vite preview --config vite.docs.config.mjs --mode v4 --port 4185`. The released v3 documentation has its own existing `npm run docs:dev` entry.
+The experiment CI publishes the static build as the **semiotic-4-documentation** artifact. Serve the contents of `experiments/semiotic-4/target/docs` over HTTP with an index.html fallback for application routes. The released v3 documentation has its own `npm run docs:dev` entry.
 
 The handbook reads the existing chart navigation, example registry and checked-in v4 contracts. Its support records name the behavior and point to the relevant implementation; update them when porting a feature. The API directory links to the generated plain-text index at `/llms.txt`, the full v4 reference at `/llms-full.txt` and the original v3 index at `/v3/llms.txt`. [Chart coverage](../../docs/src/v4/chartSupport.js) · [Feature coverage](../../docs/src/v4/featureSupport.js)
 

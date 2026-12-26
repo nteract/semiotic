@@ -405,7 +405,10 @@ fn flow(input: AuthorFlow, bytes: &[u8]) -> Result<Value, Refusal> {
         let row=ranks(&pool.orders[i],r.nodes.len());
         let plan=routing.as_ref().map(|p|serde_json::to_value(p.plan(&row))).transpose().map_err(|e|e.to_string())?;
         let ids:Vec<Vec<_>>=pool.orders[i].iter().map(|b|b.iter().map(|&j|&r.nodes[j].id).collect()).collect();
-        let scene=geometry.scene(&r,&row,rows,&input.profile,plan.as_ref());
+        let mut scene=geometry.scene(&r,&row,rows,&input.profile,plan.as_ref());
+        if kind == Kind::Process {
+            scene["inventory"] = json!(crate::process_inventory::plan(&r, &row));
+        }
         Ok(json!({"name":pool.names[i],"metrics":metrics[i],"poolIndex":i,"order":ids,"scene":scene,"routing":plan}))
     }).collect::<Result<Vec<_>,_>>()?;
     ranking.selected = visible.iter().position(|&i| i == best).unwrap();

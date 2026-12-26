@@ -4,7 +4,7 @@ import { keyedTable } from "@semiotic-experiment/host-core/core/keyed-table.js"
 import { watchDisplay, systemInk } from "@semiotic-experiment/host-core/core/display.js"
 import { semanticBox } from "@semiotic-experiment/host-core/core/semantic.js"
 import { chartAnswers } from "./chart-answers.mjs"
-import { openChartFrame, readAxes, readTitle, requestBrushes, ruledRecords, updateInPlace } from "./chart-frame.mjs"
+import { openChartFrame, readAxes, readTitle, requestBrushes, ruledRecords, readUpdate } from "./chart-frame.mjs"
 import { createTooltip } from "@semiotic-experiment/host-core/core/tooltip.js"
 import { indexedReadings } from "./readings.mjs"
 import { declaredFrames } from "./declared-frames.mjs"
@@ -378,10 +378,11 @@ function mount(kind, component) {
       /** Change the theme and style rules in place. A member left out stays as it is. Resolves with the theme's diagnostics. */
       async update(change) {
         guard()
-        await updateInPlace(change, presentation.authored, async (theme, styleRules) => {
-          await presentation.restyle(theme, styleRules)
+        const patch = readUpdate(change)
+        if (patch) {
+          await presentation.restyle(patch)
           geometryRevision++
-        })
+        }
         render(true)
         observations.geometryChanged()
         return presentation.diagnostics

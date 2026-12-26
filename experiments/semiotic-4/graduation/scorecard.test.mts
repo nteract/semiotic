@@ -13,6 +13,7 @@ import {
   decide,
   equivalenceAllowance,
   overflowTransition,
+  qualityChanges,
   sampling,
   selectFamilies,
   type Score
@@ -43,6 +44,15 @@ test("graduation needs hard validity, a strict gain, and p99 parity simultaneous
     assert.notEqual(decide(original, bad).length, 0)
 })
 
+test("a gain in one objective keeps a loss in the other visible", () => {
+  const original = base()
+  const moved = { ...base(), gaps: [3, 1], displacement: 1000 }
+  assert.deepEqual(qualityChanges(original, moved), { improved: ["summedGap"], worsened: ["displacement"] })
+  assert.deepEqual(qualityChanges(moved, original), { improved: ["displacement"], worsened: ["summedGap"] })
+  assert.deepEqual(qualityChanges(original, { ...base(), gaps: [2, 3], displacement: 10 + 1e-12 }),
+    { improved: [], worsened: [] })
+})
+
 test("a build that changes no output graduates without claiming a gain", () => {
   const original = base()
   const module = { sameModule: true, sameOutput: true }
@@ -52,6 +62,8 @@ test("a build that changes no output graduates without claiming a gain", () => {
   assert.equal(basis({ sameModule: false, sameOutput: false }), "strict-gain")
   // The same module is not timed against itself.
   assert.deepEqual(decide(original, { ...base(), p99Ns: [900, 900] }, module), [])
+  assert.deepEqual(decide(original, { ...base(), displacement: 9 }, { sameModule: true, sameOutput: false }),
+    ["identical WASM produced different output"])
   // A rebuilt module with identical output may be slower, within the allowance.
   assert.deepEqual(decide(original, { ...base(), p99Ns: [270, 280] }, output), [])
   assert.deepEqual(decide(original, { ...base(), p99Ns: [280, 230] }, output), [

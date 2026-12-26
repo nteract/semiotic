@@ -89,15 +89,14 @@ function claim(shared, lane) {
   return seats.free.pop() ?? seats.next++
 }
 
-// A chart that is dropped without being disposed gives its handle back when it is collected.
+// Finalization can be delayed indefinitely. Only explicit disposal guarantees release.
 const dropped = typeof FinalizationRegistry === "function" ? new FinalizationRegistry(leave => leave()) : undefined
 
 /**
  * One chart's place in the instance that the charts of a module share.
  * `enter(operation)` runs `operation(exports, handle)`, and the chart passes
  * `handle` to every export that keeps state. `leave()` lets go of that state,
- * and `follow(holder)` lets go of it as well when `holder` is collected
- * without `leave` having been called.
+ * and `follow(holder)` requests best-effort cleanup if the caller forgets.
  *
  * `check(exports)` throws for a module this chart cannot use. `lane` names
  * the export that lets go of one handle: handles are counted per lane, and a
@@ -135,7 +134,12 @@ export async function seatEngine(source, { what = "chart", check = () => {}, lan
         if (!live.has(module)) live.set(module, room(module, new WebAssembly.Instance(module)))
         shared = live.get(module)
         handle = claim(shared, lane)
-        run(restore)
+        try { run(restore) } catch (error) {
+          if (stopped) throw stopped
+          // Only this owner's restore failed. The shared instance is usable.
+          seat.leave()
+          throw stop("restore failed: " + (error instanceof Error ? error.message : String(error)))
+        }
       }
       return run(operation)
     },

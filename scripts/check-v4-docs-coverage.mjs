@@ -88,6 +88,7 @@ for (const file of ["experiments/semiotic-4/README.md", ...nativeGuides.map(page
 const nativePaths = new Set([
   "/v4/frames",
   "/v4/examples/chart-choice",
+  "/v4/examples/runtime-dashboard",
   "/v4/examples/learning-hierarchy",
   "/v4/examples/the-ferry-paradox",
   "/v4/examples/what-the-stacks-forgot",

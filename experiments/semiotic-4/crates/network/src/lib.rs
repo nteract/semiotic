@@ -34,6 +34,7 @@ mod motion_routes;
 mod process_components;
 pub mod process_dp;
 mod process_hub;
+mod process_inventory;
 pub mod process_optimal;
 mod process_paths;
 pub mod returns;

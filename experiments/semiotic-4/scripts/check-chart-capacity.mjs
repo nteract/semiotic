@@ -1,7 +1,5 @@
-// A browser gives a page room for about a hundred WebAssembly instances. Charts share one
-// instance per module, so the charts on a page are not counted against that: a second chart of
-// a kind makes no new instance, a second group of linked charts makes none, and several hundred
-// charts stand on one page at once.
+// Count new instances for repeated mounts and exercise a specific mixed workload.
+// The workload is a regression fixture. Device capacity varies.
 // `--measure` prints what each kind makes and where the page stops, and asserts nothing.
 //
 //   node scripts/check-chart-capacity.mjs <chart-feeds tarball> <static-host tarball> <scatter-host tarball>

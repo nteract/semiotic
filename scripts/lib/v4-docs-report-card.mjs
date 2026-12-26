@@ -292,7 +292,7 @@ const rubric = [
       c => yes(nativeStyles.has(c.component))),
     check("artifact", "Native comparison", "Is there a test comparing native output with the corresponding browser representation?", "tooling/xtask/src/main.rs",
       c => c.nativeSvg ? result(met, !c.mounted ? "Native and headless WASM layout anchors and relationships match." :
-        c.id === "process" ? "Native and headless WASM lane anchors match. The mount lists transfers and their times, which the native table leaves out." :
+        c.id === "process" ? "Native SVG and Canvas tests compare inventory, gaps and curved transfers at two sizes. Native and headless WASM tables agree on lane anchors, inventory levels and timed links." :
         c.record ? "Tests compare grouped readings, anchors, order, color and opacity at the SVG’s intrinsic size." :
         c.owner === "solver" ? "Native SVG and Canvas share a solver. The fixture compares plot ink, readings and navigation." :
         c.network && !c.dual ? "Native readings and relationships match the Canvas mount." :
@@ -301,16 +301,18 @@ const rubric = [
     check("frozenExport", "Direction in exported images", "Does a native SVG or PNG preserve the browser’s frozen direction cue, including when it must be withheld?", "tooling/check-native-views.mts",
       c => ["line", "connected-scatterplot"].includes(c.id) ?
         result(met, "Native SVG, WASM and MCP PNG honor direction at the requested size. Tests compare Canvas and SVG wings, omitted cues and decoded PNG pixels. Browser-only annotations can change placement.") : na),
-    check("fidelity", "Full fidelity", "Has one fixture demonstrated the same readings, geometry, labels, styles and annotations across browser renderers, all three adapters, Rust, Python, Node and MCP?", render,
+    check("fidelity", "Full fidelity", "Has one fixture demonstrated the same readings, geometry, labels, styles and annotations across browser renderers, all framework adapters, Rust, Python, Node and MCP?", render,
       c => ["line", "bar", "scatter"].includes(c.id) ?
         result(unknown, "Regional orders compares packed SVG and Canvas with native evidence and the MCP rasterizer at two widths in light and dark themes. The same fixture has yet to cover all adapters and language bindings.") :
         familyComparisons.has(c.id) ?
         result(unknown, "Packed browser marks and readings are compared with native evidence and PNG at two widths in light and dark themes. The same fixture has yet to cover all adapters and language bindings.") :
         c.nativeSvg ? result(unknown, "Individual parity checks do not establish this whole chain.") : gap)
   ]),
-  group("adapters", "Frameworks", "chart-furniture", [
+  group("adapters", "Frameworks", "adapters", [
     ...["React", "Vue", "Angular"].map(name => check(name.toLowerCase(), name,
       "Is there a " + name + " component for this chart, directly or through its matching static host?", "tooling/adapter-charts.test.mts", frameworkStatus)),
+    check("svelte", "Svelte", "Can the Svelte action attach this chart’s mount?", "packages/dom-adapters/src/svelte.ts", hostsOnly),
+    check("web-components", "Web Components", "Can a custom element own this chart’s mount?", "packages/dom-adapters/src/web-components.ts", hostsOnly),
     check("hydrate", "Hydration", "Can a reader see a chart and its table before JavaScript starts, then interact with the same data after hydration?", "packages/source-emitter/delivery.mjs",
       c => c.id === "connected-scatterplot" ? result(gap, "The framework fixtures serve a placeholder until the browser mounts the path and table.") :
         c.emitted ? result(limited, "The React and JavaScript upgrades keep server images and tables through failed loads and corrections. Other adapters need separate recovery checks.") : c.adapter ? unknown : gap)

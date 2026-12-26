@@ -28,10 +28,9 @@ function edition(root: HTMLElement, scope: string, capacity: number) {
   const legends = new Map<string, Legend>()
   const views = new Map<string, LinkedChart>()
   let links: Links | undefined
-  let closed = false
-  let building = true
+  let phase: "building" | "ready" | "live" | "disposed" = "building"
   function check() {
-    if (closed) throw Error("Dashboard disposed during replacement")
+    if (phase === "disposed") throw Error("Dashboard disposed during replacement")
   }
   function release(resource: { dispose(): void }) {
     // A failed cleanup must not strand other mounts or turn a committed swap
@@ -40,22 +39,26 @@ function edition(root: HTMLElement, scope: string, capacity: number) {
   }
   function register<T extends Mount>(chart: T) {
     if (charts.has(chart)) return chart
-    if (closed || !building || charts.size === capacity) {
+    if (phase !== "building" || charts.size === capacity) {
       release(chart)
       check()
-      if (!building) throw Error("Dashboard build already complete")
+      if (phase !== "building") throw Error("Dashboard build already complete")
       throw RangeError("Dashboard mount budget exceeded")
     }
     charts.add(chart)
     return chart
   }
   return {
-    root, scope, charts, legends, published: false, check,
+    root, scope, charts, legends, check,
     register,
-    get remaining() { return closed || !building ? 0 : capacity - charts.size },
+    get remaining() { return phase === "building" ? capacity - charts.size : 0 },
+    get live() { return phase === "live" },
+    set live(value: boolean) {
+      if (phase === "ready" || phase === "live") phase = value ? "live" : "ready"
+    },
     finish(entries: Views) {
-      building = false
       check()
+      phase = "ready"
       // Focus restoration must use the same mounts we validated before
       // linking, even when the caller reuses its configuration during join.
       for (const [view, { chart, legend }] of Object.entries(entries)) {
@@ -65,7 +68,7 @@ function edition(root: HTMLElement, scope: string, capacity: number) {
       }
     },
     connect(group: Links) {
-      if (closed) release(group)
+      if (phase === "disposed") release(group)
       check()
       links = group
     },
@@ -88,7 +91,7 @@ function edition(root: HTMLElement, scope: string, capacity: number) {
       // A blur handler can move focus elsewhere during the DOM swap.
       const vacant = () => {
         const active = activeElement(root) ?? root.ownerDocument.activeElement
-        return !closed && root.isConnected && (!active || active === root.ownerDocument.body)
+        return phase !== "disposed" && root.isConnected && (!active || active === root.ownerDocument.body)
       }
       if (!vacant()) return
       if (target) {
@@ -104,8 +107,8 @@ function edition(root: HTMLElement, scope: string, capacity: number) {
       }
     },
     dispose() {
-      if (closed) return
-      closed = true
+      if (phase === "disposed") return
+      phase = "disposed"
       if (links) release(links)
       for (const chart of charts) release(chart)
       views.clear()
@@ -144,14 +147,14 @@ export function createLinkedDashboard<Options extends LinkOptions>(container: HT
       next.finish(views)
       const links = await join(scope, views, {
         ...options,
-        onChange(state) { if (next.published && current === next) options.onChange?.(state) }
+        onChange(state) { if (next.live) options.onChange?.(state) }
       }, next.legends)
       next.connect(links)
       const old = current
       const active = old && activeElement(old.root)
       const inside = active && old?.root.contains(active)
       const target = inside && old.scope === scope ? old.capture(active) : undefined
-      if (old) old.published = false
+      if (old) old.live = false
       container.replaceChildren(next.root)
       next.check()
       current = next
@@ -161,12 +164,14 @@ export function createLinkedDashboard<Options extends LinkOptions>(container: HT
       }
       next.check()
       // Publish once, after focus and its preview settle on the accepted group.
-      next.published = true
+      next.live = true
       try { options.onChange?.(links.state()) } catch (error) { queueMicrotask(() => { throw error }) }
       return { views, links }
     } finally {
-      if (current !== next) next.dispose()
-      if (current) current.published = true
+      if (current !== next) {
+        next.dispose()
+        if (current) current.live = true
+      }
       pending = undefined
     }
   }

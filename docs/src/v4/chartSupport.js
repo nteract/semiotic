@@ -180,8 +180,8 @@ export const chartSupport = {
     "positions edge columns and records membership at each threshold"),
   "/charts/process-sankey": partial(
     flows,
-    "mountProcess draws each participant as a lane and each transfer as a straight ribbon between the times it left and arrived. The width follows its value. Lanes are named on the left and times along the bottom. The table lists every transfer with its value, start and end. Set axes.x.brush to brush along the times." + shared + placed,
-    "Curved, tapering ribbons, orientation, lifecycle bands and flow particles still use v3. createNetworkChart returns the same layout with animation.flow for an application that draws its own particles.",
+    "mountProcess draws stock as a band that grows on arrival, shrinks on departure and has gaps when empty. Curved transfers carry their amount between the two event times. Hover a band to read the stock held there. Lanes are named on the left and times along the bottom. The table lists every transfer with its value, start and end. Set axes.x.brush to brush along the times." + shared + placed,
+    "Tapering ribbons, vertical time and flow particles still use v3. createNetworkChart returns the same layout with animation.flow for an application that draws its own particles.",
     animationGuide,
   ),
   "/charts/tree-diagram": partial(

@@ -9,7 +9,7 @@ export function pagesRoute(path) {
 export function handbookRoute(path) {
   const clean = path.replace(/\/+$/, "") || "/"
   if (clean === "/frame-components") return "/frames"
-  if (["/frames", "/quickstart", "/status", "/report-card", "/examples/chart-choice", "/examples/learning-hierarchy", "/examples/what-the-stacks-forgot", "/examples/the-ferry-paradox"].includes(clean) || clean.startsWith("/reference/"))
+  if (["/examples/runtime-dashboard", "/frames", "/quickstart", "/status", "/report-card", "/examples/chart-choice", "/examples/learning-hierarchy", "/examples/what-the-stacks-forgot", "/examples/the-ferry-paradox"].includes(clean) || clean.startsWith("/reference/"))
     return "/v4" + clean
   return clean
 }

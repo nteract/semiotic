@@ -62,7 +62,8 @@ export async function verifyReportCard(page) {
     }
   }
   const consumers = report.getByRole("region", { name: "Consumer checks by runtime" })
-  await expect(consumers.locator("tbody tr")).toHaveCount(8)
+  await expect(consumers.locator("tbody tr")).toHaveCount(10)
+  await expect(consumers.getByRole("link", { name: /Web Components · Chart and readings/ })).toHaveAttribute("href", /check-v4-runtime.mjs$/)
   await expect(consumers.getByRole("link", { name: /Python · Native agreement/ })).toHaveAttribute("href", /check-distribution.sh$/)
   await expect(consumers.getByRole("link", { name: /Rust · Native agreement/ })).toHaveAttribute("href", /check-native-consumers.mts$/)
   await report.getByRole("link", { name: /Back to comparison/ }).click()

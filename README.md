@@ -11,6 +11,31 @@
 
 A React data visualization library designed for AI-assisted development and streaming data. 
 
+## Run the Semiotic 4 docs and examples locally
+
+**Start in the top-level `semiotic` folder.** It contains `docs`, `experiments` and `package.json`. For example, if you keep projects in `~/sites`, type `cd ~/sites/semiotic` in Terminal.
+
+**Already built the handbook?** Run these two lines in Terminal. The first takes you back to the top from any subfolder, including `experiments`. The second starts the last build without needing Rust.
+
+```sh
+cd "$(git rev-parse --show-toplevel)"
+npm run docs:v4:preview
+```
+
+Leave Terminal running and open [the handbook](http://127.0.0.1:4185/) or [all examples](http://127.0.0.1:4185/catalog/examples). One server runs both. In [Quickstart](http://127.0.0.1:4185/v4/quickstart), click **Push next reading** and watch the count go from 5 to 6. Press **Control+C** in Terminal to stop.
+
+**Compare environments** in the [runtime dashboard](http://127.0.0.1:4185/v4/examples/runtime-dashboard). Press **Play**, drag across the batch sizes, then switch tabs. JavaScript, React, Vue, Angular, Svelte and Web Components run live. Python, Rust, Node.js and MCP replay SVGs made when the handbook was built. The [adapter gallery](http://127.0.0.1:4185/v4/reference/adapters) lets you try one chart at a time.
+
+**First time on this checkout?** Use Node 22.23.2, Python 3.8 or newer (the `python3` command) and [rustup](https://rustup.rs/). Reopen Terminal after installing them. From the top-level `semiotic` folder, run these lines once, waiting for each to finish.
+
+```sh
+npm ci
+npm run docs:v4:build
+npm run docs:v4:preview
+```
+
+For live editing, troubleshooting and the separate reader test, see [Semiotic 4 local setup](experiments/semiotic-4/README.md#run-the-docs-and-examples-locally).
+
 ## Install
 
 ```bash
