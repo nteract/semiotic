@@ -212,9 +212,16 @@ async function verifyConnectedScatter(page) {
   const [mon, tue, wed] = points
   assert.ok(mon.x > tue.x && tue.x < wed.x)
   assert.notEqual((tue.x - mon.x) * (wed.y - mon.y), (tue.y - mon.y) * (wed.x - mon.x))
-  const path = demo.locator('[data-layer="line"]')
-  const coordinates = await path.getAttribute("d")
-  assert.deepEqual(coordinates.match(/-?\d+(?:\.\d+)?/g).map(Number), points.flatMap(p => [p.x, p.y]))
+  const segments = demo.locator('[data-layer="line"]')
+  const strokes = () => segments.evaluateAll(paths => paths.map(path => ({
+    coordinates: path.getAttribute("d").match(/-?\d+(?:\.\d+)?/g).map(Number),
+    color: path.getAttribute("stroke"), width: Number(path.getAttribute("stroke-width"))
+  })))
+  const initial = await strokes()
+  assert.deepEqual(initial, [
+    { coordinates: [mon.x, mon.y, tue.x, tue.y], color: "#440154", width: 1 },
+    { coordinates: [tue.x, tue.y, wed.x, wed.y], color: "#fde725", width: 5 }
+  ])
 
   const mark = demo.locator('circle[data-source-id="Wednesday"]')
   const tip = demo.getByRole("tooltip")
@@ -240,7 +247,8 @@ async function verifyConnectedScatter(page) {
   await demo.getByRole("button", { name: "Push Thursday" }).click()
   await expect(demo.getByText("Monday left the window.")).toBeVisible()
   assert.deepEqual(await marks.evaluateAll(nodes => nodes.map(node => node.dataset.sourceId)), ["Tuesday", "Wednesday", "Thursday"])
-  await expect(path).not.toHaveAttribute("d", coordinates)
+  await expect.poll(strokes).not.toEqual(initial)
+  assert.deepEqual((await strokes())[0].coordinates, [tue.x,tue.y,wed.x,wed.y])
   const retained = await marks.evaluateAll(nodes => nodes.slice(0, 2).map(el => ({
     id: el.dataset.sourceId, x: Number(el.getAttribute("cx")), y: Number(el.getAttribute("cy")),
   })))
