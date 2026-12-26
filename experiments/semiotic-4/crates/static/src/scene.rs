@@ -1040,7 +1040,9 @@ fn styles(
     g: &Geometry,
 ) -> (Vec<Option<Patch>>, Option<Vec<LineRun>>, Vec<Painted>) {
     let Some(rules) = req.rules.as_ref().filter(|rules| !rules.is_empty()) else {
-        if req.trajectory {
+        // Explicit themes own the series ink and stroke width, including dark
+        // and high-contrast surfaces. Viridis is the unthemed default.
+        if req.trajectory && req.theme.is_none() {
             let mut runs = Vec::new();
             let mut paints = Vec::new();
             for (i, segment) in g.segments.iter().enumerate() {
@@ -1327,7 +1329,9 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         || fitted.line_width != usual.line_width;
     let (patches, line_runs, run_paint) = styles(req, &rows, &g);
     let mut scene = Scene {
-        trajectory: req.trajectory && req.rules.as_ref().is_none_or(|rules| rules.is_empty()),
+        trajectory: req.trajectory
+            && req.theme.is_none()
+            && req.rules.as_ref().is_none_or(|rules| rules.is_empty()),
         intent: None,
         line_runs,
         report: req.theme.as_ref().map(ResolvedTheme::report),

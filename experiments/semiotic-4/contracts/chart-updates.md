@@ -51,6 +51,8 @@ const chart = mountLine(element, {
 await chart.push([{ id: "09:01", x: 1, y: 22 }, { id: "09:02", x: 2, y: null }])
 ```
 
+Connected scatterplots use display order to progress from thin purple to thick yellow along Viridis. An explicit theme or style rules take over the ink and stroke widths, including the colors used on dark backgrounds.
+
 ```js
 import { mountConnectedScatterplot } from "@semiotic-experiment/static-host"
 
