@@ -6,7 +6,7 @@ import { networkFit } from "./network-fit.mjs"
 import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
 
 export const networkOptions = ["source", "target", "value", "edgeId", "edgeLabel", "edgeMembers", "edgeWidth",
-  "layout", "nodeMark", "edgeMark", "goals", "zoomable", "draggable", "pins", "perspective"]
+  "layout", "nodeLabels", "nodeMark", "edgeMark", "goals", "zoomable", "draggable", "pins", "perspective"]
 
 export function graph(batch = {}) {
   fields(batch, ["nodes", "edges"], "data")
@@ -54,6 +54,8 @@ function graphRows(data, request) {
 export async function networkPlacement(request, source) {
   const { layout = "force", x, y, goals } = request
   const native = ["force", "radial", "arc"].includes(layout)
+  if (request.nodeLabels !== undefined && typeof request.nodeLabels !== "boolean") throw TypeError("Expected nodeLabels to be a boolean")
+  if (request.nodeLabels && (!native || request.nodeMark)) throw TypeError("nodeLabels requires the built-in force, radial or arc marks")
   if (!native && layout !== "positioned" && typeof layout !== "function")
     throw TypeError("Expected force, radial, arc, positioned or a layout function")
   if (layout !== "positioned" && (x !== undefined || y !== undefined)) throw TypeError("x and y require layout: positioned")
@@ -147,12 +149,22 @@ export async function networkPlacement(request, source) {
           return { ...e, id: "link:" + e.id, record: e, group: e.source.group, kind: "link", cells: [e.label, e.value, null],
             drawing: request.edgeMark ? request.edgeMark(e.datum, { ...context, ...e, base }) : base }
         })
+        // Labels are decoration. Keep the disk as the sole hit target.
+        const labels = []
+        function labeled(n, base) {
+          const half = [...n.label].length * 4
+          const y = n.y >= plot.height / 2 ? n.y + base.radius + 15 : n.y - base.radius - 5
+          if (n.x < half || n.x + half > plot.width || y < 12 || y + 3 > plot.height ||
+              labels.some(label => Math.abs(n.x - label.x) < half + label.half + 4 && Math.abs(y - label.y) < 16)) return base
+          labels.push({ x: n.x, y, half })
+          return [base, { shape: "text", x: n.x, y: y - 4, text: n.label, fill: "text", fontSize: 12 }]
+        }
         const vertices = nodes.map(n => {
           const base = { shape: "point", x: n.x, y: n.y, radius: radius?.(n.datum, n.index) ?? sizes.mark * .6 }
           const incident = relationships("node:" + n.id).links.map(link => byId.get(link.id))
           const value = incident.length
           return { ...n, id: "node:" + n.id, record: n, kind: "node", value, cells: [n.label, null, value],
-            drawing: request.nodeMark ? request.nodeMark(n.datum, { ...context, ...n, incident, base }) : base }
+            drawing: request.nodeMark ? request.nodeMark(n.datum, { ...context, ...n, incident, base }) : request.nodeLabels ? labeled(n, base) : base }
         })
         return { context, relationships, marks: [...links, ...vertices], axes: [], columns: ["Reading", "Weight", "Incident links"] }
       }

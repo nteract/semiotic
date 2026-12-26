@@ -48,7 +48,7 @@ In this checkout a Rust application can render in process. Choose a path depende
 | --- | --- | --- |
 | `semiotic4-static` | `crates/static` | Line, bar, connected scatterplot, histogram, heatmap, waterfall, the [32 solver charts](chart-solvers.md), both geographic frames and all five [record views](record-views.md) |
 | `semiotic4-scatter` | `crates/cli` | Scatterplot |
-| `semiotic4-network` | `crates/network` | Tree, treemap, circle pack, orbit, chord, Sankey, force and process |
+| `semiotic4-network` | `crates/network` | Tree, treemap, circle pack, orbit, chord, Sankey, force, arc, radial and process |
 
 ```rust
 use semiotic4_static::{render_chart, semantic_page};
@@ -219,6 +219,7 @@ For explicit `nativeSource` requests, supply a matching component and omit `nati
 | `Histogram`, `Heatmap`, `WaterfallChart` | `semiotic4-static` | A snapshot with matching `source.chart` and `view.chart` set to `histogram`, `heatmap` or `waterfall`. Include `source.data` and `view.plot`. MCP accepts up to 20,000 grid cells and excludes replay pushes. |
 | `TreeDiagram`, `CirclePack`, `OrbitDiagram`, `Treemap` | `semiotic4-network` | `nodes` with unique IDs. Set `kind` to `tree` (also accepts `cluster`), `circlepack`, `orbit` or `treemap`. Omit `parent` on the root and `value` on branches. |
 | `ChordDiagram`, `SankeyDiagram` | `semiotic4-network` | `kind` is `chord` or `sankey`. Supply `nodes` and `edges` with IDs. An edge has a source, a target and a positive integer value. |
+| `Network` | `semiotic4-network` | Use `kind` of `arc`, `radial` or `force` with nodes and edges. The first two accept an optional `plot` and preserve the layout proportions. Set `nodeLabels` to `true` to draw names where they fit. See the [arc example](/v4/reference/adapters?sample=arc&runtime=rust). |
 | `ForceDirectedGraph` | `semiotic4-network` | Supply `kind: "force"`, nodes and edges. Uses the solver's dimensions and exposes layout coordinates. |
 | `ProcessSankey` | `semiotic4-network` | Supply `kind: "process"`, nodes and edges. Each edge has integer `startTime` before `endTime`. An optional `plot` sizes the marks with axis labels outside the plot. The SVG draws stock and transfers. The table retains node anchors and adds [inventory levels](network-author.md#following-transfers-through-time) and timed link details. |
 
@@ -257,9 +258,9 @@ This request looks up one leaf. Its parent and its sibling do not enter the tota
 
 Change the component to `TreeDiagram` and the kind to `tree`. The leaf changes from a rectangle to a point. Both citations carry `relationships.ancestors` equal to `["All", "East"]`. Treemaps read only weighted leaves. The tree also has rows for the branches with their computed totals. If a leaf changes parent but keeps its value, the path in the new citation changes.
 
-For a chord, force or process node, look up its ID to read incident links. A Sankey has two sorts of marks. Use `node:East` for the node and `link:transfer-1` for a specific flow. Link records preserve source and target IDs, direction, weight and any process interval. Force and process rows measure layout X and Y. Their coordinates describe placement. Read the link records to find actual transfers.
+For a chord, force, arc, radial or process node, look up its ID to read incident links. A Sankey has two sorts of marks. Use `node:East` for the node and `link:transfer-1` for a specific flow. Link records preserve source and target IDs, direction, weight and any process interval. Force, arc, radial and process rows measure layout X and Y. Their coordinates describe placement. Read the link records to find actual transfers.
 
-Network snapshots accept up to 512 KiB. Tree, treemap, circle pack, orbit and chord layouts allow 64 nodes, while Sankey and process layouts allow 128. Force allows 64. All accept up to 256 edges. The optional `plot` for all families except force has sides from 1 to 8,192 pixels with at most 16,777,216 pixels in total. Supply a `title` to name the native SVG. Use `theme` and `styleRules` to style a network snapshot. Chord ribbons, Sankey links and grouped process transfers use their source node’s palette slot. Process transfers use `link:` followed by their ID in style rules. Process nodes keep their table IDs. A rule on a Sankey link can change its color while its width continues to encode flow. The [chart communication guide](chart-communication.md) shows how field bindings choose the view.
+Network snapshots accept up to 512 KiB. Tree, treemap, circle pack, orbit and chord layouts allow 64 nodes, while Sankey and process layouts allow 128. Force, arc and radial allow 64. All accept up to 256 edges. The optional `plot` for all families except force has sides from 1 to 8,192 pixels with at most 16,777,216 pixels in total. Supply a `title` to name the native SVG. Use `theme` and `styleRules` to style a network snapshot. Chord ribbons, Sankey links and grouped process transfers use their source node’s palette slot. Process transfers use `link:` followed by their ID in style rules. Process nodes keep their table IDs. A rule on a Sankey link can change its color while its width continues to encode flow. The [chart communication guide](chart-communication.md) shows how field bindings choose the view.
 
 ## Local nteract and Jupyter notebooks
 

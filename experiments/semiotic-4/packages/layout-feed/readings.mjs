@@ -173,7 +173,7 @@ export function relationshipReader(scene, kind, mounted = false) {
       return { kind: "hierarchy", ancestors: ancestors.reverse(), children: [...children.get(id) ?? []] }
     }
   }
-  if (!["force", "chord", "sankey", "process", "network"].includes(kind)) return
+  if (!["force", "arc", "radial", "chord", "sankey", "process", "network"].includes(kind)) return
   const records = new Map(), incident = new Map()
   for (const edge of scene.edges) for (const record of edge.records ?? [edge]) {
     const { id, source, target, value, startTime, endTime } = record

@@ -40,8 +40,9 @@ describe("chart report", () => {
       expect(reportRows(charts, checks, new URLSearchParams({ q: name }))).toEqual([chart(id)])
     }
     for (const id of ["big-number"]) {
-      expect(chart(id).surface).toBe("V3 only")
-      expect(ratings(id)["consumer-read-react"].state).toBe("gap")
+      expect(chart(id).surface).toBe("Recipe")
+      expect(ratings(id)["consumer-read-react"].state).toBe("limited")
+      expect(chart(id).review).toBe("/v4/reference/adapters?sample=value")
     }
   })
   it("counts browser destinations separately from migration work for each tool", () => {
@@ -112,9 +113,9 @@ describe("chart report", () => {
     expect(group.checks).toHaveLength(group.runtimes.length * group.measures.length)
     const met = (check, runtime) => charts.filter(c => c.outcomes["consumer-" + check + "-" + runtime].state === "met")
     for (const name of ["javascript", "react", "vue", "angular"]) {
-      expect(met("read", name)).toHaveLength(55)
+      expect(met("read", name)).toHaveLength(56)
       expect(met("keys", name)).toEqual(met("read", name))
-      expect(met("push", name)).toHaveLength(8)
+      expect(met("push", name)).toHaveLength(9)
       expect(met("cue", name).map(c => c.id).sort()).toEqual(["connected-scatterplot", "line"])
       expect(met("match", name)).toHaveLength(52)
       expect(met("match", name).every(c => c.surface === "Mounted" && c.outcomes.server.state === "met")).toBe(true)
@@ -124,7 +125,7 @@ describe("chart report", () => {
       expect(met("match", name)).toHaveLength(0)
       expect(ratings("line")["consumer-keys-" + name].state).toBe("unknown")
       expect(ratings("process")[name].state).toBe("met")
-      expect(ratings("force")[name].state).toBe("gap")
+      expect(ratings("force")[name].state).toBe("met")
     }
     for (const name of ["rust", "python", "node", "mcp"]) {
       expect(met("read", name)).toHaveLength(54)
@@ -139,7 +140,7 @@ describe("chart report", () => {
     expect(ratings("intersections")["consumer-read-rust"].state).toBe("met")
     expect(ratings("geo-frame")["consumer-read-python"].state).toBe("met")
     expect(ratings("force")["consumer-read-python"].state).toBe("met")
-    expect(ratings("force")["consumer-read-vue"].state).toBe("gap")
+    expect(ratings("force")["consumer-read-vue"].state).toBe("met")
   })
   it("distinguishes geographic patches from full map replacements", () => {
     for (const id of ["geo-frame", "geo-custom-chart"]) expect(ratings(id).increment.state).toBe("met")
@@ -147,19 +148,19 @@ describe("chart report", () => {
       expect(ratings(id).increment.state).toBe("gap")
     }
   })
-  it("separates mounted records, headless examples, a v3 component and the suggestion fallback", () => {
-    expect(ratings("force")).toMatchObject({ rank: { state: "met" }, keyboard: { state: "gap" }, scene: { state: "met" } })
+  it("separates mounted records, headless examples, a shared recipe and the suggestion fallback", () => {
+    expect(ratings("force")).toMatchObject({ rank: { state: "met" }, keyboard: { state: "met" }, scene: { state: "met" } })
     expect(ratings("intersections")).toMatchObject({
       canvas: { state: "gap" }, svg: { state: "met" }, contributors: { state: "met" }, increment: { state: "met" }
     })
-    expect(chart("big-number")).toMatchObject({ surface: "V3 only" })
+    expect(chart("big-number")).toMatchObject({ surface: "Recipe" })
     expect(chart("table")).toMatchObject({ surface: "Suggestion" })
     expect(chart("waterfall").adapterName).toBe("Waterfall")
     expect(chart("circlepack").mount).toBe("mountCirclePack")
   })
   it("counts retained samples, leaves and journeys independently of explicit application mappings", () => {
     const retained = charts.filter(c => c.outcomes.contributors.state === "met")
-    expect(retained).toHaveLength(54)
+    expect(retained).toHaveLength(55)
     expect(retained.map(c => c.id)).toEqual(charts.filter(c => c.mount && c.id !== "tile-map").map(c => c.id))
     expect(ratings("tile-map").contributors.state).toBe("limited")
     for (const id of ["scatter", "waterfall"]) expect(ratings(id).contributors.note).toContain("idField")
@@ -181,12 +182,12 @@ describe("chart report", () => {
   })
   it("covers every interactive mount while keeping the limits of each renderer visible", () => {
     const mounted = charts.filter(c => c.surface === "Mounted")
-    expect(mounted).toHaveLength(55)
+    expect(mounted).toHaveLength(56)
     expect(ratings("scatter").geometry.state).toBe("limited")
     expect(chart("network").migrations[0]).toMatchObject({ name: "ForceDirectedGraph", api: "mountNetwork" })
     for (const id of ["network", "plot"]) {
       for (const check of ["geometry", "increment", "series", "contributors", "svg"]) expect(ratings(id)[check].state).toBe("met")
-      expect(ratings(id).server.state).toBe("gap")
+      expect(ratings(id).server.state).toBe(id === "network" ? "limited" : "gap")
     }
     for (const c of mounted) {
       for (const check of ["contrast", "audit", "receipt", "answer", "theme", "notes", "displacement", "react", "vue", "angular"]) {
@@ -199,7 +200,8 @@ describe("chart report", () => {
       rules: { state: "met" }, adapt: { state: "gap" }, motion: { state: "gap" }, canvas: { state: "gap" }
     })
     expect(ratings("scatter").rules.state).toBe("limited")
-    expect(ratings("force").displacement.state).toBe("limited")
+    expect(ratings("force").displacement.state).toBe("met")
+    expect(chart("force")).toMatchObject({ mount: "mountNetwork", adapterName: "Network" })
   })
   it("keeps chart ranking, field binding, density, delivery and reader evidence independent", () => {
     expect(ratings("treemap")).toMatchObject({ rank: { state: "met" }, ready: { state: "met" }, atlas: { state: "met" } })
@@ -245,7 +247,8 @@ describe("chart report", () => {
     for (const id of network) expect(ratings(id).server.note).toBe("semiotic4-network svg")
     for (const id of ["force", "process"]) {
       expect(ratings(id).artifact.note).toMatch(/headless/)
-      expect(ratings(id).canvas.state).toBe(id === "force" ? "gap" : "met")
+      expect(ratings(id).canvas.state).toBe("met")
+      expect(ratings(id)["consumer-match-javascript"].state).toBe("gap")
     }
     // The mounted table and the native table answer different questions about a process.
     expect(ratings("process")["consumer-match-javascript"].state).toBe("gap")

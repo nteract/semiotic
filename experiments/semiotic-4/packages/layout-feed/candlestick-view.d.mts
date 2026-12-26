@@ -10,9 +10,14 @@ export interface CandlestickRow {
   low: number
   close?: number
 }
+export interface CandleFrame {
+  rows: CandlestickRow[]
+  /** Maximum body width in plot pixels. Omit for low-high ranges. */
+  bodyWidth?: number
+}
 export interface CandlestickRequest extends ChartFrameRequest {
   plot?: { width: number; height: number }
-  data?: { rows: CandlestickRow[] }
+  data?: CandleFrame
   title?: TitleRequest
   description?: string
   animation?: false
@@ -39,12 +44,13 @@ export interface CandlestickSnapshot {
   height: number
   sourceRevision: number
   rows: CandlestickRow[]
+  bodyWidth?: number
   marks: CandlestickMark[]
 }
 export function mountCandlestick(container: HTMLElement, request?: CandlestickRequest, options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<CandlestickRequest["data"]>>, "reset"> & {
   /** Replace the data whole. The view, its table and the reader's place in it are kept. */
   reset(data: NonNullable<CandlestickRequest["data"]>): CandlestickSnapshot
-  push(input: CandlestickRow | CandlestickRow[] | { rows: CandlestickRow[] }): CandlestickSnapshot
+  push(input: CandlestickRow | CandlestickRow[] | CandleFrame): CandlestickSnapshot
   snapshot(): CandlestickSnapshot
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
   dispose(): void

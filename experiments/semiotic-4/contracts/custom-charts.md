@@ -37,6 +37,8 @@ for linking a row selection to a record frame.
 
 ## Network
 
+Use `layout: "force"`, `"arc"` or `"radial"` with `nodeLabels: true` to place short names beside the built-in disks. A label that would run outside the plot or overlap a previous label can be omitted. The node stays available in the table. A custom `nodeMark` controls its own text. The [adapter gallery](/v4/reference/adapters?sample=arc) lets you try each layout. For native SVG, send the layout name as `kind` with `nodes`, `edges` and `nodeLabels` at the top level.
+
 Supply the graph as `data: { nodes, edges }`. The same object works for the initial request, a framework data prop, `reset` and a `push` batch. Omit either collection when it is empty. Top-level graph fields are rejected.
 
 You can replace the layout, a node, an edge or any combination. For example, reuse the force solver and change just the warehouses.

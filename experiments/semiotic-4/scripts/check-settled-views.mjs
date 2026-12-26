@@ -251,6 +251,35 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     await tip.waitFor({ state: "hidden" })
     if (source === fixtures.find(other => other.recipe.chart === chart)) await auditMountedChart(page, "main")
   }
+  // At half size the drawn pipe is narrower than one CSS pixel. A reader
+  // can point just beside it without losing the node at either end.
+  for (const renderer of ["canvas", "svg"]) {
+    await page.evaluate(async ({ pkg, renderer }) => {
+      window.chart.dispose()
+      const feeds = await import(pkg)
+      const main = document.querySelector("main")
+      main.style.width = "300px"
+      const view = feeds.settledView({ chart: "FlowCircuitChart", spec: {
+        modules: [{ id: "In", queued: 0 }, { id: "Out", queued: 1 }],
+        pipes: [{ id: "io", source: "In", target: "Out" }]
+      } })
+      window.chart = await feeds.mountNetwork(main, view.request, { renderer })
+    }, { pkg, renderer })
+    const graphic = page.locator('main [role="group"] > ' + renderer + ':not([data-furniture])').first()
+    const { width, height } = await graphic.boundingBox()
+    assert.equal(width, 300)
+    await graphic.hover({ position: { x: width / 2, y: height / 2 + 1 } })
+    assert.match(await tip.innerText(), /In, queue 0 → Out, queue 1/)
+    await graphic.hover({ position: { x: width / 2, y: height / 2 + 4 } })
+    await tip.waitFor({ state: "hidden" })
+    await graphic.hover({ position: { x: width / 4, y: height / 2 } })
+    assert.match(await tip.innerText(), /^In, queue 0 · /)
+    assert.equal(await page.evaluate(() => window.chart.state().hovered?.id), "node:In")
+    await page.mouse.move(0, 0)
+    await tip.waitFor({ state: "hidden" })
+    hovered += 2
+  }
+  await page.locator("main").evaluate(main => main.style.removeProperty("width"))
   // Physics takes 1 to 64 bodies and eight columns. A still view has neither limit, and it can be empty.
   const many = await page.evaluate(async () => {
     const wide = await window.show({ chart: "UnitPileChart", spec: { unitValue: 1, data: Array.from({ length: 300 }, (_, i) => ({ id: "u" + i, category: "C" + i % 12, value: 1 })) } })

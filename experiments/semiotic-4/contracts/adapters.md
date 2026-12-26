@@ -1,5 +1,9 @@
 # Build a framework adapter
 
+Use **Chart sample** above to compare a chart across environments. The **Review samples** group opens with three layouts of the same delivery routes. **Show update** switches to a second dataset. It opens a new chart, so a zoom or selection starts over. Switching environments keeps the dataset. **Record feedback** keeps separate notes for each view, environment and dataset. Download the Markdown file before leaving the gallery.
+
+A still view uses the final measurements in a physics recipe. **Code and data** includes the preparation step for the browser. The swarm and crucible examples also have native snapshots of their prepared swarm and Sankey requests. A browser-only recipe lists the six browser environments. On native tabs, **Read the values** lists the readings for the review samples. For a network it lists the directed shipments, since coordinates alone cannot tell you which way a link goes.
+
 Start with the [runtime dashboard](/v4/examples/runtime-dashboard). Choose an environment, press **Step** and open **Code and data** below a chart. The browser examples run the actual chart components. The handbook owns the controls and the feed. The native examples replay SVGs built from the same inputs. See [native delivery](native-delivery.md) for the CLI, notebooks, Node.js and MCP.
 
 ## Build from this checkout

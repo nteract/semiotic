@@ -444,8 +444,20 @@ pub(super) struct Points {
     rows: Vec<XY>,
     threshold: Option<Point>,
     max_radius: Option<f64>,
+    #[serde(default, deserialize_with = "positive_size")]
+    point_radius: Option<f64>,
     quadrants: Option<Quadrants>,
     center_lines: Option<bool>,
+}
+fn positive_size<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<f64>, D::Error> {
+    let size = f64::deserialize(d)?;
+    if size.is_finite() && size > 0. {
+        Ok(Some(size))
+    } else {
+        Err(serde::de::Error::custom("expected a positive size"))
+    }
 }
 /// What each region is called. A region without a name is drawn unlabeled.
 #[derive(Deserialize)]
@@ -471,6 +483,7 @@ pub fn points(chart: &str, p: Plot, data: Points, s: &mut Scene) -> Result<()> {
     let bubble = chart == "bubble";
     check(
         (bubble
+            && data.point_radius.is_none()
             && data.threshold.is_none()
             && data.quadrants.is_none()
             && data.center_lines.is_none())
@@ -513,7 +526,15 @@ pub fn points(chart: &str, p: Plot, data: Points, s: &mut Scene) -> Result<()> {
             check(r.size.is_none(), "unexpected quadrant size")?
         }
     }
-    let margin = if bubble { max_r } else { 0. };
+    // Preserve the original edge-to-edge scales when the radius is automatic.
+    let inset = data.point_radius;
+    if let Some(r) = inset {
+        check(
+            r * 2. < p.width.min(p.height),
+            "point radius leaves no scale",
+        )?;
+    }
+    let margin = if bubble { max_r } else { inset.unwrap_or(0.) };
     let x = s.scale(
         "x",
         extent(data.rows.iter().map(|r| r.x).chain(threshold.map(|t| t[0]))),
@@ -547,7 +568,7 @@ pub fn points(chart: &str, p: Plot, data: Points, s: &mut Scene) -> Result<()> {
                 (r.size.unwrap() / peak).sqrt() * max_r
             }
         } else {
-            3.
+            inset.unwrap_or(3.)
         };
         s.point("observation", &[&r.id], [x.at(r.x), y.at(r.y)], radius)?;
     }
@@ -563,11 +584,35 @@ pub(super) struct Candle {
     low: f64,
     close: Option<f64>,
 }
-pub fn candles(p: Plot, mut rows: Vec<Candle>, s: &mut Scene) -> Result<()> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct CandleFrame {
+    rows: Vec<Candle>,
+    #[serde(default, deserialize_with = "positive_size")]
+    body_width: Option<f64>,
+}
+pub(super) fn candles(p: Plot, data: &serde_json::value::RawValue, s: &mut Scene) -> Result<()> {
+    // The original public solver takes a bare list. A frame can also cap
+    // the width, without repeating that presentation setting on every row.
+    let CandleFrame {
+        mut rows,
+        body_width,
+    } = if data.get().starts_with('[') {
+        CandleFrame {
+            rows: decode(data)?,
+            body_width: None,
+        }
+    } else {
+        decode(data)?
+    };
     within(rows.len() <= MAX_ROWS, "too many candles")?;
     names(rows.iter().map(|r| r.id.as_str()))?;
     // Rows without an open and a close are ranges. A chart reads as one or the other.
     let ranges = rows.first().is_some_and(|r| r.open.is_none());
+    check(
+        !ranges || body_width.is_none(),
+        "ranges have no candle body",
+    )?;
     for r in &rows {
         for n in [r.x, r.high, r.low]
             .into_iter()
@@ -600,7 +645,8 @@ pub fn candles(p: Plot, mut rows: Vec<Candle>, s: &mut Scene) -> Result<()> {
     let half = rows
         .windows(2)
         .map(|r| (x.at(r[1].x) - x.at(r[0].x)) * 0.4)
-        .fold(0.8 * margin, f64::min);
+        .fold(0.8 * margin, f64::min)
+        .min(body_width.unwrap_or(p.width) / 2.);
     let y = s.scale(
         "y",
         extent(rows.iter().flat_map(|r| [r.low, r.high])),

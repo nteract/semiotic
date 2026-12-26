@@ -45,7 +45,8 @@ function bins(axis: unknown) {
 }
 
 function explicit(component: string, source: Source): Plan {
-  const networkKind = networks.get(component)
+  const networkKind = component === "Network" && (source.kind === "arc" || source.kind === "radial" || source.kind === "force")
+    ? source.kind : networks.get(component)
   if (networkKind) {
     const kind = source.kind === "cluster" ? "tree" : source.kind
     if (kind !== networkKind || !Array.isArray(source.nodes) || source.nodes.length === 0)

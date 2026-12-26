@@ -51,8 +51,18 @@ export function NativeImage({ image, alt }) {
   const label = alt || image.label
   const reading = image.transfers === undefined ? image.marks + " marks"
     : image.marks + " active stations and " + image.transfers + " timed transfers"
-  return <img className="rt-svg" src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(image.svg)}
+  return <><img className="rt-svg" src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(image.svg)}
     alt={label + " · " + reading} />
+    {image.table && <details className="rt-readings">
+      <summary>Read the values</summary>
+      <table><caption>{label}</caption>
+        <thead><tr>{image.table.columns.map((name, i) => <th scope="col" key={i}>{name}</th>)}</tr></thead>
+        <tbody>{image.table.rows.map(([name, ...cells], index) => (
+          <tr key={index}><th scope="row">{name}</th>{cells.map((value, i) => <td key={i}>{value ?? "—"}</td>)}</tr>
+        ))}</tbody>
+      </table>
+    </details>}
+  </>
 }
 
 function example(runtime, spec, component, request) {
@@ -151,8 +161,15 @@ export function Recipe({ choice, spec, component, request, image }) {
       "Use the tools built from this checkout and save the input as request.json."}{" "}
       <Link to={isLive ? "/v4/reference/adapters" : "/v4/reference/native-delivery"}>{isLive ? "Adapter guide" : "Native setup"}</Link></p>
     {runtime === "rust" && <p>These snapshots use the Rust CLI. The equivalent in-process call is shown below.</p>}
+    {isLive && spec.prepare && <>
+      <p>Save the data below as <code>input.json</code>. Prepare the request in JavaScript before passing it to the chart.</p>
+      <pre><code>{`import { ${spec.prepare} } from "@semiotic-experiment/chart-feeds"
+import input from "./input.json" with { type: "json" }
+
+const { request } = ${spec.prepare}(input)`}</code></pre>
+    </>}
     <pre><code>{example(runtime, spec, component, request)}</code></pre>
-    <a href={"data:application/json;charset=utf-8," + encodeURIComponent(json)} download="request.json">Download request.json</a>
+    <a href={"data:application/json;charset=utf-8," + encodeURIComponent(json)} download={isLive && spec.prepare ? "input.json" : "request.json"}>Download {isLive && spec.prepare ? "input.json" : "request.json"}</a>
     {runtime === "mcp" && <> · <a href={"data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify({ component, nativeSource: request }))} download="renderChart.json">Download MCP arguments</a></>}
     {image && <> · <a href={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(image.svg)} download={component + ".svg"}>Save SVG</a></>}
     {runtime !== "mcp" && <pre><code>{json}</code></pre>}

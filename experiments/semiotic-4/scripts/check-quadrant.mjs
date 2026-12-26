@@ -71,7 +71,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
       const chart = await mountQuadrant(host, {
         animation: false,
         plot: { width: 240, height: 160 },
-        data: { threshold: [0, 0], rows: [
+        data: { pointRadius: 7, threshold: [0, 0], rows: [
           { id: "a", x: -1, y: -2 },
           { id: "d", x: 1, y: 1 }
         ] }
@@ -508,6 +508,24 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     assert.equal(cleared.quadrants, undefined)
     assert.equal(cleared.centerLines, undefined)
   }
+  const fitted = await page.evaluate(async () => {
+    const { mountQuadrant } = await import("@semiotic-experiment/chart-feeds")
+    const rows = [{ id: "left", x: -4, y: 1 }, { id: "right", x: 4, y: -1 }]
+    const chart = await mountQuadrant(document.querySelector("main"), { plot: { width: 240, height: 160 }, data: { rows, pointRadius: 8 } })
+    const values = () => [chart.snapshot().pointRadius, chart.snapshot().marks[0].x, chart.semanticScene().table.rows[0].shape.radius]
+    const first = values()
+    chart.push(rows)
+    const kept = values()
+    let refusal
+    try { chart.push({ rows, pointRadius: 80 }) } catch (e) { refusal = e.message }
+    const after = values()
+    chart.reset({ rows })
+    const reset = values()
+    chart.dispose()
+    return { first, kept, refusal, after, reset }
+  })
+  assert.deepEqual(fitted, { first: [8, 8, 8], kept: [8, 8, 8], refusal: "point radius leaves no scale",
+    after: [8, 8, 8], reset: [undefined, 0, 3] })
   // Each module is fetched once: the solver, and the furniture view that places the axes.
   assert.deepEqual(wasmRequests.map(request => request.file.split("/").pop()).sort(), ["chart-solvers.wasm", "rect-view.wasm"])
   console.log(browserEngine + " painted the quadrant split at x=60, read d's source coordinates 1 and 1, kept rejected pushes, and checked hover, resize, keys and dismissal.")

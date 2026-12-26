@@ -176,3 +176,13 @@ it("refuses to ground an answer in a different chart's scene", async () => {
   expect(result.chartAnswer).toBeUndefined()
   expect(native).toHaveBeenCalledTimes(1)
 })
+
+it("binds built-in network layouts without treating custom browser code as a native request", () => {
+  const nodes = [{ id: "A" }]
+  for (const kind of ["arc", "radial", "force"]) {
+    expect(nativePlan({ component: "Network", nativeSource: { kind, nodes } })).toMatchObject({ networkKind: kind })
+  }
+  for (const [component, kind] of [["Network", "positioned"], ["Network", "chord"], ["ForceDirectedGraph", "arc"]]) {
+    expect(nativePlan({ component, nativeSource: { kind, nodes } })).toHaveProperty("error")
+  }
+})

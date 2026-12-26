@@ -38,7 +38,7 @@ function rate(name, measure, c) {
   if (!hasView) return "gap"
   if (measure === "read") return browser && !mounts.has(c.mount) ? "unknown" : "met"
   // The mounted process chart lists transfers and their times. Native output lists lane anchors.
-  if (measure === "match" && browser && c.id === "process") return "gap"
+  if (measure === "match" && browser && (c.id === "process" || c.id === "force")) return "gap"
   // The DOM adapter gallery inspects every mounted sample. The dashboard also
   // exercises streaming, but it does not run the packed retained-table suite.
   if (domAdapters.includes(name)) return "unknown"
@@ -77,7 +77,8 @@ export const consumerGroup = {
 export function checkConsumerInventory(charts) {
   assert.deepEqual(new Set(charts.filter(c => c.mount).map(c => c.mount)), new Set(mounts.keys()), "Unreported gallery mount")
   for (const { mount, component } of gallery) {
-    const entry = charts.find(c => c.mount === mount)
+    const entry = charts.find(c => c.mount === mount && c.component === nativeName(component))
+    assert(entry, "Missing gallery binding for " + mount)
     if (samples.has(entry.component)) assert.equal(nativeName(component), entry.component, "Wrong native reference for " + mount)
   }
   for (const name of samples) assert(charts.some(c => c.component === name), "Unreported native source " + name)

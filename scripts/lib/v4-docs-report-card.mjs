@@ -8,6 +8,7 @@ import { suggestChartViews } from "../../experiments/semiotic-4/packages/communi
 import { hasSeriesKey } from "../../experiments/semiotic-4/packages/layout-feed/solver-series.mjs"
 import { frameworkCharts } from "../../experiments/semiotic-4/packages/layout-feed/framework-charts.mjs"
 import { recordCharts, chartFeedRequest } from "../../experiments/semiotic-4/scripts/chart-feed-requests.mjs"
+import { reviewSamples } from "../../experiments/semiotic-4/scripts/review-chart-requests.mjs"
 import { nativeCharts, networkChoices, styledNativeCharts } from "../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
 import { studies as insightTables } from "../../experiments/semiotic-4/examples/insight-tables.mjs"
 import { studies, evaluate } from "../../experiments/semiotic-4/examples/metaphor-atlas.mjs"
@@ -236,7 +237,7 @@ const rubric = [
           ? result(met, "Supply observation IDs. Map aggregate windows separately when the source records are available.")
         : c.id === "difference" ? result(met, "Each span keeps the IDs of both endpoint rows, including spans divided at a crossing.")
         : c.id === "plot" ? result(met, "Each plotted reading retains its source row ID or declared member IDs.") :
-        ["dependency-forest", "network"].includes(c.id) ? result(met, "A node retains incident edge IDs. Each edge retains its own ID.")
+        ["dependency-forest", "network", "force"].includes(c.id) ? result(met, "A node retains incident edge IDs. Each edge retains its own ID.")
         : ["boundary-loom", "resolution-atlas"].includes(c.id)
           ? result(met, "Thresholds preserve the underlying edge or member ID.")
         : ["geo-frame", "geo-custom-chart", "choropleth", "proportional-symbol-map", "flow-map", "distance-cartogram"].includes(c.id)
@@ -292,6 +293,7 @@ const rubric = [
       c => yes(nativeStyles.has(c.component))),
     check("artifact", "Native comparison", "Is there a test comparing native output with the corresponding browser representation?", "tooling/xtask/src/main.rs",
       c => c.nativeSvg ? result(met, !c.mounted ? "Native and headless WASM layout anchors and relationships match." :
+        c.id === "force" ? "Native and headless WASM share node anchors and relationships. The Network mount lists both nodes and links." :
         c.id === "process" ? "Native SVG and Canvas tests compare inventory, gaps and curved transfers at two sizes. Native and headless WASM tables agree on lane anchors, inventory levels and timed links." :
         c.record ? "Tests compare grouped readings, anchors, order, color and opacity at the SVG’s intrinsic size." :
         c.owner === "solver" ? "Native SVG and Canvas share a solver. The fixture compares plot ink, readings and navigation." :
@@ -358,14 +360,14 @@ const rubric = [
 function profile(entry, chartFrames, studiesByChart) {
   const { profile: id, component, route, owner } = entry
   const page = pages.find(p => p.path === route)
-  const host = hosts.get(id === "circlepack" ? "circle-pack" : id)
+  const host = hosts.get(id === "circlepack" ? "circle-pack" : id === "force" ? "network" : id)
   const ordinaryMount = ordinary[id]
   const mount = host?.mount ?? ordinaryMount
   const mounted = Boolean(mount)
   const record = records.has(component)
   const ranked = capabilities.charts.find(c => c.id === id)
   if (ranked?.source) assert.equal(ranked.source.component, component, "Intent and communication names disagree for " + id)
-  const authored = id === "plot" || id === "network"
+  const authored = id === "plot" || id === "network" || id === "force"
   const network = owner === "network"
   const physics = owner === "physics"
   const count = ["histogram", "heatmap"].includes(id)
@@ -421,6 +423,14 @@ function profile(entry, chartFrames, studiesByChart) {
     for (const key of ["contrast", "answer", "audit"]) outcomes[key].evidence = base + furniture
     for (const key of ["theme", "rules", "notes", "receipt"]) outcomes[key].evidence = base + "contracts/record-views.md"
   }
+  const sample = reviewSamples.find(row => (row.input?.chart ?? row.component) === component)
+  if (sample?.prepare) {
+    const note = "The gallery prepares " + sample.prepare + " on a shared browser mount. Scores for a dedicated component remain separate."
+    for (const runtime of ["javascript", "react", "vue", "angular", "svelte", "web-components"]) {
+      outcomes["consumer-read-" + runtime] = { state: limited, note, evidence: "scripts/lib/check-v4-review.mjs" }
+    }
+  }
+  if (id === "network") outcomes.server = result(limited, "The built-in arc, radial and force layouts render through semiotic4-network. Browser layout functions and custom marks stay in the browser.")
   if (nativeSvg) {
     outcomes.artifact.evidence = base + "scripts/check-chart-answers.mjs"
     outcomes.server.evidence = base + "tooling/check-native-views.mts"
@@ -433,7 +443,8 @@ function profile(entry, chartFrames, studiesByChart) {
   return {
     id, title, component, family: page?.family ?? (record ? "Record views" : features.geo ? "Geographic" : "Reference"),
     href: page?.path ?? (authored ? "/v4/reference/custom-charts" : record ? "/v4/reference/record-views" : features.geo ? "/v4/reference/geo-frame" : "/v4/reference/chart-communication"),
-    surface: mounted ? "Mounted" : entry.basis ? "Headless" : ranked ? "Suggestion" : "V3 only",
+    ...(sample && { review: "/v4/reference/adapters?sample=" + sample.id }),
+    surface: mounted ? "Mounted" : entry.basis ? "Headless" : sample?.prepare ? "Recipe" : ranked ? "Suggestion" : "V3 only",
     owner, mount, adapterName: host?.component ?? (id === "connected-scatterplot" ? "ConnectedScatterplot" : undefined), fixture: mounted ? base + fixture : undefined, basis: entry.basis, unit: entry.unit,
     ...(nativeSvg && { nativeSource: nativeCharts[component], styledSource: nativeStyles.get(component) }),
     layers, tasks, studies, outcomes

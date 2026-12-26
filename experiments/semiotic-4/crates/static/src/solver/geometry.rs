@@ -94,7 +94,11 @@ impl Drawing<'_> {
         match m.shape {
             Shape::Point { x, y, radius } => {
                 let r = match m.role {
-                    "observation" if self.chart == "quadrant" => radius.min(point * radius / 3.),
+                    "observation"
+                        if self.chart == "quadrant" && self.data["pointRadius"].is_null() =>
+                    {
+                        radius.min(point * radius / 3.)
+                    }
                     "observation" if self.chart == "scatterplot-matrix" => {
                         radius.min(point * 2. / 3.)
                     }

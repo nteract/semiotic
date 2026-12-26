@@ -29,6 +29,8 @@ struct Plot {
 #[serde(deny_unknown_fields)]
 struct Source {
     kind: String,
+    #[serde(default, rename = "nodeLabels")]
+    node_labels: bool,
     nodes: Vec<Value>,
     edges: Option<Vec<Value>>,
     plot: Option<Plot>,
@@ -441,11 +443,16 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         "chord" => ("chord", "Chord"),
         "sankey" => ("sankey", "Sankey"),
         "force" => ("force", "force"),
+        "arc" => ("arc", "Arc diagram"),
+        "radial" => ("radial", "Radial network"),
         "process" => ("process", "process"),
         _ => return Err("unsupported network snapshot".into()),
     };
     let hierarchy = matches!(component, "tree" | "circlepack" | "orbit" | "treemap");
-    let headless = matches!(component, "force" | "process");
+    let headless = matches!(component, "force" | "arc" | "radial" | "process");
+    if req.node_labels && !matches!(component, "force" | "arc" | "radial") {
+        return Err("nodeLabels requires a force, radial or arc network".into());
+    }
     if component == "force" && req.plot.is_some() {
         return Err("layout coordinates use the solver's own dimensions".into());
     }
@@ -519,7 +526,10 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         w,
         h,
         &plot,
-        matches!(component, "circlepack" | "orbit" | "chord"),
+        matches!(
+            component,
+            "circlepack" | "orbit" | "chord" | "arc" | "radial"
+        ),
     );
     let (left, top, outer_width, outer_height) = if component == "process" {
         let label = nodes
@@ -590,6 +600,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         paint_edges(&mut drawing, component, &fit, edges, &look)?;
         nodes.as_slice()
     };
+    let mut labels: Vec<(f64, f64, f64)> = Vec::new();
     for node in ordinary {
         let id = text(node, "id")?;
         let parent = index.children.contains_key(id);
@@ -617,7 +628,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
             "chord" => Some(id),
             _ => node["parent"].as_str(),
         };
-        let point = matches!(component, "tree" | "orbit" | "force");
+        let point = matches!(component, "tree" | "orbit" | "force" | "arc" | "radial");
         let mut rule = look.rule(
             Datum {
                 id: &key,
@@ -685,6 +696,33 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                     fit.marker(r)
                 };
                 let drawn = rule.radius.unwrap_or(radius);
+                if req.node_labels {
+                    if let Some(svg) = &mut drawing.svg {
+                        let name = node["label"].as_str().unwrap_or(id);
+                        let half = name.chars().count() as f64 * 4.;
+                        let baseline = if y >= height / 2. {
+                            y + drawn + 15.
+                        } else {
+                            y - drawn - 5.
+                        };
+                        if x >= half
+                            && x + half <= width
+                            && baseline >= 12.
+                            && baseline + 3. <= height
+                            && !labels.iter().any(|&(u, v, w)| {
+                                (x - u).abs() < half + w + 4. && (baseline - v).abs() < 16.
+                            })
+                        {
+                            labels.push((x, baseline, half));
+                            let ink = look
+                                .theme
+                                .as_ref()
+                                .map(|t| t.colors.text.attr(t.paint))
+                                .unwrap_or_else(|| "#182831".into());
+                            write!(svg,r#"<text aria-hidden="true" text-anchor="middle" x="{x}" y="{baseline}" font-family="sans-serif" font-size="12" fill="{ink}">{}</text>"#,xml(name)).unwrap();
+                        }
+                    }
+                }
                 drawing.push(
                     key,
                     cells,
@@ -724,7 +762,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     let (scope, labels) = match component {
         "treemap" => ("hierarchy leaves", ["Node", "Leaf weight"]),
         "sankey" => ("forward flows", ["Mark", "Value"]),
-        "force" | "process" => ("node anchors", ["Layout X", "Layout Y"]),
+        "force" | "arc" | "radial" | "process" => ("node anchors", ["Layout X", "Layout Y"]),
         _ => ("node anchors", ["Node", "Value"]),
     };
     let mut page = ir::inspect(
@@ -857,6 +895,42 @@ mod tests {
                     vec!["ab", "again"]
                 }
             );
+        }
+    }
+
+    #[test]
+    fn arc_and_radial_labels_and_links_follow_the_fitted_layout() {
+        for kind in ["arc", "radial"] {
+            let request = json!({"kind":kind, "nodeLabels":true, "plot":{"width":360,"height":320},
+              "nodes":[{"id":"A&B"},{"id":"B"},{"id":"C"}],
+              "edges":[{"id":"ab","source":"A&B","target":"B","value":7}]});
+            let drawn = frame(&request);
+            let svg = drawn["svg"].as_str().unwrap();
+            assert!(svg.contains(">A&amp;B</text>"));
+            assert!(svg.contains(r#"data-edge-id="ab""#));
+            assert_eq!(svg.contains(" Q"), kind == "arc");
+            assert_eq!(drawn["evidence"]["component"], kind);
+            let table = &drawn["semanticScene"]["table"];
+            assert_eq!(table["columns"], json!(["Layout X", "Layout Y"]));
+            let rows = table["rows"].as_array().unwrap();
+            assert_eq!(rows.len(), 3);
+            let row = rows.iter().find(|row| row["id"] == "A&B").unwrap();
+            assert_eq!(row["details"]["relationships"]["links"], request["edges"]);
+            let page = render(request.to_string().as_bytes(), Output::Page(1, 1)).unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(&page).unwrap()["table"]["rows"][0],
+                rows[1]
+            );
+            for row in rows {
+                let x = row["cells"][0].as_f64().unwrap();
+                let y = row["cells"][1].as_f64().unwrap();
+                assert!((0.0..=360.).contains(&x) && (0.0..=320.).contains(&y));
+                if kind == "radial" {
+                    // Each source coordinate is rounded to .001, then fitted at 0.6.
+                    let tolerance = 0.0005_f64.hypot(0.0005) * 0.6;
+                    assert!(((x - 180.).hypot(y - 160.) - 100.8).abs() <= tolerance);
+                }
+            }
         }
     }
 
