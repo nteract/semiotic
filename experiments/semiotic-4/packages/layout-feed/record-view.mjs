@@ -269,7 +269,7 @@ function mount(kind, component) {
         const normal = forced ? look.ink("text") : rule?.fill ?? rule?.stroke ?? look.ink("series", "#136b71")
         g.style.color = count ? look.ink("selection", "#ad431b") : pinned.size ? look.ink("muted", "#50797d") : normal
         g.style.opacity = kind === "parallel-coordinates" && !forced
-          ? "var(--profile-opacity," + (count ? 1 : rule?.opacity ?? (pinned.size ? .28 : .63)) + ")"
+          ? "min(var(--profile-opacity,1)," + (count ? 1 : rule?.opacity ?? (pinned.size ? .28 : 1)) + ")"
           : count ? "1" : String(rule?.opacity ?? 1)
         for (const box of boxes) {
           box.style.stroke = count ? (box.hasAttribute("data-bar") ? look.ink("text", "#542007") : "currentColor") : "none"

@@ -81,6 +81,8 @@ export async function verifyRecords(page) {
     await expect(chart("parallel-coordinates").locator('polyline[stroke-width="4"]')).toHaveCount(1)
     await page.keyboard.press("Escape")
     await expect(chart("parallel-coordinates").locator('polyline[stroke-width="4"]')).toHaveCount(0)
+    await demo.getByRole("button", { name: "Clear pin" }).click()
+    await expect(firstProfile).toHaveCSS("opacity", "1")
     await goal.selectOption("paths")
     await hover("trajectories", '[data-record-mark="0"] polyline[stroke="currentColor"]', /Spring Visit.*Fall Teach.*Ada.*Eli/, .78)
     await demo.getByLabel("I can read these views on my own").check()
