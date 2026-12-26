@@ -107,7 +107,7 @@ const result = suggestChartViews({
   rows,
   fields: { id: "id", group: "line", stratum: "route", success: "onTime", total: "trips" },
   insight: {
-    source: "April ferry arrivals",
+    source: "October ferry arrivals",
     visits: [visit, { ...visit, skills: [...visit.skills, "mix-lines"] }]
   }
 })

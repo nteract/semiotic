@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from "react"
-import { createTooltip } from "../../../../experiments/semiotic-4/packages/host-core/dist/core/tooltip.js"
+import React from "react"
+import { MarkChart, Mark, MarkShape as Shape, MarkLabel as Label, IconGrid, IconKey } from "@semiotic-experiment/scatter-react/presentation"
 import { atMix, colors, describe, groups, marks, percent, port, rate } from "./ferry.js"
 
 const ink = "#173547"
@@ -8,28 +8,13 @@ const rect = (x, y, width, height) => ({ kind: "rect", x, y, width, height })
 const point = (cx, cy) => ({ kind: "circle", cx, cy, r: 9 })
 const segment = (x1, y1, x2, y2) => ({ kind: "line", x1, y1, x2, y2 })
 
-function Label({ x, y, children, align = "start", ...attrs }) {
-  return <text x={x} y={y} textAnchor={align} dominantBaseline="central" {...attrs}>{children}</text>
-}
+const hull = { path: "M2 3h14l-3 5H4Z", width: 18, height: 10, strokeWidth: 1.1 }
 
-function Shape({ shape, color, group, ...rest }) {
-  const { kind, ...dimensions } = shape
-  if (kind === "line") return <line {...dimensions} stroke={color} {...rest} />
-  if (kind === "rect") return <rect {...dimensions} fill={color} {...rest} />
-  const { cx, cy, r } = dimensions
-  return group === "Gull"
-    ? <circle {...dimensions} fill={color} {...rest} />
-    : <rect x={cx - r} y={cy - r} width={r * 2} height={r * 2} transform={`rotate(45 ${cx} ${cy})`} fill={color} {...rest} />
-}
-
-// Each of the 300 April sailings has the same area in the manifest.
-// Both carriers have whole rows of 20. A route boundary divides every row
-// in proportion to its share of that carrier’s trips.
 function Manifest({ draw }) {
-  const columns = 20, pitch = 18, rowHeight = 10, left = 103
+  const columns = 20, pitch = hull.width, rowHeight = hull.height, left = 103
   return <g>
     <Label x={6} y={21} fill={ink} fontWeight="750">3. Who sails where?</Label>
-    <Label x={468} y={21} align="end" fill={ink} fontSize="15">One hull per trip</Label>
+    <g color={ink} fontSize="15"><IconKey icon={hull} x={370} y={16} label="one trip" /></g>
     {groups.map((g, j) => {
       const y = j ? 162 : 66
       const rows = g.total / columns
@@ -47,24 +32,16 @@ function Manifest({ draw }) {
             <Label x={k ? left + columns * pitch : left} y={y - 14} align={k ? "end" : "start"}
               fill={ink} fontSize="15" fontWeight="650">{k ? "Port" : "Sea"} {percent(c.total, g.total)}%</Label>
             {draw(g, mark, { light: !k, text: describe(mark) + " · " + c.success + " on time" })}
-            <g pointerEvents="none" aria-hidden="true" fill={k ? paper : color} stroke={k ? paper : color}>
-              {Array.from({ length: c.total }, (_, i) => {
-                const x = start + (i % count) * pitch + 2, top = y + Math.floor(i / count) * rowHeight + 2
-                return <path key={i} data-trip={i < c.success ? "on-time" : "late"}
-                  d={`M${x} ${top + 1}h14l-3 5h-9Z`}
-                  fill={i < c.success ? undefined : "none"} strokeWidth="1.1" />
-              })}
-            </g>
+            <IconGrid icon={hull} columns={count} total={c.total} filled={c.success}
+              color={k ? paper : color} x={start} y={y} states={["on-time", "late"]} />
           </g>
         })}
       </g>
     })}
-    <g stroke={ink} strokeWidth="1.2">
-      <path d="M104 280h17l-3 6h-12Z" fill={ink} />
-      <path d="M263 280h17l-3 6h-12Z" fill="none" />
+    <g color={ink} fontSize="15">
+      <IconKey x={104} y={278} icon={hull} label="On time" />
+      <IconKey x={263} y={278} icon={hull} label="Late" filled={false} />
     </g>
-    <Label x={129} y={283} fill={ink} fontSize="15">On time</Label>
-    <Label x={288} y={283} fill={ink} fontSize="15">Late</Label>
   </g>
 }
 
@@ -90,7 +67,7 @@ function RatePanel({ view, draw, compact }) {
       const y = start + j * step, cy = y + height / 2
       const color = colors[g.name]
       return <g key={g.name}>
-        <Shape group={g.name} color={color} shape={{ ...point(13, cy), r: 5 }} />
+        <Shape diamond={g.name === "Tern"} color={color} shape={{ ...point(13, cy), r: 5 }} />
         <Label x={26} y={cy} fill={color} fontWeight="700">{g.name}</Label>
         {(paired ? g.cells : [g]).map((cell, k) => {
           const x = left + k * 202
@@ -124,19 +101,19 @@ function RatePanel({ view, draw, compact }) {
 function Plot({ views, draw, share }) {
   if (views[0] === "mix-lines") return <Lines draw={draw} share={share} />
   const compact = views.length > 1
-  return <svg className="fry-rates" viewBox={`0 0 480 ${compact ? 562 : 215}`} role="group" aria-label="Ferry comparisons">
+  return <g className="fry-rates">
     {views.map((view, i) => <g key={view} transform={`translate(0 ${[0, 118, 257][i]})`}>
       {i > 0 && <path d="M5 0H475" stroke="#bcd1cf" />}
       {view === "share-stacks" ? <Manifest draw={draw} /> : <RatePanel view={view} draw={draw} compact={compact} />}
     </g>)}
-  </svg>
+  </g>
 }
 
 const x = value => 58 + value * 3.64
 const y = value => 278 - (value - 50) * 4.6
 
 function Lines({ draw, share }) {
-  return <svg viewBox="0 0 480 378" role="group" aria-label="On-time rate by share of port trips">
+  return <g>
     <Label x={9} y={15} fill={ink} fontWeight="700">On time ↑</Label>
     <Label x={472} y={15} align="end" fill={ink}>Rings · same mix</Label>
     {[50, 60, 70, 80, 90, 100].map(value =>
@@ -174,62 +151,28 @@ function Lines({ draw, share }) {
     <Label x={58} y={343} fill={ink} align="middle">All sea</Label>
     <Label x={422} y={343} fill={ink} align="middle">All port</Label>
     <Label x={240} y={357} fill={ink} align="middle" fontWeight="700">Share in port →</Label>
-  </svg>
+  </g>
 }
 
 export default function FerryChart({ views, selected, pick, share }) {
-  const panel = useRef(null)
-  const [inspecting, inspect] = useState(null)
-  const tip = useRef(null)
-  useEffect(() => {
-    const plot = panel.current
-    const owner = createTooltip(plot, { idPrefix: "ferry-", onDismiss: () => inspect(null), plain: "background:#112f42;color:white;padding:7px 10px;border-radius:5px;font:500 14px/1.4 system-ui;z-index:2;" })
-    tip.current = owner
-    plot.append(owner.element)
-    const observer = new ResizeObserver(() => { owner.hide(); inspect(null) })
-    observer.observe(plot)
-    return () => { observer.disconnect(); owner.dispose(); tip.current = null }
-  }, [])
-  const mode = views.join()
-  useEffect(() => { tip.current?.hide(); inspect(null) }, [mode, share])
   function draw(g, mark, { text = describe(mark), light, thin } = {}) {
     const chosen = selected === g.name
     const line = mark.shape.kind === "line"
-    // A rate and its denominator can have different subjects but share the
-    // original trip sets. Follow that membership across all three views.
-    const linked = mark.members?.some(id => inspecting?.includes(id))
-    function hide() { tip.current?.hide(); inspect(null) }
-    function show(event) {
-      inspect(mark.members ?? null)
-      const el = event.currentTarget
-      const box = el.querySelector("[data-ink]").getBoundingClientRect()
-      const pointer = event.type.startsWith("pointer")
-      const anchor = line ? new DOMRect((pointer ? event.clientX : box.left + box.width/2) - 5,
-        (pointer ? event.clientY : box.top + box.height/2) - 5, 10, 10) : box
-      tip.current?.show(text, anchor, undefined, el, mark.id)
-    }
-    function choose() { pick(chosen ? null : g.name) }
-    function key(e) {
-      if (e.key === "Escape") hide()
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault()
-        choose()
-      }
-    }
     const color = light ? (g.name === "Gull" ? "#9fded3" : "#ffc0a6") : colors[g.name]
-    const shape = { group: g.name, shape: mark.shape }
-    return <g key={mark.id} data-reading={mark.id} data-role={mark.role} role="button"
-      tabIndex={0} aria-pressed={chosen} aria-label={text}
-      data-linked={linked || undefined}
-      onPointerEnter={show} onPointerLeave={hide}
-      onFocus={show} onBlur={hide} onClick={choose} onKeyDown={key}>
-      {line && <Shape {...shape} color="transparent" strokeWidth="17" />}
-      {(chosen || linked) && <Shape {...shape} color={ink} stroke={ink} strokeWidth={line ? 9 : 6} />}
-      <Shape {...shape} data-ink="" color={color} strokeWidth={thin ? 2.5 : line ? 5 : 2}
-        strokeDasharray={thin ? "5 4" : undefined} {...(!line && { stroke: paper })} />
-    </g>
+    const shape = { diamond: g.name === "Tern", shape: mark.shape }
+    return <Mark key={mark.id} mark={mark} text={text} pointerAnchor={line} selected={chosen}
+      onSelect={() => pick(chosen ? null : g.name)}>
+      {linked => <>
+        {line && <Shape {...shape} color="transparent" strokeWidth="17" />}
+        {(chosen || linked) && <Shape {...shape} color={ink} stroke={ink} strokeWidth={line ? 9 : 6} />}
+        <Shape {...shape} data-ink="" color={color} strokeWidth={thin ? 2.5 : line ? 5 : 2}
+          strokeDasharray={thin ? "5 4" : undefined} {...(!line && { stroke: paper })} />
+      </>}
+    </Mark>
   }
-  return <div className="fry-plot" ref={panel}>
+  const lines = views[0] === "mix-lines"
+  return <MarkChart className="fry-plot" mode={views.join() + share} width={480} height={lines ? 378 : views.length > 1 ? 562 : 215}
+    title={lines ? "On-time rate by share of port trips" : "Ferry comparisons"}>
     <Plot views={views} draw={draw} share={share} />
-  </div>
+  </MarkChart>
 }

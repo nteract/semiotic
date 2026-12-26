@@ -176,7 +176,7 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
   details.style.overflowX = "auto"
   const toggle = doc.createElement("summary")
   toggle.textContent = "Chart data"
-  const table = keyedTable(doc, { rowAttribute: "data-source-id", onActivate: id => pin(id) })
+  const table = keyedTable(doc, { disclosure: details, rowAttribute: "data-source-id", onActivate: id => pin(id) })
   details.append(toggle, table.element)
   root.append(status, key, panels, summary, details)
 

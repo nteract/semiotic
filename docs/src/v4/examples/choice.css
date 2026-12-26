@@ -39,7 +39,7 @@
 }
 .choice-stage figure {
   margin: 0;
-  padding: 22px clamp(14px, 2.5cqw, 32px);
+  padding: 12px clamp(14px, 2.5cqw, 32px);
   display: grid;
   gap: 10px;
   align-content: center;
@@ -49,11 +49,10 @@
 .choice-skip:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .choice-network { min-width: 0; }
 .choice-network svg { display: block; width: 100%; overflow: visible; }
-.choice-column {
-  font: 650 11px system-ui, sans-serif;
-  fill: #c7c3da;
-  letter-spacing: 0.14em;
-}
+.choice-answers { font-weight: bold; }
+.choice-chapter select { max-width: 100%; }
+.choice-chapter pre { overflow: auto; }
+
 .choice-network [data-mark] text, .choice-network [data-mark] > g { pointer-events: none; }
 .choice-network [data-mark] { cursor: help; transition: opacity 180ms; }
 .choice-network [data-mark]:focus-visible {
@@ -76,7 +75,7 @@
   border-radius: 8px;
   box-shadow: 0 5px 18px #1110243b;
   max-width: min(255px, calc(100vw - 18px));
-  position: fixed;
+
   z-index: 45;
   pointer-events: none;
   font-size: 0.85rem;
@@ -87,8 +86,8 @@
   display: flex;
   flex-direction: column;
   background: #2c2a42;
-  padding: 23px clamp(18px, 2.45cqw, 30px);
-  gap: 18px;
+  padding: 16px clamp(16px, 2cqw, 24px);
+  gap: 12px;
   line-height: 1.42;
 }
 .choice-dialogue button {
@@ -117,7 +116,8 @@
   font-size: 0.81rem;
   color: #e0dced;
 }
-.choice-bound { text-align: center; font-variant-numeric: tabular-nums; }
+.choice-score { font-size: .84rem; color: #cfcbde; }
+.choice-score summary { cursor: pointer; }
 .choice-budget strong { flex: 1; font-size: 0.87rem; }
 .choice-budget button { width: 36px; }
 .choice-budget [aria-pressed="true"], .choice-budget [aria-pressed="true"]:hover:enabled {
@@ -146,7 +146,7 @@
 .choice-history button { font-size: 0.83rem; text-decoration: underline; border: 0; padding: 0; }
 .choice-history button:disabled { opacity: 0.5; text-decoration: none; cursor: default; }
 .choice-report {
-  margin-block: 28px 20px;
+  margin-block: 16px 20px;
   display: grid;
   grid-template-columns: 1fr minmax(0, 1.55fr);
   gap: 4cqw;
@@ -275,12 +275,14 @@
 .choice-loss-head { font-size: 0.83rem; color: var(--hb-muted); }
 .choice-loss-head b:last-child { grid-column: -3 / -1; text-align: right; }
 .choice-meter { background: var(--hb-line); height: 9px; border-radius: 2px; overflow: hidden; }
-.choice-meter i { display: block; background: var(--hb-accent); height: 100%; }
+.choice-meter { --semiotic-table-accent: var(--hb-accent); }
 @container (max-width: 820px) {
   .choice-stage, .choice-report, .choice-tables { grid-template-columns: minmax(0, 1fr); }
   .choice-dialogue { display: grid; grid-template-columns: 1fr 1fr; }
   .choice-history, .choice-budget { grid-column: 1 / -1; }
   .choice-history { margin-top: 0; }
+  .choice-preview { grid-row: 1; }
+  .choice-report { margin-top: 10px; }
 }
 @container (max-width: 520px) {
   .choice-dialogue { display: flex; gap: 12px; }

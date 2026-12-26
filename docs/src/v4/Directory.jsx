@@ -1,4 +1,5 @@
 import React from "react"
+import { DataTable } from "@semiotic-experiment/scatter-react/presentation"
 import { Link, useSearchParams } from "./routing.jsx"
 import { editionHref } from "./pagesPaths.js"
 import OrchardArt from "./OrchardArt.jsx"
@@ -43,8 +44,7 @@ const descriptions = {
   network: "Relationships, flows and hierarchies",
   geo: "Location and spatial patterns",
   physics: "Simulate forces and collisions",
-  wordcloud: "Words and their relative weights",
-  value: "Individual metrics and indicators",
+  value: "Words, metrics and tables",
 }
 export function Tag({ status }) {
   if (!status) return null
@@ -96,7 +96,7 @@ export function Home() {
             The chart <br />
             <em>handbook.</em>
           </h1>
-          <p>Choose a chart, learn its API, and see what’s available in Semiotic 4.</p>
+          <p>Semiotic is a data visualization library for building accessible charts and interactive dashboards. Link views, stream live data and customize how complex relationships appear.</p>
           <Link className="hb-primary" to="/v4/quickstart">
             Build your first chart
           </Link>
@@ -118,7 +118,7 @@ export function Home() {
           <Link to="/catalog/charts">Browse all charts</Link>
         </div>
         <p className="hb-stage-explainer">
-          A geographic flow map and a process Sankey both trace transfers.{" "}
+          Semiotic 4 can also suggest charts for a reader’s goal, handle events that arrive out of order and trace a mark back to its source records.{" "}
           <Link to="/v4/frames">Explore charts by frame</Link> to find shared ways of reading data.
         </p>
         <div className="hb-family-grid">
@@ -203,7 +203,7 @@ export function Home() {
 export function Directory({ section, statusPage = false }) {
   const [params, setParams] = useSearchParams()
   const text = params.get("q") || ""
-  const family = params.get("family") || ""
+  const family = params.get("family") === "wordcloud" ? "value" : params.get("family") || ""
   const status = params.get("status") || ""
   const order = (a, b) => a.title.localeCompare(b.title)
   const source = pages.filter((p) =>
@@ -344,6 +344,19 @@ export function Directory({ section, statusPage = false }) {
             })}
           </ul>
         </>
+      ) : section?.id === "charts" || statusPage ? (
+        <div className="hb-directory-list hb-chart-list">
+          <DataTable caption="Charts by family and support level" data={shown} rowKey={p => p.path}
+            columns={[
+              { label: "Chart", value: p => p.title, summary: false,
+                render: p => <Link to={p.path}>
+                  <FamilyGlyph id={families.find(f => f.title === p.family)?.id} />
+                  <strong>{p.title}</strong><span className="hb-sr">{statusLabels[p.support?.status]}</span>
+                </Link> },
+              { label: "Family", value: p => p.family },
+              { label: "Support", value: p => statusLabels[p.support?.status], render: p => <Tag status={p.support?.status} /> }
+            ]} />
+        </div>
       ) : (
         <ul className="hb-directory-list">
           {shown.map((p) => (

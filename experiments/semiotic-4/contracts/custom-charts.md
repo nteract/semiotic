@@ -2,6 +2,39 @@
 
 Start with the data you already have. A field name reads that exact property. A function receives the row and its zero-based index. Return the value you want to encode. The same rule applies to `id`, `label`, `colorBy`, `radius`, `members`, `x` and `y` on both views. A radius or edge width can also be a constant number of plot pixels.
 
+## React charts for articles and tables
+
+Use `@semiotic-experiment/scatter-react/presentation` with React and the matching
+`@semiotic-experiment/host-core` preview. These components render supplied
+readings in HTML and SVG. They are separate from the smaller dashboard pilot
+and from the imperative chart feeds. The application owns the data and selection.
+
+- [Data Table](../../../docs/src/v4/TableArticle.jsx) sorts on column values.
+  Use `TableBar` with a common maximum to compare quantities and `Membership`
+  with the same ordered sets in every row to connect shared dots. A column
+  summary keeps input order even when readers sort the table.
+- [Chart choice](../../../docs/src/v4/examples/ChoiceNetwork.jsx) passes ordered
+  sources, targets and positive scored links to `Bipartite`. The selected target
+  stays visible while `onPreview` temporarily names a different target.
+- [The orchard](../../../docs/src/v4/examples/OrchardChart.jsx) uses `MarkChart`
+  and `Mark` with projected readings from `composeMarks`. Give each mark a stable
+  ID, description and selection callback. The chart handles focus, inspection
+  and highlighting other marks with overlapping member IDs. Supply custom
+  shapes and labels in the same coordinate system as the projection.
+- [The ferry manifest](../../../docs/src/v4/examples/FerryChart.jsx) passes the
+  same icon definition to `IconGrid` and `IconKey`. Its path is expressed inside
+  a fixed width and height. Each additional trip gets an identical symbol.
+  Use a filled count to distinguish a subset and identify both states in the key.
+- [Book returns](../../../docs/src/v4/examples/BookFlow.jsx) uses `StackFlow`.
+  Give every link and endpoint a unique ID. The chart sums link values into
+  both margins. Pass `compare` to replace ribbons with a bracket and label
+  the difference between the cumulative amounts at the named boundaries.
+  `StackDifference` also accepts projected endpoints for other chart layers.
+
+See the [presentation exports](../packages/react/src/presentation.ts) for the
+public types and the [record table](../../../docs/src/v4/RecordExample.jsx)
+for linking a row selection to a record frame.
+
 ## Network
 
 Supply the graph as `data: { nodes, edges }`. The same object works for the initial request, a framework data prop, `reset` and a `push` batch. Omit either collection when it is empty. Top-level graph fields are rejected.

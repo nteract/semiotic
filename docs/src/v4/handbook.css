@@ -1036,3 +1036,22 @@ html[data-handbook] body {
   .hb-featured-example svg { width: 170px; }
   .hb-featured-example span { display: none; }
 }
+
+.hb-chart-nav { margin: 0 0 5px 26px; font-size: .88rem; }
+.hb-chart-nav summary { cursor: pointer; padding: .4rem 0; }
+.hb-chart-nav details { padding-left: .6rem; }
+.hb-chart-nav [aria-current] { font-weight: bold; color: var(--hb-accent); }
+.hb-chart-list { overflow: auto; }
+.hb-chart-list table, .hb-table-demo table { width: 100%; border-collapse: collapse; --semiotic-table-accent: var(--hb-accent); }
+.hb-chart-list :is(th, td), .hb-table-demo :is(th, td) { padding: .55rem .35rem; text-align: left; border-bottom: 1px solid var(--hb-line); }
+.hb-chart-list caption, .hb-table-demo caption { text-align: left; padding-block: .65rem; color: var(--hb-muted); }
+.hb-chart-list tbody th a { display: flex; padding: .3rem; gap: .75rem; align-items: center; }
+.hb-chart-list .family-glyph { width: 2.6rem; height: auto; flex-shrink: 0; color: var(--hb-accent); }
+.hb-archive-note { padding: .7rem 1rem; border-left: 3px solid var(--hb-accent); color: var(--hb-muted); }
+.hb-table-demo { overflow-x: auto; }
+@media (max-width: 600px) {
+  .hb-chart-list { font-size: .85rem; }
+  .hb-chart-list .family-glyph { width: 1.65rem; }
+  .hb-chart-list tbody th a { flex-wrap: wrap; gap: .25rem; }
+  .hb-chart-list .hb-tag { white-space: normal; }
+}

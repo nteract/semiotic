@@ -79,6 +79,7 @@ function mount(kind, component) {
     const details = append(root, "details")
     append(details, "summary", "Read as a table")
     const table = keyedTable(doc, {
+      disclosure: details,
       onActivate(id) {
         byId.get(id)?.activate()
       }
@@ -144,6 +145,25 @@ function mount(kind, component) {
       if (id !== null && !byId.has(id)) return false
       owner.select(kind, id)
       return true
+    }
+    // A non-interactive copy brings the inspected line above crossings
+    // without moving its focus target or stealing the next pointer event.
+    let foreground
+    function isolate(id) {
+      if (kind !== "parallel-coordinates") return
+      foreground?.remove()
+      foreground = undefined
+      svg.style.removeProperty("--profile-opacity")
+      const group = byId.get(id)?.g
+      if (!group) return
+      svg.style.setProperty("--profile-opacity", ".18")
+      foreground = doc.createElementNS(svg.namespaceURI, "g")
+      foreground.setAttribute("aria-hidden", "true")
+      foreground.style.pointerEvents = "none"
+      foreground.style.color = look.ink("cursor", "#163f49")
+      for (const mark of group.children) foreground.append(mark.cloneNode(true))
+      foreground.querySelector("polyline").setAttribute("stroke-width", "4")
+      svg.append(foreground)
     }
     function show(i, g, event) {
       keyboardTarget = event ? undefined : g
@@ -248,7 +268,9 @@ function mount(kind, component) {
         const rule = forced ? undefined : look.style(i)
         const normal = forced ? look.ink("text") : rule?.fill ?? rule?.stroke ?? look.ink("series", "#136b71")
         g.style.color = count ? look.ink("selection", "#ad431b") : pinned.size ? look.ink("muted", "#50797d") : normal
-        g.style.opacity = count ? "1" : String(rule?.opacity ?? 1)
+        g.style.opacity = kind === "parallel-coordinates" && !forced
+          ? "var(--profile-opacity," + (count ? 1 : rule?.opacity ?? (pinned.size ? .28 : .63)) + ")"
+          : count ? "1" : String(rule?.opacity ?? 1)
         for (const box of boxes) {
           box.style.stroke = count ? (box.hasAttribute("data-bar") ? look.ink("text", "#542007") : "currentColor") : "none"
           box.style.strokeWidth = "2"
@@ -282,7 +304,11 @@ function mount(kind, component) {
       guard()
       return { sourceRevision: stamp.sourceRevision, marks: marks.map(({ id, members }) => ({ id, members })) }
     }
-    observations.subscribe(state => table.track(state.selected?.id ?? null, state.hovered?.id ?? state.focused?.id ?? null))
+    observations.subscribe(state => {
+      const id = state.hovered?.id ?? state.focused?.id ?? null
+      table.track(state.selected?.id ?? null, id)
+      isolate(id)
+    })
     const unsubscribe = owner.subscribe(() => render())
     let observer, resizeFrame
     function dispose() {

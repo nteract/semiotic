@@ -1,4 +1,5 @@
 import React, { useState } from "react"
+import { DataTable, TableBar } from "@semiotic-experiment/scatter-react/presentation"
 import { Link } from "../routing.jsx"
 import FerryArt from "../FerryArt.jsx"
 import FerryChart from "./FerryChart.jsx"
@@ -25,14 +26,14 @@ const practicePlans = recommend(long, [["bars", "shares"], ["mix-lines"]].map(sk
 
 function Logbook({ data, change, selected }) {
   return <details className="fry-book">
-    <summary>Open the April logbook · 300 crossings · fictional data</summary>
+    <summary>Open the October logbook · 300 crossings · fictional data</summary>
     <p>Each boat worked both routes. Roll the same counts into four wide rows or split them into eight long ones. Each switch runs the recommendation again.</p>
     <div className="fry-switch">
       {[long, wide].map((form, i) => <button key={i} aria-pressed={form === data} onClick={() => change(form)}>
         {i ? "Wide · 4 boats" : "Long · 8 rows"}
       </button>)}
     </div>
-    <div className="fry-scroll" tabIndex={0} role="region" aria-label="April logbook">
+    <div className="fry-scroll" tabIndex={0} role="region" aria-label="October logbook">
       <table>
         <caption>Counts in each pair show on-time arrivals followed by all trips.</caption>
         <thead><tr>{(data === wide ? ["Boat", "Line", "Sea on time", "Sea trips", "Port on time", "Port trips"] :
@@ -50,24 +51,31 @@ function Logbook({ data, change, selected }) {
 function History({ person, step, go, current }) {
   return <section className="fry-history">
     <h2>When is the twist worth seeing?</h2>
-    <p>Each column is another visit to April’s logbook. The trips stay fixed as the reader changes. Each number is the score for explaining the reversal. The words underneath name the question that won. Pick a stop to see the recommendation.</p>
-    <div className="fry-matrix">
-      <span />
-      {visits.map((v, i) => <small key={v}>Visit {i+1}</small>)}
-      {readers.map((r, i) => <React.Fragment key={r.name}>
-        <strong>{r.name}</strong>
-        {journeys[i].history.map((entry, j) => {
-          const active = person === i && step === j
-          const result = active ? current : entry
-          const { score, plan } = twist(result)
-          const answer = result.best ? names[result.best.id] : "Pass"
-          return <button key={j} aria-pressed={active} onClick={() => go(i, j, true)}>
-            <span className="fry-hidden">{r.name}, visit {j+1}. Reversal {plan ? "score" : "unavailable"} </span>
-            <span className="fry-value" style={{ "--value": score + "%" }}>{plan ? score : "–"}</span>
-            <span><span className="fry-hidden"> Best choice, </span>{answer}</span>
-          </button>
-        })}
-      </React.Fragment>)}
+    <p>Each column shows a visit to the October logbook. The bar shows the score for explaining the reversal. The label below it tells you which question the reader should explore first. Choose a visit to try its settings.</p>
+    <div className="fry-scroll">
+      <DataTable className="fry-matrix" caption="Explaining the reversal by reader and visit"
+        data={readers.map((reader, i) => ({ name: reader.name, i, history: journeys[i].history.map((entry, j) =>
+          person === i && step === j ? current : entry) }))}
+        rowKey={row => row.name}
+        columns={[
+          { label: "Reader", value: row => row.name, summary: false },
+          ...visits.map((visit, j) => ({
+            label: visit,
+            value: row => {
+              const { score, plan } = twist(row.history[j])
+              return plan ? score : null
+            },
+            render: row => {
+              const entry = row.history[j]
+              const { score, plan } = twist(entry)
+              return <button aria-pressed={person === row.i && step === j} onClick={() => go(row.i, j)}>
+                <span className="fry-hidden">{row.name}, visit {j+1}. Reversal {plan ? "score" : "unavailable"} </span>
+                {plan ? <TableBar value={score} max={100} /> : "–"}
+                <span><span className="fry-hidden"> Best choice, </span>{entry.best ? names[entry.best.id] : "Pass"}</span>
+              </button>
+            }
+          }))
+        ]} />
     </div>
     <p>Mira’s score for the reversal rises when she needs to explain two competing claims. Her new skill saves a chart-reading step. Once she knows the result, another question takes priority.</p>
     <p>A dash means the reader has no usable combination. Zero means the effort uses up the value. Sol reads the lines from the start. Dev needs the late-trip counts even when the reversal is interesting.</p>
@@ -85,7 +93,6 @@ function TurningPoint({ data, config, update, name }) {
   const rankings = recommend(data, trial).history
   function simulate(i) {
     update(trial[i])
-    returnToChart()
   }
   return <section className="fry-turn">
     <h2>Can learning change the question?</h2>
@@ -95,15 +102,32 @@ function TurningPoint({ data, config, update, name }) {
     <div className="fry-pair">
       {rankings.map(({ best }, i) => {
         const cutoff = i ? after : before
-        return <button key={i} onClick={() => simulate(i)}>
+        return <button key={i} aria-pressed={config.skills.includes("mix-lines") === Boolean(i) && trial[i].weights.reversal === config.weights.reversal} onClick={() => simulate(i)}>
           <span>{i ? "With the line skill" : "Without the line skill"}</span>
           <strong>{cutoff === null ? "Out of reach" : "Needs " + cutoff + " out of 10"}</strong>
-          <span>At {trial[i].weights.reversal} · {best ? names[best.id] + " wins with " + best.score : "Keep the table"} ↑</span>
+          <span>At {trial[i].weights.reversal} · {best ? names[best.id] + " wins with " + best.score : "Keep the table"}</span>
         </button>
       })}
     </div>
-    <p>Choose either result to try it above. Equal scores favor the lower effort. The skill change here is a simulation for one visit.</p>
+    <p role="status">{name} {config.skills.includes("mix-lines") ? "can now use the line chart. It can explain the route mix in one view." : "uses separate charts to compare the routes and the trip mix."} Reversal priority is {config.weights.reversal} out of 10. The recommendation above reflects this visit only.</p>
   </section>
+}
+
+function Recommendation({ result, reader, visit }) {
+  const { best, suggestions } = result
+  return <aside className="fry-current" aria-label="Current ferry recommendation">
+    <div aria-live="polite">
+      <small>{reader} · {visit}</small>
+      <strong>{best ? names[best.id] + " · " + best.score + " points" : "Keep the logbook"}</strong>
+      <span>{best ? findings[best.id][0] : "No positive scores"}</span>
+    </div>
+    <div className="fry-scores">
+      {suggestions.map(s => <div key={s.id} data-leading={best?.id === s.id}>
+        <span>{names[s.id]}</span>
+        {s.plan ? <TableBar value={s.score} max={100} /> : "Unavailable"}
+      </div>)}
+    </div>
+  </aside>
 }
 
 function Controls({ config, update, reset, result, name }) {
@@ -274,11 +298,11 @@ export default function Ferries() {
     if (focus) returnToChart()
   }
   return <article className="ferry">
-    <div className="hb-crumb"><Link to="/catalog/examples">Examples</Link><span>/</span>03 · An April crossing</div>
+    <div className="hb-crumb"><Link to="/catalog/examples">Examples</Link><span>/</span>03 · An October crossing</div>
     <header>
       <div>
         <h1>The ferry <em>paradox</em></h1>
-        <p>Two ferry lines each claim the best on-time record. Both can back it up. Follow three readers through one logbook as their questions and chart skills change.</p>
+        <p>Two ferry lines each claim the best on-time record. Gull leads on both routes, yet Tern has a better overall rate. Explore the schedules to find out why.</p>
       </div>
       <FerryArt />
     </header>
@@ -296,15 +320,16 @@ export default function Ferries() {
       <Reading key={person + "-" + step} {...{ result, selected, pick, config, update, reader, state, show }} visit={reader.visits[step]} />
       <Why result={result} showModel={() => focusRegion(".fry-controls")} />
     </section>
+    <Recommendation result={result} reader={reader.name} visit={visits[step]} />
     <Logbook {...{ data, selected }} change={setData} />
     <History {...{ person, step, go }} current={result} />
     <TurningPoint {...{ data, config, update }} name={reader.name} />
     <Controls {...{ config, update, reset, result }} name={reader.name} />
     <section className="fry-end">
       <h2>What survives the crossing?</h2>
-      <p>Imagine putting one ring on each line, directly above the same spot. Gull is higher at both ends. Each step toward port replaces a little of one lead with a little of the other. Every shared mix preserves a lead. The April marks break ranks because they sit over different spots.</p>
+      <p>Imagine putting one ring on each line, directly above the same spot. Gull is higher at both ends. Each step toward port replaces a little of one lead with a little of the other. Every shared mix preserves a lead. The October averages reverse the order because the companies run different proportions of trips in port.</p>
       <p>Lean checks that argument for every possible whole-count mix. It also checks whether a proposed explanation covers every clue at the lowest available cost. A new chart can enter the catalog and face the same test.</p>
-      <p>Those guarantees have edges. The priorities, costs and discount for prior knowledge are design choices. Readers decide what they have learned. April’s rates alone can’t predict how an operator would perform if it changed routes.</p>
+      <p>The priorities, costs and discount for prior knowledge are design choices. Readers decide what they have learned. October’s rates alone can’t predict how an operator would perform if it changed routes.</p>
       <p><Link to="/v4/reference/insights">Use the model with another table</Link> · <Link to="/v4/reference/visual-literacy">Design principles</Link></p>
     </section>
   </article>

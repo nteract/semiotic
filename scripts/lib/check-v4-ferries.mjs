@@ -42,12 +42,15 @@ export async function verifyFerries(page) {
 
   async function panels() {
     await expect(panel.locator("[data-reading]")).toHaveCount(10)
-    await expect(panel.locator("[data-trip]")).toHaveCount(300)
+    await expect(panel.locator("[data-icon-key]").first()).toContainText("one trip")
+    assert.equal(await panel.locator("[data-unit], [data-icon-key] path").evaluateAll(nodes =>
+      new Set(nodes.map(node => node.getAttribute("d"))).size), 1)
+    await expect(panel.locator("[data-unit]")).toHaveCount(300)
     for (const [id, total, success] of [["Gull-share0", 80, 48], ["Gull-share1", 20, 19],
       ["Tern-share0", 40, 20], ["Tern-share1", 160, 136]]) {
       const trips = mark(id).locator("..")
-      await expect(trips.locator("[data-trip]")).toHaveCount(total)
-      await expect(trips.locator('[data-trip="on-time"]')).toHaveCount(success)
+      await expect(trips.locator("[data-unit]")).toHaveCount(total)
+      await expect(trips.locator('[data-unit="on-time"]')).toHaveCount(success)
     }
     for (const [g, share] of [["Gull", 0.2], ["Tern", 0.8]]) {
       const width = i => mark(g + "-share" + i).locator("[data-ink]").evaluate(el => el.getBBox().width)
@@ -114,14 +117,19 @@ export async function verifyFerries(page) {
   await page.locator(".fry-book button").last().click()
   await expect(page.locator(".fry-book tbody tr")).toHaveCount(4)
   await expect(story.locator(".fry-heading")).toContainText("Gull wins both")
-  await page.locator(".fry-matrix button").nth(1).click()
+  await page.locator(".fry-matrix tbody button").nth(1).click()
   await expect(story.locator(".fry-why")).toContainText("70 points")
   const pair = page.locator(".fry-pair button")
   await expect(pair.first()).toContainText("Needs 8 out of 10")
   await expect(pair.last()).toContainText("Needs 7 out of 10")
   await pair.first().click()
+  await expect(page.locator(".fry-turn [role=status]")).toContainText("uses separate charts")
+  await expect(pair.first()).toBeInViewport()
+  await expect(page.locator(".fry-current")).toContainText("By route · 40 points")
   await expect(story.locator(".fry-why")).toContainText("By route wins with 40")
   await pair.last().click()
+  await expect(pair.last()).toBeInViewport()
+  await expect(page.locator(".fry-current")).toContainText("The reversal · 50 points")
   await expect(story.locator(".fry-why")).toContainText("The reversal wins with 50")
   await page.getByRole("button", { name: "Reset visit" }).click()
   await page.getByLabel("Read a weighted average line").check()
@@ -130,6 +138,8 @@ export async function verifyFerries(page) {
   await expect(story.locator(".fry-heading")).toContainText("Gull wins both")
   await page.getByLabel("Effort limit").fill("0")
   await expect(story.locator(".fry-heading")).toContainText("Stay with the logbook")
+  await expect(page.locator(".fry-current")).toBeInViewport()
+  await expect(page.locator(".fry-current")).toContainText("Keep the logbook")
   await page.getByRole("button", { name: "Reset visit" }).click()
   await page.setViewportSize({ width: 320, height: 720 })
   await panels()
