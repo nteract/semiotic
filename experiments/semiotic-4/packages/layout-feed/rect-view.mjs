@@ -232,6 +232,7 @@ export function createRectView(container, options) {
   const committed = new Map()
   let activeId = null, pointer = null, keyboardOrigin = null
   let selectedId = null, selectionRing, selectionInk = "currentColor", forced = false
+  let corner = 0
   let motionColor = "#162936"
   function showId(id) {
     const previous = activeId
@@ -737,6 +738,8 @@ export function createRectView(container, options) {
       }
       const { rect } = entry
       for (const key of ["x", "y", "width", "height", "fill"]) rect.setAttribute(key, String(mark[key]))
+      if (corner) rect.setAttribute("rx", String(Math.min(corner, mark.width / 2, mark.height / 2)))
+      else rect.removeAttribute("rx")
       if (mark.paint || entry.painted) {
         for (const [attribute, key] of paintAttributes) {
           const value = mark.paint?.[key]
@@ -908,6 +911,9 @@ export function createRectView(container, options) {
       if (theme !== undefined) {
         tooltip.setTheme(theme ?? undefined)
         bitmap?.setTheme(theme ?? undefined)
+        const nextCorner = theme?.marks.bar.cornerRadius ?? 0
+        if (!bitmap && nextCorner !== corner) for (const id of data.keys()) dirty.add(id)
+        corner = nextCorner
         motionColor = theme?.colors.text ?? "#162936"
         selectionInk = theme?.selection.color ?? "currentColor"
       }

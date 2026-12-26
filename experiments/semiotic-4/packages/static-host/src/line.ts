@@ -140,6 +140,7 @@ export function mountPath(element: HTMLElement, request: LineRequest,
     return { count: rows.length, last, request: { version: 4 as const, chart: "line" as const,
         // A sparkline brings its own plot unless the request states one.
         ...(chart.mode === "sparkline" ? {} : { plot: {width: 540, height: 240} }), ...chart, data: identify(rows,0),
+        ...(validate && { trajectory: true }),
         ...(eventTime === undefined ? {} : { eventTime: { ...eventTime, lateness: duration(eventTime.lateness, true) } }),
         ...(aggregate === undefined ? {} : { aggregate: numericWindow(aggregate) }) } }
   }

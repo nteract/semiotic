@@ -96,6 +96,8 @@ struct Envelope<'a, Name = Chart> {
     #[serde(default, deserialize_with = "present")]
     capacity: Option<usize>,
     chart: Name,
+    #[serde(default)]
+    trajectory: bool,
     #[serde(default, deserialize_with = "present")]
     series: Option<Vec<String>>,
     #[serde(default, deserialize_with = "present")]
@@ -659,6 +661,7 @@ pub struct Request {
     pub(crate) stream: Option<crate::line_stream::LineStream>,
     pub capacity: Option<usize>,
     pub chart: Chart,
+    pub trajectory: bool,
     pub series: Vec<String>,
     pub sort: Option<Sort>,
     pub curve: Option<Curve>,
@@ -1096,7 +1099,11 @@ fn finish<const CONNECTED: bool>(
         .map(read_intent)
         .transpose()
         .map_err(|_| "invalidIntent")?;
+    if req.trajectory && !matches!(chart, Chart::Line) {
+        return Err("invalidTrajectory");
+    }
     Ok(Request {
+        trajectory: CONNECTED || req.trajectory,
         measured_text: None,
         units,
         annotations: annotations.into_iter().map(|a| a.0).collect(),

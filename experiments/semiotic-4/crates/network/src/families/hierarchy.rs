@@ -210,6 +210,62 @@ fn orbit(s: &mut Geometry, g: &Graph, t: &Tree) {
         }
     }
 }
+// For small sibling sets, try the two tangent positions against each
+// previously placed pair. Keep the shelf if it encloses the family better.
+// Bound the search independently of the number of leaves in a large tree.
+fn compact(children: &[usize], radii: &[f64], offsets: &mut [Point], shelf: f64) -> f64 {
+    if !(3..=16).contains(&children.len()) {
+        return shelf;
+    }
+    let mut order = children.to_vec();
+    order.sort_by(|&a, &b| radii[b].total_cmp(&radii[a]));
+    let mut placed = vec![
+        Point::new(-radii[order[1]] - 0.5, 0.),
+        Point::new(radii[order[0]] + 0.5, 0.),
+    ];
+    let mut radius = radii[order[0]] + radii[order[1]] + 0.5;
+    for (k, &id) in order.iter().enumerate().skip(2) {
+        let r = radii[id];
+        let mut best = None;
+        let mut score = f64::INFINITY;
+        for (a, &p) in placed.iter().enumerate() {
+            for (b, &q) in placed.iter().enumerate().skip(a + 1) {
+                let (d, u, v) = (
+                    p.distance(q),
+                    r + radii[order[a]] + 1.,
+                    r + radii[order[b]] + 1.,
+                );
+                if d > u + v {
+                    continue;
+                }
+                let x = (d * d + u * u - v * v) / (2. * d);
+                let y = (u * u - x * x).max(0.).sqrt();
+                let (dx, dy) = ((q.x - p.x) / d, (q.y - p.y) / d);
+                for h in [y, -y] {
+                    let at = Point::new(p.x + x * dx - h * dy, p.y + x * dy + h * dx);
+                    let distance = at.distance(Point::default());
+                    if distance < score
+                        && (0..k).all(|i| at.distance(placed[i]) >= r + radii[order[i]] + 0.99999)
+                    {
+                        best = Some(at);
+                        score = distance;
+                    }
+                }
+            }
+        }
+        let Some(candidate) = best else { return shelf };
+        radius = radius.max(score + r);
+        if radius >= shelf {
+            return shelf;
+        }
+        placed.push(candidate);
+    }
+    for (&id, p) in order.iter().zip(placed) {
+        offsets[id] = p;
+    }
+    radius
+}
+
 fn circlepack(s: &mut Geometry, g: &Graph, t: &Tree) {
     // Work in common area units first. A single final scale preserves equal
     // value-to-area ratios even for leaves in different subtrees.
@@ -249,7 +305,7 @@ fn circlepack(s: &mut Geometry, g: &Graph, t: &Tree) {
             offsets[c].y -= center.y;
             radius = radius.max(offsets[c].distance(Point::default()) + radii[c]);
         }
-        radii[i] = radius + 1.;
+        radii[i] = compact(children, &radii, &mut offsets, radius) + 1.;
     }
     let scale = (HEIGHT / 2. - 18.) / radii[t.root];
     for &i in &s.order {

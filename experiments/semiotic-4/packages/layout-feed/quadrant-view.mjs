@@ -1,7 +1,7 @@
 import { readingPage } from "./readings.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
-import { chartMembers, framePlot, legendInteractionOf, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk, usualSizes } from "./chart-frame.mjs"
+import { chartMembers, framePlot, legendInteractionOf, openChartFrame, openTogether, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk } from "./chart-frame.mjs"
 import { categoryOf, dimmed, hiddenNote, legendFilter, pointGroups, shownPoints, xyAxes } from "./solver-furniture.mjs"
 import { seriesColor } from "./solver-geometry.mjs"
 
@@ -88,7 +88,6 @@ export async function mountQuadrant(container, request = {}, options = {}) {
     loadChartSolvers(options.source))
   // A point the solver draws at the usual radius is drawn at the radius this plot has room for.
   const pointRadius = frame.sizes({ width, height }).point
-  const fit = radius => Math.min(radius, pointRadius * radius / usualSizes.point)
   let view
   let members
   let revision = 0
@@ -104,7 +103,7 @@ export async function mountQuadrant(container, request = {}, options = {}) {
   }
   function solve({ rows: givenRows, about: next }, wanted = hidden) {
     const { groups: nextGroups, hidden: nextHidden, rows: nextRows } = shownPoints(givenRows, wanted)
-    const scene = engine.solve({ chart: "quadrant", plot: { width, height }, data: { rows: nextRows, ...next } })
+    const scene = engine.solve({ chart: "quadrant", plot: { width, height }, data: { rows: nextRows, pointRadius: Math.min(pointRadius, width / 4, height / 4), ...next } })
     const [middleX, middleY] = next.threshold ?? [0, 0]
     const sources = new Map(nextRows.map(row => [row.id, row]))
     const nextRegions = []
@@ -116,7 +115,7 @@ export async function mountQuadrant(container, request = {}, options = {}) {
         const id = mark.key[0]
         const source = sources.get(id)
         if (!source) throw new Error("Quadrant scene has no source row for " + JSON.stringify(mark.key))
-        const radius = next.pointRadius === undefined ? fit(mark.radius) : mark.radius
+        const radius = mark.radius
         nextPoints.push({
           id, role: mark.role, key: mark.key, x: mark.x, y: mark.y, radius, r: radius,
           sourceX: source.x, sourceY: source.y, label: id,
@@ -192,7 +191,7 @@ export async function mountQuadrant(container, request = {}, options = {}) {
       if (!groups.names.length) for (const region of regions) {
         const [side, level] = region.key
         const place = regionOrder.findIndex(entry => entry[0] === side && entry[1] === level)
-        context.globalAlpha = look.themed ? regionTint : 1
+        context.globalAlpha = look.themed ? regionTint : (about.centerLines ? .32 : 1)
         context.fillStyle = look.series(place, regionFills[side][level])
         context.fillRect(region.x, region.y, region.width, region.height)
       }
@@ -205,8 +204,12 @@ export async function mountQuadrant(container, request = {}, options = {}) {
     clipped(context, () => disk(context, index, look, kind))
   }
   function present() {
+    const axes = xyAxes(scales)
+    if (about.centerLines ?? groups.names.length > 0) {
+      for (const axis of axes) axis.offset = axis.dimension === "x" ? regions[0].height : regions[0].width
+    }
     view.present(points, summary(points.length) + (hidden.size ? " · " + hiddenNote(hidden, groups.names.length) : ""), {
-      axes: xyAxes(scales),
+      axes,
       ...(groups.names.length ? { series: groups.series, legend: true, swatch: "circle" } : { keyless: true, series: regionSeries }),
       records: ruledRecords(frame, () => points.map(point => ({ id: point.id, x: point.sourceX, y: point.sourceY,
         mark: "point", radius: point.radius, ...categoryOf(point.category) })))

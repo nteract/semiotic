@@ -6,7 +6,7 @@ import { networkFit } from "./network-fit.mjs"
 import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
 
 export const networkOptions = ["source", "target", "value", "edgeId", "edgeLabel", "edgeMembers", "edgeWidth",
-  "layout", "nodeLabels", "nodeMark", "edgeMark", "goals", "zoomable", "draggable", "pins", "perspective"]
+  "layout", "directed", "nodeLabels", "nodeMark", "edgeMark", "goals", "zoomable", "draggable", "pins", "perspective"]
 
 export function graph(batch = {}) {
   fields(batch, ["nodes", "edges"], "data")
@@ -54,6 +54,8 @@ function graphRows(data, request) {
 export async function networkPlacement(request, source) {
   const { layout = "force", x, y, goals } = request
   const native = ["force", "radial", "arc"].includes(layout)
+  if (request.directed !== undefined && typeof request.directed !== "boolean") throw TypeError("Expected directed to be a boolean")
+  if (request.directed && (!native || request.edgeMark)) throw TypeError("directed requires built-in network links")
   if (request.nodeLabels !== undefined && typeof request.nodeLabels !== "boolean") throw TypeError("Expected nodeLabels to be a boolean")
   if (request.nodeLabels && (!native || request.nodeMark)) throw TypeError("nodeLabels requires the built-in force, radial or arc marks")
   if (!native && layout !== "positioned" && typeof layout !== "function")
@@ -85,6 +87,13 @@ export async function networkPlacement(request, source) {
         const scene = selectedNetworkScene(JSON.parse(engine.call("feed_open", input)))
         const fit = networkFit(scene, plot, "contain", sizes.point)
         points = (scene?.nodes ?? []).map(({ id, x, y }) => ({ id, x: fit.x(x), y: fit.y(y) }))
+        if (request.directed && layout === "force" && points.length > 1) {
+          const xs = points.map(p => p.x), ys = points.map(p => p.y)
+          const left = Math.min(...xs), top = Math.min(...ys)
+          const w = Math.max(...xs) - left, h = Math.max(...ys) - top
+          const scale = .78 * Math.min(plot.width / Math.max(1,w), plot.height / Math.max(1,h))
+          points = points.map(({ id, x, y }) => ({ id, x: plot.width / 2 + scale * (x-left-w/2), y: plot.height / 2 + scale * (y-top-h/2) }))
+        }
         if (layout === "arc") for (const edge of scene?.edges ?? []) {
           if (edge.motionCurve !== "quadratic") continue
           const [cx, cy] = edge.motionPath[1]
@@ -130,8 +139,13 @@ export async function networkPlacement(request, source) {
           const { source: a, target: b } = edge
           const start = [a.x, a.y], end = [b.x, b.y]
           const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy)
-          const strokeWidth = width?.(edge.datum, edge.index) ?? Math.min(sizes.mark, Math.max(sizes.edge, Math.sqrt(Math.abs(edge.value))))
+          const strokeWidth = width?.(edge.datum, edge.index) ?? Math.min(request.directed ? 10 : sizes.mark, Math.max(request.directed ? 1.5 : sizes.edge, (request.directed ? 1.5 : 1) * Math.sqrt(Math.abs(edge.value))))
           const route = { shape: "path", points: [start, end], strokeWidth }
+          if (request.directed) {
+            const r = radius?.(b.datum, b.index) ?? sizes.mark * .6
+            routes.set(edge.id, directedLink(route, layout, i, group.length, plot, r))
+            return
+          }
           if (!length) {
             const r = (a.y > plot.height / 2 ? -1 : 1) * sizes.mark * (2 + i)
             route.curve = "cubic"
@@ -170,4 +184,34 @@ export async function networkPlacement(request, source) {
       }
     }
   }
+}
+
+// Like the native delivery path, keep the solver's anchors and route in plot
+// units. The arrow meets the target disk along the final tangent.
+function directedLink(route, layout, i, count, plot, radius) {
+  const [[x, y], [u, v]] = route.points
+  const dx = u - x, dy = v - y, d = Math.hypot(dx, dy)
+  if (!d) {
+    const r = Math.max(radius + 6, 15) + 7 * i
+    const sign = y < plot.height / 2 ? 1 : -1
+    route.points = Array.from({ length: 33 }, (_, j) => {
+      const angle = Math.PI * j / 16
+      return [x + r * Math.sin(angle), y + sign * r * (1 - Math.cos(angle))]
+    })
+  } else if (layout === "arc" || count > 1) {
+    const bend = (i - (count - 1) / 2) * 32 * (dx < 0 || !dx && dy < 0 ? -1 : 1)
+    const mid = (y + v) / 2
+    const lift = dx > 0 ? -Math.min(d * .55, 1.8 * mid) : Math.min(d * .55, 1.8 * (plot.height - mid))
+    route.curve = "quadratic"
+    route.points.splice(1, 0, [(x + u) / 2 - dy / d * bend, mid + dx / d * bend + (layout === "arc" ? lift : 0)])
+  }
+  const w = route.strokeWidth
+  const length = Math.max(10, w * 3.6)
+  const [a, b] = route.points.at(-2)
+  const theta = Math.atan2(v - b, u - a)
+  const head = (back, side) => [u - back * Math.cos(theta) - side * Math.sin(theta), v - back * Math.sin(theta) + side * Math.cos(theta)]
+  const tip = head(radius, 0)
+  const arrow = { shape: "path", closed: true, fill: "edge",
+    points: [tip, head(radius + length, length * .5), head(radius + length, -length * .5)] }
+  return { drawing: [route, arrow], hitArea: [{ ...route, strokeWidth: Math.max(w, 8) }, arrow] }
 }

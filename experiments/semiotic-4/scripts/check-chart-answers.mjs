@@ -305,7 +305,8 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   const composed = name => name === "ScatterplotMatrix"
   const mounted = Object.entries(nativeCharts).filter(([name]) => !composed(name))
   const styled = styledNativeCharts.filter(([name, s]) => !composed(name) && !["force", "process"].includes(s.kind))
-  const review = reviewCases.map(({ component, input }) => {
+  // Plot recipes have their own typed native grammar, exercised in check-native-views.
+  const review = reviewCases.filter(({ input }) => !["calendar-heatmap", "big-number", "unit-pile"].includes(input.chart)).map(({ component, input }) => {
     // The raw network solver takes just the graph. Match the evidence title
     // to its kind and test presentation separately in the adapter gallery.
     if (input.nodeLabels) {

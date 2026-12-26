@@ -968,7 +968,7 @@ fn categories_color_native_points_and_leave_the_regions_without_a_hue() {
         let result = snapshot(&request);
         let svg = result["svg"].as_str().unwrap();
         assert!(!svg.contains(r#"<g data-role="quadrant""#));
-        assert!(svg.contains(r#"<path data-role="center-lines" d="M180 0L180 180M0 180L360 180""#));
+        assert!(svg.contains(r#"<path data-role="center-lines" d="M180 0L180 180M0 177L360 177""#));
         assert!(svg.contains(">Watch &lt;now&gt;</text>"));
         assert!(!svg.contains("far too long"));
         assert!(svg.contains(r#"data-layer="legend""#) && svg.contains("West &amp; co"));
@@ -1109,4 +1109,88 @@ fn explicit_point_size_insets_the_domain_and_body_width_is_a_cap() {
     assert!(render_chart(q.to_string().as_bytes()).is_err());
     c["data"] = json!({"bodyWidth":10,"rows":[{"id":"A","x":0,"low":1,"high":5}]});
     assert!(render_chart(c.to_string().as_bytes()).is_err());
+}
+
+#[test]
+fn measured_guides_and_spacing_follow_the_input() {
+    let mut grouped = input(
+        "grouped-bar",
+        json!({"series":["A","B"],"rows":[{"id":"Day","values":[2,3]}],"groupPadding":0.25}),
+    );
+    grouped["theme"] = json!({"version":1,"marks":{"bar":{"cornerRadius":6}}});
+    let frame = snapshot(&grouped);
+    let rows = frame["semanticScene"]["table"]["rows"].as_array().unwrap();
+    let first = &rows[0]["shape"];
+    let gap = rows[1]["shape"]["x"].as_f64().unwrap()
+        - first["x"].as_f64().unwrap()
+        - first["width"].as_f64().unwrap();
+    assert!((gap - 37.8).abs() < 1e-8);
+    assert!(frame["svg"].as_str().unwrap().contains("rx=\"6\""));
+    grouped["data"]["groupPadding"] = json!(1);
+    assert!(render_chart(grouped.to_string().as_bytes()).is_err());
+    let gauge = snapshot(&input(
+        "gauge",
+        json!({"rows":[{"id":"temp","value":30}],"domain":[10,50]}),
+    ));
+    let svg = gauge["svg"].as_str().unwrap();
+    assert!(svg.contains("data-role=\"dial\"") && svg.contains(">30</text>"));
+    for orientation in ["horizontal", "vertical"] {
+        let funnel = snapshot(&input(
+            "funnel",
+            json!({"rows":[{"id":"A&B","value":50},{"id":"Pay","value":20}],"orientation":orientation}),
+        ));
+        let svg = funnel["svg"].as_str().unwrap();
+        assert!(svg.contains(">A&amp;B</text>") && svg.contains(">Pay</text>"));
+        let rows = funnel["semanticScene"]["table"]["rows"].as_array().unwrap();
+        let extent = if orientation == "vertical" {
+            "height"
+        } else {
+            "width"
+        };
+        let size = |i: usize| rows[i]["shape"][extent].as_f64().unwrap();
+        assert!((size(1) / size(0) - 0.4).abs() < 1e-8);
+    }
+}
+
+#[test]
+fn portable_recipes_bound_and_escape_input() {
+    let calendar = input(
+        "calendar-heatmap",
+        json!([{"day":"2024-02-28","orders":0},{"day":"2024-02-29","orders":null},{"day":"2024-03-01","orders":12}]),
+    );
+    let result = snapshot(&calendar);
+    assert!(result["svg"]
+        .as_str()
+        .unwrap()
+        .contains("2024-02-29 · no report"));
+    assert_eq!(result["semanticScene"]["table"]["rows"][0]["cells"][1], 0.);
+    let pile = snapshot(&input(
+        "unit-pile",
+        json!({"rows":[{"id":"Post","value":5}],"unitValue":4}),
+    ));
+    assert_eq!(pile["semanticScene"]["table"]["rows"][1]["cells"][1], 1);
+    let point = snapshot(&input("plot", json!([{"id":"<script>","x":0,"y":100}])));
+    assert!(point["svg"].as_str().unwrap().contains("&lt;script&gt;"));
+    let number = snapshot(&input(
+        "big-number",
+        json!([{"id":"Now","value":900},{"id":"Was","value":800},{"id":"Goal","value":1000}]),
+    ));
+    assert!(number["svg"].as_str().unwrap().contains(">900</text>"));
+    for invalid in [
+        input("calendar-heatmap", json!([{"day":"2025-02-29","orders":2}])),
+        input(
+            "calendar-heatmap",
+            json!([{"day":"2026-01-01","orders":2},{"day":"2026-01-03","orders":4}]),
+        ),
+        input("unit-pile", json!({"unitValue":0,"rows":[]})),
+        input(
+            "unit-pile",
+            json!({"unitValue":1,"rows":[{"id":"Post","value":1e9}]}),
+        ),
+        input("big-number", json!([{"id":"Now","value":4}])),
+        input("plot", json!([{"id":"x","x":101,"y":50}])),
+        input("plot", json!([{"id":"x","x":1,"y":2,"drawing":"<svg/>"}])),
+    ] {
+        assert!(render_chart(invalid.to_string().as_bytes()).is_err());
+    }
 }

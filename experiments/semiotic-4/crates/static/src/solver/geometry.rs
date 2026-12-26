@@ -242,7 +242,7 @@ impl Drawing<'_> {
                     self.region_domain.unwrap(),
                 )
             }
-            _ => frame::palette(self.chart, index),
+            _ => frame::palette(self.chart, index, list(&self.data["series"]).len()),
         }
         .to_owned()
     }
@@ -315,6 +315,67 @@ impl Drawing<'_> {
         }
     }
 
+    pub fn guides(&self, out: &mut String, look: &Look) {
+        let color = ink(look, "text", "#182831");
+        if self.chart == "gauge" {
+            if let Shape::Sector {
+                center: [x, y],
+                end,
+                outer,
+                ..
+            } = self.scene.marks[1].shape
+            {
+                let [u, v] = polar([x, y], outer * 0.88, end);
+                let baseline = y - outer * 0.24;
+                let r = outer * 0.16;
+                let value = &self.data["rows"][0]["value"];
+                let surface = ink(look, "surface", "#ffffff");
+                write!(out,r#"<path data-role="dial" d="M{x} {y}L{u} {v}" stroke="{color}" stroke-width="3"/><circle cx="{x}" cy="{baseline}" r="{r}" fill="{surface}"/><text data-role="value" x="{x}" y="{baseline}" font-weight="bold" font-size="{r}" text-anchor="middle" dominant-baseline="middle" fill="{color}">{value}</text>"#).unwrap();
+            }
+        } else if self.chart == "funnel" && self.data["orientation"].is_string() {
+            let vertical = self.data["orientation"] == "vertical";
+            for (i, m) in self.scene.marks.iter().enumerate() {
+                let Rect {
+                    x,
+                    y,
+                    width: w,
+                    height: h,
+                } = bounds(&m.shape);
+                if i > 0 {
+                    let Rect {
+                        x: a,
+                        y: b,
+                        width: c,
+                        height: d,
+                    } = bounds(&self.scene.marks[i - 1].shape);
+                    if vertical && y > b {
+                        write!(out,r#"<svg x="{x}" y="{b}" width="{w}" height="{}" overflow="hidden"><path stroke="{color}" opacity="0.32" d=""#,y-b).unwrap();
+                        let mut at = b - y;
+                        while at < w {
+                            write!(out, "M{at} {}L{} 0", y - b, at + y - b).unwrap();
+                            at += 6.;
+                        }
+                        out.push_str("\"/></svg>");
+                    } else if !vertical {
+                        write!(
+                            out,
+                            r#"<path d="M{a} {}h{c}L{} {y}H{x}Z" fill="{color}" opacity="0.22"/>"#,
+                            b + d,
+                            x + w
+                        )
+                        .unwrap();
+                    }
+                }
+                let (cx, cy) = if vertical {
+                    (x + w / 2., y + h + 12.)
+                } else {
+                    ((self.plot.width * 0.25).min(110.) / 2., y + h / 2.)
+                };
+                write!(out,r#"<text data-role="stage-label" x="{cx}" y="{cy}" font-size="13" text-anchor="middle" dominant-baseline="middle" fill="{color}">{}</text>"#,label(&m.key[0])).unwrap();
+            }
+        }
+    }
+
     pub fn paint(
         &self,
         out: &mut String,
@@ -356,6 +417,8 @@ impl Drawing<'_> {
             0.2
         } else if m.role == "quadrant" && look.theme().is_some() {
             0.22
+        } else if m.role == "quadrant" && self.data["centerLines"] == true {
+            0.32
         } else {
             1.
         };
@@ -421,9 +484,19 @@ impl Drawing<'_> {
                     height,
                 },
             ) => {
+                let r = look
+                    .theme()
+                    .map_or(0., |t| t.marks.bar.corner_radius)
+                    .min(width / 2.)
+                    .min(height / 2.);
+                let round = if r > 0. {
+                    format!(r#" rx="{r}""#)
+                } else {
+                    String::new()
+                };
                 write!(
                     out,
-                    r#"<rect x="{x}" y="{y}" width="{width}" height="{height}"/>"#
+                    r#"<rect x="{x}" y="{y}" width="{width}" height="{height}"{round}/>"#
                 )
                 .unwrap();
                 if m.role == "tile" && width >= 75. && height >= 18. {
@@ -441,7 +514,26 @@ impl Drawing<'_> {
             }
             (Shape::Path { points, closed }, _) => {
                 out.push_str("<path d=\"");
-                trace(out, points, *closed);
+                let corner = look.theme().map_or(0., |t| t.marks.bar.corner_radius);
+                if *closed && corner > 0. && points.len() > 2 {
+                    for (i, &[x, y]) in points.iter().enumerate() {
+                        let toward = |[u, v]: [f64; 2]| {
+                            let f = (corner / (u - x).hypot(v - y)).min(0.5);
+                            [x + (u - x) * f, y + (v - y) * f]
+                        };
+                        let [a, b] = toward(points[(i + points.len() - 1) % points.len()]);
+                        let [c, d] = toward(points[(i + 1) % points.len()]);
+                        write!(
+                            out,
+                            "{}{a} {b}Q{x} {y} {c} {d}",
+                            if i == 0 { "M" } else { "L" }
+                        )
+                        .unwrap();
+                    }
+                    out.push('Z');
+                } else {
+                    trace(out, points, *closed);
+                }
                 out.push_str("\"/>");
                 if m.role == "range" {
                     // Each end is a dot, so an interval of no length is still seen.

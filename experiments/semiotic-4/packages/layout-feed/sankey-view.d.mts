@@ -20,6 +20,8 @@ export interface SankeyRequest extends ChartFrameRequest {
    * stretched along each axis to fill the plot.
    */
   plot?: { width: number; height: number }
+  /** Enable the circular solver. Excess return links get matched stubs. */
+  routing?: { side?: "top" | "bottom" | "both"; maxFullLinks?: number; minValue?: number; gap?: number; nodeFlowHeight?: number; sides?: Record<string, "top" | "bottom"> }
   nodes?: SankeyNode[]
   edges?: SankeyEdge[]
   data?: SankeyNode[] | { nodes?: SankeyNode[], edges?: SankeyEdge[] }

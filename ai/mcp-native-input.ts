@@ -20,6 +20,9 @@ type Plan =
 // and its presentation must agree before either can be used as evidence.
 const profiles = chartCapabilities({ includeFrames: true })
 const solvers = new Map(profiles.filter(c => c.owner === "solver").map(c => [c.component, c.profile]))
+for (const [component, chart] of [["BigNumber", "big-number"], ["CalendarHeatmapRecipe", "calendar-heatmap"], ["UnitPileChart", "unit-pile"], ["Plot", "plot"]]) {
+  solvers.set(component, chart)
+}
 const charts = new Map([
   ["LineChart", "line"], ["BarChart", "bar"], ["ConnectedScatterplot", "connected-scatterplot"]
 ])

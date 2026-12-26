@@ -54,7 +54,7 @@ function wholeTicks(top) {
  * Columns of identified units. `column` places a row, `amount` is the height
  * of its unit, and rows stack in the order they come. An empty column stays.
  */
-function units(rows, { column, columns, extent, step, xLabel, yLabel, ...request }) {
+function units(rows, { column, columns, extent, step, xLabel, yLabel, parcel, ...request }) {
   if (rows.length > MAX_UNITS) throw tooMany(" units in one view")
   const totals = new Map()
   for (const row of rows) totals.set(column(row), (totals.get(column(row)) ?? 0) + row.amount)
@@ -78,7 +78,11 @@ function units(rows, { column, columns, extent, step, xLabel, yLabel, ...request
       // A measured zero is a line, not a missing unit.
       if (!(height > 0)) return { shape: "path", points: [[left, y], [left + slot, y]], stroke: "series", strokeWidth: 1.5 }
       const gap = height > 4 ? 1 : 0
-      return { shape: "rect", x: left, y: y + gap / 2, width: slot, height: height - gap }
+      const box = { shape: "rect", x: left, y: y + gap / 2, width: slot, height: height - gap }
+      if (!parcel || slot < 8 || height < 8) return box
+      const tape = Math.min(slot * .24, height * .48)
+      return { drawing: [box, { shape: "rect", x: x - tape / 2, y: box.y, width: tape, height: box.height * .4, fill: "#ffffff" },
+        { shape: "rect", x: left + slot * .08, y: box.y + box.height * .65, width: slot * .25, height: box.height * .18, fill: "#ffffff" }], hitArea: box }
     },
     ...request
   } }
@@ -102,7 +106,7 @@ const views = {
     const rows = data.flatMap(({ id, category, value }) => Array.from({ length: Math.ceil(value / unitValue) }, (_, i) =>
       ({ id: id + "-" + i, label: id, source: id, category, amount: Math.min(unitValue, value - i * unitValue) })))
     return units(rows, { column: row => row.category, columns, x: "category", members: row => [row.source],
-      title: "Units by category", yLabel: "Amount, " + unitValue + " to a unit" })
+      parcel: true, title: "Units by category", yLabel: "Amount, " + unitValue + " to a unit" })
   },
 
   GaltonBoardChart({ data, extent, bins }) {

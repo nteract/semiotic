@@ -90,7 +90,7 @@ export async function verifyReview(page) {
   // Aim for an actual reading, including ties, a zero, a stationary
   // session, a flat interval and the second link at a crossing.
   const targets = {
-    force: /Press.*3 links/, radial: /Press.*3 links/,
+    force: /Press.*4 links/, radial: /Press.*4 links/,
     sessions: /Thu.*open 19.*close 23/, intervals: /Wed.*low 4.*high 4/, priorities: /Ship.*5, 5.*Plan/,
     ridges: /Noon.*density.*12 to 20/, boxes: /Early.*median.*6/,
     shares: /North.*Bike.*8/, survey: /Hours.*Disagree.*4/,
@@ -112,6 +112,91 @@ export async function verifyReview(page) {
     await page.setViewportSize(original)
   }
 
+  // Check the changes between the endpoints while motion is enabled.
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  for (const id of ["arc", "force", "sessions", "intervals", "value", "/charts/area-chart"]) {
+    await choose(id)
+    await mounted("javascript")
+    const originalInk = await canvas.evaluate(c => c.toDataURL())
+    await button("Show update").click()
+    await expect(button("Restore original")).toBeVisible()
+    await expect(surface).toHaveAttribute("aria-busy", "true")
+    const moving = await canvas.evaluate(async c => {
+      const frames = new Set()
+      const host = c.closest(".rt-single")
+      while (host.getAttribute("aria-busy") === "true" && frames.size < 3) {
+        frames.add(c.toDataURL())
+        await new Promise(requestAnimationFrame)
+      }
+      return frames.size
+    })
+    assert.ok(moving >= 2, id + " has an intermediate drawing")
+    await mounted("javascript")
+    assert.notEqual(await canvas.evaluate(c => c.toDataURL()), originalInk, id + " reaches a different endpoint")
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await choose("shares")
+  await tab("elements").click()
+  await mounted("elements")
+  const data = surface.locator("details > summary").first()
+  await expect(data).toBeVisible()
+  await data.click()
+  await expect(surface.locator("tbody tr").first()).toBeVisible()
+  await data.click()
+  const bike = surface.getByRole("button", { name: "Bike" })
+  await bike.click()
+  await page.mouse.move(0, 0)
+  await expect(bike).toHaveAttribute("aria-pressed", "true")
+  await bike.press("Escape")
+  await expect(bike).toHaveAttribute("aria-pressed", "false")
+  await choose("/charts/chord-diagram")
+  await mounted("elements")
+  for (const width of [original.width, 390]) {
+    await page.setViewportSize({ width, height: original.height })
+    await canvas.scrollIntoViewIfNeeded()
+    const box = await canvas.boundingBox()
+    // Pick ink within the ring so this can never pass by hovering a node.
+    const [u, v] = await canvas.evaluate(c => {
+      const { width: w, height: h } = c
+      const data = c.getContext("2d").getImageData(0, 0, w, h).data
+      for (let y = Math.round(h * .29); y < h * .7; y += 4)
+        for (let x = Math.round(w * .36); x < w * .64; x += 4)
+          if (data[4 * (y * w + x) + 3] > 80) return [x / w, y / h]
+      throw Error("No chord ribbon ink")
+    })
+    const x = box.x + u * box.width, y = box.y + v * box.height
+    const before = await canvas.evaluate(c => c.toDataURL())
+    await page.mouse.move(x, y)
+    await expect(tip).toHaveText(/→.*[0-9]+.*\/.*→.*[0-9]+/)
+    const bounds = await tip.boundingBox()
+    assert.ok(Math.hypot(Math.max(0, bounds.x - x, x - bounds.x - bounds.width),
+      Math.max(0, bounds.y - y, y - bounds.y - bounds.height)) < 36)
+    assert.notEqual(await canvas.evaluate(c => c.toDataURL()), before)
+    await dismiss()
+  }
+  await page.setViewportSize(original)
+  await choose("/charts/sankey-diagram")
+  await mounted("elements")
+  async function returnLink(overflow) {
+    await canvas.scrollIntoViewIfNeeded()
+    const box = await canvas.boundingBox()
+    const x = box.x + box.width * (overflow ? .91 : .348)
+    const y = box.y + box.height * (overflow ? .58 : .41)
+    await page.mouse.move(x,y)
+    await expect(tip).toHaveText(overflow ? /Ship → Intake.*overflow.*4/ : /Review → Press.*return.*8/)
+    await dismiss()
+    await expect(surface.locator("tbody tr")).toHaveCount(9)
+  }
+  await returnLink(false)
+  await button("Show update").click()
+  await expect(button("Restore original")).toBeVisible()
+  await mounted("elements")
+  await returnLink(true)
+  await choose("/charts/funnel-chart")
+  await mounted("elements")
+  await button("Show vertical").click()
+  await mounted("elements")
+  await expect(button("Show horizontal")).toBeVisible()
   const reference = new Map()
   for (const runtime of ["javascript", "react", "vue", "angular", "svelte", "elements"]) {
     // Exercise direct entry into each environment. A single synthetic run
@@ -154,5 +239,6 @@ export async function verifyReview(page) {
       }
     }
   }
+  await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.evaluate(() => sessionStorage.removeItem("handbook-runtime"))
 }

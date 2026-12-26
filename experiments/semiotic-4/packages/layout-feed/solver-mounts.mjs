@@ -1,3 +1,4 @@
+import { guides, likertColor } from "./solver-guides.mjs"
 import { observeSize } from "./observe-size.mjs"
 import { mountGeoLayer } from "./geo-view.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
@@ -76,7 +77,7 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
     if (!groups.has(group)) groups.set(group, groups.size)
     // The colors a chart without a theme is drawn in. A look replaces them.
     item.series = groups.get(group)
-    item.plain = seriesColor(item.series)
+    item.plain = chart === "likert" ? likertColor(item.series, data.series.length) : seriesColor(item.series)
     if (chart === "area") item.alpha = .65
     // The median uses the same series ink as the box.
     // A ridge in front lets the one behind it show.
@@ -123,7 +124,7 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
     }
     item.end = rows.length
   }
-  const series = Array.from(groups.keys(), (label, index) => ({ label: String(label), fill: seriesColor(index) }))
+  const series = Array.from(groups.keys(), (label, index) => ({ label: String(label), fill: chart === "likert" ? likertColor(index, data.series.length) : seriesColor(index) }))
   return { data, scene, items, rows, read: indexedReadings(semantics), series }
 }
 
@@ -193,7 +194,7 @@ function mount(chart, component, frameType) {
     const { data, plot: stated, title = component, description, animation = false, fitWidth, ...rest } = own
     if (fitWidth !== undefined && (typeof fitWidth !== "boolean" || !canFitWidth(chart)))
       throw TypeError("fitWidth expects a boolean on a resizable chart with axes")
-    const palette = hasSeriesKey(chart) ? seriesColor : undefined
+    const palette = chart === "likert" ? i => likertColor(i, current.series.length) : hasSeriesKey(chart) ? seriesColor : undefined
     const legendInteraction = legendInteractionOf(shared, true)
     const filtering = legendInteraction === "filter"
     if (legendInteraction !== undefined && !palette) throw TypeError("This chart's legend takes no interaction")
@@ -211,7 +212,7 @@ function mount(chart, component, frameType) {
     const [frame, engine] = await openTogether(openChartFrame(chart, shared, options,
       { furnished: solverFurnished(chart), normalize: stack ? initial?.normalize : undefined, plot, interaction: legendInteraction }), loadChartSolvers(options.source))
     const fitted = frame.sizes(plot)
-    const sizes = { point: fitted.point, stroke: fitted.stroke, scale: sizeScale(chart, plot, fitted) }
+    const sizes = { corner: frame.theme?.marks.bar.cornerRadius, point: fitted.point, stroke: fitted.stroke, scale: sizeScale(chart, plot, fitted) }
     let current, view, members, revision = 0, disposed = false
     // Nothing hidden: every frame of a chart whose legend does not filter.
     const none = new Set()
@@ -248,7 +249,8 @@ function mount(chart, component, frameType) {
       if (at.includes(-1)) throw Error("Filtered series changed names")
       for (const item of part.items) {
         const index = at[item.series]
-        if (item.plain === seriesColor(item.series)) item.color = item.plain = seriesColor(index)
+        if (chart === "likert") item.color = item.plain = likertColor(index, names.length)
+        else if (item.plain === seriesColor(item.series)) item.color = item.plain = seriesColor(index)
         item.series = index
       }
       return { ...part, data: input, series: whole.series, hidden }
@@ -288,6 +290,7 @@ function mount(chart, component, frameType) {
       dress(current, look)
       const opacity = item => !highlighted || highlighted.has(item.series) ? 1 : look.selection.opacity
       for (const item of current.items) paintSolverMark(context, item, false, family, look, opacity(item))
+      if (chart === "gauge" || chart === "funnel") guides(context, current, look, family)
       for (const row of current.rows) if (row.point && row.style && row.style.fill !== "none") {
         context.globalAlpha = opacity(row.item) * (row.style.opacity ?? 1) * (row.style.fillOpacity ?? 1)
         dot(context, row, false, look)

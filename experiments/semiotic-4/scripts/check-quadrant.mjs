@@ -238,8 +238,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     ["quadrant", ["right", "lower"], 120, 80, 120, 80]
   ])
   samePoints(result.corpus.marks, [
-    ["a", "observation", ["a"], 0, 160, 3, -1, -2],
-    ["b", "observation", ["b"], 240, 0, 3, 1, 2]
+    ["a", "observation", ["a"], 3, 157, 3, -1, -2],
+    ["b", "observation", ["b"], 237, 3, 3, 1, 2]
   ])
   const { initial } = result
   assert.equal(initial.shot.width, width)
@@ -260,20 +260,20 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.equal(initial.page.evidence.markCount, 3)
   assert.deepEqual(initial.page.evidence.markCountByType, { point: 3 })
   sameRegions(initial.shot.regions, [
-    ["quadrant", ["left", "upper"], 0, 0, 60, 80],
-    ["quadrant", ["left", "lower"], 0, 80, 60, 80],
-    ["quadrant", ["right", "upper"], 60, 0, 180, 80],
-    ["quadrant", ["right", "lower"], 60, 80, 180, 80]
+    ["quadrant", ["left", "upper"], 0, 0, 61.5, 80],
+    ["quadrant", ["left", "lower"], 0, 80, 61.5, 80],
+    ["quadrant", ["right", "upper"], 61.5, 0, 178.5, 80],
+    ["quadrant", ["right", "lower"], 61.5, 80, 178.5, 80]
   ])
   samePoints(initial.shot.marks, [
-    ["a", "observation", ["a"], 0, 160, 3, -1, -2],
-    ["b", "observation", ["b"], 240, 0, 3, 3, 2],
-    ["d", "observation", ["d"], 120, 40, 3, 1, 1]
+    ["a", "observation", ["a"], 3, 157, 3, -1, -2],
+    ["b", "observation", ["b"], 237, 3, 3, 3, 2],
+    ["d", "observation", ["d"], 120, 41.5, 3, 1, 1]
   ])
   samePoints(result.rebuilt.marks, [
-    ["a", "observation", ["a"], 0, 160, 3, -1, -2],
-    ["b", "observation", ["b"], 240, 0, 3, 3, 2],
-    ["d", "observation", ["d"], 120, 40, 3, 1, 1]
+    ["a", "observation", ["a"], 3, 157, 3, -1, -2],
+    ["b", "observation", ["b"], 237, 3, 3, 3, 2],
+    ["d", "observation", ["d"], 120, 41.5, 3, 1, 1]
   ])
   const interior = initial.shot.marks[2]
   const interiorRow = initial.page.table.rows.find(row => row.id === "d")
@@ -282,7 +282,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.equal(interior.sourceY, 1)
   assert.equal(interior.radius, 3)
   assert.deepEqual(interiorRow.cells, [1, 1])
-  assert.deepEqual(interiorRow.shape, { kind: "point", x: 120, y: 40, radius: 3 })
+  assert.deepEqual(interiorRow.shape, { kind: "point", x: 120, y: 41.5, radius: 3 })
   assert.deepEqual(interiorTable.cells, ["d", "1", "1"])
   assert.equal(initial.page.table.statistics[0].min, -1)
   assert.equal(initial.page.table.statistics[0].max, 3)
@@ -357,23 +357,23 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.equal(updated.before, 2)
   assert.equal(updated.after.rowIndex, 3)
   assert.deepEqual(updated.after.cells, [1, 1])
-  assert.deepEqual(updated.after.shape, { kind: "point", x: 120, y: 40, radius: 3 })
+  assert.deepEqual(updated.after.shape, { kind: "point", x: 120, y: 41.5, radius: 3 })
   assert.equal(await tip.innerText(), "d · 1, 1")
   assert.equal(updated.shot.sourceRevision, 1)
   assert.equal(updated.summary, "4 points")
   samePoints(updated.shot.marks, updated.rebuilt.marks.map(mark =>
     [mark.id, mark.role, mark.key, mark.x, mark.y, mark.radius, mark.sourceX, mark.sourceY]))
   samePoints(updated.shot.marks, [
-    ["e", "observation", ["e"], 180, 80, 3, 2, 0],
-    ["a", "observation", ["a"], 0, 160, 3, -1, -2],
-    ["b", "observation", ["b"], 240, 0, 3, 3, 2],
-    ["d", "observation", ["d"], 120, 40, 3, 1, 1]
+    ["e", "observation", ["e"], 178.5, 80, 3, 2, 0],
+    ["a", "observation", ["a"], 3, 157, 3, -1, -2],
+    ["b", "observation", ["b"], 237, 3, 3, 3, 2],
+    ["d", "observation", ["d"], 120, 41.5, 3, 1, 1]
   ])
   sameRegions(updated.shot.regions, [
-    ["quadrant", ["left", "upper"], 0, 0, 60, 80],
-    ["quadrant", ["left", "lower"], 0, 80, 60, 80],
-    ["quadrant", ["right", "upper"], 60, 0, 180, 80],
-    ["quadrant", ["right", "lower"], 60, 80, 180, 80]
+    ["quadrant", ["left", "upper"], 0, 0, 61.5, 80],
+    ["quadrant", ["left", "lower"], 0, 80, 61.5, 80],
+    ["quadrant", ["right", "upper"], 61.5, 0, 178.5, 80],
+    ["quadrant", ["right", "lower"], 61.5, 80, 178.5, 80]
   ])
   await page.keyboard.press("Escape")
   await tip.waitFor({ state: "hidden" })
@@ -475,7 +475,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
         for (let i = 0; i < data.length; i += 4) seen.add(data.slice(i, i + 4).join())
         return seen.size
       }
-      const corners = () => [pixels(4, 4, 60, 16), pixels(170, 4, 60, 16), pixels(4, 140, 60, 16), pixels(170, 140, 60, 16)].map(count => count > 1)
+      // Keep the labels probe outside the six-pixel disks at the extremes.
+      const corners = () => [pixels(8, 4, 56, 16), pixels(170, 4, 60, 16), pixels(8, 140, 56, 16), pixels(170, 140, 60, 16)].map(count => count > 1)
       const line = () => pixels(110, 30, 20, 1) > 2
       const before = [corners(), line()]
       const labels = { topLeft: "Watch", topRight: "Lead", bottomRight: "A name with far more words than its corner holds" }
@@ -488,9 +489,12 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
       const refusals = [{ middle: "A" }, { topLeft: 3 }, { topLeft: " " }].map(quadrants => {
         try { chart.push({ rows: data.rows, quadrants }) } catch (error) { return error.message }
       })
-      return { before, named, kept, rows, refusals }
+      const ticks = [...host.querySelectorAll("[data-axis]")].map(tick => [tick.dataset.axis, +tick.getAttribute("x"), +tick.getAttribute("y")])
+      return { before, named, kept, rows, refusals, ticks }
     })
     assert.deepEqual(seen.before, [[false, false, false, false], false])
+    assert.ok(seen.ticks.some(([axis, x, y]) => axis === "x" && y > 80 && y < 105))
+    assert.ok(seen.ticks.some(([axis, x]) => axis === "y" && x > 100 && x < 120))
     assert.deepEqual(seen.named, [[true, true, false, false], true])
     assert.deepEqual(seen.kept.slice(0, 2), seen.named)
     assert.equal(seen.kept[2].topRight, "Lead")
@@ -525,8 +529,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     return { first, kept, refusal, after, reset }
   })
   assert.deepEqual(fitted, { first: [8, 8, 8], kept: [8, 8, 8], refusal: "point radius leaves no scale",
-    after: [8, 8, 8], reset: [undefined, 0, 3] })
+    after: [8, 8, 8], reset: [undefined, 3, 3] })
   // Each module is fetched once: the solver, and the furniture view that places the axes.
   assert.deepEqual(wasmRequests.map(request => request.file.split("/").pop()).sort(), ["chart-solvers.wasm", "rect-view.wasm"])
-  console.log(browserEngine + " painted the quadrant split at x=60, read d's source coordinates 1 and 1, kept rejected pushes, and checked hover, resize, keys and dismissal.")
+  console.log(browserEngine + " painted the quadrant split at x=61.5, read d's source coordinates 1 and 1, kept rejected pushes, and checked hover, resize, keys and dismissal.")
 }, pkg, [], { deviceScaleFactor: 2 })

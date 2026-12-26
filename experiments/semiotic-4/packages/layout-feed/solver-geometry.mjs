@@ -12,7 +12,21 @@ function bounds(points) {
   return { left, top, width: right - left, height: bottom - top }
 }
 
-function trace(path, points, closed) {
+function trace(path, points, closed, corner = 0) {
+  if (closed && corner > 0 && points.length > 2) {
+    for (const [i, [x,y]] of points.entries()) {
+      const toward = ([u,v]) => {
+        const fraction = Math.min(.5, corner / Math.hypot(u - x, v - y))
+        return [x + (u - x) * fraction, y + (v - y) * fraction]
+      }
+      const before = toward(points.at(i - 1))
+      if (i === 0) path.moveTo(...before)
+      else path.lineTo(...before)
+      path.quadraticCurveTo(x, y, ...toward(points[(i + 1) % points.length]))
+    }
+    path.closePath()
+    return
+  }
   path.moveTo(...points[0])
   for (let i = 1; i < points.length; i++) path.lineTo(...points[i])
   if (closed) path.closePath()
@@ -64,7 +78,8 @@ export function solverGeometry(Path, mark, sizes) {
     }
     case "rect":
       box = { left: mark.x, top: mark.y, width: mark.width, height: mark.height }
-      path.rect(box.left, box.top, box.width, box.height)
+      if (sizes?.corner) path.roundRect(box.left, box.top, box.width, box.height, sizes.corner)
+      else path.rect(box.left, box.top, box.width, box.height)
       break
     case "path":
       box = bounds(mark.points)
@@ -74,7 +89,7 @@ export function solverGeometry(Path, mark, sizes) {
         traceDisk(path, ...mark.points[0], r)
         box = { left: box.left - r, top: box.top - r, width: 2 * r, height: 2 * r }
       }
-      else trace(path, mark.points, mark.closed)
+      else trace(path, mark.points, mark.closed, sizes?.corner)
       fill = mark.closed || mark.points.length === 1
       break
     case "polygon":
@@ -126,8 +141,11 @@ export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
     const { left, ascent, width, height } = item.textMetrics
     ctx.save()
     ctx.globalAlpha = opacity * (style?.fillOpacity ?? 1)
-    ctx.translate(box.left, box.top)
-    ctx.scale(box.width / width, box.height / height)
+    // Match SVG textLength on x. A supplied box bounds the glyphs, but its
+    // height must not enlarge small letters beyond their weighted font size.
+    const sy = Math.min(1, box.height / height)
+    ctx.translate(box.left, box.top + (box.height - height * sy) / 2)
+    ctx.scale(box.width / width, sy)
     ctx.fillText(mark.text, left, ascent)
     ctx.restore()
     if (emphasis) ctx.stroke(path)

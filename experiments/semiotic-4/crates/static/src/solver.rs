@@ -5,6 +5,7 @@ mod frame;
 mod geo;
 mod geometry;
 mod readings;
+mod recipes;
 mod records;
 mod style;
 
@@ -26,6 +27,10 @@ type Result<T> = std::result::Result<T, Error>;
 
 fn identity(chart: &str) -> Result<(&'static str, &'static str)> {
     Ok(match chart {
+        "big-number" => ("BigNumber", "ordinal"),
+        "calendar-heatmap" => ("CalendarHeatmapRecipe", "ordinal"),
+        "unit-pile" => ("UnitPileChart", "ordinal"),
+        "plot" => ("Plot", "xy"),
         "geo-frame" => ("GeoFrame", "geo"),
         "geo-custom-chart" => ("GeoCustomChart", "geo"),
         "intersections" => ("IntersectionChart", "ordinal"),
@@ -189,6 +194,13 @@ fn solve(source: &mut Source, sizes: &Sizes) -> Result<Scene> {
         "dot" | "swarm" => Some(("radius", size("point"), 3.)),
         "donut" => Some(("innerRatio", sizes.inner_ratio, 0.5)),
         "bubble" => Some(("maxRadius", size("mark"), 12.)),
+        "quadrant" => Some((
+            "pointRadius",
+            size("point")
+                .min(number(&source.plot["width"]) / 4.)
+                .min(number(&source.plot["height"]) / 4.),
+            0.,
+        )),
         _ => None,
     };
     if let (Some((key, value, usual)), Some(object)) = (default, data.as_object_mut()) {
@@ -249,6 +261,17 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
     if let Output::Semantics { limit, .. } = output {
         ir::validate_page(limit)?;
     }
+    if matches!(
+        chart,
+        "plot" | "big-number" | "calendar-heatmap" | "unit-pile"
+    ) {
+        return recipes::render(&source, output);
+    }
+    let map = if matches!(chart, "choropleth" | "proportional-symbol-map" | "flow-map") {
+        source.options.remove("geo")
+    } else {
+        None
+    };
     let presentation = Presentation::new(&mut source)?;
     let look = &presentation.look;
     if records::owns(chart) {
@@ -256,6 +279,25 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
     }
     let plot = read_plot(&json!({"plot":source.plot}))?;
     check_size(plot.width, plot.height)?;
+    if let Some(map) = map {
+        let layer = match chart {
+            "choropleth" => "areas",
+            "proportional-symbol-map" => "points",
+            "flow-map" => "lines",
+            _ => return Err("invalidInput"),
+        };
+        source.options = map.as_object().ok_or("invalidInput")?.clone();
+        let mut data = source
+            .options
+            .remove("context")
+            .unwrap_or_else(|| json!({}));
+        let layers = data.as_object_mut().ok_or("invalidInput")?;
+        if layers.insert(layer.to_string(), source.data).is_some() {
+            return Err("invalidInput");
+        }
+        source.data = data;
+        return geo::render(&source, plot, &presentation, output);
+    }
     if matches!(chart, "geo-frame" | "geo-custom-chart") {
         return geo::render(&source, plot, &presentation, output);
     }
@@ -396,6 +438,7 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
                 }
             }
         }
+        drawing.guides(&mut ink, look);
         ink.push_str(&dots);
     }
     finish(

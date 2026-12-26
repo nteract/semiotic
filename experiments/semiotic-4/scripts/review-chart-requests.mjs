@@ -5,12 +5,13 @@ import { settledView } from "../packages/layout-feed/settled-view.mjs"
 
 const plot = { width: 420, height: 228 }
 const graph = updated => ({
-  nodeLabels: true,
+  nodeLabels: true, directed: true,
   nodes: ["Mill", "Dock", "Press", "Bind", "Shop", "Depot"].map(id => ({ id })),
   edges: [
     ["paper", "Mill", "Press", 9], ["ink", "Dock", "Press", 4],
     ["sheets", "Press", "Bind", 8], ["books", "Bind", updated ? "Depot" : "Shop", 6],
-    ["stock", "Depot", "Shop", 3], ["returns", "Depot", "Mill", 2]
+    ["stock", "Depot", "Shop", 3], ["returns", "Depot", "Mill", 2],
+    ["proofs", "Bind", "Press", 3], ["recheck", "Dock", "Dock", 4]
   ].map(([id, source, target, value]) => ({ id, source, target, value }))
 })
 
@@ -39,7 +40,7 @@ const waits = updated => ({
 export const comparisons = [
   ...["force", "arc", "radial"].map(kind => sample(kind, ({
     force: "Force network", arc: "Arc diagram", radial: "Radial network"
-  })[kind], "Follow the books leaving Bind. Where do they go in each edition? Try another layout of the same routes.",
+  })[kind], "Follow the books leaving Bind. Where do they go in each edition? Look for the loop at Dock and compare the two directions between Press and Bind.",
   updated => ({ component: kind === "force" ? "ForceDirectedGraph" : "Network",
     source: { kind, title: "Book deliveries", ...graph(updated) } }))),
   sample("sessions", "Candles · fixed width", "Which session ended where it opened? Which session changes direction after the correction?",
@@ -60,15 +61,15 @@ export const comparisons = [
     updated => solver("ViolinPlot", "violin", "Wait by shift (minutes)", { ...waits(updated), ridge: 1.35, showIQR: true, bandwidth: 2, bins: 64 })),
   sample("boxes", "Box plot · outliers", "Which shift has an unusual wait? After the correction, did the middle of that shift move?",
     updated => solver("BoxPlot", "box", "Wait by shift (minutes)", { ...waits(updated), inset: 6, showOutliers: true, outlierRadius: 4 })),
-  sample("shares", "Stacked bars · shares", "Which branch sends the biggest share by bike? Does it also send the most by bike?",
+  sample("shares", "Stacked bars · shares", "Which branch sends the biggest share by bike? Does it also send the most by bike? Click Bike in the legend to lock the highlight. Press Escape in the legend to clear it.",
     updated => solver("StackedBarChart", "stacked-bar", "Share of shipments", {
       series: ["Bike", "Van", "Rail"], orientation: "horizontal", normalize: true,
       rows: [{ id: "North", values: [8, 1, 1] }, { id: "East", values: [24, 48, 8] }, { id: "West", values: [updated ? 33 : 12, 5, 2] }]
     })),
   sample("survey", "Likert · neutral responses", "Where is agreement strongest? How does your answer change when the late votes arrive?",
     updated => solver("LikertChart", "likert", "Staff survey", {
-      series: ["Disagree", "Neutral", "Agree"], normalize: true,
-      rows: [{ id: "Hours", values: [4, 4, 12] }, { id: "Travel", values: [5, 8, 7] }, { id: "Pay", values: [3, 2, updated ? 16 : 5] }]
+      series: ["Strongly disagree", "Disagree", "Weakly disagree", "Neutral", "Weakly agree", "Agree", "Strongly agree"], normalize: true,
+      rows: [{ id: "Hours", values: [2, 4, 1, 4, 2, 5, 8] }, { id: "Travel", values: [3, 5, 4, 8, 2, 5, 2] }, { id: "Pay", values: [1, 3, 1, 2, 2, 4, updated ? 22 : 2] }]
     })),
   sample("value", "Big number · goal and change", "Is this week better than last week? Have we reached the goal?",
     updated => ({ component: "BigNumber", prepare: "valueView", input: {
@@ -88,11 +89,25 @@ export const comparisons = [
 export const stills = recipes.filter(({ id }) => !["custom", "bounded"].includes(id)).map(({ id, title, source: { recipe } }) => {
   const { kind, request } = settledView(recipe)
   let native
+  if (id === "pile") native = { component: recipe.chart, source: { version: 1, chart: "unit-pile", title: "Parcels · four to a unit",
+    plot: { width: 400, height: 260 }, data: { unitValue: recipe.spec.unitValue, rows: recipe.spec.data.map(row => ({ id: row.category, value: row.value })) } } }
   if (kind === "swarm") native = { component: "SwarmPlot", source: { version: 1, chart: kind, ...request } }
   if (kind === "sankey") native = { component: "SankeyDiagram", source: { kind, ...request } }
   return { id, label: recipe.chart + " · still", component: recipe.chart, question: title + ". What can you infer from the final readings alone?",
     prepare: "settledView", input: recipe, ...native }
 })
+
+for (const sample of comparisons) for (const frame of [sample, sample.updated]) {
+  const { input } = frame
+  if (sample.id === "value") frame.source = {
+    version: 1, chart: "big-number", title: input.label, plot: { width: 340, height: 190 },
+    data: [input, input.comparison, input.target].map(({ label, value }) => ({ id: label, value }))
+  }
+  if (sample.id === "calendar") frame.source = {
+    version: 1, chart: "calendar-heatmap", title: "Orders · February 2026", plot: { width: 250, height: 272 }, data: input.data
+  }
+  if (sample.id === "survey") frame.source.axes = { x: { ticks: [-.5, -.25, 0, .25, .5, .75] } }
+}
 
 export const reviewSamples = [...comparisons, ...stills]
 export const reviewCases = reviewSamples.flatMap(sample => [sample, sample.updated].flatMap((item, i) =>

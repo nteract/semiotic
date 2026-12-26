@@ -61,9 +61,10 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const plot = { width: 120, height: 80 }
     function ink(root) {
       const marks = root.querySelector('[data-layer="marks"]')
-      const path = marks?.querySelector('[data-layer="line"]')
+      const paths = [...(marks?.querySelectorAll('[data-layer="line"]') ?? [])]
       return {
-        d: path ? path.getAttribute("d") : null,
+        d: paths.length ? paths.map(path => path.getAttribute("d")).join(" ") : null,
+        ink: paths.map(path => [path.getAttribute("stroke"), Number(path.getAttribute("stroke-width"))]),
         circles: [...(marks?.querySelectorAll("circle") ?? [])].map(mark => ({
           id: mark.getAttribute("data-source-id"),
           x: Number(mark.getAttribute("cx")),
@@ -153,7 +154,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.deepEqual(result.initial.rows, ["A", "B", "C"])
   assert.deepEqual(result.initial.segment, [full])
   assert.deepEqual(result.initial.circles, full)
-  assert.equal(result.initial.d, "M120.0 80.0L0.0 0.0L60.0 20.0")
+  assert.deepEqual(result.initial.ink, [["#440154", 1], ["#fde725", 5]])
+  assert.equal(result.initial.d, "M120.0 80.0L0.0 0.0 M0.0 0.0L60.0 20.0")
   assert.ok(result.initial.circles[1].x < result.initial.circles[0].x)
   assert.ok(result.initial.circles[2].x > result.initial.circles[1].x)
   assert.deepEqual(result.afterAB.rows, ["A", "B"])
@@ -164,7 +166,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.deepEqual(result.pushed.rows, ["A", "B", "C"])
   assert.deepEqual(result.pushed.segment, [full])
   assert.deepEqual(result.pushed.circles, full)
-  assert.equal(result.pushed.d, "M120.0 80.0L0.0 0.0L60.0 20.0")
+  assert.equal(result.pushed.d, "M120.0 80.0L0.0 0.0 M0.0 0.0L60.0 20.0")
   assert.equal(result.duplicate, "duplicateId")
   assert.match(result.missing, /finite y/)
   assert.equal(result.preserved, true)

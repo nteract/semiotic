@@ -338,6 +338,20 @@ export function networkCanvasView(container, { name, title, description, width, 
   }
   function point(event) {
     const index = hit(event)
+    if (index < 0 && links?.hit) {
+      const found = links.hit(context, pointerPosition)
+      if (found) {
+        travel?.left()
+        pointer = true
+        cursor = marks.findIndex(mark => mark.id === found.node)
+        followed = found
+        show()
+        paint()
+        say("")
+        announce()
+        return
+      }
+    }
     if (pointer && index === cursor && marks[index]?.tipAtPointer) show()
     else if (pointer && index === cursor && marks[index]?.anchorAtPointer && tooltip.visible) tooltip.reposition(clientBox(marks[index]))
     else move(index, true)

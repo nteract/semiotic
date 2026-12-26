@@ -5,9 +5,11 @@ import { NativeImage, Recipe, RuntimeTabs, useRuntime } from "./Runtime.jsx"
 import { calendarView, settledView, valueView } from "@semiotic-experiment/chart-feeds/framework"
 import { mountViews } from "./mount.js"
 
+import { reviewMotion } from "./review-motion.js"
+
 const prepare = { calendarView, settledView, valueView }
 
-function Example({ entry, note }) {
+function Example({ entry, note, previous }) {
   const { component, live, image, source } = entry
   const choice = useRuntime(Boolean(live), Boolean(image))
   const host = useRef(null)
@@ -18,6 +20,7 @@ function Example({ entry, note }) {
     setError("")
     setLoaded(false)
     if (!isLive) return
+    host.current.scrollTop = 0
     let request = live.request
     if (live.prepare) {
       try {
@@ -34,9 +37,9 @@ function Example({ entry, note }) {
         const scene = await handles[live.kind].semanticScene()
         if (!active()) return
         if (!scene.table.rows.length) throw Error("The chart returned an empty table")
-        setLoaded(true)
+        return reviewMotion(host.current, handles[live.kind], live, previous, () => setLoaded(true), error => setError(error.message))
       }, reason => setError(reason.message || String(reason)))
-  }, [runtime, isLive, live])
+  }, [runtime, isLive, live, previous])
   return <>
     <RuntimeTabs choice={choice} />
     {error && <p role="alert">{error}</p>}
@@ -53,7 +56,9 @@ function Example({ entry, note }) {
 function Review({ entry, note }) {
   const [query, setQuery] = useSearchParams()
   const updated = entry.updated && query.get("edition") === "updated"
+  const previous = useRef(null)
   function change() {
+    previous.current = updated ? entry.updated.live : entry.live
     const next = new URLSearchParams(query)
     if (updated) next.delete("edition")
     else next.set("edition", "updated")
@@ -64,11 +69,11 @@ function Review({ entry, note }) {
     {entry.live?.prepare === "settledView" && <p className="rt-caption">Still view from the physics recipe. The chart shows the measured result without playing a simulation.</p>}
     {!entry.image && <p className="rt-caption">Browser sample · This example uses a browser chart host. Choose a browser environment below.</p>}
     {entry.updated && <div className="rt-tools">
-      <strong role="status">{updated ? "Updated data" : "Original data"}</strong>
-      <button onClick={change} type="button">{updated ? "Restore original" : "Show update"}</button>
+      <strong role="status">{entry.component === "FunnelChart" ? updated ? "Vertical bars" : "Horizontal bars" : updated ? "Updated data" : "Original data"}</strong>
+      <button onClick={change} type="button">{entry.component === "FunnelChart" ? updated ? "Show horizontal" : "Show vertical" : updated ? "Restore original" : "Show update"}</button>
     </div>}
     <Example key={updated ? "updated" : "original"} entry={updated ? entry.updated : entry}
-      note={note && (choice => note(choice, updated))} />
+      previous={previous.current} note={note && (choice => note(choice, updated))} />
   </>
 }
 

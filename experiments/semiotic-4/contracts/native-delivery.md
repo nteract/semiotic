@@ -46,7 +46,7 @@ In this checkout a Rust application can render in process. Choose a path depende
 
 | Crate | Path under the experiment | Native sources |
 | --- | --- | --- |
-| `semiotic4-static` | `crates/static` | Line, bar, connected scatterplot, histogram, heatmap, waterfall, the [32 solver charts](chart-solvers.md), both geographic frames and all five [record views](record-views.md) |
+| `semiotic4-static` | `crates/static` | Line, bar, connected scatterplot, histogram, heatmap, waterfall, the [32 solver charts](chart-solvers.md), both geographic frames all five [record views](record-views.md) and the four data-only recipes below |
 | `semiotic4-scatter` | `crates/cli` | Scatterplot |
 | `semiotic4-network` | `crates/network` | Tree, treemap, circle pack, orbit, chord, Sankey, force, arc, radial and process |
 
@@ -133,6 +133,19 @@ For example, the same stores can suggest two different pictures. To compare visi
 ```
 
 This returns a scatterplot. For a bar chart comparing orders by store, change the intent to `compare-categories` and bind `{"id":"site","category":"site","value":"orders"}`. Use `trend` with numeric x and y for a line. For a connected scatterplot use `change-detection` and add an `order` field that increases strictly in input order. The path may double back along either axis. The chosen path requests a chevron on its latest step. Check `structuredContent.evidence.direction` to see whether it fit. Read `choice.reversal.observed` for the two IDs on the latest step. The same dots and lines in reverse would end with `choice.reversal.reversed`.
+
+### Portable gallery requests
+
+In the [adapter gallery](/v4/reference/adapters), choose a native tab and download the input from **Code and data**. These four recipes use `version: 1`, a `chart` key, a `plot` of at least 160 by 100 pixels, `data` and an optional `title`. All render through `semiotic4-static`. The inputs describe these specific views. They cannot run arbitrary browser drawing callbacks.
+
+| Component and chart key | Data |
+| --- | --- |
+| BigNumber · `big-number` | Three nonnegative `{ id, value }` readings in order, for the current value, comparison and positive goal |
+| CalendarHeatmapRecipe · `calendar-heatmap` | Consecutive `{ day, orders }` rows, oldest first. Use YYYY-MM-DD and a nonnegative count or null for a missing report. Weeks start on Monday |
+| UnitPileChart · `unit-pile` | An object with positive integer `unitValue` and `rows` of `{ id, value }` with positive integer counts. The final parcel can represent a partial unit |
+| Plot · `plot` | A percentage scatterplot with `{ id, x, y }` rows. Both coordinates range from 0 through 100 |
+
+For network snapshots, set `directed: true` on arc, force or radial requests to encode weight by stroke width, draw arrows and show loops. A Sankey request with `routing: {}` uses the circular solver. Set `routing.maxFullLinks` to cap the number of complete returns. A dashed pair stands for one overflow transfer.
 
 ### Share a solver chart with a notebook
 

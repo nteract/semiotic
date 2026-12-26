@@ -24,7 +24,28 @@ fn linear(s: &Value, side: &str, grid: bool) -> Value {
 fn band(side: &str, ticks: Vec<Value>) -> Value {
     json!({"side":side,"scale":"band","ticks":ticks})
 }
-pub fn palette(chart: &str, index: usize) -> &'static str {
+pub fn palette(chart: &str, index: usize, count: usize) -> &'static str {
+    if chart == "likert" {
+        let d = (2 * index + 1) as isize - count as isize;
+        if d == 0 {
+            return "#b6babe";
+        }
+        let colors = if d < 0 {
+            ["#fdd0a2", "#fdae6b", "#e6550d", "#a63603"]
+        } else {
+            ["#bdd7e7", "#6baed6", "#3182bd", "#08519c"]
+        };
+        let level = if count < 4 {
+            2
+        } else {
+            ((d.unsigned_abs() - 1) / 2) * 3
+        };
+        return colors[if count < 4 {
+            level
+        } else {
+            (level as f64 / (count / 2 - 1) as f64).round().min(3.) as usize
+        }];
+    }
     let colors: &[&str] = if chart == "radar" {
         &["#267582", "#1f7a4d", "#a33b3b", "#8a6a2f"]
     } else {
@@ -180,6 +201,21 @@ impl Drawing<'_> {
             }
             _ => {}
         }
+        if self.chart == "quadrant" && self.data["centerLines"].as_bool().unwrap_or(self.grouped) {
+            if let Some(Mark {
+                shape: Shape::Rect { width, height, .. },
+                ..
+            }) = self.scene.marks.first()
+            {
+                for axis in &mut axes {
+                    axis["offset"] = if axis["side"] == "bottom" {
+                        (*height).into()
+                    } else {
+                        (*width).into()
+                    };
+                }
+            }
+        }
         axes
     }
 
@@ -213,7 +249,7 @@ impl Drawing<'_> {
                     } else {
                         g.clone()
                     };
-                    json!({"label":label,"fill":palette(self.chart,i)})
+                    json!({"label":label,"fill":palette(self.chart,i,groups.len())})
                 })
                 .collect();
             f["series"] = Value::Array(entries);
