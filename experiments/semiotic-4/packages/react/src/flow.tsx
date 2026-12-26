@@ -83,11 +83,14 @@ export function StackFlow({ title, className, sources, targets, links, headings,
         { left: e.clientX, top: e.clientY, bottom: e.clientY, width: 0 } : box, undefined, e.currentTarget)
       hover(id)
     }
+    function dismiss(e: React.SyntheticEvent<SVGElement>) {
+      if (e.currentTarget.hasAttribute("aria-describedby")) clear()
+    }
     return {
       "data-mark": id, role: onSelect ? "button" : "img", tabIndex: 0, "aria-label": text, "aria-pressed": onSelect ? selected === id : undefined,
       opacity: related ? 1 : .25, stroke: active === id ? ink : paper, strokeWidth: active === id ? 3 : 1.5,
       onPointerEnter: show, onPointerMove: (e: React.PointerEvent<SVGElement>) => { if (tip.current?.visible) show(e) },
-      onFocus: show, onPointerLeave: clear, onBlur: clear, onClick: () => onSelect?.(id),
+      onFocus: show, onPointerLeave: dismiss, onBlur: dismiss, onClick: () => onSelect?.(id),
       onKeyDown: (e: React.KeyboardEvent) => {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect?.(id) }
       }

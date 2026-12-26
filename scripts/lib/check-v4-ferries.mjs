@@ -70,7 +70,11 @@ export async function verifyFerries(page) {
   await panels()
   await hover("Gull-overall", observed)
   await hover("Tern-share1", "Tern · Port · 160 of 200 trips · 80% · 136 on time")
+  const lastPointer = await mark("Tern-share1").elementHandle()
   await mark("Gull-rate0").focus()
+  // Firefox delivers a delayed pointerout when keyboard focus scrolls a
+  // different mark into view. Exercise that order on every engine.
+  await lastPointer.dispatchEvent("pointerout", { pointerType: "mouse" })
   await expect(mark("Gull-share0")).toHaveAttribute("data-linked", "true")
   await expect(mark("Gull-share1")).not.toHaveAttribute("data-linked", "true")
   await expect(mark("Tern-rate0")).not.toHaveAttribute("data-linked", "true")

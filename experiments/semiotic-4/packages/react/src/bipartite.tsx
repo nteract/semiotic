@@ -40,10 +40,16 @@ export function Bipartite({ sources, targets, edges, title, headings, className,
       hide()
     })
     resize.observe(plot)
-    window.addEventListener("scroll", hide, true)
+    const scrolled = () => {
+      const focused = plot.ownerDocument.activeElement
+      if (focused && plot.contains(focused) && focused.hasAttribute("aria-describedby")) {
+        owner.reposition(focused.getBoundingClientRect())
+      } else hide()
+    }
+    window.addEventListener("scroll", scrolled, true)
     window.addEventListener("resize", hide)
     return () => {
-      window.removeEventListener("scroll", hide, true)
+      window.removeEventListener("scroll", scrolled, true)
       window.removeEventListener("resize", hide)
       resize.disconnect()
       owner.dispose()
@@ -58,7 +64,11 @@ export function Bipartite({ sources, targets, edges, title, headings, className,
       const element = e.currentTarget
       tooltip.current?.show(text, element.getBoundingClientRect(), undefined, element, id)
     }
-    const hide = () => { tooltip.current?.hide(); setActive(null) }
+    function hide(event: React.SyntheticEvent<SVGGElement>) {
+      if (!event.currentTarget.hasAttribute("aria-describedby")) return
+      tooltip.current?.hide()
+      setActive(null)
+    }
     return { "data-mark": id, role: "img", tabIndex: 0, "aria-label": text,
       onPointerEnter: show, onPointerLeave: hide, onFocus: show, onBlur: hide, onClick: show }
   }

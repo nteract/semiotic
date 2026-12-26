@@ -49,7 +49,7 @@ export function DataTable<Row>({ caption, data, rowKey, columns, className, styl
     const observer = new ResizeObserver(owner.hide)
     observer.observe(plot)
     return () => { observer.disconnect(); owner.dispose(); tip.current = null }
-  }, [interactive])
+  }, [interactive, !!disclosure])
   useEffect(() => { tip.current?.hide() }, [data, sort])
   const selected = columns.find(c => c.label === sort?.label && c.sortable !== false)
   const rows = selected && sort ? [...data].sort((a, b) => {
@@ -78,9 +78,12 @@ export function DataTable<Row>({ caption, data, rowKey, columns, className, styl
         const tr = e.currentTarget
         if (tooltip) tip.current?.show(tooltip(row), tr.getBoundingClientRect(), undefined, tr.querySelector("button") ?? tr)
       }
+      function dismiss(e: React.SyntheticEvent<HTMLTableRowElement>) {
+        if (e.currentTarget.hasAttribute("aria-describedby") || e.currentTarget.querySelector("button[aria-describedby]")) tip.current?.hide()
+      }
       return <tr key={rowKey(row)} data-selected={pressed || undefined}
-        onPointerEnter={inspect} onPointerLeave={() => tip.current?.hide()}
-        onFocus={inspect} onBlur={() => tip.current?.hide()}>
+        onPointerEnter={inspect} onPointerLeave={dismiss}
+        onFocus={inspect} onBlur={dismiss}>
         {columns.map((c, i) => {
           const Cell = i ? "td" : "th"
           const content = c.render ? c.render(row) : c.value(row)

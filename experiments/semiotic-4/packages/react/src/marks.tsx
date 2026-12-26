@@ -49,10 +49,15 @@ export function Mark({ mark, text, name = text, selected, onSelect, children, po
   if (!inspection) throw Error("Mark needs a MarkChart")
   const { active, hide, show } = inspection
   const linked = !!mark.members?.some(id => active?.members?.includes(id))
+  // Scrolling to a keyboard target can deliver the previous mark's
+  // pointerleave after the new mark has already claimed the tooltip.
+  const dismiss = (event: React.SyntheticEvent<SVGGElement>) => {
+    if (event.currentTarget.hasAttribute("aria-describedby")) hide()
+  }
   return <g data-reading={mark.id} data-role={mark.role} data-linked={linked || undefined}
     role={onSelect ? "button" : "img"} tabIndex={0} aria-label={name} aria-pressed={onSelect ? selected : undefined}
     onPointerEnter={e => show(mark, text, e.currentTarget, pointerAnchor ? { x: e.clientX, y: e.clientY } : undefined)}
-    onPointerLeave={hide} onFocus={e => show(mark, text, e.currentTarget)} onBlur={hide}
+    onPointerLeave={dismiss} onFocus={e => show(mark, text, e.currentTarget)} onBlur={dismiss}
     onClick={e => { onSelect?.(); show(mark, text, e.currentTarget) }}
     onKeyDown={e => {
       if (e.key === " " || e.key === "Enter") {

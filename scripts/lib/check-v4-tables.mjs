@@ -11,10 +11,13 @@ export async function verifyTables(page) {
   const table = page.locator('.hb-table-demo [data-semiotic-table="data"]')
   const trips = table.locator('[data-sort="Trips"]')
   const first = table.locator(":scope > tbody > tr").first()
-  await trips.click()
+  await trips.focus()
+  await page.keyboard.press("Enter")
   await expect(first.locator("th")).toHaveText("10")
   await expect(trips.locator("..")).toHaveAttribute("aria-sort", "ascending")
-  await page.keyboard.press("Tab")
+  // macOS Safari uses Option-Tab to include native buttons.
+  const webkit = page.context().browser()?.browserType().name() === "webkit"
+  await page.keyboard.press(webkit && process.platform === "darwin" ? "Alt+Tab" : "Tab")
   const trend = table.locator('[data-column-chart="line"]')
   await expect(trend).toBeFocused()
   await page.keyboard.press("Enter")
