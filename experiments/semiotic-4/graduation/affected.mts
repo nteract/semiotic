@@ -27,9 +27,10 @@ const paths: [RegExp, readonly RegisteredFamily[]][] = [
   [/^network\/src\/circlepack_optimal\.rs$/, ["circlepack"]],
   [/^network\/src\/dag_(optimal|refine)\.rs$/, ["layered-dag", "sankey"]],
   [
-    /^network\/src\/process_(components|dp|hub|optimal|paths)\.rs$/,
+    /^network\/src\/process_(components|dp|hub|inventory|optimal|paths)\.rs$/,
     ["process"]
   ],
+  [/^network\/src\/delivery\/process\.rs$/, ["process"]],
   [/^network\/src\/(circular_optimal|returns)\.rs$/, ["circular"]],
   [/^network\/src\/(flow_scene|graph)\.rs$/, flow],
   [/^network\/src\/(lib|main|author|families|transfer_totals)\.rs$/, network],

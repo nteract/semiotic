@@ -2,6 +2,13 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { assertObserved, checkerFamilies } from "./native.mts"
 import { affected } from "./affected.mts"
+test("process stock and delivery require the process corpus and its inventory property", () => {
+  const base = "experiments/semiotic-4/crates/network/"
+  for (const path of ["src/process_inventory.rs", "src/delivery/process.rs"])
+    assert.deepEqual(affected([base + path]), ["process"])
+  assert.deepEqual(checkerFamilies([base + "tests/process_inventory.rs"]), ["process"])
+  assert.throws(() => affected([base + "src/delivery/unreviewed.rs"]), /unclassified/)
+})
 test("editing a registered property requires proof independently of perceptual changes", () => {
   const path =
     "experiments/semiotic-4/crates/network/tests/layered_certificates.rs"

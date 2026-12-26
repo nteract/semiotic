@@ -63,6 +63,13 @@ The scorecard also measures a four-column, 32-node DAG before and after two edge
 
 ## Author controls
 
+Process inventory and its native renderer participate in the process ordering
+corpus. That corpus scores the straight reference layout. As soon as either
+module is present in the base or candidate, the native gate also requires
+10,000 cases checking minimum opening stock, timed levels and strip geometry
+on the process author scene. These checks make no claim about the number of
+crossings in the curved drawing.
+
 The scorecard reports twelve additional pairs under `controls`. Each runs through its family’s release WASM and decision checks. These small requests use the existing short-call sample counts. The direct layout fixtures remain in place.
 
 - Matrix ranks two supplied orders, then all three orders with the complete scenes from the dependency matrix fixture. The checker verifies that the evidence survives intact, including each cell's contributing records. It recomputes every weighted score and checks the winner. Stability measures row movement in the chosen order.
