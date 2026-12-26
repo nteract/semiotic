@@ -47,7 +47,7 @@ function Method({ report }) {
     <dl>{Object.entries(report.states).map(([state, label]) =>
       <div key={state}><dt><span className="cr-rating" data-state={state}>{label}</span></dt><dd>{meanings[state]}</dd></div>
     )}</dl>
-    <p>Mounted means an interactive browser host exists. Headless covers a layout or simulation without a named chart mount. Search by any v3 schema name to find the related entry. A shared destination can use a different API. Scores describe v4. The <Link to="/v4/status">implementation directory</Link> compares versions.</p>
+    <p>Mounted means an interactive browser host exists. Headless covers a layout or simulation without a named chart mount. A recipe prepares an existing chart. For physics, the gallery shows the still reading of the simulation. Search by any v3 schema name to find the related entry. A shared destination can use a different API. Scores describe v4. The <Link to="/v4/status">implementation directory</Link> compares versions.</p>
     <p>By runtime tracks what each consumer test exercises. A first page can contain fewer rows than the source. Identical readings and mark positions still leave fonts, paint and interaction to check. The native columns cover snapshots, so browser keyboard and live mount tests do not apply there.</p>
     <p>Registry entries come from the chart inventories and frame examples. Computed examples run when the docs build. Source reviews follow a shared contract or a maintainer’s assessment of an implementation or test.</p>
     <p>The build checks the field binding path on two sales records at a normal size and again in a one-pixel plot. It also reads chart owners, framework exports, task profiles, frame examples, metaphor studies and proof claims. The <a href={sourceUrl("scripts/lib/v4-docs-report-card.mjs")}>rubric</a> also records reviewed judgments, including MCP support and rendering limits. A Lean entry names a specific model. It gives no blanket guarantee for a renderer or for reader comprehension.</p>
@@ -316,6 +316,7 @@ function Card({ report, group, link, chart, changes, update, only }) {
     <div className="cr-caption">
       <Link to={link({ chart: "" })}>← Back to comparison</Link>
       <Link to={chart.href}>Open handbook entry</Link>
+      {chart.review && <Link to={chart.review}>Try the review sample</Link>}
       {chart.fixture && <a href={sourceUrl(chart.fixture)}>Example source</a>}
     </div>
     <p className="cr-meta">{[chart.family, chart.surface, chart.component, chart.mount, chart.adapterName !== chart.component && chart.adapterName].filter(Boolean).join(" · ")}</p>

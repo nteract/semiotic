@@ -99,16 +99,16 @@ export const chartSupport = {
   ),
   "/charts/quadrant-chart": partial(
     chartUpdates,
-    "mountQuadrant paints four rectangles at a numeric threshold and one point per row on Canvas. The table identifies each point and gives its source coordinates. Name the regions, draw the center lines and color points by category with a legend. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes. Set brush: true on either to mark a range." + shared,
-    "Custom accessors, region colors, point size and authored annotations still use v3.",
+    "mountQuadrant paints four rectangles at a numeric threshold and one point per row on Canvas. The table identifies each point and gives its source coordinates. Set data.pointRadius to reserve space for each disk. Name the regions, draw the center lines and color points by category with a legend. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes. Set brush: true on either to mark a range." + shared,
+    "Custom accessors, region colors and authored annotations still use v3.",
     furnitureGuide,
   ),
   "/charts/multi-axis-line-chart": solverMount("mountMultiAxisLine",
     "returns a measured path and an independent value scale for each series"),
   "/charts/candlestick-chart": partial(
     chartUpdates,
-    "mountCandlestick paints a high-low wick and an open-close body for each row on Canvas. The table gives the session, x coordinate and all four prices. Rows with only a high and a low are drawn as ranges. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes, and a theme colors rises and falls. Set axes.x.brush for a range of sessions, axes.y.brush for prices, or both." + shared,
-    "Custom accessors, body width and authored annotations still use v3.",
+    "mountCandlestick paints a high-low wick and an open-close body for each row on Canvas. The table gives the session, x coordinate and all four prices. Set data.bodyWidth to cap the candle width in pixels. Rows with only a high and a low are drawn as ranges. Initial rows and a later push share the chart. A push replaces the whole frame. The chart draws both axes, and a theme colors rises and falls. Set axes.x.brush for a range of sessions, axes.y.brush for prices, or both." + shared,
+    "Custom accessors and authored annotations still use v3.",
     furnitureGuide,
   ),
   "/charts/bar-chart": partial(
@@ -154,7 +154,7 @@ export const chartSupport = {
     "places subcategory bars in horizontal lanes"),
   "/charts/force-directed-graph": partial(
     "contracts/custom-charts.md",
-    "mountNetwork uses the force solver by default. Set radius and edgeWidth with a number, field or function. Supply a nodeMark or edgeMark to change individual shapes. Enable zoomable to explore nodes and links. Enable draggable to move a node by pointer, touch or keyboard and keep it there. Press L and N to follow links from the keyboard." + shared,
+    "mountNetwork uses the force solver by default. Arc and radial layouts also work in all ten environments. Set nodeLabels to label the built-in disks. Set radius and edgeWidth with a number, field or function. Supply a nodeMark or edgeMark to change individual shapes. Enable zoomable to explore nodes and links. Enable draggable to move a node by pointer, touch or keyboard and keep it there. Press L and N to follow links from the keyboard." + shared,
     "Interactive simulation forces and iteration controls still use v3. Moving a node does not push its neighbors away.",
     custom,
   ),

@@ -51,10 +51,12 @@ function copyQuadrants(quadrants) {
 }
 
 /** What the data says of the regions rather than of the points. A push keeps each one it does not state. */
-function readRegions({ threshold, quadrants, centerLines }, held = {}) {
+function readRegions({ threshold, quadrants, centerLines, pointRadius }, held = {}) {
+  if (pointRadius !== undefined && (!Number.isFinite(pointRadius) || pointRadius <= 0)) throw new RangeError("Expected a positive pointRadius")
   if (centerLines !== undefined && typeof centerLines !== "boolean") throw new TypeError("Expected centerLines to be a boolean")
   return {
     ...held,
+    ...(pointRadius !== undefined && { pointRadius }),
     ...(threshold !== undefined && { threshold: copyThreshold(threshold) }),
     ...(quadrants !== undefined && { quadrants: copyQuadrants(quadrants) }),
     ...(centerLines !== undefined && { centerLines })
@@ -69,9 +71,9 @@ function summary(count) {
 function readData(data) {
   if (data === undefined) return { rows: [], about: {} }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("Expected quadrant data")
-  const { rows: given = [], threshold, quadrants, centerLines, ...dataRest } = data
+  const { rows: given = [], threshold, quadrants, centerLines, pointRadius, ...dataRest } = data
   if (Object.keys(dataRest).length) throw new TypeError("Unknown quadrant data " + Object.keys(dataRest)[0])
-  return { rows: copyRows(given), about: readRegions({ threshold, quadrants, centerLines }) }
+  return { rows: copyRows(given), about: readRegions({ threshold, quadrants, centerLines, pointRadius }) }
 }
 
 export async function mountQuadrant(container, request = {}, options = {}) {
@@ -114,8 +116,9 @@ export async function mountQuadrant(container, request = {}, options = {}) {
         const id = mark.key[0]
         const source = sources.get(id)
         if (!source) throw new Error("Quadrant scene has no source row for " + JSON.stringify(mark.key))
+        const radius = next.pointRadius === undefined ? fit(mark.radius) : mark.radius
         nextPoints.push({
-          id, role: mark.role, key: mark.key, x: mark.x, y: mark.y, radius: fit(mark.radius), r: fit(mark.radius),
+          id, role: mark.role, key: mark.key, x: mark.x, y: mark.y, radius, r: radius,
           sourceX: source.x, sourceY: source.y, label: id,
           category: source.category, series: nextGroups.place(source),
           // A value on the threshold belongs to the right or the upper region.
@@ -214,6 +217,7 @@ export async function mountQuadrant(container, request = {}, options = {}) {
     return {
       chart: "quadrant", width, height, sourceRevision: revision,
       threshold: about.threshold ? [...about.threshold] : null,
+      ...(about.pointRadius !== undefined && { pointRadius: about.pointRadius }),
       ...(about.quadrants && { quadrants: { ...about.quadrants } }),
       ...(about.centerLines !== undefined && { centerLines: about.centerLines }),
       rows: rows.map(row => ({ id: row.id, x: row.x, y: row.y, ...categoryOf(row.category) })),
@@ -234,10 +238,10 @@ export async function mountQuadrant(container, request = {}, options = {}) {
     }
     if (!input || typeof input !== "object") throw new TypeError("Expected quadrant rows")
     if (Array.isArray(input.rows)) {
-      const { rows: given, threshold, quadrants, centerLines, ...rest } = input
+      const { rows: given, threshold, quadrants, centerLines, pointRadius, ...rest } = input
       if (Object.keys(rest).length) throw new TypeError("Unknown quadrant update " + Object.keys(rest)[0])
       if (!given.length) return null
-      return { rows: copyRows(given), about: readRegions({ threshold, quadrants, centerLines }, about) }
+      return { rows: copyRows(given), about: readRegions({ threshold, quadrants, centerLines, pointRadius }, about) }
     }
     return { rows: copyRows([input]), about }
   }

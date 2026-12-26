@@ -13,6 +13,7 @@ import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { chartFeedRequest } from "./chart-feed-requests.mjs"
 import { frameworkCharts } from "../packages/layout-feed/framework-charts.mjs"
+import { reviewCases } from "./review-chart-requests.mjs"
 import { nativeCharts, styledNativeCharts, networkChoices, pagedScatter, directionCases } from "./native-chart-requests.mjs"
 import { withPackedBrowser } from "./packed-browser-consumer.mjs"
 
@@ -304,11 +305,20 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   const composed = name => name === "ScatterplotMatrix"
   const mounted = Object.entries(nativeCharts).filter(([name]) => !composed(name))
   const styled = styledNativeCharts.filter(([name, s]) => !composed(name) && !["force", "process"].includes(s.kind))
-  for (const [component, source] of [...mounted, ...mixedX, ...maps, ...styled]) {
+  const review = reviewCases.map(({ component, input }) => {
+    // The raw network solver takes just the graph. Match the evidence title
+    // to its kind and test presentation separately in the adapter gallery.
+    if (input.nodeLabels) {
+      const { kind, nodes, edges } = input
+      return [component, { kind, nodes, edges, title: kind }]
+    }
+    return [component, input]
+  })
+  for (const [component, source] of [...mounted, ...mixedX, ...maps, ...styled, ...review]) {
     const binary = component === "Scatterplot" ? resolve(compiler) :
       join(dirname(resolve(compiler)), source.kind ? "semiotic4-network" : "semiotic4-static")
     const native = JSON.parse(execFileSync(binary, ["evidence"], { encoding: "utf8", input: JSON.stringify(source) }))
-    const headless = ["force", "process"].includes(source.kind)
+    const headless = ["force", "process", "arc", "radial"].includes(source.kind)
     const solverMount = source.version === 1 && frameworkCharts.find(([name]) => name === source.chart)?.[1]
     const surfaces = solverMount ? [source.plot ? "canvas" : "svg"] : headless ? ["headless"] : source.kind && source.kind !== "treemap" ? ["canvas"] : ["svg", "canvas"]
     for (const renderer of surfaces) {
@@ -327,7 +337,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
           const { kind, ...request } = source
           const mounts = { tree: "mountTree", circlepack: "mountCirclePack", orbit: "mountOrbit",
             treemap: "mountTreemap", chord: "mountChord", sankey: "mountSankey" }
-          chart = renderer === "headless" ? await feeds.createNetworkChart(source)
+          chart = renderer === "headless" ? await feeds.createNetworkChart({ kind, nodes: source.nodes, edges: source.edges })
             : await feeds[mounts[kind]](element, { ...request, animation: false }, options)
         } else if (component === "ConnectedScatterplot") {
           chart = statics.mountConnectedScatterplot(element, { plot: source.plot, data: source.rows, ...(source.theme && { theme: source.theme, styleRules: source.styleRules }), animation: false }, options)

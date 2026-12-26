@@ -18,6 +18,8 @@ export interface QuadrantLabels {
 export interface QuadrantData {
   rows: QuadrantRow[]
   threshold?: [number, number]
+  /** Reserve this many plot pixels around point centers, less than half the shorter side. */
+  pointRadius?: number
   quadrants?: QuadrantLabels
   /** Draw the lines where the regions meet. By default they are drawn when the points have categories, which leaves the regions untinted. */
   centerLines?: boolean
@@ -60,6 +62,8 @@ export interface QuadrantSnapshot {
   height: number
   sourceRevision: number
   threshold: [number, number] | null
+  /** Reserve this many plot pixels around point centers, less than half the shorter side. */
+  pointRadius?: number
   quadrants?: QuadrantLabels
   centerLines?: boolean
   rows: QuadrantRow[]

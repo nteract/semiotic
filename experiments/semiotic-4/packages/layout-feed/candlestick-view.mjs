@@ -30,12 +30,13 @@ function summary(count, ranges) {
 }
 
 /** The request's `data`, which `reset` takes too. */
-function readData(data) {
-  if (data === undefined) return []
+function readData(data, held) {
+  if (data === undefined) return { rows: [] }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new TypeError("Expected candlestick data")
-  const { rows: given = [], ...dataRest } = data
+  const { rows: given = [], bodyWidth = held, ...dataRest } = data
   if (Object.keys(dataRest).length) throw new TypeError("Unknown candlestick data " + Object.keys(dataRest)[0])
-  return copyRows(given)
+  if (bodyWidth !== undefined && (!Number.isFinite(bodyWidth) || bodyWidth <= 0)) throw new RangeError("Expected a positive bodyWidth")
+  return { rows: copyRows(given), bodyWidth }
 }
 
 export async function mountCandlestick(container, request = {}, options = {}) {
@@ -44,7 +45,7 @@ export async function mountCandlestick(container, request = {}, options = {}) {
   if (Object.keys(unknown).length) throw new TypeError("Unknown candlestick option " + Object.keys(unknown)[0])
   if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
   const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
-  let rows = readData(data)
+  let { rows, bodyWidth } = readData(data)
   const [frame, engine] = await openTogether(openChartFrame("candlestick", shared, options, { furnished: true, plot: { width, height } }),
     loadChartSolvers(options.source))
   const { edge, point: dot } = frame.sizes({ width, height })
@@ -59,8 +60,8 @@ export async function mountCandlestick(container, request = {}, options = {}) {
   function guard() {
     if (disposed) throw new Error("Chart is disposed")
   }
-  function solve(nextRows) {
-    const scene = engine.solve({ chart: "candlestick", plot: { width, height }, data: nextRows })
+  function solve({ rows: nextRows, bodyWidth }) {
+    const scene = engine.solve({ chart: "candlestick", plot: { width, height }, data: bodyWidth === undefined ? nextRows : { rows: nextRows, bodyWidth } })
     const sources = new Map(nextRows.map(row => [row.id, row]))
     const order = []
     const byId = new Map()
@@ -209,6 +210,7 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     guard()
     return {
       chart: "candlestick", width, height, sourceRevision: revision,
+      ...(bodyWidth !== undefined && { bodyWidth }),
       rows: rows.map(row => ({ ...row })),
       marks: candles.map(candle => ({
         role: candle.role, key: [...candle.key], id: candle.id,
@@ -222,20 +224,19 @@ export async function mountCandlestick(container, request = {}, options = {}) {
   function parsePush(input) {
     if (Array.isArray(input)) {
       if (!input.length) return null
-      return copyRows(input)
+      return { rows: copyRows(input), bodyWidth }
     }
     if (!input || typeof input !== "object") throw new TypeError("Expected candlestick rows")
     if (Array.isArray(input.rows)) {
-      const { rows: given, ...rest } = input
-      if (Object.keys(rest).length) throw new TypeError("Unknown candlestick update " + Object.keys(rest)[0])
-      if (!given.length) return null
-      return copyRows(given)
+      const next = readData(input, bodyWidth)
+      return next.rows.length ? next : null
     }
-    return copyRows([input])
+    return { rows: copyRows([input]), bodyWidth }
   }
   function replace(next, whole) {
     const solved = solve(next)
-    rows = next
+    rows = next.rows
+    bodyWidth = next.bodyWidth
     ;({ candles, scales } = solved)
     revision++
     members.changed(whole)
@@ -243,7 +244,7 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     return snapshot()
   }
   try {
-    ({ candles, scales } = solve(rows))
+    ({ candles, scales } = solve({ rows, bodyWidth }))
     view = networkCanvasView(container, {
       name: "candlestick", title, description, width, height, semantics, draw, emphasize, contains, columns, frame,
       cells: mark => (mark.role === "range" ? [mark.low, mark.high] : [mark.open, mark.close]).map(value => frame.word("y", value)),

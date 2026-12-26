@@ -1,3 +1,4 @@
+import { reviewCases } from "./review-chart-requests.mjs"
 import { shipments } from "../examples/frameworks/shipments/shipments.mts"
 import { solverCharts, solverReadingIds, styledCharts } from "./solver-chart-requests.mjs"
 
@@ -147,6 +148,7 @@ export const orderingCases = [
 ]
 
 export const consumerCases = [
+  ...reviewCases,
   ...["before", "after"].flatMap(stage => {
     const { flow, bars } = shipments(stage === "after")
     return [

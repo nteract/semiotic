@@ -294,7 +294,7 @@ fn dispatch(
         "bubble" | "quadrant" => {
             decode(data).and_then(|data| cartesian::points(&chart, plot, data, scene))
         }
-        "candlestick" => decode(data).and_then(|rows| cartesian::candles(plot, rows, scene)),
+        "candlestick" => cartesian::candles(plot, data, scene),
         "grouped-bar" | "stacked-bar" | "likert" | "swimlane" => {
             decode(data).and_then(|data| ordinal::bars(&chart, plot, data, scene))
         }

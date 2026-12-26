@@ -1,3 +1,4 @@
+import { verifyReview } from "./check-v4-review.mjs"
 import assert from "node:assert/strict"
 import { expect } from "@playwright/test"
 import { hoverCanvasReading } from "../../experiments/semiotic-4/scripts/canvas-mark-check.mjs"
@@ -157,6 +158,7 @@ export async function verifyRuntime(page) {
 // Render every registered browser sample through every live adapter, with
 // independent checks for the chart surface and its accessible table.
 export async function verifyAdapterGallery(page) {
+  await verifyReview(page)
   await page.goto("/v4/reference/adapters?runtime=svelte")
   const gallery = page.getByRole("region", { name: "Adapter gallery" })
   const picker = gallery.getByRole("combobox", { name: "Chart sample" })

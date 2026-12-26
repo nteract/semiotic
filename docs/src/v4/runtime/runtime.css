@@ -118,3 +118,25 @@
   .rt-metrics small { font-size: .68rem; }
 }
 .rt-surface[data-panel="process"] > .rt-svg { max-width: 100%; }
+
+.rt-tools select { max-width: 100%; }
+.rt-single > div { max-width: 100%; }
+.rt-notes, .rt-readings { padding-block: .85rem; font-size: .925rem; }
+.rt-notes label { display: block; margin-top: .75rem; }
+.rt-notes textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: .4rem;
+  padding: .65rem;
+  font: inherit;
+  background: var(--hb-paper);
+  border: 1px solid var(--hb-line);
+  border-radius: .4rem;
+  color: var(--hb-text);
+}
+.rt-readings { overflow: auto; }
+.rt-readings table { border-collapse: collapse; width: 100%; text-align: left; }
+.rt-readings th, .rt-readings td { padding: .5rem; border-bottom: 1px solid var(--hb-line); overflow-wrap: anywhere; }
+
+.rt-compare .rt-svg { width: auto; max-width: 100%; }

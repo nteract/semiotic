@@ -110,6 +110,8 @@ export interface NetworkRequest<N extends object = Row, E extends object = Row>
   edgeWidth?: number | Accessor<E, number>
   edgeLabel?: Accessor<E, Key>
   edgeMembers?: Accessor<E, readonly Key[]>
+  /** Label built-in force, arc and radial disks where the names fit. */
+  nodeLabels?: boolean
   layout?: "force" | "arc" | "radial" | "positioned" | NetworkLayout<N, E>
   /** Coordinates in plot pixels for an already positioned graph. */
   x?: Accessor<N, number>

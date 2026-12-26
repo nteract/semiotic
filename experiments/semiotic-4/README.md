@@ -1,5 +1,7 @@
 # Developing Semiotic 4
 
+**Reviewing the new charts?** Open the [user guide](USER-GUIDE.md) or [start with the delivery routes](http://127.0.0.1:4185/v4/reference/adapters?sample=arc&runtime=javascript). Use **Record feedback** below a chart and download your notes before closing the tab.
+
 ## Run the docs and examples locally
 
 **Run the docs from `semiotic/`, the folder that contains `docs/` and `experiments/`.** For example, if you keep projects in `~/sites`, type `cd ~/sites/semiotic` in Terminal. If you're already in `semiotic/experiments/` or `semiotic/experiments/semiotic-4/`, the first line below takes you back to the top. The docs and interactive examples share one server.

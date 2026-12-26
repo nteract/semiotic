@@ -1062,3 +1062,51 @@ fn a_threshold_edge_named_after_its_ends_is_not_named_twice() {
         );
     }
 }
+
+#[test]
+fn explicit_point_size_insets_the_domain_and_body_width_is_a_cap() {
+    let mut q = input(
+        "quadrant",
+        json!({"pointRadius":8,"rows":[
+        {"id":"left","x":-4,"y":1},{"id":"right","x":4,"y":-1}]}),
+    );
+    let result = snapshot(&q);
+    let row = &result["semanticScene"]["table"]["rows"][0];
+    assert_eq!(row["cells"], json!([-4, 1]));
+    assert_eq!(
+        row["shape"],
+        json!({"kind":"point","x":8.0,"y":8.0,"radius":8.0})
+    );
+    assert!(result["svg"].as_str().unwrap().contains(r#"r="8""#));
+    let mut c = input(
+        "candlestick",
+        json!({"bodyWidth":10,"rows":[
+        {"id":"A","x":0,"low":1,"high":5,"open":2,"close":4},
+        {"id":"B","x":1,"low":0,"high":4,"open":3,"close":1}]}),
+    );
+    let original = snapshot(&c);
+    let body = &original["semanticScene"]["table"]["rows"][0]["shape"];
+    assert_eq!(body["width"], 10.);
+    assert_eq!(body["x"], 85.);
+    c["data"]["rows"][1]["x"] = json!(0.01);
+    c["data"]["rows"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"C","x":1,"low":0,"high":4,"open":3,"close":1}));
+    let squeezed = snapshot(&c);
+    let width = squeezed["semanticScene"]["table"]["rows"][0]["shape"]["width"]
+        .as_f64()
+        .unwrap();
+    assert!((width - 1.92).abs() < 1e-9);
+    for bad in [json!(0), json!(-1), json!("2"), Value::Null] {
+        q["data"]["pointRadius"] = bad.clone();
+        c["data"]["bodyWidth"] = bad;
+        for request in [&q, &c] {
+            assert!(render_chart(request.to_string().as_bytes()).is_err());
+        }
+    }
+    q["data"]["pointRadius"] = json!(90);
+    assert!(render_chart(q.to_string().as_bytes()).is_err());
+    c["data"] = json!({"bodyWidth":10,"rows":[{"id":"A","x":0,"low":1,"high":5}]});
+    assert!(render_chart(c.to_string().as_bytes()).is_err());
+}

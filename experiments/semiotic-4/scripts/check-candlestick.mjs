@@ -66,7 +66,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
       const chart = await mountCandlestick(host, {
         animation: false,
         plot: { width: 240, height: 160 },
-        data: { rows: [{ id: "rise", x: 0, open: 2, high: 5, low: 1, close: 4 }] }
+        data: { bodyWidth: 8, rows: [{ id: "rise", x: 0, open: 2, high: 5, low: 1, close: 4 }] }
       })
       const candle = chart.semanticScene().table.rows.find(row => row.id === "rise")
       if (!candle || candle.cells[0] !== 2 || candle.cells[1] !== 4 || !candle.shape || candle.shape.kind !== "rect" || candle.shape.height !== 80)
@@ -429,6 +429,23 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
     }, rise)
     assert.deepEqual(back, ["Open", "Close"])
   }
+  const widthSeries = await page.evaluate(async rows => {
+    const { mountCandlestick } = await import("@semiotic-experiment/chart-feeds")
+    const chart = await mountCandlestick(document.querySelector("main"), { plot: { width: 240, height: 160 }, data: { rows, bodyWidth: 10 } })
+    const values = () => [chart.snapshot().bodyWidth, chart.snapshot().marks[0].width, chart.semanticScene().table.rows[0].shape.width]
+    const first = values()
+    chart.push(rows.slice().reverse())
+    const kept = values()
+    let refusal
+    try { chart.push({ rows, bodyWidth: 0 }) } catch (e) { refusal = e.message }
+    const after = values()
+    chart.reset({ rows })
+    const reset = values()
+    chart.dispose()
+    return { first, kept, refusal, after, reset }
+  }, rows)
+  assert.deepEqual(widthSeries, { first: [10, 10, 10], kept: [10, 10, 10], refusal: "Expected a positive bodyWidth",
+    after: [10, 10, 10], reset: [undefined, 96, 96] })
   // Each module is fetched once: the solver, and the furniture view that places the axes.
   assert.deepEqual(wasmRequests.map(request => request.file.split("/").pop()).sort(), ["chart-solvers.wasm", "rect-view.wasm"])
   console.log(browserEngine + " painted rise height 80 against source close 4, narrowed bodies when a second x arrived, kept rejected pushes, and checked hover, resize, keys and dismissal.")

@@ -4,6 +4,7 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { reviewCases } from "../scripts/review-chart-requests.mjs"
 import { regionalLead } from "../examples/regional-orders.mjs"
 import { styledNativeCharts, nativeCharts as fixtures, networkChoices, networkCharts, pagedScatter, directionCases } from "../scripts/native-chart-requests.mjs"
 
@@ -28,7 +29,8 @@ export async function checkNativeViews(bin: string) {
   }))
   try {
     const sharp = require("sharp")
-    for (const [component, nativeSource] of [...Object.entries(fixtures), ...styledNativeCharts]) {
+    const reviewed = reviewCases.map(({ component, input }) => [component, input] as const)
+    for (const [component, nativeSource] of [...Object.entries(fixtures), ...styledNativeCharts, ...reviewed]) {
       const kind = "kind" in nativeSource && nativeSource.kind
       const binary = kind ? networkBinary : component === "Scatterplot" ? scatterBinary : staticBinary
       const command = (...args: string[]) => execFileSync(binary, args, { input: JSON.stringify(nativeSource), encoding: "utf8" }).trim()
@@ -256,7 +258,7 @@ export async function checkNativeViews(bin: string) {
       const result = await render(bad)
       assert(result.isError && !result.structuredContent?.evidence, JSON.stringify(bad))
     }
-    console.log("Verified " + Object.keys(fixtures).length + " default and " + styledNativeCharts.length + " styled MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
+    console.log("Verified " + Object.keys(fixtures).length + " default and " + styledNativeCharts.length + " styled and " + reviewed.length + " review MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
   } finally {
     await client.close()
   }

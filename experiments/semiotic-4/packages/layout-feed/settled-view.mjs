@@ -84,6 +84,14 @@ function units(rows, { column, columns, extent, step, xLabel, yLabel, ...request
   } }
 }
 
+// A thin link can occupy less than one CSS pixel on a narrow screen.
+// Keep its weight and dash pattern visible and give the whole route a
+// continuous pointer target. Nodes are drawn last and win at endpoints.
+function route(drawing) {
+  const { dash, ...path } = drawing
+  return { drawing, hitArea: { ...path, strokeWidth: Math.max(8, path.strokeWidth) } }
+}
+
 const views = {
   UnitPileChart({ data, unitValue }) {
     whole(unitValue, "unitValue", 1)
@@ -206,7 +214,7 @@ const views = {
       },
       edgeWidth: link => Math.max(1, link.value / widest * 16),
       // A route with no throughput is still a route.
-      edgeMark: (link, { base }) => ({ ...base, stroke: "edge", ...(link.value === 0 && { dash: [3, 4] }) }),
+      edgeMark: (link, { base }) => route({ ...base, stroke: "edge", ...(link.value === 0 && { dash: [3, 4] }) }),
       // A label stands on the outer side of its stop, away from the routes.
       nodeMark: (_node, { base, x, y, label, plot: { height } }) =>
         [base, { shape: "text", x, y: y > height / 2 + 1 ? y + 24 : y - 16, text: label }] } }
@@ -281,7 +289,7 @@ const views = {
       layout: ({ nodes: placed, plot: { width, height } }) => placed.map(({ id, datum }) => ({ id,
         x: 110 + (deepest ? datum.depth / deepest : 0) * (width - 210), y: (datum.row + 0.5) * height / placed.length })),
       edgeWidth: 1.5,
-      edgeMark: (_link, { base }) => ({ ...base, stroke: "edge" }),
+      edgeMark: (_link, { base }) => route({ ...base, stroke: "edge" }),
       // The state is drawn as well as colored: solid, ringed, or hollow and dashed.
       nodeMark: ({ id, state }, { base, x, y }) => [
         { ...base, ...(state !== "Done" && { fill: "surface", stroke: "series", strokeWidth: 2, ...(state === "Waiting" && { dash: [2, 2] }) }) },
@@ -314,9 +322,9 @@ const views = {
       // A pipe to the next module is straight. A longer one arcs over the modules between, and one that returns arcs under.
       edgeMark({ source, target }, { base, source: from, target: to }) {
         const reach = at.get(target) - at.get(source)
-        if (Math.abs(reach) <= 1) return { ...base, stroke: "edge" }
+        if (Math.abs(reach) <= 1) return route({ ...base, stroke: "edge" })
         const lift = Math.min(90, 24 * Math.abs(reach)) * (reach > 0 ? -1 : 1)
-        return { ...base, stroke: "edge", curve: "quadratic", points: [[from.x, from.y], [(from.x + to.x) / 2, from.y + 2 * lift], [to.x, to.y]] }
+        return route({ ...base, stroke: "edge", curve: "quadratic", points: [[from.x, from.y], [(from.x + to.x) / 2, from.y + 2 * lift], [to.x, to.y]] })
       },
       // An unmeasured queue is drawn as well as worded: a hollow, dashed ring.
       nodeMark: ({ id, queued }, { base, x, y, plot: { height } }) => [

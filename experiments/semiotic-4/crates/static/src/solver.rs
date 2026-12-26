@@ -197,15 +197,9 @@ fn solve(source: &mut Source, sizes: &Sizes) -> Result<Scene> {
         }
     }
     // Borrow the data rather than cloning large matrices for the solver envelope.
-    let data = if source.chart == "candlestick" {
-        let wrapper = data
-            .as_object()
-            .filter(|obj| obj.len() == 1)
-            .ok_or("invalidInput")?;
-        wrapper.get("rows").ok_or("invalidInput")?
-    } else {
-        &*data
-    };
+    if source.chart == "candlestick" && !data.is_object() {
+        return Err("invalidInput");
+    }
     #[derive(Serialize)]
     struct Request<'a> {
         chart: &'a str,

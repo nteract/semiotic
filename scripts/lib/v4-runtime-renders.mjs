@@ -4,6 +4,8 @@ import { writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { build } from "esbuild"
+import { reviewSamples } from "../../experiments/semiotic-4/scripts/review-chart-requests.mjs"
+import { settledView } from "../../experiments/semiotic-4/packages/layout-feed/settled-view.mjs"
 import { nativeCharts } from "../../experiments/semiotic-4/scripts/native-chart-requests.mjs"
 import { chartCapabilities } from "../../experiments/semiotic-4/packages/communication/capabilities.mjs"
 import { gallery, nativeName } from "../../experiments/semiotic-4/scripts/gallery-requests.mjs"
@@ -43,10 +45,41 @@ export async function buildRuntimeRenders(root, experiment, output) {
   const catalog = {}
   for (const { component, route } of chartCapabilities({ includeFrames: true })) {
     const live = gallery.find(row => nativeName(row.component) === component)
-    const source = nativeCharts[component]
+    const source = component === "Network" ? { kind: "force", ...live.request.data } : nativeCharts[component]
     if (!route || !(live || source)) continue
     catalog[route] = { component, live, source, image: source && enqueue(component, source) }
   }
+  const reviewImages = new Set()
+  function edition({ component, source, prepare, input }) {
+    const network = ["arc", "radial", "force"].includes(source?.kind)
+    const kind = prepare ? prepare === "settledView" ? settledView(input).kind : "plot"
+      : network ? "network" : source.chart
+    const host = gallery.find(spec => spec.kind === kind)
+    assert.ok(host, "Missing live host for " + component)
+    let request = input
+    if (!prepare) {
+      if (network) {
+        const { kind: layout, nodes, edges, ...options } = source
+        request = { ...options, layout, data: { nodes, edges }, plot: { width: 600, height: 400 }, edgeWidth: 2, radius: 7, zoomable: true }
+      } else {
+        const { version, chart, ...options } = source
+        request = options
+      }
+    }
+    const image = source && enqueue(component, source)
+    if (image) reviewImages.add(image)
+    return { component, live: { ...host, request, prepare }, source, image }
+  }
+  for (const row of reviewSamples) {
+    const name = row.input?.chart ?? row.component
+    const route = chartCapabilities().find(c => c.component === name)?.route
+    const key = row.id === "force" || row.prepare === "settledView" ? route
+      : row.id === "value" ? "/charts/big-number" : "review/" + row.id
+    assert.ok(key && (!catalog[key] || row.id === "force"), "Duplicate or missing sample " + row.id)
+    catalog[key] = { id: row.id, label: row.label, question: row.question,
+      ...edition(row), updated: row.updated && edition(row.updated) }
+  }
+
   // An arrival changes only the ranges that contain it. Several successive
   // frames can therefore point at one already verified render.
   const frames = {}
@@ -86,6 +119,31 @@ export async function buildRuntimeRenders(root, experiment, output) {
         assert.deepEqual([result.svg, result.semanticScene.table.rows], [rust.svg, rows], component + " differs in " + target)
       }
       assert.deepEqual(JSON.parse(notebook[index]), [rust.svg, rows], component + " differs in Python")
+      if (reviewImages.has(image)) {
+        // Readers on image tabs need access to the same facts. A graph's
+        // table gives layout positions. Its links carry the actual measures.
+        if (["arc", "radial", "force"].includes(nativeSource.kind)) {
+          const links = new Map(rows.flatMap(row => row.details.relationships.links.map(link => [link.id, link])))
+          assert.deepEqual(links, new Map(nativeSource.edges.map(link => [link.id, link])))
+          image.table = { columns: ["Shipment", "From", "To", "Weight"],
+            rows: [...links.values()].map(link => [link.id, link.source, link.target, link.value]) }
+        } else {
+          const { columns } = rust.semanticScene.table
+          if (nativeSource.chart === "candlestick") {
+            const sessions = new Map(nativeSource.data.rows.map(row => [row.id, row]))
+            const prices = columns[0] === "Open"
+            image.table = { columns: ["Day", ...(prices ? ["Open", "High", "Low", "Close"] : columns)],
+              rows: rows.map(({ id, cells }) => {
+                const { low, high } = sessions.get(id)
+                return prices ? [id, cells[0], high, low, cells[1]] : [id, ...cells]
+              }) }
+          } else if (nativeSource.chart === "quadrant") {
+            image.table = { columns: ["Proposal", "Effort", "Benefit"], rows: rows.map(row => [row.id, ...row.cells]) }
+          } else {
+            image.table = { columns, rows: rows.map(row => row.cells) }
+          }
+        }
+      }
       // Keep one copy only after confirming identical geometry, labels and row IDs in all four.
       if (component === "ProcessSankey") {
         image.transfers = nativeSource.edges.length

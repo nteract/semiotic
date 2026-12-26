@@ -1,3 +1,4 @@
+import type { CandleFrame, CandlestickRow } from "./candlestick-view.mjs"
 import type { MatrixBarTrace } from "@semiotic-experiment/host-core/core/semantic.js"
 
 export type Point = [number, number]
@@ -34,8 +35,9 @@ export type SolverRequest = { plot: { width: number; height: number } } & (
       threshold?: Point
       quadrants?: { topLeft?: string; topRight?: string; bottomLeft?: string; bottomRight?: string }
       centerLines?: boolean
+      pointRadius?: number
     } }
-  | { chart: "candlestick"; data: { id: string; x: number; open?: number; high: number; low: number; close?: number }[] }
+  | { chart: "candlestick"; data: CandlestickRow[] | CandleFrame }
   | { chart: "dot" | "swarm"; data: Samples & { radius?: number } }
   | { chart: "box"; data: BoxSamples }
   | { chart: "violin"; data: Samples & { bandwidth?: number; bins?: number; showIQR?: boolean; ridge?: number } }
