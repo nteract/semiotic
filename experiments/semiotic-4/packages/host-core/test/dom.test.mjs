@@ -6,6 +6,7 @@ import { createRequire } from "node:module"
 import { test } from "node:test"
 import { HostError } from "../dist/core/errors.js"
 import { navigationIntent, rovingMarks } from "../dist/core/keyboard.js"
+import { columnSeries } from "../dist/core/column-chart.js"
 import { keyedTable, TABLE_PAGE_SIZE } from "../dist/core/keyed-table.js"
 import { retainSeries, seriesFilter, seriesLegend, settleHidden } from "../dist/core/series.js"
 import { statusRegion } from "../dist/core/status.js"
@@ -395,6 +396,55 @@ test("an unthemed tooltip wears its plain look, and a theme replaces or overlays
 const source = (ids, value = id => "v" + id) => ({
   caption: "Trips data", columns: ["ID", "Value"], total: ids.length,
   rows: (offset, limit) => ids.slice(offset, offset + limit).map(id => ({ id, cells: [String(id), value(id)] }))
+})
+
+test("column charts count each boundary once and preserve source order and missing values", () => {
+  const histogram = columnSeries([-2, -1, 0, 2, null, ""])
+  assert.deepEqual(histogram.points, [{ label: "[-2, 0)", value: 2 }, { label: "[0, 2]", value: 2 }])
+  assert.equal(columnSeries([0, 0, 0]).points[0].value, 3)
+  assert.equal(columnSeries([null, ""]), undefined)
+  assert.equal(columnSeries(["id1", "id2"]), undefined)
+  assert.deepEqual(columnSeries(["beta", "alpha", "beta"]).points,
+    [{ label: "beta", value: 2 }, { label: "alpha", value: 1 }])
+  assert.deepEqual(columnSeries([7, 0, -5], "line").points.map(p => p.value), [7, 0, -5])
+  assert.deepEqual(columnSeries([7, null, 0], "line").points.map(p => p.value), [7, null, 0])
+})
+
+test("a paged chart summarizes only its current page and keeps keyboard focus on updates", () => {
+  const { doc } = page()
+  const table = keyedTable(doc, { pageSize: 3 })
+  doc.body.append(table.element)
+  const data = source([1, 2, 3, 4], String)
+  table.prepare(data)()
+  const chart = table.element.querySelector("[data-column-chart]")
+  assert.match(chart.getAttribute("aria-label"), /Value .*this page.* histogram/)
+  assert.equal(table.element.querySelectorAll("[data-column-chart]").length, 1)
+  chart.focus()
+  table.prepare({ ...data, summaries: [false, "line"] })()
+  assert.equal(doc.activeElement, chart)
+  assert.equal(chart.dataset.columnChart, "line")
+  table.next.click()
+  assert.equal(table.element.querySelector("[data-column-chart]"), null)
+  table.dispose()
+})
+
+test("a disclosure draws only the latest page when opened and releases the charts on close", () => {
+  const { doc, window } = page()
+  const disclosure = doc.createElement("details")
+  const table = keyedTable(doc, { disclosure })
+  disclosure.append(table.element)
+  doc.body.append(disclosure)
+  table.prepare(source([1, 2, 3], String))()
+  const chart = () => disclosure.querySelector("[data-column-chart]")
+  assert.equal(chart(), null)
+  table.prepare({ ...source([3, 4], String), summaries: [false, "line"] })()
+  disclosure.open = true
+  disclosure.dispatchEvent(new window.Event("toggle"))
+  assert.equal(chart().dataset.columnChart, "line")
+  disclosure.open = false
+  disclosure.dispatchEvent(new window.Event("toggle"))
+  assert.equal(chart(), null)
+  table.dispose()
 })
 
 test("a table follows typed keys across paging, reordering, removal and disposal", () => {

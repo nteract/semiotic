@@ -202,6 +202,7 @@ export function createRectView(container, options) {
   const toggle = doc.createElement("summary")
   toggle.textContent = "Chart data"
   const table = inline ? undefined : keyedTable(doc, {
+    disclosure: details,
     rowAttribute: "data-source-id",
     onActivate(id) { if (drawnMark(id)) choose(id) }
   })

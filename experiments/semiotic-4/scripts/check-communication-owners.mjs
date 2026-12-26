@@ -67,6 +67,10 @@ const openings = {
   mountTreemap: ["Treemap"], mountCirclePack: ["CirclePack"], mountHeatmap: ["Heatmap"], mountWaterfall: ["WaterfallChart"],
 }
 const supportExports = new Set([
+  // React presentation layers render caller-supplied rows and marks. The source
+  // chart, when present, still owns the readings, selection and evidence.
+  "DataTable", "TableBar", "Membership", "MarkChart", "Mark", "MarkShape", "MarkLabel",
+  "IconGrid", "IconKey", "StackDifference", "StackFlow", "Bipartite",
   // Stateless geometry has no mounted or retained communication owner.
   "assessMetaphor", "tripleWeightRange", "loadChartSolvers", "geoAreas", "planInsightViews",
   "composeMarks", "arrowHead", "arrowPath", "motionPaths", "mountMotionAnnotations", "physicsMotionRequest", "annotateMark", "partitionMarks", "revisitPartition", "defineBindings",
@@ -140,7 +144,7 @@ for (const name of readdirSync(new URL("packages/", workspace))) {
     }
   }
 }
-const program = ts.createProgram(adapterSources.map(s => s.path), { module: ts.ModuleKind.NodeNext, skipLibCheck: true })
+const program = ts.createProgram(adapterSources.map(s => s.path), { module: ts.ModuleKind.NodeNext, jsx: ts.JsxEmit.ReactJSX, skipLibCheck: true })
 const checker = program.getTypeChecker()
 for (const { entry, path } of adapterSources) {
   const file = program.getSourceFile(path)

@@ -196,9 +196,9 @@ const libraryFamilies = {
   categorical: "Categorical",
   network: "Network",
   geo: "Geographic",
-  wordcloud: "Text",
+  wordcloud: "Text and Values",
   physics: "Physics",
-  value: "Value",
+  value: "Text and Values",
 }
 export const runtimeDashboard = {
   path: "/v4/examples/runtime-dashboard",
@@ -216,13 +216,13 @@ export const runtimeDashboard = {
 export const chartChoice = {
   path: "/v4/examples/chart-choice",
   title: "What’s a question worth?",
-  description: "Choose a bike-share chart, trace its competitive and comparative advantages and try to beat a bound checked in Lean.",
-  searchTerms: "network intent chart suggestion recommendation decision minimax regret opportunity cost economics",
+  description: "Choose a chart for bike trips. See how a reader’s goal changes the recommendation and how to describe that goal in code.",
+  searchTerms: "network comparative advantage intent chart suggestion recommendation decision minimax regret opportunity cost economics",
   section: "examples",
   family: "Semiotic 4 stories",
   support: {
     status: "available",
-    available: "A network connects four reader goals to four charts. For this score table the smallest worst gap falls from four points to two to zero with up to two truthful answers. A separate two-slot exercise compares the gains from swapping charts.",
+    available: "Explore how different charts answer the same question. Preview alternatives and compare their scores.",
     related: { label: "Chart suggestion", href: "/v4/reference/intent" }
   }
 }
@@ -242,7 +242,7 @@ export const hierarchyStory = {
 export const ferryStory = {
   path: "/v4/examples/the-ferry-paradox",
   title: "The ferry paradox",
-  description: "Follow three readers through one logbook. Find out how a ferry line can win both routes and lose overall, then trade three charts for one.",
+  description: "Find out how a ferry line can lead on each route and still fall behind overall. Explore how the reader’s priorities change the chart.",
   searchTerms: "Simpson reversal weighted average rates literacy insight arrangement readers story recommendation",
   section: "examples",
   family: "Semiotic 4 stories",
@@ -266,7 +266,16 @@ export const stackStory = {
   }
 }
 export const nativeExamples = [chartChoice, hierarchyStory, ferryStory, stackStory, runtimeDashboard]
+export const dataTable = {
+  path: "/v4/charts/data-table",
+  title: "Data Table",
+  description: "Sort rows, inspect column distributions and trends, and show comparisons inside cells.",
+  section: "charts",
+  family: libraryFamilies.value,
+  support: { status: "available", available: "React data table with keyboard-accessible column summaries." }
+}
 const corePages = [
+  dataTable,
   ...nativeExamples,
   {
     path: "/v4/frames",
@@ -367,10 +376,10 @@ for (const [oldPath, configuration] of Object.entries({ ...chartRedirects, ...pl
 export const pages = [...byPath.values()]
 export const families = navData
   .find((node) => node.path === "/charts")
-  .children.map((node) => ({
+  .children.filter(node => node.category !== "wordcloud").map((node) => ({
     id: node.category,
     title: libraryFamilies[node.category] || node.title,
-    count: node.children.filter(({ path }) => byPath.has(path)).length,
+    count: pages.filter(p => p.section === "charts" && p.family === libraryFamilies[node.category]).length,
   }))
 export const pageByPath = new Map(pages.map((page) => [page.path, page]))
 export const statusLabels = {

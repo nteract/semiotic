@@ -58,7 +58,7 @@ export const readers = [
   }
 ]
 
-export const source = "Bay crossing log / on time / April"
+export const source = "Bay crossing log / on time / October"
 export function itinerary(reader, claims) {
   return reader.visits.map(({ weights, skills, remembered }) => ({
     weights, skills, budget: 3, known: claims.filter(c => remembered.includes(c.id)).map(c => c.key)

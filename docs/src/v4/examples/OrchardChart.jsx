@@ -1,14 +1,10 @@
-import React, { useEffect, useRef } from "react"
+import React from "react"
 import { annotateMark, arrowPath } from "../../../../experiments/semiotic-4/packages/static-host/dist/index.js"
-import { createTooltip } from "../../../../experiments/semiotic-4/packages/host-core/dist/core/tooltip.js"
+import { MarkChart, Mark, MarkShape, MarkLabel as Label } from "@semiotic-experiment/scatter-react/presentation"
 import { Fruit } from "../OrchardArt.jsx"
 import {
   caption, families, fruitOf, leaves, monday, palette, signed, zero
 } from "./orchard.js"
-
-function Label({ x, y, children, align = "start", ...other }) {
-  return <text x={x} y={y} textAnchor={align} dominantBaseline="central" {...other}>{children}</text>
-}
 
 function Axes({ mode }) {
   if (mode === "nest") return null
@@ -50,8 +46,7 @@ function Block({ mark, mode, selected }) {
   const baseline = y + height / 2
   return <g key={inside ? "block" : "bar"} className={inside ? undefined : "orch-bar"}
     style={inside ? undefined : { transform: "translateY(" + top + "px)" }}>
-    <rect data-ink="" x={x} y={y} width={width} height={height}
-      fill={color} rx={inside ? 0 : 4} stroke={inside ? "#fffcf2" : "none"} strokeWidth="2.5" />
+    <MarkShape data-ink="" shape={{ ...mark.shape, y }} color={color} rx={inside ? 0 : 4} stroke={inside ? "#fffcf2" : "none"} strokeWidth="2.5" />
     {inside ? <>
       <Label x={middle} y={baseline - 10} align="middle" className="orch-name"
         fontSize={Math.min(21, (width - 13) / (mark.label.length * 0.59))}>{mark.label}{" "}</Label>
@@ -83,18 +78,6 @@ function Column({ mark }) {
 }
 
 export default function OrchardChart({ mode, marks, title, selected, pick }) {
-  const panel = useRef(null)
-  const tip = useRef(null)
-  useEffect(() => {
-    const plot = panel.current
-    const owner = createTooltip(plot, { idPrefix: "fruit-", plain: "background:#212f26;color:white;padding:7px 10px;border-radius:5px;font:500 14px/1.4 system-ui;z-index:2;" })
-    tip.current = owner
-    plot.append(owner.element)
-    const observer = new ResizeObserver(owner.hide)
-    observer.observe(plot)
-    return () => { observer.disconnect(); owner.dispose(); tip.current = null }
-  }, [])
-  useEffect(() => { tip.current?.hide() }, [marks, mode])
   function subject(mark) {
     const isGuide = mark.kind === "reference"
     const text = (isGuide ? "Largest gain · " : "") + caption(mark)
@@ -102,36 +85,12 @@ export default function OrchardChart({ mode, marks, title, selected, pick }) {
       ? mark.label + " " + mark.value + " crates · " + fruitOf(mark).label
       : text
     const key = isGuide ? mark.subjects[0] : mark.id
-    function show(event) {
-      const group = event.currentTarget
-      const box = group.querySelector("[data-ink]").getBoundingClientRect()
-      tip.current?.show(text, box, undefined, group, mark.id)
-    }
-    const choose = e => { pick(key); show(e) }
-    function keyboard(e) {
-      if (e.key === " " || e.key === "Enter") {
-        e.preventDefault()
-        choose(e)
-        return
-      }
-      const direction = { ArrowUp: -1, ArrowDown: 1, ArrowRight: 1, ArrowLeft: -1 }[e.key]
-      if (direction) {
-        e.preventDefault()
-        const all = [...panel.current.querySelectorAll("[data-reading]")]
-        const next = (all.indexOf(e.currentTarget) + direction + all.length) % all.length
-        all[next].focus()
-      }
-    }
-    return <g key={mark.id} data-reading={mark.id} data-role={mark.role}
-      tabIndex={0} role="button" aria-label={name} aria-pressed={selected === key}
-      onPointerEnter={show} onPointerLeave={() => tip.current?.hide()}
-      onFocus={show} onBlur={() => tip.current?.hide()} onClick={choose} onKeyDown={keyboard}>
+    return <Mark key={mark.id} mark={mark} text={text} name={name} selected={selected === key} onSelect={() => pick(key)}>
       {mark.kind === "reading" ? <Block mark={mark} mode={mode} selected={selected === key} /> : <Column mark={mark} />}
-    </g>
+    </Mark>
   }
 
-  return <div className="orch-chart" ref={panel}>
-    <svg data-mode={mode} viewBox="0 0 600 400" role="group" aria-label={title}>
+  return <MarkChart className="orch-chart" mode={mode} title={title} width={600} height={400} tooltipColor="#212f26">
       <Axes mode={mode} />
       {marks.filter(m => m.kind !== "sum").map(subject)}
       {mode === "nest" && marks.filter(m => m.kind === "sum" && m.id !== "market").map(m => {
@@ -143,6 +102,5 @@ export default function OrchardChart({ mode, marks, title, selected, pick }) {
           <Label x={x + 38} y={y + 22} fontSize="18" fontWeight="650">{m.label} · {m.value}</Label>
         </g>
       })}
-    </svg>
-  </div>
+  </MarkChart>
 }

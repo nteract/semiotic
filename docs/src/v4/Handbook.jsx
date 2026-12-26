@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate } from "./routing.jsx"
 import { editionHref } from "./pagesPaths.js"
 import { useScrollRestoration } from "../useScrollRestoration.js"
 import { getFeatureSupport } from "./featureSupport.js"
-import { runtimeDashboard, chartChoice, hierarchyStory, ferryStory, stackStory, chartRedirects, chartUpdateExample, playgroundLinks, playgroundRedirects, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
+import { dataTable, families, runtimeDashboard, chartChoice, hierarchyStory, ferryStory, stackStory, chartRedirects, chartUpdateExample, playgroundLinks, playgroundRedirects, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
 import { Icon } from "./Art.jsx"
 import { Directory, Home, Tag } from "./Directory.jsx"
 
@@ -17,6 +17,7 @@ const Hierarchy = lazy(() => import("./examples/Hierarchy.jsx"))
 const Dashboard = lazy(() => import("./runtime/Dashboard.jsx"))
 const ChartRuntime = lazy(() => import("./runtime/ChartRuntime.jsx"))
 const ChartChoice = lazy(() => import("./examples/ChartChoice.jsx"))
+const TableArticle = lazy(() => import("./TableArticle.jsx"))
 const ChartReport = lazy(() => import("./ChartReport.jsx"))
 const Quickstart = lazy(() => import("./Quickstart.jsx"))
 const TransactionScatterDemo = lazy(() => import("./TransactionScatterDemo.jsx"))
@@ -143,16 +144,28 @@ function Rail({ path, page, onSelect }) {
               url === "/catalog/" + page?.section &&
               !path.startsWith("/v4/")
             return (
-              <Link
-                aria-current={selected ? "page" : undefined}
-                className={selected || within ? "selected" : undefined}
-                key={url}
-                to={url}
-                onClick={onSelect}
-              >
-                <Icon name={icon} />
-                {title}
-              </Link>
+              <React.Fragment key={url}>
+                <Link
+                  aria-current={selected ? "page" : undefined}
+                  className={selected || within ? "selected" : undefined}
+                  to={url}
+                  onClick={onSelect}
+                >
+                  <Icon name={icon} />
+                  {title}
+                </Link>
+                {url === "/catalog/charts" && <details className="hb-chart-nav">
+                  <summary>Browse charts</summary>
+                  {families.map(f => <details key={f.id} open={page?.family === f.title}>
+                    <summary>{f.title}</summary>
+                    {pages.filter(p => p.section === "charts" && p.family === f.title && p.path !== "/charts")
+                      .sort((a, b) => a.title.localeCompare(b.title))
+                      .map(p => <Link key={p.path} to={p.path} onClick={onSelect} aria-current={p.path === path ? "page" : undefined}>
+                        {p.title}
+                      </Link>)}
+                  </details>)}
+                </details>}
+              </React.Fragment>
             )
           })}
         </div>
@@ -359,6 +372,7 @@ export default function Handbook() {
   else if (page === ferryStory) content = <Ferries />
   else if (page === hierarchyStory) content = <Hierarchy />
   else if (page === runtimeDashboard) content = <Dashboard />
+  else if (page === dataTable) content = <TableArticle />
   else if (page === chartChoice) content = <ChartChoice />
   else if (path === "/v4/frames") content = <FrameExplorer />
   else if (path === "/frames") content = (
@@ -394,6 +408,7 @@ export default function Handbook() {
           </article>
         )}
         <div className="hb-legacy">
+          <p className="hb-archive-note"><strong>Semiotic 3 archive</strong> · The examples and controls below run the v3 library.</p>
           <Legacy theme={theme} />
         </div>
       </>

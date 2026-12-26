@@ -268,12 +268,19 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
     const head = staticTable(scene, 0, 0)
     table.prepare({
       caption: head.caption, columns: head.columns, total: scene.rows.length,
+      // A multi-series page may interleave observations from different lines.
+      summaries: scene.chart === "line" && !scene.series ? [false, "histogram", "line", false] : undefined,
       rows(start, limit) {
         observed = inspect ? semantics?.(start, limit)?.table : undefined
         const records = staticTable(scene, start, limit, observed?.rows, true).rows
         texts.clear()
-        for (const row of records) texts.set(row.id, row.tooltip)
-        return records
+        return records.map((row, i) => {
+          texts.set(row.id, row.tooltip)
+          const source = scene.rows[start + i]
+          const cells = "category" in source ? [source.category, source.value] : [source.x, source.y]
+          const values = [...row.cells.slice(0, -3), ...cells, row.cells.at(-1)!]
+          return { ...row, values }
+        })
       }
     }, offset)()
   }

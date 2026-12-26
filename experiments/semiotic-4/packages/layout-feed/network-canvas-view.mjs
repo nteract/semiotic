@@ -111,6 +111,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     const toggle = doc.createElement("summary")
     toggle.textContent = "Chart data"
     table = keyedTable(doc, {
+      disclosure: details,
       rowAttribute: "data-source-id",
       onActivate(id) {
         const index = drawnIndex(id)

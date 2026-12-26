@@ -12,6 +12,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./presentation": {
+      "types": "./dist/presentation.d.ts",
+      "import": "./dist/presentation.js"
+    },
     "./static": {
       "types": "./dist/static.d.ts",
       "import": "./dist/static.js"
@@ -33,6 +37,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "peerDependencies": {
+    "@semiotic-experiment/host-core": "0.0.0-experiment",
     "@semiotic-experiment/scatter-host": "0.0.0-experiment",
     "react": "^19.3.0",
     "@semiotic-experiment/static-host": "0.0.0-experiment",
@@ -44,6 +49,7 @@
     "react": "19.3.1"
   },
   "peerDependenciesMeta": {
+    "@semiotic-experiment/host-core": { "optional": true },
     "@semiotic-experiment/scatter-host": {
       "optional": true
     },

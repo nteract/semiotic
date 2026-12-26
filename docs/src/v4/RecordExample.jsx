@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react"
+import { DataTable, Membership, TableBar } from "@semiotic-experiment/scatter-react/presentation"
 import { loadContinuity } from "../../../experiments/semiotic-4/packages/static-host/dist/index.js"
 import {
-  createRecordFrame, mountIntersections, mountParallelCoordinates, mountTrajectories,
+  createRecordFrame, mountParallelCoordinates, mountTrajectories,
   mountWeightedMatrix, mountWeightedNetwork
 } from "../../../experiments/semiotic-4/packages/layout-feed/charts.mjs"
 import { advise, auditOverlap, enrollment, goals, studio } from "../../../experiments/semiotic-4/examples/record-lessons.mjs"
@@ -9,10 +10,31 @@ import "./record-example.css"
 
 const views = {
   "weighted-matrix": [mountWeightedMatrix, "Shared students", "Read across from a studio. The mirror cells count the same people."],
-  intersections: [mountIntersections, "Exact groups", "Read the filled dots together. The bar counts only that combination. A hollow row means no studio."],
+  intersections: [null, "Exact groups", "Read the filled dots together. The bar counts only that combination. A hollow row means no studio."],
   "weighted-network": [mountWeightedNetwork, "Studio ties", "Thicker links mean more shared students. An isolated dot would have no partners. Nobody travels along a link."],
-  "parallel-coordinates": [mountParallelCoordinates, "Work profiles", "Follow one student across three scales. A downward line between different units says nothing about a decline."],
+  "parallel-coordinates": [mountParallelCoordinates, "Work profiles", "Focus a line and use the arrow keys to isolate a student. Read each value against its own scale."],
   trajectories: [mountTrajectories, "Student journeys", "Follow a complete route from spring to fall. Students with the very same route share one line."]
+}
+
+function IntersectionTable({ frame, selection }) {
+  const data = frame.marks("intersections")
+  const sets = frame.schema.sets
+  const max = Math.max(1, ...data.map(d => d.value))
+  const label = d => d.label + " · " + d.members.join(", ")
+  const pressed = d => {
+    const count = d.members.filter(id => selection?.members.includes(id)).length
+    return !count ? false : count === d.members.length && count === selection.members.length ? true : "mixed"
+  }
+  return <div data-record-view="intersections">
+    <DataTable caption="Students in each exact group" data={data} rowKey={d => d.id}
+      selection={{ label, pressed, activate: d => frame.select("intersections", pressed(d) === true ? null : d.id) }}
+      tooltip={label}
+      columns={[
+        { label: sets.join(" · "), value: d => d.key.join(", "), summary: false, sortable: false,
+          render: d => <Membership sets={sets} members={d.key} /> },
+        { label: "Students", value: d => d.value, render: d => <TableBar value={d.value} max={max} /> }
+      ]} />
+  </div>
 }
 
 function Panel({ frame, kind, revision, selection }) {
@@ -24,8 +46,9 @@ function Panel({ frame, kind, revision, selection }) {
   useEffect(() => {
     let live = true
     let chart, pair
-    mount(host.current, { frame, title, description }).then(handle => {
-      if (!live) return handle.dispose()
+    const opening = mount ? mount(host.current, { frame, title, description }) : Promise.resolve(null)
+    opening.then(handle => {
+      if (!live) return handle?.dispose()
       chart = handle
       return loadContinuity("open-studio").then(reader => {
         if (!live) return reader.dispose()
@@ -45,7 +68,8 @@ function Panel({ frame, kind, revision, selection }) {
     const { reader, chart } = mounted
     const pin = reader.publish({ generation: selection.generation, sourceRevision: selection.sourceRevision,
       marks: [selection] }).pin(selection.id)
-    reader.read(chart).then(current => {
+    const reading = chart ? reader.read(chart) : Promise.resolve(reader.publish({ ...frame.state(), marks: frame.marks(kind) }))
+    reading.then(current => {
       if (!live) return
       const { covered, blocked, missing, exact, single } = current.trace(pin)
       const name = single && frame.marks(kind).find(m => m.id === single)?.label.split(" · ")[0]
@@ -59,7 +83,7 @@ function Panel({ frame, kind, revision, selection }) {
   return <figure>
     <h3>{title}</h3>
     <figcaption>{description}</figcaption>
-    <div ref={host} />
+    {mount ? <div ref={host} /> : <IntersectionTable frame={frame} selection={selection} />}
     {failed ? <p role="alert">Could not check this view.</p> :
       <p className="rv-trace" aria-live="polite">{selection ? result : "Choose a mark to follow the people behind it."}</p>}
   </figure>
@@ -92,7 +116,8 @@ export default function RecordExample() {
   return <section className="rv-demo" aria-label="Open studio">
     <div className="rv-intro">
       <span>Open studio · {state.size} students</span>
-      <h2>Same numbers. Same people?</h2>
+      <h2>Which students attend the same studios?</h2>
+      <p>These Semiotic views share a record frame. The charts use SVG so you can focus individual marks. The group counts use a Data Table. Other Semiotic hosts also support Canvas for dense or streaming plots.</p>
       <p>Ada and Eli joined all three studios. We pinned them in orange. Update the roster and see what the pair counts miss.</p>
       <div className="rv-totals">
         <div>Clay + Print<b>{weights[0]}</b></div>
@@ -107,7 +132,7 @@ export default function RecordExample() {
         }}>{later ? "Restore first roster" : "Update the roster"}</button>
         <span aria-live="polite">{later ? "Only Eli now takes all three." : "Ada and Eli take all three."}</span>
       </div>
-      <p>With just eight students and these pair counts, the all-three count can be anywhere from <b>{low} to {high}</b>. Both rosters fit. Select any bar, cell, line or link to change the pin.</p>
+      <p>With just eight students and these pair counts, the all-three count can be anywhere from <b>{low} to {high}</b>. Both rosters fit. Select a group of dots, a cell, a line or a link to change the pin.</p>
     </div>
     <div className="rv-choose">
       <label>What do you want to know?

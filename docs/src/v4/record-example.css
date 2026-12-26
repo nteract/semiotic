@@ -57,3 +57,11 @@
   .rv-demo :is(.rv-intro, .rv-choose) { padding: 0.9rem; }
   .rv-demo select { font-size: 0.9rem; white-space: normal; }
 }
+
+.rv-demo [data-record-view="intersections"] table { table-layout: fixed; border-collapse: collapse; }
+.rv-demo [data-record-view="intersections"] caption { text-align: left; }
+.rv-demo [data-record-view="intersections"] tbody button { width: 100%; border-color: transparent; padding: 0; }
+.rv-demo [data-record-view="intersections"] tr[data-selected] { color: #ad431b; background: #fff0dc; }
+.rv-demo [data-record-view="intersections"] tr[data-selected="mixed"] { outline: 1px dashed currentColor; }
+.rv-demo [data-record-view="intersections"] tr[data-selected] button { color: inherit; }
+.rv-demo [data-record-view="intersections"] tbody tr:hover { background: #e0f2ee; }

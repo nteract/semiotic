@@ -1,3 +1,4 @@
+import { columnChart, columnSeries, type SummaryKind } from "./column-chart.js"
 import { cursorIndex, focusControl, navigationIntent } from "./keyboard.js"
 import type { SemanticEvidence, SemanticRow } from "./semantic.js"
 
@@ -71,6 +72,8 @@ export interface HighlightSurface {
 export interface TableRow<Id extends string | number> {
   id: Id
   cells: string[]
+  /** Unformatted observations for column charts when display cells contain units. */
+  values?: readonly (number | string | null)[]
   selectable?: boolean
   /** A linked view can contain just part of a pin, or include other records. */
   pressed?: boolean | "mixed"
@@ -81,6 +84,7 @@ export interface TableRow<Id extends string | number> {
 export interface TableSource<Id extends string | number> {
   caption: string
   columns: string[]
+  summaries?: readonly (SummaryKind | false | undefined)[]
   total: number
   /** The rows of one page. Throwing here refuses the whole update before the table changes. */
   rows(offset: number, limit: number): TableRow<Id>[]
@@ -91,6 +95,8 @@ export interface KeyedTableOptions<Id extends string | number = string | number>
   onActivate?(id: Id): void
   sourceKey?(id: Id): string | number | undefined
   pageSize?: number
+  /** Delay summary graphics until the reader asks to see a collapsed table. */
+  disclosure?: HTMLDetailsElement
   /** A data attribute that carries each row's id, such as `data-record-id`. */
   rowAttribute?: string
   /** Paging controls sit in the table's footer, or in an element the host places after it. */
@@ -110,7 +116,8 @@ function setCells(row: HTMLTableRowElement, values: string[], header = false) {
       if (header) (cell as HTMLTableCellElement).scope = "col"
       row.append(cell)
     }
-    const content = cell.firstElementChild?.tagName === "BUTTON" ? cell.firstElementChild : cell
+    if (header && !cell.firstElementChild) cell.append(row.ownerDocument.createElement("span"))
+    const content = header ? cell.firstElementChild! : cell.firstElementChild?.tagName === "BUTTON" ? cell.firstElementChild : cell
     if (content.textContent !== text) content.textContent = text
   }
 }
@@ -165,6 +172,8 @@ export function buttonHighlights<Id extends string | number>(buttons: ReadonlyMa
 export function keyedTable<Id extends string | number>(doc: Document, options: KeyedTableOptions<Id> = {}) {
   const pageSize = options.pageSize ?? TABLE_PAGE_SIZE
   const table = doc.createElement("table")
+  table.dataset.semioticTable = "readings"
+  table.style.cssText = "color:var(--semiotic-table-text,inherit);background:var(--semiotic-table-background,transparent)"
   if (options.onActivate) table.setAttribute("aria-description",
     "Move between readings with Up and Down. Enter or Space toggles a selection.")
   const caption = table.createCaption()
@@ -269,6 +278,26 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
   previous.onclick = () => turn(-1)
   next.onclick = () => turn(1)
 
+  const disclosure = options.disclosure
+  let pageRows: TableRow<Id>[] = []
+  function drawSummaries() {
+    if (!published) return
+    const paged = published.total > pageSize
+    for (const [i, label] of published.columns.entries()) {
+      const kind = published.summaries?.[i]
+      const skip = kind === false || (!kind && /^(id|record ids?|status)$/i.test(label))
+      const series = skip || (disclosure && !disclosure.open) ? undefined :
+        columnSeries(pageRows.map(row => (row.values ?? row.cells)[i]), kind)
+      columnChart(header.cells[i], label + (paged ? " (this page)" : ""), series)
+    }
+  }
+  if (disclosure) {
+    disclosure.dataset.semioticDisclosure = ""
+    disclosure.style.color = "var(--semiotic-table-text,inherit)"
+    disclosure.style.background = "var(--semiotic-table-background,transparent)"
+    disclosure.addEventListener("toggle", drawSummaries)
+  }
+
   function prepare(source: TableSource<Id>, requestedOffset = pageOffset) {
     const lastOffset = Math.max(0, Math.floor((source.total - 1) / pageSize) * pageSize)
     const offset = Math.min(lastOffset, Math.max(0, requestedOffset))
@@ -307,6 +336,8 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
       }
       if (caption.textContent !== source.caption) caption.textContent = source.caption
       setCells(header, source.columns, true)
+      pageRows = rows
+      if (!disclosure || disclosure.open) drawSummaries()
       for (const [tr, cells] of updates) setCells(tr, cells)
       const order = rows.map(row => row.id)
       const ordered = !created.size && live.size === order.length && order.every((id, i) => body.rows[i] === live.get(id))
@@ -371,6 +402,8 @@ export function keyedTable<Id extends string | number>(doc: Document, options: K
     prepare, track, highlightRows,
     focus: buttonFocus(buttons, options.sourceKey),
     dispose() {
+      disclosure?.removeEventListener("toggle", drawSummaries)
+      pageRows = []
       published = undefined
       previous.onclick = next.onclick = null
       for (const id of buttons.keys()) forget(id)
