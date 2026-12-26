@@ -1004,7 +1004,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     if ((asked.x || asked.y) && (setting.inline || !setting.reading)) throw new TypeError("A chart in a line of text has no brush")
     const native = { ...stated, ...engine, ...(direction && { direction }) }
     const { data, ...config } = native as { data?: unknown; rows?: unknown }
-    const initial = structuredClone("rows" in native ? native : { ...config, rows: data === undefined ? [] : data }) as StaticRequest
+    const initial = ("rows" in native ? native : { ...config, rows: data === undefined ? [] : data }) as StaticRequest
     if (initial.chart === "line" && annotations) {
       if (initial.forecastSteps !== undefined && (!Number.isInteger(initial.forecastSteps) || initial.forecastSteps < 1 || initial.forecastSteps > 256)) {
         throw new Error("Forecast steps must be an integer from 1 to 256")
@@ -1037,6 +1037,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   }
 
   const ready = (async () => {
+    request = structuredClone(request)
     const first = prepare(request)
     const { annotations, direction } = first
     setting = first.setting
@@ -1122,7 +1123,18 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     }
     return publicFrame(frame)
   }
-  async function push(input: StaticRow | StaticRow[]) { return change(structuredClone(Array.isArray(input) ? input : [input])) }
+  // Each write sees the last accepted request, even if an earlier write
+  // needed to load an overlay or was refused by the engine.
+  let previous = Promise.resolve()
+  function enqueue<T>(operation: () => Promise<T>) {
+    const result = previous.then(operation)
+    previous = result.then(() => {}, () => {})
+    return result
+  }
+  async function push(input: StaticRow | StaticRow[]) {
+    const rows = structuredClone(Array.isArray(input) ? input : [input])
+    return enqueue(() => change(rows))
+  }
   const diagnostics = () => [...(presentation?.scene().theme?.diagnostics ?? [])]
   /** Replace the theme and style rules, keeping the chart's rows. A member the change leaves out stays as it is. */
   async function restyle(change: { theme?: Theme; styleRules?: StyleRule[] }) {
@@ -1139,15 +1151,11 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     // The look is part of the request a later change is laid over.
     request = withoutAbsent({ ...request, ...look })
     acceptedKey = valueKey(request)
-    if (!pendingRequests) requestedKey = acceptedKey
     return [...(frame.scene.theme?.diagnostics ?? [])]
   }
   // Only a successfully opened request can stand in for the current configuration.
   let acceptedKey = valueKey(request)
-  let pendingRequests = 0
-  let requestSettled: Promise<void> = ready
   async function applyRequest(next: ChartRequest, newStream: boolean) {
-    await ready
     if (!active || !owner || !presentation) throw disposed()
     if (next?.chart !== request.chart) throw new TypeError("A mounted chart keeps its type. Mount a new chart to change it")
     const { initial, annotations, direction, setting: nextSetting, furniture } = prepare(next)
@@ -1176,61 +1184,32 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     }
     openBrushes(furniture)
   }
-  /**
-   * Show another request in the mounted chart. The plot, table, focus and
-   * tooltip stay in place, as they do across a push. A request equal to the
-   * last one asked for does nothing, so a framework can pass a new object on
-   * every render. A refused request rejects and leaves the chart as it was.
-   */
-  async function updateRequest(next: ChartRequest, replaceData: boolean | "new-stream" = false, key = valueKey(next)): Promise<boolean> {
+  async function updateRequest(next: ChartRequest, replaceData: boolean | "new-stream" = false) {
+    await ready
     if (!active) throw disposed()
-    if (!replaceData && !pendingRequests && key === acceptedKey) {
-      await ready
-      return false
-    }
-    const captured = structuredClone(next)
-    pendingRequests++
-    const result = requestSettled.catch(() => {}).then(async () => {
-      try {
-        await ready
-        if (!active) throw disposed()
-        if (!replaceData && key === acceptedKey) return false
-        await applyRequest(captured, replaceData === "new-stream")
-        acceptedKey = key
-        return true
-      } finally { pendingRequests-- }
-    })
-    requestSettled = result.then(() => {}, () => {})
-    return result
+    const key = valueKey(next)
+    if (!replaceData && key === acceptedKey) return false
+    await applyRequest(next, replaceData === "new-stream")
+    acceptedKey = key
+    return true
   }
-  // Adapters observe the promise itself to report a rejection once per request.
-  // Keep that answer separately from the key of the data still on screen.
-  let requestedKey = acceptedKey
-  let answer: Promise<ThemeDiagnostic[]> = ready.then(diagnostics)
-  void answer.catch(() => {})
-  // The request as the last change left it, which the next change is laid over before the chart has caught up.
-  let wanted = request
+  // Frameworks observe the promise to report a refusal once. Only identical
+  // consecutive inputs share that result. A failed input never becomes data.
+  let lastUpdate: { key: unknown; answer: Promise<ThemeDiagnostic[]> } | undefined
   function update(change: Partial<ChartRequest>): Promise<ThemeDiagnostic[]> {
     if (!active) return Promise.reject(disposed())
     if (!change || typeof change !== "object" || Array.isArray(change)) return Promise.reject(new TypeError("Expected the members to change as an object"))
-    const stated = Object.keys(change)
-    const next = changeRequest(wanted, change)
-    // The look alone changes in place, under the rows the chart already holds.
-    if (stated.length > 0 && stated.every(key => key === "theme" || key === "styleRules")) {
-      const before = wanted
-      wanted = next
-      const styled = requestSettled.catch(() => {}).then(() => restyle(change))
-      requestSettled = styled.then(() => {}, () => { if (wanted === next) wanted = before })
-      return styled
-    }
-    const key = valueKey(next)
-    if (key !== requestedKey) {
-      requestedKey = key
-      wanted = next
-      answer = updateRequest(next, false, key).then(diagnostics)
-      // A refused change is not part of what the next one is laid over.
-      void answer.catch(() => { if (wanted === next) wanted = request })
-    }
+    const key = valueKey(change)
+    if (lastUpdate && key === lastUpdate.key) return lastUpdate.answer
+    let captured: Partial<ChartRequest>
+    try { captured = structuredClone(change) } catch (error) { return Promise.reject(error) }
+    const answer = enqueue(async () => {
+      const stated = Object.keys(captured)
+      if (stated.length && stated.every(field => field === "theme" || field === "styleRules")) return restyle(captured)
+      await updateRequest(changeRequest(request, captured))
+      return diagnostics()
+    })
+    lastUpdate = { key, answer }
     return answer
   }
   function brush(next: Readonly<Record<string, readonly [number, number]>> | null) {
@@ -1327,8 +1306,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   const select = (id: string | null) => presentation?.select(id) ?? false
   const state = () => observations.state()
   const subscribe = (listener: (state: ChartState) => void) => observations.subscribe(listener)
-  const flush = () => change("flush")
-  const clear = () => change("clear")
+  const flush = () => enqueue(() => change("flush"))
+  const clear = () => enqueue(() => change("clear"))
   const members = Object.assign(dispose, { dispose, push, focusMark, select, highlightSurface, brush, state, subscribe, update, ready, setAnimation, semanticScene, semanticFrames, setAnswerAnnotations, annotationScene },
     request.chart === "line" ? { flush, clear } : {})
   Object.defineProperty(members, "contributorFrame", { get: displayedContributors })
@@ -1342,5 +1321,5 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
       options.onChartChange?.(handle)
     }
   }, () => {})
-  return { handle, updateRequest, restyle, diagnostics, flush, clear }
+  return { handle, enqueue, updateRequest, restyle, diagnostics, change }
 }

@@ -63,7 +63,7 @@ export function readingPage({ component, frameType, title, basis, scope, columns
   const end = Math.min(rows.length, offset + limit)
   const page = rows.slice(offset, end).map((row, i) => {
     const relation = relationships && relationships(row.id)
-    return { ...row, ...(relation && { details: { relationships: relation } }), rowIndex: offset + i,
+    return { ...row, ...(relation && { details: { ...row.details, relationships: relation } }), rowIndex: offset + i,
       missing: row.missing ?? [], navigation: row.shape ? {} : null }
   })
   const { firstMarkRow, lastMarkRow, markCount, markCountByType } = index?.facts ?? scanReadings(rows, (order, pair) => {
@@ -128,7 +128,13 @@ export function layoutReading(report, request, bodyIds, revision, offset, limit)
   const nodes = physics ? (positions ?? []).map((point, i) => ({
     id: report.projection?.request.bodies[i]?.id ?? bodyIds?.[i], ...point
   })) : scene?.nodes ?? []
-  const rows = nodes.map(n => {
+  const rows = nodes.map((n, i) => {
+    const stock = scene?.inventory?.lanes[i]
+    if (stock) {
+      const [x, y] = [stock.anchor[0] * scene.width, stock.anchor[1] * scene.height]
+      return { id: n.id, cells: [x, y], details: { inventory: inventoryReading(stock) },
+        shape: stock.peak ? { kind: "point", x, y, radius: 0 } : null }
+    }
     if (typeof n.id !== "string" || !Number.isFinite(n.x) || !Number.isFinite(n.y))
       throw Error("Layout has no identifiable node anchor")
     return { id: n.id, cells: [n.x, n.y], shape: { kind: "point", x: n.x, y: n.y, radius: 0 } }
@@ -141,6 +147,10 @@ export function layoutReading(report, request, bodyIds, revision, offset, limit)
 
 export function selectedNetworkScene(report) {
   return report?.candidates?.[report.ranking?.selected]?.scene ?? report?.scene
+}
+
+export function inventoryReading({ opening, peak, closing, levels }) {
+  return { opening, peak, closing, levels: levels.map(row => [...row]) }
 }
 
 // Index a committed layout once. Return fresh records for every reader, even

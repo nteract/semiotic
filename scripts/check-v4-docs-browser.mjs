@@ -1,3 +1,4 @@
+import { verifyRuntime, verifyAdapterGallery } from "./lib/check-v4-runtime.mjs"
 import assert from "node:assert/strict"
 import { verifyDistributions, verifyLinkedOrders, verifySessionSheet, verifyTransactions } from "./lib/check-v4-transactions.mjs"
 import { verifyCustomCharts } from "./lib/check-v4-custom-charts.mjs"
@@ -819,6 +820,8 @@ try {
   })
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
+  await verifyRuntime(page)
+  await verifyAdapterGallery(page)
   await verifyChartChoice(page)
   await verifyHierarchy(page)
   await verifyFerries(page)

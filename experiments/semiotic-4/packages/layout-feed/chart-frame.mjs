@@ -156,7 +156,7 @@ function create(chart, shared, options, normalize, takes = {}) {
   const observations = chartObservations(onChange)
   let view, disposed = false
   let report = { theme: null, diagnostics: [], settings: {} }
-  let authored = { theme: shared.theme, styleRules: shared.styleRules }
+  let authored = plainJson({ theme: shared.theme, styleRules: shared.styleRules })
   let queue = Promise.resolve()
 
   function active() { if (disposed) throw Error("Chart is disposed") }
@@ -270,13 +270,14 @@ function create(chart, shared, options, normalize, takes = {}) {
      * first time a chart that had no need of it is given a look. A refused
      * look leaves the one in force. Returns the theme's diagnostics.
      */
-    restyle(theme, styleRules) {
+    restyle(patch) {
       active()
-      const look = { theme, styleRules }
       const next = queue.then(async () => {
         active()
+        // Resolve omitted fields only once preceding changes have settled.
+        const look = { ...authored, ...patch }
         if (!view) {
-          if (theme === undefined && styleRules === undefined) return []
+          if (look.theme === undefined && look.styleRules === undefined) return []
           await load(look)
         } else {
           report = view.restyle(plainJson(look))
@@ -318,7 +319,7 @@ export async function openChartFrame(chart, shared = {}, options = {}, { furnish
     (plot !== undefined && Math.min(plot.width, plot.height) < sizesSettle)
   try {
     // The code that draws a brush is fetched only for a request that asks for one.
-    await Promise.all([loadBrushes(frame.brushes), wanted && load({ theme: shared.theme, styleRules: shared.styleRules })])
+    await Promise.all([loadBrushes(frame.brushes), wanted && load(frame.authored)])
   } catch (error) {
     frame.dispose()
     throw error
@@ -342,26 +343,17 @@ export function plainChartFrame(chart) {
   return create(chart, {}, {}).frame
 }
 
-/**
- * Change a mounted chart in place. `change` names what to change and
- * `settings` holds a function for each setting of its own the chart can
- * change. A member the chart cannot change in place is refused before
- * anything is applied. The look is applied first through `restyle(theme,
- * styleRules)`, which is given the look in force for a member left out, and
- * a refused look leaves the chart as it was. Returns the look now in force.
- */
-export async function updateInPlace(change, look, restyle, settings = {}) {
+/** Validate the whole change before repainting. Keep explicit resets in
+ * the patch and take a copy of the values before an asynchronous load. */
+export function readUpdate(change, switches = {}) {
   if (change === null || typeof change !== "object" || Array.isArray(change)) throw TypeError("Expected what to update as an object")
-  const has = key => Object.hasOwn(change, key)
-  for (const key of Object.keys(change))
-    if (key !== "theme" && key !== "styleRules" && !Object.hasOwn(settings, key)) throw TypeError("This chart cannot change " + key + " in place")
-  let next = look
-  if (has("theme") || has("styleRules")) {
-    next = { theme: has("theme") ? change.theme : look.theme, styleRules: has("styleRules") ? change.styleRules : look.styleRules }
-    await restyle(next.theme, next.styleRules)
+  const patch = {}
+  for (const key of Object.keys(change)) {
+    if (key === "theme" || key === "styleRules") patch[key] = plainJson(change[key])
+    else if (!Object.hasOwn(switches, key)) throw TypeError("This chart cannot change " + key + " in place")
+    else if (typeof change[key] !== "boolean") throw TypeError("Expected a boolean " + key + " option")
   }
-  for (const key of Object.keys(settings)) if (has(key)) await settings[key](change[key])
-  return next
+  return Object.keys(patch).length ? patch : undefined
 }
 
 /**
@@ -369,7 +361,7 @@ export async function updateInPlace(change, look, restyle, settings = {}) {
  * and `refresh` redraws the chart after its look changed. `settings` holds a
  * function for each setting of its own the chart can change in place.
  */
-export function frameHandle(frame, view, refresh, resizes = () => 0, settings = {}) {
+export function frameHandle(frame, view, refresh, resizes = () => 0) {
   let geometryRevision = 0
   const brushes = requestBrushes(frame.brushes, frame.labels, frame.format, second => view.brushSurface?.(second), frame.observations)
   return {
@@ -394,10 +386,11 @@ export function frameHandle(frame, view, refresh, resizes = () => 0, settings = 
      * the theme's diagnostics after the chart is redrawn.
      */
     async update(change) {
-      await updateInPlace(change, frame.authored, async (theme, styleRules) => {
-        await frame.restyle(theme, styleRules)
+      const patch = readUpdate(change)
+      if (patch) {
+        await frame.restyle(patch)
         geometryRevision++
-      }, settings)
+      }
       refresh()
       frame.observations.geometryChanged()
       return frame.diagnostics
@@ -431,10 +424,10 @@ export function chartMembers(frame, view, revision, refresh) {
       resizes++
       frame.observations.geometryChanged()
     },
-    handle(extra, settings) {
+    handle(extra) {
       let shared
       try {
-        shared = Object.assign(frameHandle(frame, view, refresh, () => resizes, settings), answers.members)
+        shared = Object.assign(frameHandle(frame, view, refresh, () => resizes), answers.members)
       } catch (error) {
         // A brush the chart has no axis for is refused once the chart is drawn. Take the drawing back down.
         extra.dispose?.()

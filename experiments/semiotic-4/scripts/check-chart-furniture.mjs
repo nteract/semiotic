@@ -209,7 +209,10 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
         const color = () => getComputedStyle(first).color
         const base = color()
         const initial = chart.geometryRevision
-        await chart.update({ theme, styleRules: [{ when: { field: "value", gt: 0 }, style: { fill: "#aa1111", stroke: "#aa1111" } }] })
+        const styleRules = [{ when: { field: "value", gt: 0 }, style: { fill: "#aa1111", stroke: "#aa1111" } }]
+        const pending = chart.update({ styleRules })
+        styleRules[0].style.fill = "invalid"
+        await Promise.all([pending, chart.update({ theme })])
         let refused = false
         const applied = chart.geometryRevision
         try { await chart.update({ theme: refusedTheme }) } catch { refused = true }
@@ -367,7 +370,7 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
 
     // ---- A theme, and one that is refused.
     const colors = [...theme.colors.categorical, theme.colors.text, theme.colors.grid, theme.colors.border]
-    const looks = await page.evaluate(async ({ theme, refused, colors }) => {
+    const looks = await page.evaluate(async ({ kind, theme, refused, colors }) => {
       const owner = window.owner, root = document.querySelector("main")
       const ink = async () => { await window.frames(); return [window.inked(root, colors), window.digest(root)] }
       const plain = await ink()
@@ -385,15 +388,24 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       await owner.update({ theme: undefined })
       selectionWidths.push(owner.sizes.used.selection)
       const restored = await ink()
-      await owner.update({ theme })
-      await window.frames()
-      return { plain, themed, kept, restored, refusal, diagnostics: Array.isArray(diagnostics), census, selectionWidths }
-    }, { theme, refused: refusedTheme, colors })
+      const setting = { heatmap: "showValues", waterfall: "connectors" }[kind]
+      if (setting) {
+        const before = owner.geometryRevision
+        const denied = await owner.update({ theme, [setting]: 1 }).then(() => false, error => error instanceof TypeError)
+        if (!denied || owner.geometryRevision !== before) throw Error("Invalid " + setting + " partially applied the theme")
+      }
+      const pending = owner.update({ theme })
+      theme.colors.text = "invalid"
+      await Promise.all([pending, owner.update({ styleRules: undefined })])
+      const queued = await ink()
+      return { plain, themed, kept, restored, queued, refusal, diagnostics: Array.isArray(diagnostics), census, selectionWidths }
+    }, { kind, theme, refused: refusedTheme, colors })
     assert.equal(looks.plain[0], 0, kind + " is drawn in its own colors without a theme")
     assert.notEqual(looks.themed[1], looks.plain[1], kind + " is redrawn under a theme")
     if (!blended.includes(kind)) assert.ok(looks.themed[0] > 0, kind + " is drawn in its theme's colors")
     assert.deepEqual(looks.kept, looks.themed, kind + " keeps its look when a theme is refused")
     assert.deepEqual(looks.restored, looks.plain, kind + " returns to its own colors")
+    assert.deepEqual(looks.queued, looks.themed, kind + " merges overlapping changes in call order and captures the inputs")
     assert.equal(looks.refusal?.name, "ThemeError", kind + " refuses a bad theme: " + JSON.stringify(looks.refusal))
     assert.ok(looks.diagnostics, kind + " answers a theme with its diagnostics")
     if (!["histogram", "heatmap", "waterfall"].includes(kind))

@@ -4,7 +4,7 @@
 import { keyedTable } from "@semiotic-experiment/host-core/core/keyed-table.js"
 import { retainSeries, seriesFilter } from "@semiotic-experiment/host-core/core/series.js"
 import { indexedReadings } from "./readings.mjs"
-import { framePlot, legendInteractionOf, openChartFrame, splitFrameRequest, updateInPlace } from "./chart-frame.mjs"
+import { framePlot, legendInteractionOf, openChartFrame, splitFrameRequest, readUpdate } from "./chart-frame.mjs"
 import { categoryOf, hiddenNote, legendFilter, shownPoints } from "./solver-furniture.mjs"
 import { seriesColor } from "./solver-geometry.mjs"
 import { mountPlot } from "./author-view.mjs"
@@ -541,10 +541,11 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
       return replace(readData(next))
     },
     /** Change the theme or the style rules. A refused look leaves the one in force. */
-    update(change) {
+    async update(change) {
       guard()
+      const patch = readUpdate(change)
       return turn(async () => {
-        await updateInPlace(change, frame.authored, (theme, styleRules) => frame.restyle(theme, styleRules))
+        if (patch) await frame.restyle(patch)
         show(await build({ series, rows, hidden }, brushes()), rows)
         return frame.diagnostics
       })

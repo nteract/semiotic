@@ -570,6 +570,51 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   assert.equal(inPlace.late, "AbortError")
   assert.deepEqual(inPlace.errors, [], "a refused method rejects its own promise")
 
+  for (const request of [line, bar]) for (const renderer of ["svg", "canvas"]) {
+    const result = await page.evaluate(async ({ pkg, request, renderer }) => {
+      const { mountChart } = await import(pkg)
+      const input = structuredClone(request)
+      const chart = mountChart(document.querySelector("#first"), input, { renderer })
+      input.plot.width = -1
+      await chart.ready
+      try {
+        const bad = chart.update({ plot: { width: -1, height: 10 } })
+        const good = chart.update({ title: "Corrected" })
+        const outcomes = (await Promise.allSettled([bad, good])).map(result => result.status)
+        if (outcomes[1] !== "fulfilled") return { outcomes }
+        const corrected = await chart.semanticScene()
+        const rows = structuredClone(request.rows.slice(0, 2))
+        const replace = chart.update({ rows })
+        rows[0].id = "later edit"
+        const rename = chart.update({ title: "Revised" })
+        await Promise.all([replace, rename])
+        const revised = await chart.semanticScene()
+
+        const refused = await chart.update({ plot: { width: -1, height: 10 } }).then(() => false, () => true)
+        const theme = { version: 1, colors: { primary: "#1058c8" } }
+        const style = chart.update({ theme })
+        theme.colors.primary = "invalid"
+        await style
+        const equal = await chart.update({ ...request, title: "Revised", rows: request.rows.slice(0, 2),
+          theme: { version: 1, colors: { primary: "#1058c8" } } }).then(() => true, () => false)
+        const generation = chart.state().generation
+        const replacement = chart.update({ title: "New batch" })
+        const append = chart.push(request.rows[2])
+        await Promise.all([replacement, append])
+        const ids = (await chart.semanticScene()).table.rows.map(row => row.id)
+        return { outcomes, corrected, revised, refused, equal, generation, ids }
+      } finally { chart.dispose() }
+    }, { pkg, request, renderer })
+    assert.deepEqual(result.outcomes, ["rejected", "fulfilled"], "the next patch starts from the last accepted request")
+    assert.deepEqual(result.corrected, presentedScene({ ...request, title: "Corrected" }, 1, 1),
+      "the mounted plot is independent of later edits to the input")
+    assert.deepEqual(result.revised, presentedScene({ ...request, title: "Revised", rows: request.rows.slice(0, 2) }, 3, 3))
+    assert.equal(result.refused, true)
+    assert.equal(result.equal, true, "a restyle retires the previous rejection")
+    assert.equal(result.generation, 3, "an equal request after a restyle keeps the data")
+    assert.deepEqual(result.ids, request.rows.slice(0, 3).map(row => row.id), "a push follows a queued replacement")
+  }
+
   const replacement = await page.evaluate(async () => {
     const mount = document.querySelector("#first")
     const data = [{x: 1, y: 2}]

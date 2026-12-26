@@ -160,7 +160,13 @@ export default defineConfig(({ mode, command, docsOutDir }) => {
       docsTaskPackets({ root: repoRoot, outDir })
     ],
     resolve: {
-      alias: semioticSourceAliases(repoRoot)
+      alias: [...semioticSourceAliases(repoRoot), ...(handbook ? [
+        { find: "@semiotic-experiment/chart-feeds/framework", replacement: resolve(repoRoot, "experiments/semiotic-4/packages/layout-feed/framework.mjs") },
+        { find: "@semiotic-experiment/scatter-react", replacement: resolve(repoRoot, "experiments/semiotic-4/packages/react/src") },
+        { find: "@semiotic-experiment/scatter-host", replacement: resolve(repoRoot, "experiments/semiotic-4/packages/browser/dist/index.js") },
+        { find: "@semiotic-experiment/static-host", replacement: resolve(repoRoot, "experiments/semiotic-4/packages/static-host/dist/index.js") },
+        { find: "@semiotic-experiment/dom-adapters/web-components", replacement: resolve(repoRoot, "experiments/semiotic-4/packages/dom-adapters/dist/web-components.js") }
+      ] : [])]
     },
     define: browserProcessDefines(
       handbook && command === "build" ? "production" : mode

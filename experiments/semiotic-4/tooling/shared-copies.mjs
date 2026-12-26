@@ -11,7 +11,7 @@ import { copyFileSync, lstatSync, readFileSync, rmSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-const adapters = ["react", "vue", "angular"]
+const adapters = ["react", "vue", "angular", "dom-adapters"]
 const adapterCopies = file => adapters.map(name => "packages/" + name + "/src/" + file)
 
 /** Owner path to the paths that must equal it, relative to the experiment. */

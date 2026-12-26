@@ -410,7 +410,7 @@ function Report({ report }) {
     <h1 tabIndex={-1} ref={heading}>{chart?.title || "Chart report card"}</h1>
     {!chart && <>
       <p className="hb-deck">Compare {report.charts.length} entries across {report.groups.flatMap(g => g.checks).length} checks. What can a reader inspect, an agent explain and a developer ship?</p>
-      <p><Link to="/v4/report-card?group=consumers">Compare runtimes</Link> · JavaScript, React, Vue, Angular, Rust, Python, Node and MCP</p>
+      <p><Link to="/v4/report-card?group=consumers">Compare runtimes</Link> · <Link to="/v4/examples/runtime-dashboard">Try the runtime dashboard</Link> · <Link to="/v4/reference/adapters">Adapter gallery</Link></p>
       <nav className="cr-highlights" aria-label="All entries meeting a check">
         {highlights.map(([id, label]) => {
           const group = report.groups.find(g => g.checks.some(c => c.id === id))

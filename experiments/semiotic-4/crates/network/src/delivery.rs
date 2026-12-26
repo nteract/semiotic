@@ -10,6 +10,8 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fmt::Write;
 
+mod process;
+
 #[derive(Clone, Copy)]
 pub enum Output {
     Svg,
@@ -360,7 +362,8 @@ fn paint_edges(
             };
             let (source, target) = (text(edge, "source")?, text(edge, "target")?);
             // An ID that only repeats the two ends adds nothing to read.
-            let named = if id == json!([source, target]).to_string() {
+            let endpoints = serde_json::to_string(&[source, target]).map_err(|e| e.to_string())?;
+            let named = if id == endpoints {
                 String::new()
             } else {
                 format!("{id} · ")
@@ -443,7 +446,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     };
     let hierarchy = matches!(component, "tree" | "circlepack" | "orbit" | "treemap");
     let headless = matches!(component, "force" | "process");
-    if headless && req.plot.is_some() {
+    if component == "force" && req.plot.is_some() {
         return Err("layout coordinates use the solver's own dimensions".into());
     }
     let title = req.title.as_deref().unwrap_or(default_title);
@@ -518,9 +521,23 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         &plot,
         matches!(component, "circlepack" | "orbit" | "chord"),
     );
+    let (left, top, outer_width, outer_height) = if component == "process" {
+        let label = nodes
+            .iter()
+            .filter_map(|n| n["label"].as_str())
+            .map(|s| s.chars().count())
+            .max()
+            .unwrap_or(0);
+        let left = (label as f64 * 8. + 14.).max(48.);
+        (left, 6., width + left + 44., height + 30.)
+    } else {
+        (0., 0., width, height)
+    };
+    let x0 = 0. - left;
+    let y0 = 0. - top;
     let svg = (!matches!(output, Output::Page(..))).then(|| {
         format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label="{}" width="{width}" height="{height}" viewBox="0 0 {width} {height}">"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" role="group" aria-label="{}" width="{outer_width}" height="{outer_height}" viewBox="{x0} {y0} {outer_width} {outer_height}">"#,
             xml(title)
         )
     });
@@ -535,9 +552,14 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
             .as_ref()
             .and_then(|t| t.colors.background.as_ref().map(|bg| bg.attr(t.paint)))
         {
+            let position = if component == "process" {
+                format!(r#" x="{x0}" y="{y0}""#)
+            } else {
+                String::new()
+            };
             write!(
                 svg,
-                r#"<rect width="{width}" height="{height}" fill="{}"/>"#,
+                r#"<rect{position} width="{outer_width}" height="{outer_height}" fill="{}"/>"#,
                 bg
             )
             .unwrap()
@@ -561,8 +583,14 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
             }
         }
     }
-    paint_edges(&mut drawing, component, &fit, edges, &look)?;
-    for node in nodes {
+    let ordinary = if component == "process" {
+        process::draw(&mut drawing, scene, &plot, &look, &index)?;
+        &[][..]
+    } else {
+        paint_edges(&mut drawing, component, &fit, edges, &look)?;
+        nodes.as_slice()
+    };
+    for node in ordinary {
         let id = text(node, "id")?;
         let parent = index.children.contains_key(id);
         if component == "treemap" && parent {

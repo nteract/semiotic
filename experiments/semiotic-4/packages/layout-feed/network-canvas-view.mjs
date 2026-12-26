@@ -269,7 +269,7 @@ export function networkCanvasView(container, { name, title, description, width, 
   const strings = mark => cells(mark).map(String)
   /** The text a reader gets for a mark: the chart's own, or the host's wording of it. */
   function reading(mark) {
-    const text = tip(mark)
+    const text = mark.tipAtPointer && pointer ? tip(mark, pointerPosition) : tip(mark)
     if (typeof frame.tooltip !== "function") return text
     return String(frame.tooltip({ id: mark.id, cells: strings(mark), columns: [...(typeof columns === "function" ? columns() : columns)], text }))
   }
@@ -337,7 +337,8 @@ export function networkCanvasView(container, { name, title, description, width, 
   }
   function point(event) {
     const index = hit(event)
-    if (pointer && index === cursor && marks[index]?.anchorAtPointer && tooltip.visible) tooltip.reposition(clientBox(marks[index]))
+    if (pointer && index === cursor && marks[index]?.tipAtPointer) show()
+    else if (pointer && index === cursor && marks[index]?.anchorAtPointer && tooltip.visible) tooltip.reposition(clientBox(marks[index]))
     else move(index, true)
   }
   if (readable) {

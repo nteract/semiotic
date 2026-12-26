@@ -223,6 +223,59 @@ test("a chart's observations tell listeners only of what they can read", async (
   assert.deepEqual([store.state().brushed, store.state().hidden], [null, []])
 })
 
+test("revised cells are a new reading on the same mark", async () => {
+  const { chartObservations } = await import("../dist/core/observations.js")
+  for (const role of ["hovered", "focused", "selected"]) {
+    const store = chartObservations()
+    const mark = { id: "7", sourceId: 7, cells: ["A", "4"] }
+    store.update({ [role]: mark })
+    const before = store.state()
+    assert.equal(store.update({ [role]: { ...mark, cells: ["A", "5"] } }), true)
+    assert.deepEqual(before[role].cells, ["A", "4"])
+    assert.deepEqual(store.state()[role].cells, ["A", "5"])
+    assert.equal(store.state().hoverRun, before.hoverRun)
+    assert.equal(store.update({ [role]: { ...mark, sourceId: "7", cells: ["A", "5"] } }), true)
+    if (role === "hovered") assert.equal(store.state().hoverRun, "continuing")
+  }
+})
+
+test("a listener can change the chart without skipping a reading for the next listener", async () => {
+  const { chartObservations } = await import("../dist/core/observations.js")
+  const store = chartObservations()
+  const heard = []
+  store.subscribe(state => {
+    if (state.presentationRevision === 1) {
+      store.update({ selected: state.focused })
+      stop()
+      store.subscribe(() => heard.push("late"))
+    }
+  })
+  store.subscribe(state => heard.push(state.presentationRevision))
+  const stop = store.subscribe(() => heard.push("stopped"))
+  store.update({ focused: { id: "a", cells: ["A"] } })
+  assert.deepEqual(heard, [1, 2])
+  store.update({ selected: null })
+  assert.deepEqual(heard, [1, 2, 3, "late"])
+})
+
+test("geometry subscriptions are independent and end at disposal", async () => {
+  const { chartObservations } = await import("../dist/core/observations.js")
+  const store = chartObservations()
+  let calls = 0
+  const listener = () => calls++
+  const stop = store.subscribeGeometry(listener)
+  store.subscribeGeometry(listener)
+  store.geometryChanged()
+  stop()
+  stop()
+  store.geometryChanged()
+  assert.equal(calls, 3)
+  store.dispose()
+  assert.throws(() => store.subscribeGeometry(listener), /disposed/)
+  store.geometryChanged()
+  assert.equal(calls, 3)
+})
+
 test("a run of hovers is tagged first once and continuing after", async () => {
   const { chartObservations } = await import("../dist/core/observations.js")
   const { HOVER_RUN_GRACE_MS, hoverRunTracker } = await import("../dist/core/hover-run.js")
@@ -456,6 +509,28 @@ test("a request's title, axes and legend are read the same on every mount", asyn
     ["xy", /axes to be a boolean or \{ x, y, y2 \}/]
   ]) assert.throws(() => readAxes(axes), refusal)
   assert.throws(() => numericExtent(["a", "b"], "x"), /axes.x.extent to be two finite numbers/)
+})
+
+test("a refused restore never exposes a partial owner or strands its fresh handle", async () => {
+  const { seatEngine: layoutSeat } = await import("../../layout-feed/engine.mjs")
+  for (const seat of [(module, options) => seatEngine(module, "test", options), layoutSeat]) {
+    const module = await WebAssembly.compile(trappingEngine({ constants: { engine_close: 0 } }))
+    const lane = "engine_close"
+    const neighbor = await seat(module, { lane })
+    let restores = 0, reads = 0
+    const chart = await seat(module, { lane, restore() { restores++; throw Error("refused replay") } })
+    assert.throws(() => neighbor.enter(() => { throw new WebAssembly.RuntimeError("trap") }), { code: "engineFault" })
+    const fresh = await seat(module, { lane })
+    const handle = owner => owner.enter((_, id) => id)
+    assert.equal(handle(fresh), 0)
+    const read = () => chart.enter(() => reads++)
+    assert.throws(read, { code: "engineFault", message: /refused replay/ })
+    assert.throws(read, { code: "engineFault", message: /refused replay/ })
+    assert.deepEqual([restores, reads], [1, 0])
+    const replacement = await seat(module, { lane })
+    assert.deepEqual([handle(fresh), handle(replacement)], [0, 1])
+    for (const owner of [chart, neighbor, replacement, fresh]) owner.leave()
+  }
 })
 
 test("charts of one module take places in one instance, and a stop reaches only those that kept state in it", async () => {

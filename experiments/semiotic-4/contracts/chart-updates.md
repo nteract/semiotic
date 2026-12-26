@@ -8,7 +8,7 @@ A dashboard can adopt the bounded identity window and rollback owner independent
 
 Semiotic 4 uses Rust as the source of chart state and geometry. The browser runs the relevant Rust module through WASM. TypeScript connects it to the DOM, Canvas, workers and framework lifecycles. Static initial data and subsequent pushes use the same chart owner. Once a chart is displayed, work starts when its source changes. The consumer controls the arrival rate.
 
-Browser chart mounts and their framework adapters draw on Canvas by default. Line, bar, connected scatterplot, histogram, heatmap, waterfall and treemap accept an explicit SVG renderer. Use `mountLine(element, request, { renderer: "svg" })` for SVG marks. Missing observations split the path on both surfaces. On Canvas the plot is one tab stop. Arrow keys follow the drawn points, Shift and an arrow follow an axis, and Escape dismisses the tooltip. Source values and omitted rows remain available in the table.
+These streaming mounts and their framework adapters draw on Canvas by default. Line, bar, connected scatterplot, histogram, heatmap, waterfall and treemap accept an explicit SVG renderer. Use `mountLine(element, request, { renderer: "svg" })` for SVG marks. Missing observations split the path on both surfaces. On Canvas the plot is one tab stop. Arrow keys follow the drawn points, Shift and an arrow follow an axis, and Escape dismisses the tooltip. Source values and omitted rows remain available in the table.
 
 ## Choosing how to supply records
 

@@ -16,8 +16,36 @@ import { chartBrushes } from "../dist/core/brush.js"
 import { chartObservations } from "../dist/core/observations.js"
 import { createTooltip } from "../dist/core/tooltip.js"
 import { linkViews } from "../dist/core/link-charts.js"
+import { createLinkedDashboard } from "../dist/core/linked-dashboard.js"
 
 const { JSDOM } = createRequire(import.meta.url)("jsdom")
+test("only the live dashboard publishes, including during a failed swap and disposal", async () => {
+  const { document } = new JSDOM("<main></main>").window
+  const container = document.querySelector("main")
+  const changes = []
+  const report = { onChange: value => changes.push(value) }
+  const dashboard = createLinkedDashboard(container, {}, async (scope, _, { onChange }) => {
+    onChange("joining")
+    return { state: () => scope, publish: onChange, dispose: () => onChange("closing") }
+  })
+  const { links } = await dashboard.replace("first", () => ({}), report)
+  const swap = container.replaceChildren
+  container.replaceChildren = () => {
+    links.publish("swapping")
+    throw Error("detached")
+  }
+  await assert.rejects(dashboard.replace("failed", () => ({}), report), /detached/)
+  links.publish("still current")
+  container.replaceChildren = swap
+  const next = await dashboard.replace("second", () => ({}), report)
+  links.publish("retired")
+  next.links.publish("live")
+  dashboard.dispose()
+  dashboard.dispose()
+  next.links.publish("disposed")
+  assert.deepEqual(changes, ["first", "still current", "second", "live"])
+})
+
 test("an axis-aligned line or point can have zero area and still be covered", () => {
   const vertical = { left: 280, right: 280, top: 112, bottom: 135 }
   for (const mark of [vertical, { ...vertical, bottom: 112 }]) {

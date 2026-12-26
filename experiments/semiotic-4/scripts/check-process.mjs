@@ -93,49 +93,46 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.deepEqual(new Set(first.legend), new Set(["Front", "Warehouse"]))
   assert.equal(first.summary, "4 lanes, 3 transfers, minute 0 to minute 10")
 
-  // The leftmost and rightmost ink of each lane is where the axis puts its first and last time.
-  const measured = await page.evaluate(() => {
-    const canvas = document.querySelector("main canvas"), at = canvas.getBoundingClientRect()
-    const box = window.chart.snapshot(), context = canvas.getContext("2d"), k = canvas.width / at.width
-    const ticks = [...document.querySelectorAll('main text[data-axis="x"]')]
-    const spans = {}
-    for (const row of window.chart.semanticScene().table.rows) {
-      if (!row.id.startsWith("node:") || !row.shape) continue
-      // The row at a band's edge has its own ink and no transfer behind it.
-      const y = Math.round((row.shape.y + row.shape.height / 2) * canvas.height / window.chart.sizes.box[1])
-      const { data } = context.getImageData(0, y, canvas.width, 1)
-      let low = -1, high = -1
-      for (let x = 0; x < canvas.width; x++) if (data[x * 4 + 3] > 250) { if (low < 0) low = x; high = x + 1 }
-      spans[row.id] = [low / k, high / k]
-    }
-    return { spans, width: at.width, ticks: ticks.length, kind: box.kind }
-  })
-  assert.equal(measured.kind, "process")
-  const x = time => 4 + (time - 1000) / 10 * (measured.width - 8)
-  for (const [id, start, end] of [["node:orders", 1000, 1009], ["node:pick", 1000, 1010], ["node:pack", 1002, 1010]]) {
-    const [low, high] = measured.spans[id]
-    assert.ok(Math.abs(low - x(start)) <= 1 && Math.abs(high - x(end)) <= 1, id + " is drawn from " + low + " to " + high + ", not " + x(start) + " to " + x(end))
+  // The optimal fixed envelopes hold 41 + 40 + 21 crates. Read the
+  // actual opaque sections at several times, including zero-stock gaps.
+  const unit = .75 / 102, gap = .25 / 4
+  const x = minute => .05 + .9 * minute / 10
+  const measured = await page.evaluate(samples => {
+    const canvas = document.querySelector("main canvas"), context = canvas.getContext("2d")
+    return samples.map(x => {
+      const { data } = context.getImageData(Math.floor(canvas.width * x), 0, 1, canvas.height)
+      let pixels = 0
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 250) pixels++
+      return pixels / canvas.height
+    })
+  }, [.025, x(1), x(3), x(5), x(7), x(9.5), .975])
+  for (const [i, expected] of [41, 1, 0, 40, 20, 21, 41].entries()) {
+    assert.ok(Math.abs(measured[i] / unit - expected) < 1,
+      "section " + i + " holds " + measured[i] / unit + " crates, expected " + expected)
   }
-
   const tip = page.locator("main").getByRole("tooltip")
-  async function over(time, from, to, share) {
-    const at = await page.evaluate(({ from, to, share }) => {
-      const canvas = document.querySelector("main canvas").getBoundingClientRect(), [, height] = window.chart.sizes.box
-      const y = id => { const row = window.chart.semanticScene().table.rows.find(row => row.id === id); return row.shape.y + row.shape.height / 2 }
-      return { left: canvas.left, width: canvas.width, y: canvas.top + (y(from) + (y(to) - y(from)) * share) * canvas.height / height }
-    }, { from, to, share })
-    const inset = 4 * at.width / measured.width
-    await page.mouse.move(at.left + inset + (time - 1000) / 10 * (at.width - 2 * inset), at.y)
+  async function over(x, y, expected) {
+    const box = await page.locator("main canvas").boundingBox()
+    const px = box.x + box.width * x, py = box.y + box.height * y
+    await page.mouse.move(px, py)
+    await tip.waitFor({ timeout: 2000 })
+    assert.equal(await tip.innerText(), expected)
+    const bounds = await tip.boundingBox()
+    assert.ok(Math.hypot(Math.max(0, bounds.x - px, px - bounds.x - bounds.width),
+      Math.max(0, bounds.y - py, py - bounds.y - bounds.height)) < 32)
   }
   async function hovers() {
-    await over(1002, "node:orders", "node:pick", 0.5)
-    await tip.waitFor()
-    assert.equal(await tip.innerText(), "first · orders → pick · 40 crates · minute 0 to minute 4")
-    await over(1005, "node:orders", "node:orders", 0)
-    assert.equal(await tip.innerText(), "Orders · 41 crates · minute 0 to minute 9")
-    // The thinnest transfer is one pixel, and a pointer near it still reads it.
-    await over(1003.75, "node:orders", "node:pack", 0.25)
-    assert.equal(await tip.innerText(), "tiny · orders → pack · 1 crates · minute 2 to minute 9")
+    const pick = 1.5 * gap + 61 * unit
+    const orders = gap / 2 + 21 * unit
+    await over(x(2), (orders + pick) / 2, "first · orders → pick · 40 crates · minute 0 to minute 4")
+    await over(.025, orders, "Orders · 41 crates held · Opening 41 crates · Peak 41 crates · Closing 0 crates")
+    // The same hovered lane must report the new level without requiring a leave.
+    await over(x(5), pick, "Picking · 40 crates held · Opening 0 crates · Peak 40 crates · Closing 20 crates")
+    await over(x(7), pick - 10 * unit, "Picking · 20 crates held · Opening 0 crates · Peak 40 crates · Closing 20 crates")
+    // A quarter into the thinnest transfer, smoothstep has covered 5/32
+    // of the rise. The old chord misses this point by many pointer radii.
+    const from = gap / 2 + .5 * unit, to = 2.5 * gap + 101.5 * unit
+    await over(x(3.75), from + (to - from) * 5 / 32, "tiny · orders → pack · 1 crates · minute 2 to minute 9")
   }
   await hovers()
   await page.evaluate(() => { document.querySelector("main").style.width = "430px" })
@@ -157,6 +154,45 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.deepEqual([...reached].sort(), ["link:first", "link:late", "link:tiny", "node:orders", "node:pack", "node:pick"])
   await page.keyboard.press("Escape")
   await auditMountedChart(page, "main")
+
+  // A depleted lane can start again later. Both portions belong to one
+  // keyboard mark, but the interval between them must be clear and inert.
+  const center = await page.evaluate(async pkg => {
+    const { mountProcess } = await import(pkg)
+    const cycle = window.cycle = await mountProcess(document.querySelector("aside"), {
+      nodes: ["Mill", "Shop", "Port"].map(id => ({ id })),
+      edges: [["Mill", "Shop"], ["Shop", "Port"], ["Port", "Shop"], ["Shop", "Mill"]]
+        .map(([source, target], i) => ({ id: String(i), source, target, value: 3, startTime: i * 4, endTime: i * 4 + 2 })) })
+    const shop = cycle.semanticScene().table.rows.find(row => row.id === "node:Shop")
+    return (shop.shape.y + shop.shape.height / 2) / cycle.sizes.box[1]
+  }, pkg)
+  const cycle = page.locator("aside canvas"), cycleTip = page.locator("aside").getByRole("tooltip")
+  await cycle.scrollIntoViewIfNeeded()
+  const bounds = await cycle.boundingBox()
+  for (const minute of [3, 7, 11]) {
+    const across = .05 + .9 * minute / 14
+    const alpha = await cycle.evaluate((canvas, [x, y]) => canvas.getContext("2d")
+      .getImageData(x * canvas.width, y * canvas.height, 1, 1).data[3], [across, center])
+    assert.equal(alpha, minute === 7 ? 0 : 255)
+    await page.mouse.move(bounds.x + bounds.width * across, bounds.y + bounds.height * center)
+    if (minute === 7) await cycleTip.waitFor({ state: "hidden" })
+    else assert.match(await cycleTip.innerText(), /Shop · 3 held/)
+  }
+  const focusFraction = await page.evaluate(async () => {
+    const chart = window.cycle
+    await chart.reset({
+      nodes: ["Mill", "Shop", "Port"].map(id => ({ id })),
+      edges: [[0, 2, 10000], [2, 4, 10000], [6, 8, 1], [10, 12, 1]]
+        .map(([startTime, endTime, value], i) => ({ id: String(i), startTime, endTime, value,
+          source: i % 2 ? "Shop" : "Mill", target: i % 2 ? "Port" : "Shop" }))
+    })
+    const { shape } = chart.semanticScene().table.rows.find(row => row.id === "node:Shop")
+    const fraction = (shape.x + shape.width / 2) / chart.sizes.box[0]
+    chart.dispose()
+    return fraction
+  })
+  assert.ok(Math.abs(focusFraction - (.05 + .9 * 9 / 12)) < 1e-8, "focus prefers held stock to a larger instant handoff")
+  await page.mouse.move(0, 0)
 
   const after = await page.evaluate(async more => {
     const chart = window.chart, refused = []

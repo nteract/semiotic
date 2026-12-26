@@ -146,16 +146,9 @@ export function mountPath(element: HTMLElement, request: LineRequest,
   const first = native(request)
   let last = first.last
   let current = structuredClone(request)
-  const { handle, updateRequest, restyle, diagnostics, flush: nativeFlush, clear: nativeClear } = createStaticMount(element, first.request,
+  const { handle, enqueue, updateRequest, restyle, diagnostics, change } = createStaticMount(element, first.request,
     { ...options, renderer: options.renderer ?? "canvas", animation: options.animation ?? request.animation ?? { transition: true, changes: true } })
-  const nativePush = handle.push
   let sequence = first.count
-  let previous: Promise<void> = Promise.resolve()
-  function enqueue<T>(operation: () => Promise<T>) {
-    const result = previous.then(operation)
-    previous = result.then(() => {}, () => {})
-    return result
-  }
   // `next` is read when its turn comes, so it sees the request before it.
   function replace(next: () => LineRequest, replaceData: boolean | "new-stream" = false) {
     return enqueue(async () => {
@@ -178,7 +171,7 @@ export function mountPath(element: HTMLElement, request: LineRequest,
       return enqueue(async () => {
         const { rows: own, last: end } = capture(batch, current, last)
         if (!Number.isSafeInteger(sequence + own.length)) throw RangeError("Line observation index exceeded its range")
-        const frame = await nativePush(identify(own,sequence))
+        const frame = await change(identify(own, sequence))
         last = end
         sequence += own.length
         return frame
@@ -210,7 +203,7 @@ export function mountPath(element: HTMLElement, request: LineRequest,
         return { ...settings, data, annotations }
       }, newStream ? "new-stream" : true)
     },
-    flush() { return enqueue(nativeFlush) },
-    clear() { return enqueue(async () => { const frame = await nativeClear(); sequence = 0; last = -Infinity; return frame }) }
+    flush() { return enqueue(() => change("flush")) },
+    clear() { return enqueue(async () => { const frame = await change("clear"); sequence = 0; last = -Infinity; return frame }) }
   })
 }

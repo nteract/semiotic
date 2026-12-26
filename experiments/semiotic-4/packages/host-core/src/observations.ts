@@ -39,7 +39,9 @@ export interface ChartState {
 
 export type ChartStateChange = Partial<Omit<ChartState, "presentationRevision" | "hoverRun">>
 
-const same = (a: ObservedMark | null, b: ObservedMark | null) => a?.id === b?.id && a?.sourceId === b?.sourceId
+const sameTarget = (a: ObservedMark | null, b: ObservedMark | null) => a?.id === b?.id && a?.sourceId === b?.sourceId
+const sameReading = (a: ObservedMark | null, b: ObservedMark | null) =>
+  a === b || !!a && !!b && sameTarget(a, b) && sameNames(a.cells, b.cells)
 const sameBrush = (a: ChartState["brushed"], b: ChartState["brushed"]) => {
   if (a === b) return true
   if (!a || !b) return false
@@ -69,35 +71,39 @@ export function chartObservations(onChange?: (state: ChartState) => void, now?: 
   const hovers = hoverRunTracker(now)
   const geometry = new Set<() => void>()
   const listeners = new Set<(state: ChartState) => void>()
+  const deliveries: { state: ChartState; entries: ((state: ChartState) => void)[] }[] = []
   if (onChange) listeners.add(onChange)
   let disposed = false
+  function subscribe<T extends unknown[]>(entries: Set<(...args: T) => void>, listener: (...args: T) => void) {
+    if (disposed) throw new Error("Chart is disposed")
+    if (typeof listener !== "function") throw new TypeError("Expected a listener function")
+    // Each subscription is its own entry, so one function may listen twice.
+    const entry = (...args: T) => listener(...args)
+    entries.add(entry)
+    return () => { entries.delete(entry) }
+  }
   return {
     state() { return current },
     // Camera and theme changes can move ink without changing a reading.
     subscribeGeometry(listener: () => void) {
-      geometry.add(listener)
-      return () => { geometry.delete(listener) }
+      return subscribe(geometry, listener)
     },
     geometryChanged() {
-      for (const listener of geometry) {
+      for (const listener of Array.from(geometry)) {
+        if (!geometry.has(listener)) continue
         try { listener() } catch (error) { report(error) }
       }
     },
     /** Tell `listener` of every later change. Returns the function that stops it. */
     subscribe(listener: (state: ChartState) => void) {
-      if (disposed) throw new Error("Chart is disposed")
-      if (typeof listener !== "function") throw new TypeError("Expected a listener function")
-      // Each subscription is its own entry, so one function may listen twice.
-      const entry = (state: ChartState) => listener(state)
-      listeners.add(entry)
-      return () => { listeners.delete(entry) }
+      return subscribe(listeners, listener)
     },
     /** Apply a change. Listeners hear of it only when something they can read differs. */
     update(change: ChartStateChange) {
       if (disposed) return false
       const next: ChartState = { ...current, ...change, hoverRun: current.hoverRun }
       if (next.generation === current.generation && next.sourceRevision === current.sourceRevision &&
-          same(next.hovered, current.hovered) && same(next.focused, current.focused) && same(next.selected, current.selected) &&
+          sameReading(next.hovered, current.hovered) && sameReading(next.focused, current.focused) && sameReading(next.selected, current.selected) &&
           sameBrush(next.brushed, current.brushed) && next.brushing === current.brushing && sameNames(next.hidden, current.hidden)) {
         return false
       }
@@ -110,8 +116,8 @@ export function chartObservations(onChange?: (state: ChartState) => void, now?: 
           ...(mark.sourceId !== undefined && { sourceId: mark.sourceId }),
           cells: Object.freeze([...mark.cells]) as string[] })
       }
-      if (!same(next.hovered, current.hovered)) {
-        if (next.hovered) next.hoverRun = hovers.enter(next.hovered.id)
+      if (!sameTarget(next.hovered, current.hovered)) {
+        if (next.hovered) next.hoverRun = hovers.enter(next.hovered.sourceId ?? next.hovered.id)
         else {
           hovers.leave()
           next.hoverRun = null
@@ -119,9 +125,17 @@ export function chartObservations(onChange?: (state: ChartState) => void, now?: 
       }
       next.presentationRevision = current.presentationRevision + 1
       current = Object.freeze(next)
-      for (const listener of Array.from(listeners)) {
-        try { listener(current) }
-        catch (error) { report(error) }
+      if (!listeners.size) return true
+      // A listener can select a mark synchronously. Finish delivering this
+      // snapshot before the next, to the subscriptions present at each change.
+      deliveries.push({ state: current, entries: Array.from(listeners) })
+      if (deliveries.length === 1) {
+        try {
+          for (const { state, entries } of deliveries) for (const listener of entries) {
+            if (!listeners.has(listener)) continue
+            try { listener(state) } catch (error) { report(error) }
+          }
+        } finally { deliveries.length = 0 }
       }
       return true
     },

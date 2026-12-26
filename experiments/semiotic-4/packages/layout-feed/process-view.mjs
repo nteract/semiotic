@@ -1,6 +1,6 @@
-import { linkLabel, readingPage, selectedNetworkScene } from "./readings.mjs"
+import { inventoryReading, linkLabel, readingPage, selectedNetworkScene } from "./readings.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
-import { legendInteractionOf, paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis } from "./chart-frame.mjs"
+import { legendInteractionOf, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
 import { openNetwork } from "./network-mount.mjs"
 import { networkPlot } from "./network-fit.mjs"
 import { dimmed, pointGroups } from "./solver-furniture.mjs"
@@ -13,78 +13,64 @@ const cursorStroke = "#16323d"
 const transferOpacity = 0.55
 // The height of a lane in a plot the request gave no size.
 const laneHeight = 56
-// Room for a band's outline at the first and last time.
-const inset = 4
-// How far from a thin transfer a pointer still reads it.
 const reach = 4
 const columns = ["Mark", "Value", "Start", "End"]
-const ribbonPath = /^M (-?\d+) (-?\d+) L (-?\d+) (-?\d+) L -?\d+ (-?\d+) L -?\d+ (-?\d+) Z$/
-const affine = /^matrix\((\S+) 0 0 (\S+) (\S+) (\S+)\)$/
 
-/**
- * Where the owner's timeline is drawn. The owner lays the lanes out evenly
- * with a margin around them. The axes need that room, so the first and last
- * times are brought to the plot's edges and each lane takes an equal share of
- * its height. Every mark moves by the same map.
- */
-function placement(scene, plot) {
-  const edges = scene?.edges ?? [], nodes = scene?.nodes ?? []
-  const [scale, , left] = affine.exec(nodes[0]?.transform ?? "")?.slice(1).map(Number) ?? []
-  const domain = edges.length
-    ? [Math.min(...edges.map(edge => edge.startTime)), Math.max(...edges.map(edge => edge.endTime))] : null
-  const range = [Math.min(inset, plot.width / 8), plot.width - Math.min(inset, plot.width / 8)]
-  const centers = nodes.map(node => node.y)
-  const first = Math.min(...centers)
-  const pitch = nodes.length > 1 ? (Math.max(...centers) - first) / (nodes.length - 1) : laneHeight
-  const sx = domain ? (range[1] - range[0]) / ((domain[1] - domain[0]) * scale) : 1
-  const sy = plot.height / (pitch * Math.max(1, nodes.length))
-  return { domain, range, x: v => range[0] + (v - left) * sx, y: v => (v - first + pitch / 2) * sy, sy }
+// A cubic Hermite centerline with zero end slopes. Equally spaced control
+// times make the Bézier parameter exactly elapsed time, including for picking.
+function strip(path, piece, plot, unit) {
+  const left = piece.left * plot.width, right = piece.right * plot.width
+  const from = piece.from * plot.height, to = piece.to * plot.height
+  const half = piece.amount * unit * plot.height / 2
+  const third = (right - left) / 3
+  path.moveTo(left, from - half)
+  path.bezierCurveTo(left + third, from - half, right - third, to - half, right, to - half)
+  path.lineTo(right, to + half)
+  path.bezierCurveTo(right - third, to + half, left + third, from + half, left, from + half)
+  path.closePath()
+  return { left, right, from, to, half, amount: piece.amount }
 }
 
-function lanesOf(scene, at) {
-  return (scene?.nodes ?? []).map(node => {
-    // A lane without a transfer has no times. The layout spans it over the
-    // whole domain, which would claim activity the data does not state.
-    const idle = !(node.incoming > 0 || node.outgoing > 0)
-    const start = idle ? null : at.domain[0] + node.localRect.x
-    const left = idle ? at.range[0] : at.x(node.left), right = idle ? at.range[1] : at.x(node.left + node.width)
-    const top = at.y(node.top), height = node.height * at.sy
+function distance(piece, x, y) {
+  if (x < piece.left || x > piece.right) return Infinity
+  const t = (x - piece.left) / (piece.right - piece.left)
+  return Math.abs(y - (piece.from + (piece.to - piece.from) * t * t * (3 - 2 * t))) - piece.half
+}
+
+function anchor(piece) {
+  const x = (piece.left + piece.right) / 2, y = (piece.from + piece.to) / 2
+  const half = Math.min((piece.right - piece.left) / 2, piece.half)
+  return { x, y, box: { left: x - half, top: y - piece.half, width: 2 * half, height: 2 * piece.half } }
+}
+
+function marksOf(scene, plot, Path) {
+  if (!scene) return { lanes: [], transfers: [] }
+  const { inventory, nodes, edges } = scene
+  const domain = edges.length ? [Math.min(...edges.map(e => e.startTime)), Math.max(...edges.map(e => e.endTime))] : null
+  const range = inventory.range.map(x => x * plot.width)
+  const lanes = nodes.map((node, i) => {
+    const stock = inventory.lanes[i], path = new Path()
+    const pieces = stock.spans.map(span => strip(path, span, plot, inventory.unit))
+    for (const [time, top, height] of stock.handoffs) {
+      const left = time * plot.width - 0.5, y = (top + height / 2) * plot.height
+      path.rect(left, top * plot.height, 1, height * plot.height)
+      pieces.push({ left, right: left + 1, from: y, to: y, half: height * plot.height / 2, amount: 0 })
+    }
+    // Use the same anchor as native delivery. A one-pixel handoff can
+    // otherwise win over a real span on a narrow display.
+    const focusX = stock.anchor[0] * plot.width
+    const focus = pieces.find(p => p.left <= focusX && focusX <= p.right)
+    const start = focus ? domain[0] + node.localRect.x : null
     return { id: "node:" + node.id, node: node.id, kind: "node", label: node.label ?? node.id, value: node.value,
-      group: node.group, start, end: idle ? null : start + node.localRect.width, selectable: !idle,
-      x: (left + right) / 2, y: top + height / 2, box: { left, top, width: right - left, height } }
-  }).sort((a, b) => a.y - b.y)
-}
-
-function transfersOf(scene, at, Path) {
-  return (scene?.edges ?? []).map(edge => {
-    const local = ribbonPath.exec(edge.path)?.slice(1).map(Number), matrix = affine.exec(edge.transform)?.slice(1).map(Number)
-    if (!local || !matrix) throw Error("Process scene has no ribbon for " + JSON.stringify(edge.id))
-    const [scale, rise, left, top] = matrix
-    const x = v => at.x(left + v * scale), y = v => at.y(top + v * rise)
-    const [x1, y1, x2, y2, y3, y4] = local
-    const mark = { id: "link:" + edge.id, source: edge.source, target: edge.target, kind: "link", value: edge.value,
-      label: linkLabel(edge), start: edge.startTime, end: edge.endTime,
-      left: x(x1), right: x(x2), from: (y(y1) + y(y4)) / 2, to: (y(y2) + y(y3)) / 2,
-      // The smallest transfer keeps a visible line.
-      half: Math.max(0.5, (y(y4) - y(y1)) / 2), anchorAtPointer: true }
-    const { from, to, half } = mark
-    mark.x = (mark.left + mark.right) / 2
-    mark.y = (from + to) / 2
-    mark.box = { left: mark.x - half, top: mark.y - half, width: 2 * half, height: 2 * half }
-    mark.path = new Path()
-    mark.path.moveTo(mark.left, from - half)
-    mark.path.lineTo(mark.right, to - half)
-    mark.path.lineTo(mark.right, to + half)
-    mark.path.lineTo(mark.left, from + half)
-    mark.path.closePath()
-    return mark
+      group: node.group, start, end: focus ? start + node.localRect.width : null, selectable: !!focus,
+      tipAtPointer: true, axis: stock.center * plot.height, stock, pieces, path, anchorAtPointer: true, ...(focus && anchor(focus)) }
+  })
+  const transfers = edges.map((edge, i) => {
+    const path = new Path(), piece = strip(path, inventory.links[i], plot, inventory.unit)
+    return { id: "link:" + edge.id, source: edge.source, target: edge.target, kind: "link", value: edge.value,
+      label: linkLabel(edge), start: edge.startTime, end: edge.endTime, anchorAtPointer: true, path, piece, ...anchor(piece) }
   }).sort((a, b) => a.start - b.start || a.end - b.end)
-}
-
-/** How far a point is above or below a transfer's center line, or Infinity outside its times. */
-function away(mark, x, y) {
-  if (x < mark.left || x > mark.right) return Infinity
-  return Math.abs(y - (mark.from + (mark.to - mark.from) * (x - mark.left) / (mark.right - mark.left)))
+  return { lanes, transfers, domain, range }
 }
 
 function commits(input) {
@@ -108,11 +94,18 @@ export async function mountProcess(container, request = {}, options = {}) {
 
   const word = value => value === null ? "" : network.frame.word("x", value)
   const cells = mark => [mark.label, network.frame.word("value", mark.value), word(mark.start), word(mark.end)]
-  const tip = mark => mark.label + " · " + network.frame.word("value", mark.value) +
-    (mark.start === null ? "" : " · " + word(mark.start) + " to " + word(mark.end))
+  const amount = value => network.frame.word("value", value)
+  const tip = (mark, pointer) => {
+    if (mark.kind === "link") return mark.label + " · " + amount(mark.value) + " · " + word(mark.start) + " to " + word(mark.end)
+    const piece = pointer && mark.pieces.find(p => distance(p, pointer.left, pointer.top) <= 0)
+    const here = piece ? piece.amount ? amount(piece.amount) + " held · " : "Immediate handoff · " : ""
+    return mark.label + " · " + here + "Opening " + amount(mark.stock.opening) +
+      " · Peak " + amount(mark.stock.peak) + " · Closing " + amount(mark.stock.closing)
+  }
 
   function semantics(offset, limit) {
     const rows = drawn.map(mark => ({ id: mark.id, cells: [mark.label, mark.value, mark.start, mark.end],
+      ...(mark.stock && { details: { inventory: inventoryReading(mark.stock) } }),
       missing: mark.start === null ? ["start", "end"] : [],
       shape: mark.start === null ? null
         : { kind: "rect", x: mark.box.left, y: mark.box.top, width: mark.box.width, height: mark.box.height } }))
@@ -120,15 +113,16 @@ export async function mountProcess(container, request = {}, options = {}) {
       columns, width, height, revision: network.revision, ...network.place }, rows, offset, limit)
   }
   function pick(_context, x, y) {
-    const lane = drawn.findIndex(mark => mark.kind === "node" && mark.selectable &&
-      x >= mark.box.left && x <= mark.box.left + mark.box.width && y >= mark.box.top && y <= mark.box.top + mark.box.height)
-    if (lane >= 0) return lane
-    const top = drawn.findLastIndex(mark => mark.kind === "link" && away(mark, x, y) <= mark.half)
-    if (top >= 0) return top
     let nearest = -1, best = reach
-    for (const [index, mark] of drawn.entries()) {
-      const gap = mark.kind === "link" ? away(mark, x, y) - mark.half : Infinity
-      if (gap <= best) [nearest, best] = [index, gap]
+    for (let i = drawn.length - 1; i >= 0; i--) {
+      const mark = drawn[i]
+      if (mark.kind === "node") {
+        if (mark.pieces.some(p => distance(p, x, y) <= 0)) return i
+      } else {
+        const gap = distance(mark.piece, x, y)
+        if (gap <= 0) return i
+        if (gap < best) [nearest, best] = [i, gap]
+      }
     }
     return nearest
   }
@@ -160,10 +154,12 @@ export async function mountProcess(container, request = {}, options = {}) {
   function lane(context, index, look, emphasis, highlighted) {
     const mark = drawn[index]
     if (!mark.selectable) return
-    context.beginPath()
-    context.rect(mark.box.left, mark.box.top, mark.box.width, mark.box.height)
-    paintStyled(context, ink(mark, look, laneFill), dimmed(look.style(index), grouped ? place(mark) : undefined, look, highlighted))
-    if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
+    paintPath(context, mark.path, ink(mark, look, laneFill), dimmed(look.style(index), grouped ? place(mark) : undefined, look, highlighted))
+    if (emphasis) {
+      context.strokeStyle = look.ink(emphasis === "selected" ? "selection" : "cursor", cursorStroke)
+      context.lineWidth = 2
+      context.stroke(mark.path)
+    }
   }
   function draw(context, cursor, { look, highlighted }) {
     for (const [index, mark] of drawn.entries()) if (mark.kind === "link") transfer(context, index, look, index === cursor && "cursor", highlighted)
@@ -182,10 +178,7 @@ export async function mountProcess(container, request = {}, options = {}) {
     const scene = selectedNetworkScene(report)
     size(scene)
     view.resize(width, height)
-    const at = placement(scene, { width, height })
-    const lanes = lanesOf(scene, at)
-    const transfers = transfersOf(scene, at, Path2D)
-    drawn = [...transfers, ...lanes]
+    const { lanes, transfers, domain, range } = marksOf(scene, { width, height }, Path2D)
     const groups = pointGroups(lanes.map(mark => ({ category: mark.group ?? undefined })))
     grouped = groups.names.length > 0
     // A lane that names no group among lanes that do is a group of its own.
@@ -193,11 +186,12 @@ export async function mountProcess(container, request = {}, options = {}) {
     const other = key.length
     if (grouped && lanes.some(mark => mark.group == null)) key.push({ label: "No group", fill: seriesColor(other) })
     series = new Map(lanes.map((mark, index) => [mark.node, grouped ? groups.place({ category: mark.group ?? undefined }) ?? other : index]))
+    drawn = [...transfers, ...lanes.sort((a, b) => a.axis - b.axis)]
     for (const mark of drawn) mark.series = grouped ? place(mark) : undefined
     const count = (n, name) => n + " " + name + (n === 1 ? "" : "s")
-    const span = at.domain ? ", " + word(at.domain[0]) + " to " + word(at.domain[1]) : ""
-    const axes = [{ side: "left", scale: "band", dimension: "y", ticks: lanes.map(mark => ({ at: mark.y, label: String(mark.label) })) }]
-    if (at.domain) axes.unshift({ side: "bottom", scale: "linear", dimension: "x", format: "x", domain: at.domain, range: at.range, grid: true })
+    const span = domain ? ", " + word(domain[0]) + " to " + word(domain[1]) : ""
+    const axes = [{ side: "left", scale: "band", dimension: "y", ticks: lanes.map(mark => ({ at: mark.axis, label: String(mark.label) })) }]
+    if (domain) axes.unshift({ side: "bottom", scale: "linear", dimension: "x", format: "x", domain, range, grid: true })
     view.present(drawn, count(lanes.length, "lane") + ", " + count(transfers.length, "transfer") + span, {
       axes: lanes.length ? axes : [], series: key, legend: grouped, keyless: !grouped,
       records: ruledRecords(network.frame, () => drawn.map(mark => ({ id: mark.id, value: mark.value,

@@ -77,7 +77,8 @@ fn circle_certified(weights: &[u64], width: u64, gap: u64, report: &Value) -> bo
         else {
             return false;
         };
-        if mark["id"] != i.to_string()
+        let expected_id = i.to_string();
+        if mark["id"] != expected_id
             || r <= 0.
             || (r * r - weights[i] as f64).abs() > 1e-8
             || x - r < 12. - 1e-8
@@ -200,7 +201,8 @@ fn treemap_certified(
             return false;
         };
         let area = width as f64 * height as f64 * weights[i] as f64 / total as f64;
-        if mark["id"] != i.to_string()
+        let expected_id = i.to_string();
+        if mark["id"] != expected_id
             || w <= 0.
             || h <= 0.
             || (w * h - area).abs() > 1e-8 * area.max(1.)
