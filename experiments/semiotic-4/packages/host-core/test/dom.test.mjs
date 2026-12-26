@@ -407,7 +407,7 @@ test("column charts count each boundary once and preserve source order and missi
   assert.deepEqual(columnSeries(["beta", "alpha", "beta"]).points,
     [{ label: "beta", value: 2 }, { label: "alpha", value: 1 }])
   assert.deepEqual(columnSeries([7, 0, -5], "line").points.map(p => p.value), [7, 0, -5])
-  assert.equal(columnSeries([7, null, 0], "line"), undefined)
+  assert.deepEqual(columnSeries([7, null, 0], "line").points.map(p => p.value), [7, null, 0])
 })
 
 test("a paged chart summarizes only its current page and keeps keyboard focus on updates", () => {

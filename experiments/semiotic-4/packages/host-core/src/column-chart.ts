@@ -1,7 +1,8 @@
 export type SummaryKind = "line" | "histogram" | "frequency"
 type Value = string | number | null
 type Point = { label: string; value: number }
-type Series = { kind: SummaryKind; points: Point[] }
+type Series = { kind: "frequency" | "histogram"; points: Point[] }
+  | { kind: "line"; points: { label: string; value: number | null }[] }
 
 export function columnSeries(values: readonly Value[], kind?: SummaryKind): Series | undefined {
   const present = values.filter((v): v is string | number => v != null && String(v).trim() !== "")
@@ -15,9 +16,9 @@ export function columnSeries(values: readonly Value[], kind?: SummaryKind): Seri
     return { kind: "frequency", points: Array.from(counts, ([label, value]) => ({ label, value })) }
   }
   if (kind === "line") {
-    // Do not draw a continuous trend across missing observations.
-    if (present.length !== values.length) return
-    return { kind, points: numbers.map((value, i) => ({ label: String(i + 1), value })) }
+    return { kind, points: values.map((v, i) => ({
+      label: String(i + 1), value: v == null || String(v).trim() === "" ? null : Number(v)
+    })) }
   }
   let low = Infinity, high = -Infinity
   for (const n of numbers) { low = Math.min(low, n); high = Math.max(high, n) }
@@ -58,15 +59,26 @@ export function columnChart(host: HTMLElement, name: string, series?: Series) {
   svg.style.cssText = "display:block;width:100%;height:28px"
   const line = kind === "line"
   let min = line ? Infinity : 0, max = -Infinity
-  for (const { value } of points) { min = Math.min(min, value); max = Math.max(max, value) }
+  for (const { value } of points) {
+    if (value === null) continue
+    min = Math.min(min, value)
+    max = Math.max(max, value)
+  }
   const step = 94 / (points.length - Number(line))
   const path = doc.createElementNS(svg.namespaceURI, "path")
   path.setAttribute("fill", line ? "none" : "currentColor")
   if (line) { path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "2") }
+  if (line) path.setAttribute("stroke-linecap", "round")
   path.setAttribute("d", points.map(({ value }, i) => {
+    if (value === null) return ""
     const x = 1 + step * i
     const h = min === max ? 13 : (value - min) / (max - min) * 26
-    return line ? (i ? "L" : "M") + x + " " + (27 - h) : "M" + x + " 27v-" + h + "h" + step * .85 + "v" + h + "Z"
+    if (line) {
+      const start = points[i - 1]?.value == null
+      const isolated = start && points[i + 1]?.value == null
+      return (start ? "M" : "L") + x + " " + (27 - h) + (isolated ? "h0" : "")
+    }
+    return "M" + x + " 27v-" + h + "h" + step * .85 + "v" + h + "Z"
   }).join(""))
   svg.append(path)
   button.replaceChildren(svg)
@@ -93,7 +105,7 @@ export function columnChart(host: HTMLElement, name: string, series?: Series) {
     for (const point of points) {
       const row = body.insertRow()
       row.insertCell().textContent = point.label
-      row.insertCell().textContent = String(point.value)
+      row.insertCell().textContent = point.value === null ? "Missing" : String(point.value)
     }
     dialog.append(close, table)
     dialog.onclose = () => dialog.remove()

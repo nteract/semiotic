@@ -51,6 +51,22 @@ A chart is one stop in the page's tab order. Tab enters it once and leaves it on
 
 Canvas mounts give the plot one tab stop and move a cursor over the displayed marks. Source IDs carry the reading through a push. An explicitly mounted SVG line, bar or rectangle chart gives one mark a roving tab stop. The standalone SVG exporter keeps every drawn point or bar focusable for readers opening the document without a script. [Canvas-first rendering](rendering.md)
 
+### Reading the table
+
+After the plot, Tab reaches the controls for the data table. If the table is
+collapsed, open its disclosure first. A chart in a column header is a button.
+Press Enter to open its values and Escape to return. Tab past the summaries to
+reach the rows, then use Up and Down within the rows. The rows share one stop.
+
+Summaries cover the current page. A numeric column shows a histogram by
+default. A single series in the line host shows the measure in observation
+order, leaving a gap for a missing value. Repeated categories show frequencies.
+The detail table reports the readings at the time you opened it.
+
+Use `[data-semiotic-disclosure] summary` and `[data-semiotic-table]` in CSS.
+The controls inherit `--semiotic-table-text`, `--semiotic-table-background`
+and `--semiotic-table-accent` from the parent.
+
 ## Errors
 
 Every host throws a `HostError`. `error.code` is a stable string to branch on, `error.diagnostic` is the complete record behind it and `error.message` is a sentence for a reader. `ScatterError`, `ThemeError` and `ArtifactError` extend `HostError` and keep their names, so `instanceof` checks written against them still hold.
