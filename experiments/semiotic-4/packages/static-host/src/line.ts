@@ -2,7 +2,7 @@ import { createStaticMount, type mountChart } from "./host.js"
 import type { ChartRequest, LineIngestionOptions, MountedChart, StaticFrame, StaticRequest } from "./types.js"
 import { valueKey } from "@semiotic-experiment/host-core/core/request-key.js"
 import { parseWindowDuration } from "./line-duration.js"
-import { changeRequest } from "./request-shape.js"
+import { captureRequest, changeRequest } from "./request-shape.js"
 
 type DataLine = Extract<ChartRequest, {chart: "line", data?: unknown, rows?: never}>
 export interface LineObservation { id?: string; [field: string]: unknown }
@@ -145,7 +145,7 @@ export function mountPath(element: HTMLElement, request: LineRequest,
   }
   const first = native(request)
   let last = first.last
-  let current = structuredClone(request)
+  let current = captureRequest(request)
   const { handle, enqueue, updateRequest, restyle, diagnostics, change } = createStaticMount(element, first.request,
     { ...options, renderer: options.renderer ?? "canvas", animation: options.animation ?? request.animation ?? { transition: true, changes: true } })
   let sequence = first.count
@@ -179,7 +179,7 @@ export function mountPath(element: HTMLElement, request: LineRequest,
     },
     async update(change: Partial<LineRequest>) {
       if (!change || typeof change !== "object" || Array.isArray(change)) throw new TypeError("Expected the members to change as an object")
-      const captured = structuredClone(change), stated = Object.keys(captured)
+      const captured = captureRequest(change), stated = Object.keys(captured)
       // The look changes under the rows the line holds. Anything else shows the request anew.
       if (stated.length > 0 && stated.every(key => key === "theme" || key === "styleRules")) {
         return enqueue(async () => {

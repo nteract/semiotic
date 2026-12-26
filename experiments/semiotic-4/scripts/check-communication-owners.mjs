@@ -87,6 +87,8 @@ const supportExports = new Set([
   "zonedTime",
   // The list of framework charts names mounts. It opens none.
   "frameworkCharts",
+  // Both adapters accept a mount supplied by the caller. That mount owns the readings.
+  "chartAction", "defineChartElement",
   "HostError", "ArtifactError", "ScatterError", "loadScatterRuntime", "scatterProjector", "observeSemanticPages", "mountAnnotationLayer",
   "networkAnnotationFrame", "physicsAnnotationFrame", "scatterAnnotations", "readingAnnotations", "loadInteraction", "loadStaticEvidenceRenderer",
   "loadStaticRenderer", "staticFallback", "paintAnimationOverlay", "createTransactionalFeed", "openTransaction",
@@ -100,7 +102,7 @@ const supportExports = new Set([
   "ThemeError", "applyThemeVariables", "categoryColors", "defineTheme", "resolveTheme", "themeValue", "tooltipStyle"
 ])
 const compiledPackages = new Set(["browser", "static-host", "layout-feed", "animation", "communication", "stream-primitives"])
-const sourceOwners = new Set(["react", "vue", "angular", "snapshot"])
+const sourceOwners = new Set(["react", "vue", "angular", "dom-adapters", "snapshot"])
 // The package the hosts share exports their internals to them, not to an author. Each name an author
 // can reach from it is one a host exports again, and is classified there.
 const sharedInternals = new Set(["host-core"])
@@ -223,6 +225,22 @@ async function checkPaging(owner, profile, expected, revision = 0) {
 
 const ordered = values => values.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 const networkFixtures = [...json("fixtures/network-author/families.json"), ...json("fixtures/network-author/flows.json")]
+networkFixtures.push({ input: {
+  kind: "process", nodes: ["A", "B", "C", "idle"].map(id => ({ id })),
+  edges: [
+    { id: "ab", source: "A", target: "B", value: 2, startTime: 0, endTime: 3 },
+    { id: "bc", source: "B", target: "C", value: 2, startTime: 3, endTime: 5 }
+  ]
+} })
+// Reconstruct the target from the actual stock strips. The order scorer's
+// reference rectangle can put its midpoint inside an empty interval.
+function processAnchor(lane, scene) {
+  const area = s => s.amount * (s.right - s.left)
+  const span = lane.spans.reduce((best, s) => !best || area(s) > area(best) ? s : best, null)
+  const [x, y, h] = lane.handoffs[0] ?? [.5, lane.center, 0]
+  const at = span ? [(span.left + span.right) / 2, (span.from + span.to) / 2] : [x, y + h / 2]
+  return [at[0] * scene.width, at[1] * scene.height]
+}
 for (const { input } of networkFixtures) {
   const owner = await createNetworkChart(input, { source: network })
   try {
@@ -230,11 +248,18 @@ for (const { input } of networkFixtures) {
     const scene = report.candidates?.[report.ranking.selected].scene ?? report.scene
     // Layout variants without independent handbook entries use the same public owner.
     const profile = byProfile("network", input.kind) ?? { component: input.kind, profile: input.kind, owner: "network", basis: "layout" }
-    const rows = await checkPaging(owner, profile, scene.nodes.map(n => [n.id, [n.x, n.y]]))
+    const lanes = input.kind === "process" ? scene.inventory.lanes : null
+    const anchors = scene.nodes.map((n, i) => [n.id, lanes ? processAnchor(lanes[i], scene) : [n.x, n.y]])
+    const rows = await checkPaging(owner, profile, anchors)
     const links = new Map()
     for (const edge of scene.edges) for (const r of edge.records ?? [edge]) links.set(r.id, r)
-    for (const { id, shape, cells } of rows) {
-      assert.deepEqual(shape, { kind: "point", x: cells[0], y: cells[1], radius: 0 })
+    for (const { id, shape, cells, rowIndex, details } of rows) {
+      const lane = lanes?.[rowIndex]
+      assert.deepEqual(shape, lane?.peak === 0 ? null : { kind: "point", x: cells[0], y: cells[1], radius: 0 })
+      if (lane) {
+        const { opening, peak, closing, levels } = lane
+        assert.deepEqual(details.inventory, { opening, peak, closing, levels })
+      }
       const adjacent = owner.relations(id)
       assert.equal(adjacent.status, "answered")
       assert.equal(adjacent.sourceRevision, 0)
@@ -270,7 +295,7 @@ for (const { input } of networkFixtures) {
       const page = measured.semanticScene()
       assert.deepEqual(page.evidence.measure, m)
       assert.deepEqual(page.table.rows.map(r => [r.id, r.cells[1]]), expected)
-      assert.deepEqual(page.table.rows.map(r => r.shape), included.map(node => node.shape === "rect"
+      assert.deepEqual(page.table.rows.map(r => r.shape), lanes ? rows.map(row => row.shape) : included.map(node => node.shape === "rect"
         ? { kind: "rect", x: node.left, y: node.top, width: node.width, height: node.height }
         : { kind: "point", x: node.x, y: node.y, radius: node.shape === "circle" ? node.r : 0 }))
       const max = await observeChartAnswer(measured, { sourceId: input.kind, question: { kind: "extreme", column: 1, operation: "max" } }, { pageSize: 2 })

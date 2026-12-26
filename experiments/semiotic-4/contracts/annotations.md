@@ -57,6 +57,8 @@ The names below are implemented through one subject resolver and one placement l
 | Add a control | `widget` accepts a string or a local `content(document)` factory returning a DOM element, with a declared width, height and accessible label. Application code owns the widget. |
 | Compare two observations | `difference` takes `from` and `to` source IDs, connects those readings and derives a signed change. Supply a label to override the default Δ text. Either observation leaving the window removes the comparison. |
 
+`mountChart` and `mountLine` copy the request when you submit it, including updates queued while a chart loads. A widget's `content` factory and a highlight's `filter` predicate stay in the browser by reference. Keep these callbacks out of serialized requests.
+
 A trend is a fitted relationship. Give it a different stroke from the observed path. The shared `trend` annotation uses the v3 defaults of a two-unit stroke, a `"6,3"` dash pattern and `#6366f1`. Set `strokeDasharray: "none"` for a solid stroke. A fit with no horizontal span is omitted. On bars, x follows category position, so use a fit only where that order carries meaning.
 
 ```js

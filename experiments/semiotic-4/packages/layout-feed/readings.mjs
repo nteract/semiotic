@@ -131,9 +131,7 @@ export function layoutReading(report, request, bodyIds, revision, offset, limit)
   const rows = nodes.map((n, i) => {
     const stock = scene?.inventory?.lanes[i]
     if (stock) {
-      const [x, y] = [stock.anchor[0] * scene.width, stock.anchor[1] * scene.height]
-      return { id: n.id, cells: [x, y], details: { inventory: inventoryReading(stock) },
-        shape: stock.peak ? { kind: "point", x, y, radius: 0 } : null }
+      return { id: n.id, ...inventoryAnchor(scene, stock), details: { inventory: inventoryReading(stock) } }
     }
     if (typeof n.id !== "string" || !Number.isFinite(n.x) || !Number.isFinite(n.y))
       throw Error("Layout has no identifiable node anchor")
@@ -151,6 +149,11 @@ export function selectedNetworkScene(report) {
 
 export function inventoryReading({ opening, peak, closing, levels }) {
   return { opening, peak, closing, levels: levels.map(row => [...row]) }
+}
+
+export function inventoryAnchor(scene, stock) {
+  const x = stock.anchor[0] * scene.width, y = stock.anchor[1] * scene.height
+  return { cells: [x, y], shape: stock.peak ? { kind: "point", x, y, radius: 0 } : null }
 }
 
 // Index a committed layout once. Return fresh records for every reader, even

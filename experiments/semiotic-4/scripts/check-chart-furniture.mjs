@@ -276,10 +276,25 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       await window.frames()
       const state = owner.state()
       const rows = owner.semanticScene(0, 200).table.rows
+      const lanes = rows.filter(row => row.details?.inventory)
+      const bands = []
+      if (lanes.length) {
+        // An anchor can belong to a thin interval of partial stock. Ticks
+        // center the full lane allocated to its peak, including handoffs.
+        const height = owner.sizes.box[1]
+        const gap = height * .25 / lanes.length
+        const unit = height * .75 / lanes.reduce((sum, row) => sum + row.details.inventory.peak, 0)
+        let top = gap / 2
+        for (const row of lanes) {
+          const bottom = top + unit * row.details.inventory.peak
+          bands.push([row.cells[0], top, bottom])
+          top = bottom + gap
+        }
+      }
       const places = axis => Array.from(document.querySelectorAll('main svg[data-furniture] text[data-axis="' + axis + '"]'),
         tick => ({ label: tick.textContent, at: Number(tick.getAttribute(axis)) }))
       return { census: window.census(document.querySelector("main")), state, frozen: Object.isFrozen(state),
-        places: { x: places("x"), y: places("y") }, shapes: rows.filter(row => row.shape).map(row => [String(row.cells[0]), row.shape]),
+        bands, places: { x: places("x"), y: places("y") }, shapes: rows.filter(row => row.shape).map(row => [String(row.cells[0]), row.shape]),
         rows: rows.length, plotted: rows.filter(row => row.shape).map(row => row.id), revision: owner.semanticScene(0, 1).sourceRevision }
     }, { name, mount, request, layer })
     await checkMountedLayout(page, "owner", kind)
@@ -305,6 +320,12 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
         const spans = opened.shapes.filter(([cell]) => cell.split(" · ").includes(label)).map(([, shape]) =>
           shape.kind === "point" ? [shape[axis] - shape.radius, shape[axis] + shape.radius] : [shape[axis], shape[axis] + shape[size]])
         assert.ok(spans.length > 0, kind + " has marks in the band " + label)
+        if (kind === "process") {
+          const [, top, bottom] = opened.bands.find(([name]) => name === label)
+          assert.ok(spans.every(([lo, hi]) => lo >= top - 1e-6 && hi <= bottom + 1e-6), label + " holds its stock anchor")
+          assert.ok(Math.abs(at - (top + bottom) / 2) <= 1.5, label + " centers its tick on the peak stock band")
+          continue
+        }
         const low = Math.min(...spans.map(span => span[0])), high = Math.max(...spans.map(span => span[1]))
         assert.ok(Math.abs(at - (low + high) / 2) <= 1.5, kind + " centers the tick " + label + " at " + at + " on its marks, which span " + low + " to " + high)
       }

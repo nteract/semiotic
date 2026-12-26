@@ -15,7 +15,7 @@ import { chartObservations, type ChartState, type ObservedMark } from "@semiotic
 import { watchDisplay } from "@semiotic-experiment/host-core/core/display.js"
 import { brushOverlay } from "@semiotic-experiment/host-core/core/brush-surface.js"
 import { loadBrushes, requestBrushes } from "@semiotic-experiment/host-core/core/furniture-request.js"
-import { changeRequest, readFurniture, type Furniture } from "./request-shape.js"
+import { captureRequest, changeRequest, readFurniture, type Furniture } from "./request-shape.js"
 import { statusRegion } from "@semiotic-experiment/host-core/core/status.js"
 import { admitSvg } from "@semiotic-experiment/host-core/core/svg-admission.js"
 import { createTooltip } from "@semiotic-experiment/host-core/core/tooltip.js"
@@ -1037,7 +1037,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   }
 
   const ready = (async () => {
-    request = structuredClone(request)
+    request = captureRequest(request)
     const first = prepare(request)
     const { annotations, direction } = first
     setting = first.setting
@@ -1202,7 +1202,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const key = valueKey(change)
     if (lastUpdate && key === lastUpdate.key) return lastUpdate.answer
     let captured: Partial<ChartRequest>
-    try { captured = structuredClone(change) } catch (error) { return Promise.reject(error) }
+    try { captured = captureRequest(change) } catch (error) { return Promise.reject(error) }
     const answer = enqueue(async () => {
       const stated = Object.keys(captured)
       if (stated.length && stated.every(field => field === "theme" || field === "styleRules")) return restyle(captured)
