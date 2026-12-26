@@ -314,7 +314,9 @@ await withPackedBrowser(
       const { mountChart } = await import("@semiotic-experiment/static-host")
       const request = {
         version: 4, chart: "line", plot: { width: 320, height: 160 }, animation: false,
-        axes: { y: { label: "Y" } },
+        // A single letter can leave only two fully colored pixels after
+        // antialiasing on Linux. Use several glyphs inside the disk.
+        axes: { y: { label: "Yield" } },
         theme: { version: 1, marks: { line: { pointRadius: 32 } }, colors: { primary: "#1058c8", text: "#c82051" } },
         rows: [{ id: "high", x: 0, y: 4 }, { id: "low", x: 2, y: 1 }],
         annotations: [
