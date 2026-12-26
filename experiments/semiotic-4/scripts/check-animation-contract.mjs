@@ -374,6 +374,30 @@ try {
   assert.equal(staying.lastTransfer.operation, "commit")
   assert.equal(instances(leaving), 2)
   staying.dispose()
+  // Refuse the replay once. A later commit cannot use a player that never opened.
+  const replay = attachAnimation(null, { changes: true }, { source: leaving, paint() {}, onError() {} })
+  const neighbor = attachAnimation(null, { changes: true }, { source: leaving, paint() {}, onError() {} })
+  await Promise.all([replay.ready, neighbor.ready])
+  replay.commit([{ id: "a", x: 1, y: 1 }])
+  neighbor.dispose()
+  let inputs = 0
+  const counting = WebAssembly.Instance
+  WebAssembly.Instance = new Proxy(Instance, { construct(target, given) {
+    const { exports } = new target(...given)
+    return { exports: { ...exports, motion_input(n) { return ++inputs === 1 ? 0 : exports.motion_input(n) } } }
+  } })
+  try {
+    replay.commit([{ id: "a", x: 2, y: 1 }])
+    const error = replay.error
+    assert.equal(error.code, "engineFault")
+    assert.match(error.message, /input exceeds/)
+    replay.commit([{ id: "a", x: 3, y: 1 }])
+    assert.equal(replay.error, error)
+    assert.equal(inputs, 1)
+  } finally {
+    WebAssembly.Instance = counting
+    replay.dispose()
+  }
   // A module from before charts shared an instance would play every chart's marks as one.
   const single = attachAnimation(null, { changes: true }, { source: trappingPort("motion", { constants: { motion_call: 0 } }), paint() {}, onError() {} })
   await assert.rejects(single.ready, /Incompatible animation WASM/)

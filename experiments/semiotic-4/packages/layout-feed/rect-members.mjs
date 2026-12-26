@@ -1,6 +1,7 @@
 import { chartObservations } from "@semiotic-experiment/host-core/core/observations.js"
+import { plainJson } from "@semiotic-experiment/host-core/core/theme.js"
 import { chartAnswers } from "./chart-answers.mjs"
-import { readAxes, readLegend, requestBrushes, updateInPlace } from "./chart-frame.mjs"
+import { readAxes, readLegend, requestBrushes, readUpdate } from "./chart-frame.mjs"
 
 /**
  * What a rect presentation opens with besides its chart: the request's
@@ -78,7 +79,7 @@ export function rectObservations({ tooltip, onChange, annotations }) {
  * `format`, and a function for each setting it can change in place.
  */
 export function rectMembers(view, observations, revision, restyle, setting, own = {}) {
-  let generation = 0, geometryRevision = 0, look = own.look ?? {}, diagnostics = []
+  let generation = 0, geometryRevision = 0, look = plainJson(own.look ?? {}), diagnostics = []
   const answers = chartAnswers(view, revision, () => generation)
   return {
     handle(extra) {
@@ -114,11 +115,15 @@ export function rectMembers(view, observations, revision, restyle, setting, own 
          * the theme's diagnostics after the chart is redrawn.
          */
         async update(change) {
-          look = await updateInPlace(change, look, (theme, styleRules) => {
-            diagnostics = restyle(theme, styleRules)
+          const patch = readUpdate(change, own.settings)
+          if (patch) {
+            const next = { ...look, ...patch }
+            diagnostics = restyle(next.theme, next.styleRules)
+            look = next
             geometryRevision++
-            observations.geometryChanged()
-          }, own.settings)
+          }
+          for (const key of Object.keys(own.settings ?? {})) if (Object.hasOwn(change, key)) own.settings[key](change[key])
+          if (patch) observations.geometryChanged()
           return diagnostics
         },
         get geometryRevision() { return geometryRevision },

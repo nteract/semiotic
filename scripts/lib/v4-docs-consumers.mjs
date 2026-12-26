@@ -6,9 +6,11 @@ import { gallery, liveKinds, nativeName } from "../../experiments/semiotic-4/scr
 
 const base = "experiments/semiotic-4/"
 const gallerySource = "scripts/consumer-gallery.mjs"
-const online = ["JavaScript", "React", "Vue", "Angular"]
+const domAdapters = ["Svelte", "Web Components"]
+const online = ["JavaScript", "React", "Vue", "Angular", ...domAdapters]
 const consumers = {
   JavaScript: gallerySource, React: gallerySource, Vue: gallerySource, Angular: gallerySource,
+  Svelte: "scripts/lib/check-v4-runtime.mjs", "Web Components": "scripts/lib/check-v4-runtime.mjs",
   Rust: "tooling/check-native-consumers.mts", Python: "bindings/python/check-distribution.sh",
   Node: "tooling/check-native-delivery.mts", MCP: "tooling/check-native-views.mts"
 }
@@ -37,6 +39,9 @@ function rate(name, measure, c) {
   if (measure === "read") return browser && !mounts.has(c.mount) ? "unknown" : "met"
   // The mounted process chart lists transfers and their times. Native output lists lane anchors.
   if (measure === "match" && browser && c.id === "process") return "gap"
+  // The DOM adapter gallery inspects every mounted sample. The dashboard also
+  // exercises streaming, but it does not run the packed retained-table suite.
+  if (domAdapters.includes(name)) return "unknown"
   if (measure === "match") return snapshot ? "met" : "gap"
   if (measure === "keys") return "met"
   if (measure === "push") return liveKinds.includes(mounts.get(c.mount)) ? "met" : "unknown"
@@ -61,10 +66,10 @@ export const consumerGroup = {
   id: "consumers", label: "By runtime", guide: "/v4/reference/native-delivery",
   measures, runtimes: Object.keys(consumers),
   checks: measures.flatMap(measure => Object.keys(consumers).map(runtime => ({
-    id: "consumer-" + measure.id + "-" + runtime.toLowerCase(),
+    id: "consumer-" + measure.id + "-" + runtime.toLowerCase().replaceAll(" ", "-"),
     runtime, measure: measure.id, label: runtime,
     question: runtime + " · " + measure.question,
-    evidence: base + source(runtime, measure.id), method: "consumer",
+    evidence: domAdapters.includes(runtime) ? consumers[runtime] : base + source(runtime, measure.id), method: "consumer",
     assess: c => rate(runtime, measure.id, c)
   })))
 }

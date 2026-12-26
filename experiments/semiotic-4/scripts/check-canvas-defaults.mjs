@@ -131,15 +131,15 @@ await withPackedBrowser(
     const live = page.locator("main"),
       reference = page.locator("aside")
     for (const kind of ["bar", "horizontal", "line", "regions", "connected", "histogram", "heatmap", "waterfall", "treemap"]) {
-      await page.evaluate((kind) => openPair(kind), kind)
+      await page.evaluate((kind) => window.openPair(kind), kind)
       await reference.evaluate(el => { el.tabIndex = -1; el.focus() })
       await page.keyboard.press("Tab")
       assert.equal(await reference.locator("svg [data-source-id]:focus").count(), 1, kind + " Tab reaches a drawn mark")
       await page.keyboard.press("Escape")
       if (["bar", "horizontal", "line", "regions", "connected"].includes(kind)) {
-        assert.deepEqual(await page.evaluate(() => focusPair("absent")), [false, false])
+        assert.deepEqual(await page.evaluate(() => window.focusPair("absent")), [false, false])
         const id = kind === "bar" || kind === "horizontal" ? "two" : "high"
-        assert.deepEqual(await page.evaluate((id) => focusPair(id), id), [true, true])
+        assert.deepEqual(await page.evaluate((id) => window.focusPair(id), id), [true, true])
         assert.equal(
           await reference.locator("[data-source-id]:focus").getAttribute("data-source-id"),
           id
@@ -204,7 +204,7 @@ await withPackedBrowser(
         }
       }
       for (const pushed of [false, true]) {
-        if (pushed) await page.evaluate(() => pushPair())
+        if (pushed) await page.evaluate(() => window.pushPair())
         await live.locator("canvas").scrollIntoViewIfNeeded()
         assert.equal(await live.locator("svg [data-source-id]").count(), 0, kind)
         assert.deepEqual(
@@ -294,17 +294,17 @@ await withPackedBrowser(
       }
       if (["waterfall", "heatmap"].includes(kind)) {
         const [plain, withInk, again] = await page.evaluate(async () => {
-          const a = readPixels()
-          await toggle(true)
-          const b = readPixels()
-          await toggle(false)
-          return [a, b, readPixels()]
+          const a = window.readPixels()
+          await window.toggle(true)
+          const b = window.readPixels()
+          await window.toggle(false)
+          return [a, b, window.readPixels()]
         })
         assert.ok(plain !== withInk, kind + " optional ink appears")
         assert.ok(plain === again, kind + " optional ink clears")
       }
       await page.evaluate(() => {
-        closePair()
+        window.closePair()
         document.querySelector("main").style.removeProperty("max-width")
       })
       assert.equal(await live.locator("canvas,table").count(), 0)
@@ -370,12 +370,36 @@ await withPackedBrowser(
     await button.click()
     assert.equal(await button.getAttribute("data-inspected"), "true")
     await button.focus()
-    await page.evaluate(() => annotationChart.push({ id: "next", x: 3, y: 2 }))
+    await page.evaluate(() => window.annotationChart.push({ id: "next", x: 3, y: 2 }))
     assert.ok(await button.evaluate(el => el === document.activeElement))
     assert.ok(await live.locator("canvas").evaluate(canvas =>
       canvas.previousElementSibling.querySelector('[data-annotation-owner="range"]') &&
       canvas.nextElementSibling.querySelector('[data-annotation-id="details"] button') === document.activeElement))
-    await page.evaluate(() => closeLayerPair())
+    await page.evaluate(() => window.closeLayerPair())
+    const captured = await page.evaluate(async () => {
+      const { mountChart, mountLine } = await import("@semiotic-experiment/static-host")
+      const root = document.querySelector("main")
+      const rows = [{ id: "a", x: 0, y: 1 }, { id: "b", x: 1, y: 2 }]
+      const readings = []
+      for (const mount of [mountChart, mountLine]) {
+        const seen = new Set()
+        const highlight = { type: "highlight", id: "picked", filter(row) { seen.add(row.id); return row.id === "a" } }
+        const request = { plot: { width: 320, height: 160 }, annotations: [highlight], animation: false }
+        const chart = mount === mountLine ? mountLine(root, { ...request, data: rows })
+          : mountChart(root, { ...request, version: 4, chart: "line", rows })
+        highlight.filter = () => { throw Error("read mutated annotation") }
+        await chart.ready
+        const widget = { type: "widget", id: "tip", px: 100, py: 60, width: 80, height: 24,
+          content(doc) { return Object.assign(doc.createElement("button"), { textContent: "Original" }) } }
+        const updating = chart.update({ annotations: [widget] })
+        widget.content = () => { throw Error("read mutated content") }
+        await updating
+        readings.push([[...seen].sort(), root.querySelector('[data-annotation-id="tip"] button')?.textContent])
+        chart.dispose()
+      }
+      return readings
+    })
+    assert.deepEqual(captured, [[["a", "b"], "Original"], [["a", "b"], "Original"]])
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await page.clock.install({ time: new Date("2030-01-01T00:00:00Z") })
     await page.clock.pauseAt(new Date("2030-01-01T00:00:01Z"))
@@ -404,10 +428,10 @@ await withPackedBrowser(
           )
       }, kind)
       await page.clock.runFor(480)
-      await page.evaluate(() => pushMotion())
+      await page.evaluate(() => window.pushMotion())
       await page.clock.runFor(208)
       const point = await live.evaluate((root) => {
-        const sample = motionChart.animation.current.marks.find((m) => m.id === "value-1")
+        const sample = window.motionChart.animation.current.marks.find((m) => m.id === "value-1")
         if (!sample) throw Error("Expected an intermediate rectangle")
         const c = root.querySelector("canvas"),
           bounds = c.getBoundingClientRect(),
@@ -426,7 +450,7 @@ await withPackedBrowser(
       await page.mouse.move(point.x, point.y)
       assert.match(await live.getByRole("tooltip").innerText(), /value-1|Row 1/)
       await page.keyboard.press("Escape")
-      await page.evaluate(() => motionChart.dispose())
+      await page.evaluate(() => window.motionChart.dispose())
     }
     console.log(
       browserEngine +

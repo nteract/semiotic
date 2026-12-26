@@ -327,7 +327,9 @@ async function check({ page, browserEngine, consumer, wasmRequests }, scale) {
 
   // A theme is worn by every panel and by the one legend. A refused look leaves the one in force.
   const themed = await page.evaluate(async theme => {
-    const diagnostics = await window.matrix.update({ theme })
+    const pending = window.matrix.update({ theme })
+    theme.colors.text = "invalid"
+    const diagnostics = await pending
     await window.settle()
     let refused, unknown
     try { await window.matrix.update({ theme: { version: 1, colors: { primary: "not a color" } } }) } catch (error) { refused = error.name }

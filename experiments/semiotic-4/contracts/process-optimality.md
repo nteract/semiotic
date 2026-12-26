@@ -6,7 +6,7 @@ An author can now ask how far a process drawing is from the best possible lane o
 
 ## What the author is buying
 
-The fixed inputs are an activity lane for each distinct node, positive-duration directed transfers, their times and amounts. Authors may reorder every lane. The horizontal time scale, activity intervals, ribbon widths and drawing primitives follow the existing process author renderer. Repeated transfers, opposing directions, isolates and disconnected networks are supported.
+The fixed inputs are an activity lane for each distinct node, positive-duration directed transfers, their times and amounts. Authors may reorder every lane. The order scorer uses straight reference connections and activity rectangles. The [inventory display](network-author.md#what-the-inventory-layout-optimizes) uses the selected order with variable stock levels and curved connections. These two models have separate guarantees. Repeated transfers, opposing directions, isolates and disconnected networks are supported.
 
 | Input price | One unit of the measured feature |
 | --- | --- |

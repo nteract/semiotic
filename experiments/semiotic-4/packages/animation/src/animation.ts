@@ -337,6 +337,25 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
     seat = stage.free.pop() ?? stage.next++
     api = stage.api
   }
+  function leave() {
+    if (api && stage?.api === api) {
+      try {
+        api.motion_close(seat)
+        stage.free.push(seat)
+      } catch (error) {
+        if (!(error instanceof WebAssembly.RuntimeError)) throw error
+        stage.api = undefined
+      }
+    }
+    api = undefined
+  }
+  function stop(reason: string): never {
+    fault = Object.assign(Error("The animation engine stopped and cannot continue: " + reason), { code: "engineFault" })
+    leave()
+    cancel()
+    interrupt()
+    throw fault
+  }
   function command(input: { op: string, [member: string]: unknown }, measured?: (bytes: number) => void): AnimationFrame {
     if (fault) throw fault
     if (!api) throw Error("Animation is not ready")
@@ -344,8 +363,14 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
       // Another chart stopped the instance this one shared, and its marks went with it.
       // Open again in a fresh instance where the marks last came to rest, then carry on.
       enter()
-      if (opened && input.op !== "open")
-        command({ op: "open", animation: config, marks: Array.from(sent.values()), now: now(), sourceAt, reduced: true })
+      if (opened && input.op !== "open") {
+        try {
+          command({ op: "open", animation: config, marks: Array.from(sent.values()), now: now(), sourceAt, reduced: true })
+        } catch (error) {
+          if (fault) throw fault
+          stop("restore failed: " + (error instanceof Error ? error.message : String(error)))
+        }
+      }
     }
     const bytes = encoder.encode(JSON.stringify(input, (_key, value) => {
       if (typeof value === "number" && !Number.isFinite(value)) throw TypeError("Expected finite animation coordinates and times")
@@ -361,12 +386,8 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
       result = JSON.parse(decoder.decode(new Uint8Array(api.memory.buffer, api.motion_output_ptr(), api.motion_output_len())))
     } catch (error) {
       if (!(error instanceof WebAssembly.RuntimeError)) throw error
-      fault = Object.assign(Error("The animation engine stopped and cannot continue: " + error.message), { code: "engineFault" })
       if (stage) stage.api = undefined
-      api = undefined
-      cancel()
-      interrupt()
-      throw fault
+      stop(error.message)
     }
     if (status !== 0) throw Error(result.error)
     measured?.(bytes.length)
@@ -593,16 +614,7 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
       listeners.clear()
       doc?.removeEventListener("visibilitychange", visibility)
       preference?.removeEventListener("change", media)
-      if (api && stage?.api === api) {
-        try {
-          api.motion_close(seat)
-          stage.free.push(seat)
-        } catch (error) {
-          if (!(error instanceof WebAssembly.RuntimeError)) throw error
-          stage.api = undefined
-        }
-      }
-      api = undefined
+      leave()
       current = null
       latest = undefined
       sent.clear()

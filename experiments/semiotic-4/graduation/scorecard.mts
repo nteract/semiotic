@@ -66,6 +66,22 @@ export function basis(evidence: Evidence) {
       : "strict-gain"
 }
 
+/** Retain both directions of a tradeoff in the report. The two objectives
+ * have different units, so a gain in one cannot price a loss in the other. */
+export function qualityChanges(base: Score, head: Score) {
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+  const improved: string[] = [], worsened: string[] = []
+  for (const [name, before, after] of [
+    ["summedGap", sum(base.gaps), sum(head.gaps)],
+    ["displacement", base.displacement, head.displacement]
+  ] as const) {
+    const tolerance = 1e-9 * Math.max(1, before)
+    if (before - after > tolerance) improved.push(name)
+    if (after - before > tolerance) worsened.push(name)
+  }
+  return { improved, worsened }
+}
+
 export function decide(
   base: Score,
   head: Score,
@@ -94,7 +110,10 @@ export function decide(
   if (head.hardViolations.length > policy.hardViolationLimit)
     errors.push("hard legibility violation")
   // Timing two copies of one module measures the runner, not the change.
-  if (evidence.sameModule) return errors
+  if (evidence.sameModule) {
+    if (!evidence.sameOutput) errors.push("identical WASM produced different output")
+    return errors
+  }
   if (evidence.sameOutput) {
     // A rebuilt module that returns the same bytes may cost time (a compiler
     // or safety option), up to the allowance stated for its family.
@@ -103,15 +122,7 @@ export function decide(
       errors.push("release WASM p99 beyond the equivalence allowance")
     return errors
   }
-  // Cross-family units differ. Sum the two fixed frame gaps only within a family.
-  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
-  const gains = [
-    [sum(base.gaps), sum(head.gaps)],
-    [base.displacement, head.displacement]
-  ].filter(
-    ([before, after]) => before - after > 1e-9 * Math.max(1, before)
-  ).length
-  if (gains < policy.minimumStrictGainsPerFamily)
+  if (qualityChanges(base, head).improved.length < policy.minimumStrictGainsPerFamily)
     errors.push("no strict gain in objective gap or temporal stability")
   if (head.p99Ns.some((n, i) => n > base.p99Ns[i] * policy.maximumP99Ratio))
     errors.push("release WASM p99 regression")
@@ -250,9 +261,13 @@ function main(args: string[]) {
     )
       errors.push("WASM output bytes changed")
     const destination = inputs ? report.controls : report.families
+    const quality = !baseline && !equivalence && !evidence.sameOutput ? qualityChanges(base, candidate) : undefined
+    if (quality?.improved.length && quality.worsened.length)
+      console.warn(name + " improved " + quality.improved.join(", ") + " but worsened " + quality.worsened.join(", "))
     destination[name] = {
       fixtureSha256: result.fixtureSha256,
       outputSha256: result.outputSha256,
+      quality,
       base,
       ...(baseline ? {} : { candidate }),
       ...(baseline || equivalence ? {} : { basis: basis(evidence) }),
@@ -280,9 +295,10 @@ function main(args: string[]) {
     report.refinement = result
     const [base, candidate] = result.scores
     const changedOutput = candidate && result.outputSha256[0].some((hash, i) => hash !== result.outputSha256[1][i])
-    if ((equivalence && changedOutput) || result.scores.some(score => score.hardViolations.length) ||
+    const sameModule = candidate && report.wasmSha256[0][moduleName("layered-dag")] === report.wasmSha256[1][moduleName("layered-dag")]
+    if (((equivalence || sameModule) && changedOutput) || result.scores.some(score => score.hardViolations.length) ||
         (candidate && candidate.gaps.some((crossings, i) => crossings > base.gaps[i]))) {
-      console.error("layered-dag: refinement fixture failed geometry, crossing count or migration equivalence")
+      console.error("layered-dag: refinement fixture failed geometry, crossing count, reproducibility or migration equivalence")
       ok = false
     }
   }

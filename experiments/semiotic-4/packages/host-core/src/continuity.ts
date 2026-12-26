@@ -120,7 +120,7 @@ export interface ContinuityReader {
   publish(frame: ContributorFrame): ContinuityFrame
   /** Read only drawn marks. Supply a mapping when the owner does not retain contributors. */
   read(owner: ContinuityOwner, members?: Members, evidence?: Evidence): Promise<ContinuityFrame>
-  /** Let go of the index this reader keeps in the engine. A reader that is dropped lets go of it when it is collected. */
+  /** Release the index this reader keeps in the engine. Finalization is best effort. */
   dispose(): void
 }
 

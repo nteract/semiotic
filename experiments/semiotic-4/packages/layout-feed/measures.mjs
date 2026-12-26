@@ -1,4 +1,4 @@
-import { readingPage, selectedNetworkScene, relationshipReader } from "./readings.mjs"
+import { inventoryAnchor, readingPage, selectedNetworkScene, relationshipReader } from "./readings.mjs"
 
 const hierarchies = new Set(["tree", "cluster", "orbit", "treemap", "circlepack", "partition"])
 const flows = new Set(["chord", "sankey", "process", "dag", "circular"])
@@ -65,7 +65,11 @@ function nodeShape(node) {
   return { kind: "point", x: node.x, y: node.y, radius: node.shape === "circle" ? node.r : 0 }
 }
 
-function networkRows(nodes, field) {
+function networkRows(scene, field) {
+  const { nodes, inventory } = scene
+  if (inventory) return nodes.map((node, i) =>
+    measuredRow(node.id, node.label ?? node.id, node[field],
+      inventoryAnchor(scene, inventory.lanes[i]).shape, field))
   const isLeafReading = field === leaf.id
   const split = isLeafReading || field === branch.id
   const parents = split ? new Set(nodes.map(n => n.parent)) : null
@@ -90,7 +94,7 @@ function physicsRows(report, recipe, field) {
 export function measurePage(report, request, measure, revision, offset, limit) {
   const recipe = request.recipe?.chart
   const source = recipe ? report.projection.request : selectedNetworkScene(report) ?? { ...request, nodes: [] }
-  const rows = recipe ? physicsRows(report, recipe, measure.id) : networkRows(source.nodes, measure.id)
+  const rows = recipe ? physicsRows(report, recipe, measure.id) : networkRows(source, measure.id)
   if (report?.tilingReport) {
     const indices = new Map(report.tilingReport.sourceOrder.map((id, i) => [id, i]))
     rows.sort((a, b) => indices.get(a.id) - indices.get(b.id))

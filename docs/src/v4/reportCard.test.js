@@ -119,6 +119,13 @@ describe("chart report", () => {
       expect(met("match", name)).toHaveLength(52)
       expect(met("match", name).every(c => c.surface === "Mounted" && c.outcomes.server.state === "met")).toBe(true)
     }
+    for (const name of ["svelte", "web-components"]) {
+      expect(met("read", name)).toEqual(met("read", "javascript"))
+      expect(met("match", name)).toHaveLength(0)
+      expect(ratings("line")["consumer-keys-" + name].state).toBe("unknown")
+      expect(ratings("process")[name].state).toBe("met")
+      expect(ratings("force")[name].state).toBe("gap")
+    }
     for (const name of ["rust", "python", "node", "mcp"]) {
       expect(met("read", name)).toHaveLength(54)
       expect(met("image", name)).toEqual(met("match", name))

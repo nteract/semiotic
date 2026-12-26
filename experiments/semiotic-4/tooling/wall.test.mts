@@ -1,6 +1,39 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { checkExport, forbidden, sha } from "./check-wall.mts"
+import { checkExport, forbidden, laboratoryCommand, sha } from "./check-wall.mts"
+
+test("chart labels and local variables can name tools without running them", () => {
+  const source = `
+    // A lake is a destination.
+    await expect(links).toHaveText(["Depot", "Mill", "Grove", "Lake"])
+    const [grove, lake] = totals
+    const route = { destination: "Lake", total: lake }
+  `
+  assert.equal(laboratoryCommand("scripts/shipments.mjs", source), undefined)
+  for (const invocation of [
+    'spawn("lake", ["build"])',
+    'execFileSync("/opt/bin/lean", args)',
+    'execSync(`elan show`)',
+    'execSync("time python3 check.py")',
+    'run("env", ["python3.11", "oracle.py"])',
+    'const program = "charon"',
+    'const script = "echo ok && nanoda check"'
+  ]) assert.ok(laboratoryCommand("scripts/task.mjs", source + invocation), invocation)
+  assert.ok(laboratoryCommand("tooling/build.mts", "spawnSync('aeneas', args)"))
+  assert.ok(laboratoryCommand("package.json", '{"scripts":{"test":"lake build"}}'))
+  assert.ok(laboratoryCommand("workflow.yml", "run: python3 check.py"))
+  assert.ok(laboratoryCommand("run.sh", "true&&lean proof.lean"))
+})
+
+test("the notebook distribution check may use Python and still rejects proof tools", () => {
+  const wheel = "bindings/python/check-distribution.sh"
+  const command = 'python3 -m venv "$venv"'
+  assert.equal(laboratoryCommand(wheel, command), undefined)
+  assert.equal(laboratoryCommand(wheel, command + "\nlake build"), "lake")
+  assert.equal(laboratoryCommand("scripts/test.sh", command), "python3")
+  assert.equal(forbidden("bindings/python/semiotic_native/__init__.py"), false)
+  assert.equal(forbidden("bindings/python/semiotic_native/oracle.py"), true)
+})
 
 test("rejects laboratory inputs and verified galleries wherever they are introduced", () => {
   for (const path of [

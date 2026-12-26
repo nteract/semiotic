@@ -209,7 +209,10 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
         const color = () => getComputedStyle(first).color
         const base = color()
         const initial = chart.geometryRevision
-        await chart.update({ theme, styleRules: [{ when: { field: "value", gt: 0 }, style: { fill: "#aa1111", stroke: "#aa1111" } }] })
+        const styleRules = [{ when: { field: "value", gt: 0 }, style: { fill: "#aa1111", stroke: "#aa1111" } }]
+        const pending = chart.update({ styleRules })
+        styleRules[0].style.fill = "invalid"
+        await Promise.all([pending, chart.update({ theme })])
         let refused = false
         const applied = chart.geometryRevision
         try { await chart.update({ theme: refusedTheme }) } catch { refused = true }
@@ -273,10 +276,25 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       await window.frames()
       const state = owner.state()
       const rows = owner.semanticScene(0, 200).table.rows
+      const lanes = rows.filter(row => row.details?.inventory)
+      const bands = []
+      if (lanes.length) {
+        // An anchor can belong to a thin interval of partial stock. Ticks
+        // center the full lane allocated to its peak, including handoffs.
+        const height = owner.sizes.box[1]
+        const gap = height * .25 / lanes.length
+        const unit = height * .75 / lanes.reduce((sum, row) => sum + row.details.inventory.peak, 0)
+        let top = gap / 2
+        for (const row of lanes) {
+          const bottom = top + unit * row.details.inventory.peak
+          bands.push([row.cells[0], top, bottom])
+          top = bottom + gap
+        }
+      }
       const places = axis => Array.from(document.querySelectorAll('main svg[data-furniture] text[data-axis="' + axis + '"]'),
         tick => ({ label: tick.textContent, at: Number(tick.getAttribute(axis)) }))
       return { census: window.census(document.querySelector("main")), state, frozen: Object.isFrozen(state),
-        places: { x: places("x"), y: places("y") }, shapes: rows.filter(row => row.shape).map(row => [String(row.cells[0]), row.shape]),
+        bands, places: { x: places("x"), y: places("y") }, shapes: rows.filter(row => row.shape).map(row => [String(row.cells[0]), row.shape]),
         rows: rows.length, plotted: rows.filter(row => row.shape).map(row => row.id), revision: owner.semanticScene(0, 1).sourceRevision }
     }, { name, mount, request, layer })
     await checkMountedLayout(page, "owner", kind)
@@ -302,6 +320,12 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
         const spans = opened.shapes.filter(([cell]) => cell.split(" · ").includes(label)).map(([, shape]) =>
           shape.kind === "point" ? [shape[axis] - shape.radius, shape[axis] + shape.radius] : [shape[axis], shape[axis] + shape[size]])
         assert.ok(spans.length > 0, kind + " has marks in the band " + label)
+        if (kind === "process") {
+          const [, top, bottom] = opened.bands.find(([name]) => name === label)
+          assert.ok(spans.every(([lo, hi]) => lo >= top - 1e-6 && hi <= bottom + 1e-6), label + " holds its stock anchor")
+          assert.ok(Math.abs(at - (top + bottom) / 2) <= 1.5, label + " centers its tick on the peak stock band")
+          continue
+        }
         const low = Math.min(...spans.map(span => span[0])), high = Math.max(...spans.map(span => span[1]))
         assert.ok(Math.abs(at - (low + high) / 2) <= 1.5, kind + " centers the tick " + label + " at " + at + " on its marks, which span " + low + " to " + high)
       }
@@ -367,7 +391,7 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
 
     // ---- A theme, and one that is refused.
     const colors = [...theme.colors.categorical, theme.colors.text, theme.colors.grid, theme.colors.border]
-    const looks = await page.evaluate(async ({ theme, refused, colors }) => {
+    const looks = await page.evaluate(async ({ kind, theme, refused, colors }) => {
       const owner = window.owner, root = document.querySelector("main")
       const ink = async () => { await window.frames(); return [window.inked(root, colors), window.digest(root)] }
       const plain = await ink()
@@ -385,15 +409,24 @@ await withPackedBrowser(feeds, async ({ page, browserEngine, wasmRequests }) => 
       await owner.update({ theme: undefined })
       selectionWidths.push(owner.sizes.used.selection)
       const restored = await ink()
-      await owner.update({ theme })
-      await window.frames()
-      return { plain, themed, kept, restored, refusal, diagnostics: Array.isArray(diagnostics), census, selectionWidths }
-    }, { theme, refused: refusedTheme, colors })
+      const setting = { heatmap: "showValues", waterfall: "connectors" }[kind]
+      if (setting) {
+        const before = owner.geometryRevision
+        const denied = await owner.update({ theme, [setting]: 1 }).then(() => false, error => error instanceof TypeError)
+        if (!denied || owner.geometryRevision !== before) throw Error("Invalid " + setting + " partially applied the theme")
+      }
+      const pending = owner.update({ theme })
+      theme.colors.text = "invalid"
+      await Promise.all([pending, owner.update({ styleRules: undefined })])
+      const queued = await ink()
+      return { plain, themed, kept, restored, queued, refusal, diagnostics: Array.isArray(diagnostics), census, selectionWidths }
+    }, { kind, theme, refused: refusedTheme, colors })
     assert.equal(looks.plain[0], 0, kind + " is drawn in its own colors without a theme")
     assert.notEqual(looks.themed[1], looks.plain[1], kind + " is redrawn under a theme")
     if (!blended.includes(kind)) assert.ok(looks.themed[0] > 0, kind + " is drawn in its theme's colors")
     assert.deepEqual(looks.kept, looks.themed, kind + " keeps its look when a theme is refused")
     assert.deepEqual(looks.restored, looks.plain, kind + " returns to its own colors")
+    assert.deepEqual(looks.queued, looks.themed, kind + " merges overlapping changes in call order and captures the inputs")
     assert.equal(looks.refusal?.name, "ThemeError", kind + " refuses a bad theme: " + JSON.stringify(looks.refusal))
     assert.ok(looks.diagnostics, kind + " answers a theme with its diagnostics")
     if (!["histogram", "heatmap", "waterfall"].includes(kind))

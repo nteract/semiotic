@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate } from "./routing.jsx"
 import { editionHref } from "./pagesPaths.js"
 import { useScrollRestoration } from "../useScrollRestoration.js"
 import { getFeatureSupport } from "./featureSupport.js"
-import { chartChoice, hierarchyStory, ferryStory, stackStory, chartRedirects, chartUpdateExample, playgroundLinks, playgroundRedirects, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
+import { runtimeDashboard, chartChoice, hierarchyStory, ferryStory, stackStory, chartRedirects, chartUpdateExample, playgroundLinks, playgroundRedirects, nativeGuides, pages, pageByPath, sections, sourceUrl, statusLabels } from "./catalog.js"
 import { Icon } from "./Art.jsx"
 import { Directory, Home, Tag } from "./Directory.jsx"
 
@@ -14,6 +14,8 @@ const Legacy = lazy(() =>
 const Stacks = lazy(() => import("./examples/Stacks.jsx"))
 const Ferries = lazy(() => import("./examples/Ferries.jsx"))
 const Hierarchy = lazy(() => import("./examples/Hierarchy.jsx"))
+const Dashboard = lazy(() => import("./runtime/Dashboard.jsx"))
+const ChartRuntime = lazy(() => import("./runtime/ChartRuntime.jsx"))
 const ChartChoice = lazy(() => import("./examples/ChartChoice.jsx"))
 const ChartReport = lazy(() => import("./ChartReport.jsx"))
 const Quickstart = lazy(() => import("./Quickstart.jsx"))
@@ -50,6 +52,8 @@ const groups = [
     "Examples",
     [
       ["/catalog/examples", "All examples", "gallery"],
+      [runtimeDashboard.path, runtimeDashboard.title, "chart"],
+      ["/v4/reference/adapters", "Adapter gallery", "code"],
       [chartChoice.path, chartChoice.title, "compass"],
       [hierarchyStory.path, hierarchyStory.title, "layers"],
       [ferryStory.path, ferryStory.title, "chart"],
@@ -354,6 +358,7 @@ export default function Handbook() {
   else if (page === stackStory) content = <Stacks />
   else if (page === ferryStory) content = <Ferries />
   else if (page === hierarchyStory) content = <Hierarchy />
+  else if (page === runtimeDashboard) content = <Dashboard />
   else if (page === chartChoice) content = <ChartChoice />
   else if (path === "/v4/frames") content = <FrameExplorer />
   else if (path === "/frames") content = (
@@ -457,6 +462,7 @@ export default function Handbook() {
           <Rail path={path} page={page} />
         </aside>
         <main className="hb-main" id="handbook-main" tabIndex="-1">
+          {path.startsWith("/charts/") && <Suspense fallback={null}><ChartRuntime key={path} path={path} /></Suspense>}
           <Suspense fallback={<p role="status">Loading page…</p>}>{content}</Suspense>
         </main>
       </div>

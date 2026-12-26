@@ -32,6 +32,7 @@ export function runtimeInput(path) {
 /** True when the handbook is built from this path. */
 export function handbookInput(path) {
   return path === "ai/schema.json" || path.startsWith("docs/src/v4/") || path.startsWith(experiment + "contracts/") ||
+    /^scripts\/lib\/(?:check-v4-runtime|v4-runtime-(?:build|renders))\.mjs$/.test(path) ||
     /^scripts\/(?:prepare-v4-docs\.mjs|package-v4-handbook\.mjs|check-v4-docs-[^/]+|lib\/v4-docs-[^/]+)$/.test(path) ||
     path === "vite.docs.config.mjs"
 }

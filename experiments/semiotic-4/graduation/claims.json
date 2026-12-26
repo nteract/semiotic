@@ -86,6 +86,24 @@
         "theorems": [
           "ProcessPathCertificate.optimal"
         ]
+      },
+      {
+        "module": "network/ProcessInventory.lean",
+        "theorems": [
+          "ProcessInventory.scan_minimum",
+          "ProcessInventory.peak_minimum",
+          "ProcessInventory.maximumScale",
+          "ProcessInventory.sweep",
+          "ProcessInventory.bezier_hit",
+          "ProcessInventory.verticalWidth",
+          "ProcessInventory.hermiteCost",
+          "ProcessInventory.minimumBending",
+          "ProcessInventory.leastCapacity",
+          "ProcessInventory.hermiteShape",
+          "ProcessInventory.first",
+          "ProcessInventory.extend",
+          "ProcessInventory.optimalTravel"
+        ]
       }
     ],
     "circular": [

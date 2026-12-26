@@ -1,0 +1,14 @@
+{
+  "name": "@semiotic-experiment/dom-adapters",
+  "version": "0.0.0-experiment",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "files": ["dist"],
+  "sideEffects": false,
+  "exports": {
+    "./svelte": { "types": "./dist/svelte.d.ts", "import": "./dist/svelte.js" },
+    "./web-components": { "types": "./dist/web-components.d.ts", "import": "./dist/web-components.js" }
+  },
+  "scripts": { "build": "tsc -p tsconfig.json", "test": "tsc -p test" }
+}

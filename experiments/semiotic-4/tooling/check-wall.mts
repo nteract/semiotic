@@ -29,6 +29,34 @@ export function forbidden(path: string) {
     path
   )
 }
+// This is a dependency-free check for literal invocations in the trusted
+// checkout. The generated exports and the file inventory are checked separately.
+export function laboratoryCommand(path: string, source: string) {
+  const notebook = path === "bindings/python/check-distribution.sh"
+  const script = /\.[cm]?[jt]s$/.test(path)
+  const tokens = /(?:^|[ \t"'`/(;&]|\|\|)(python(?:[23](?:\.\d+)?)?|lake|lean|elan|nanoda|charon|aeneas)(?=[ "'`\t;|&]|$)/gim
+  for (const match of source.matchAll(tokens)) {
+    const name = match[1]
+    if (notebook && /^python/i.test(name)) continue
+    const before = source.slice(source.lastIndexOf("\n", match.index) + 1, match.index)
+    const end = match.index + match[0].length
+    // An assignment target in JS or in the embedded Python consumer.
+    if ((script || notebook) && /^\s*=/.test(source.slice(end))) continue
+    if (script) {
+      if (/^\s*\/\//.test(before)) continue
+      const lead = match[0][0]
+      const executable = /\b(?:exec|spawn|run|command)\w*\s*\([^)]*$/i.test(before)
+      if (!executable) {
+        // A bare identifier or a single-word label in a list of readings
+        // need not be an executable. Retain paths and shell command strings.
+        if (/[ \t(]/.test(lead) && (!/["'`]/.test(before) || /[:,]\s*$/.test(before))) continue
+        if (/["'`]/.test(lead) && source[end] === lead && /[[:,]\s*$/.test(before)) continue
+      }
+    }
+    return name
+  }
+}
+
 export function checkWall(root: string) {
   const gitFiles = execFileSync(
     "git",
@@ -71,25 +99,24 @@ export function checkWall(root: string) {
         !forbidden(path.slice(prefix.length)),
         "Move research to semiotic-math-lab: " + path
       )
-    if (path === prefix + "bindings/python/check-distribution.sh") continue
     if (
       workflow ||
       (inRuntime &&
         (path.endsWith("/package.json") ||
           path.endsWith(".sh") ||
           path.endsWith("/Cargo.toml") ||
-          (path.includes("/scripts/") && /\.[cm]?[jt]s$/.test(path))))
+          ((path.includes("/scripts/") || (path.includes("/tooling/") && !path.endsWith(".test.mts"))) &&
+            /\.[cm]?[jt]s$/.test(path))))
     ) {
       const source = readFileSync(file, "utf8")
       assert(
         !/actions\/setup-python@|leanprover\/lean-action@/i.test(source),
         "Laboratory action in shipping workflow: " + path
       )
+      const tool = laboratoryCommand(inRuntime ? path.slice(prefix.length) : path, source)
       assert(
-        !/(?:^|[ \t"'/(])(?:python(?:[23](?:\.\d+)?)?|lake|lean|elan|nanoda|charon|aeneas)(?=[ "'\t]|$)/im.test(
-          source
-        ),
-        "Runtime command invokes a laboratory tool in " + path
+        !tool,
+        "Runtime command invokes " + tool + " in " + path
       )
     }
   }

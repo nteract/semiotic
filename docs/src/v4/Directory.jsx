@@ -4,7 +4,7 @@ import { editionHref } from "./pagesPaths.js"
 import OrchardArt from "./OrchardArt.jsx"
 import StackArt from "./StackArt.jsx"
 import FerryArt from "./FerryArt.jsx"
-import { hierarchyStory, ferryStory, stackStory, nativeExamples, families, pages, statusLabels } from "./catalog.js"
+import { runtimeDashboard, hierarchyStory, ferryStory, stackStory, nativeExamples, families, pages, statusLabels } from "./catalog.js"
 import images from "../../../experiments/semiotic-4/target/docs-assets/gallery-images.json"
 import { FamilyGlyph, Icon, PublishingChord } from "./Art.jsx"
 
@@ -56,7 +56,16 @@ function FeaturedExample({ page }) {
   const ferry = page === ferryStory
   return (
     <Link to={page.path} className={"hb-featured-example" + (stacks ? " hb-stacks" : ferry ? " hb-ferry" : orchard ? " hb-orchard" : "")}>
-      {stacks ? <StackArt /> : ferry ? <FerryArt /> : orchard ? <OrchardArt /> : <svg aria-hidden="true" viewBox="0 0 240 128" fill="none">
+      {stacks ? <StackArt /> : ferry ? <FerryArt /> : orchard ? <OrchardArt /> : page === runtimeDashboard ? (
+        <svg aria-hidden="true" viewBox="0 0 240 128" fill="none">
+          {[0, 1, 2, 3].map(i => (
+            <g key={i} transform={`translate(12 ${22 + 26 * i})`}>
+              <path d="M0 0 H208" stroke="#fff" opacity=".28" />
+              {i < 3 && <path d={`M${i * 38} 0 l48 26 m-8 -26 l66 26 m-14 -26 l36 26`} stroke={["#7be2c9", "#ffcb86", "#bea8ff"][i]} strokeWidth="10" />}
+            </g>
+          ))}
+        </svg>
+      ) : <svg aria-hidden="true" viewBox="0 0 240 128" fill="none">
         {["#bfa5ff", "#69e0cc", "#ffa37e", "#f8d775"].map((ink, i) => (
           <g key={ink} stroke={ink}>
             <path d={`M30 ${22 + i * 28} H210`} strokeWidth="5" />

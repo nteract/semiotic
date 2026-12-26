@@ -1,4 +1,4 @@
-import { HostError } from "./errors.js"
+import { errorText, HostError } from "./errors.js"
 
 export type WasmSource = URL | string | WebAssembly.Module
 
@@ -133,11 +133,11 @@ export interface EngineSeat {
   enter<T>(operation: (instance: WebAssembly.Instance, handle: number) => T): T
   /** Let go of what the chart keeps in the engine. Later calls to `enter` throw. */
   leave(): void
-  /** Let go as well when `holder` is collected without `leave` having been called. */
+  /** Request best-effort cleanup if the caller forgets to call `leave`. */
   follow(holder: object): void
 }
 
-// A chart that is dropped without being disposed gives its handle back when it is collected.
+// Finalization can be delayed indefinitely. Only explicit disposal guarantees release.
 const dropped = typeof FinalizationRegistry === "function"
   ? new FinalizationRegistry<() => void>(leave => leave()) : undefined
 
@@ -197,7 +197,16 @@ export function seatEngine(module: WebAssembly.Module, what: string,
         }
         shared = sharedEngine(module)
         handle = claim(shared, lane)
-        if (restore) run(restore)
+        if (restore) {
+          try { run(restore) } catch (error) {
+            if (fault) throw fault
+            // A rejected replay can leave only part of this owner's state.
+            // Release its new handle without retiring its healthy neighbors.
+            leave()
+            throw fault = new HostError({ error: "engineFault" },
+              "The " + what + " engine stopped and cannot continue: restore failed: " + errorText(error))
+          }
+        }
       }
       return run(operation)
     },

@@ -1,3 +1,5 @@
+import { buildRuntimeAdapters } from "./lib/v4-runtime-build.mjs"
+import { buildRuntimeRenders } from "./lib/v4-runtime-renders.mjs"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
@@ -112,3 +114,5 @@ writeFileSync(
   JSON.stringify(images.sort())
 )
 execFileSync("npm", ["run", "docs:api:json"], { cwd: root, stdio: "inherit" })
+await buildRuntimeAdapters(root, experiment, output)
+await buildRuntimeRenders(root, experiment, output)

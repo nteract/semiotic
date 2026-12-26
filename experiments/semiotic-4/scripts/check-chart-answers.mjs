@@ -293,6 +293,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   await checkLinkedRecords(page, browserEngine)
   await checkLinkedFlow(page, nativeCharts.SankeyDiagram)
   await checkLinkedFlow(page, { ...nativeCharts.ProcessSankey, plot: nativeCharts.SankeyDiagram.plot }, "mountProcess")
+  await checkProcessInk(page, join(dirname(resolve(compiler)), "semiotic4-network"))
   await checkLinkedRecovery(page, nativeCharts.SankeyDiagram)
   await checkLinkedBrushes(page)
   await page.evaluate(installCrossHighlightCheck)
@@ -739,3 +740,63 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
   assert.equal(epochs.cited, 4)
   console.log(browserEngine + " rendered the signed comparison, annotated the current source, retained notes on rejection, and removed stale callouts on commit.")
 }, host, extras)
+
+// The native layout table keeps node keys. Compare the actual plotted
+// transfers separately, including a streamed arrival and a filtered replay.
+async function checkProcessInk(page, binary) {
+  const { nodes, edges } = nativeCharts.ProcessSankey
+  const grouped = nodes.map((node, i) => ({ ...node, group: i === 2 ? "South" : node.id }))
+  const extra = { id: "return", source: "West", target: "North", startTime: 5, endTime: 8, value: 6 }
+  for (const plot of [{ width: 720, height: 288 }, { width: 263, height: 160 }]) {
+    for (const stage of ["initial", "push", "filtered"]) {
+      const input = stage === "filtered" ? edges.filter(e => e.value >= 4) : edges
+      const source = { kind: "process", nodes: grouped, plot, edges: stage === "push" ? [...edges, extra] : input }
+      if (stage === "filtered") source.theme = { version: 1, colors: { categorical: ["#3166a1", "#a65325", "#557640"] } }
+      const { svg, semanticScene } = JSON.parse(execFileSync(binary, ["evidence"], { input: JSON.stringify(source) }))
+      const agreement = await page.evaluate(async ({ source, input, extra, stage, svg }) => {
+        const { mountProcess } = await import("@semiotic-experiment/chart-feeds")
+        const { kind, ...request } = source
+        const chart = await mountProcess(document.querySelector("aside"), { ...request, edges: input })
+        try {
+          if (stage === "push") chart.push({ edges: [extra] })
+          const canvas = document.querySelector("aside canvas")
+          const { width, height } = canvas
+          const mounted = canvas.getContext("2d").getImageData(0, 0, width, height).data
+          const doc = new DOMParser().parseFromString(svg, "image/svg+xml")
+          const root = doc.documentElement
+          const ticks = Array.from(root.querySelectorAll('[data-axis="x"]'), node => node.textContent)
+          const labels = Array.from(root.querySelectorAll('[data-axis="y"]'), node => node.textContent)
+          root.querySelector("g").remove()
+          root.setAttribute("viewBox", "0 0 " + source.plot.width + " " + source.plot.height)
+          root.setAttribute("width", width)
+          root.setAttribute("height", height)
+          const image = new Image()
+          image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(root))
+          await image.decode()
+          const ctx = document.createElement("canvas").getContext("2d")
+          ctx.canvas.width = width
+          ctx.canvas.height = height
+          ctx.drawImage(image, 0, 0)
+          const native = ctx.getImageData(0, 0, width, height).data
+          let match = 0, total = 0
+          for (let i = 0; i < mounted.length; i += 4) {
+            const a = mounted[i + 3], b = native[i + 3]
+            if (!a && !b) continue
+            const delta = Math.max(...[0, 1, 2].map(j => Math.abs(mounted[i+j] - native[i+j])))
+            match += Math.min(a, b) * (1 - delta / 255)
+            total += Math.max(a, b)
+          }
+          const rows = chart.semanticScene().table.rows.filter(row => row.id.startsWith("node:"))
+          return { score: match / total, ticks, labels, lanes: Object.fromEntries(rows.map(row =>
+            [row.id.slice(5), [row.details.inventory, Boolean(row.shape)]])) }
+        } finally { chart.dispose() }
+      }, { source, input, extra, stage, svg })
+      assert.ok(agreement.score >= .95, stage + " Process Sankey native vs Canvas " + agreement.score)
+      assert.deepEqual(agreement.labels, nodes.map(n => n.id))
+      assert.equal(+agreement.ticks[0], Math.min(...source.edges.map(e => e.startTime)))
+      assert.equal(+agreement.ticks.at(-1), Math.max(...source.edges.map(e => e.endTime)))
+      assert.deepEqual(agreement.lanes, Object.fromEntries(semanticScene.table.rows.map(row =>
+        [row.id, [row.details.inventory, Boolean(row.shape)]])))
+    }
+  }
+}

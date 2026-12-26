@@ -2,7 +2,7 @@
 
 To try a compiled scatterplot, download the example HTML and open it in your browser. It includes the chart, keyboard navigation and a data table in one offline file. [Download the standalone scatterplot](https://github.com/nteract/semiotic/releases/download/semiotic4-preview-8cb6f1bb95d0f94b9eb48430e917aec165561a7f/semiotic4-snapshot.html)
 
-The public preview built from `8cb6f1b` includes two Rust commands, three JavaScript packages, static WASM, notebook wheels and an MCP container. The native archive and wheel targets are Ubuntu 24.04 x86-64 and macOS 14 or newer on Apple Silicon. Each wheel bundles both commands and requires Python 3.8 or later. Verify the files against the release's `SHA256SUMS` before installing. Build the live scatter host and the React, Vue and Angular adapters from the v4 checkout. The handbook also describes changes made on that branch after this release. [Preview downloads and checksums](https://github.com/nteract/semiotic/releases/tag/semiotic4-preview-8cb6f1bb95d0f94b9eb48430e917aec165561a7f)
+The public preview built from `8cb6f1b` includes two Rust commands, three JavaScript packages, static WASM, notebook wheels and an MCP container. The native archive and wheel targets are Ubuntu 24.04 x86-64 and macOS 14 or newer on Apple Silicon. Each wheel bundles both commands and requires Python 3.8 or later. Verify the files against the release's `SHA256SUMS` before installing. Build the live scatter host and the React, Vue, Angular, Svelte and Web Components adapters from the v4 checkout. See the [adapter guide](adapters.md). The handbook also describes changes made on that branch after this release. [Preview downloads and checksums](https://github.com/nteract/semiotic/releases/tag/semiotic4-preview-8cb6f1bb95d0f94b9eb48430e917aec165561a7f)
 
 ## Install a JavaScript package offline
 
@@ -219,7 +219,8 @@ For explicit `nativeSource` requests, supply a matching component and omit `nati
 | `Histogram`, `Heatmap`, `WaterfallChart` | `semiotic4-static` | A snapshot with matching `source.chart` and `view.chart` set to `histogram`, `heatmap` or `waterfall`. Include `source.data` and `view.plot`. MCP accepts up to 20,000 grid cells and excludes replay pushes. |
 | `TreeDiagram`, `CirclePack`, `OrbitDiagram`, `Treemap` | `semiotic4-network` | `nodes` with unique IDs. Set `kind` to `tree` (also accepts `cluster`), `circlepack`, `orbit` or `treemap`. Omit `parent` on the root and `value` on branches. |
 | `ChordDiagram`, `SankeyDiagram` | `semiotic4-network` | `kind` is `chord` or `sankey`. Supply `nodes` and `edges` with IDs. An edge has a source, a target and a positive integer value. |
-| `ForceDirectedGraph`, `ProcessSankey` | `semiotic4-network` | `kind` is `force` or `process`. Supply nodes and edges. Process edges include integer `startTime` and `endTime` with start before end. These two use the solver's dimensions and expose headless layout coordinates. |
+| `ForceDirectedGraph` | `semiotic4-network` | Supply `kind: "force"`, nodes and edges. Uses the solver's dimensions and exposes layout coordinates. |
+| `ProcessSankey` | `semiotic4-network` | Supply `kind: "process"`, nodes and edges. Each edge has integer `startTime` before `endTime`. An optional `plot` sizes the marks with axis labels outside the plot. The SVG draws stock and transfers. The table retains node anchors and adds [inventory levels](network-author.md#following-transfers-through-time) and timed link details. |
 
 ```json
 {
@@ -258,7 +259,7 @@ Change the component to `TreeDiagram` and the kind to `tree`. The leaf changes f
 
 For a chord, force or process node, look up its ID to read incident links. A Sankey has two sorts of marks. Use `node:East` for the node and `link:transfer-1` for a specific flow. Link records preserve source and target IDs, direction, weight and any process interval. Force and process rows measure layout X and Y. Their coordinates describe placement. Read the link records to find actual transfers.
 
-Network snapshots accept up to 512 KiB. Tree, treemap, circle pack, orbit and chord layouts allow 64 nodes, while Sankey and process layouts allow 128. Force allows 64. All accept up to 256 edges. The optional `plot` for the six mounted families has sides from 1 to 8,192 pixels with at most 16,777,216 pixels in total. Supply a `title` to name the native SVG. Use `theme` and `styleRules` to style a network snapshot. Chord ribbons and Sankey links use their source node’s palette slot. A rule on a Sankey link can change its color while its width continues to encode flow. The [chart communication guide](chart-communication.md) shows how field bindings choose the view.
+Network snapshots accept up to 512 KiB. Tree, treemap, circle pack, orbit and chord layouts allow 64 nodes, while Sankey and process layouts allow 128. Force allows 64. All accept up to 256 edges. The optional `plot` for all families except force has sides from 1 to 8,192 pixels with at most 16,777,216 pixels in total. Supply a `title` to name the native SVG. Use `theme` and `styleRules` to style a network snapshot. Chord ribbons, Sankey links and grouped process transfers use their source node’s palette slot. Process transfers use `link:` followed by their ID in style rules. Process nodes keep their table IDs. A rule on a Sankey link can change its color while its width continues to encode flow. The [chart communication guide](chart-communication.md) shows how field bindings choose the view.
 
 ## Local nteract and Jupyter notebooks
 
@@ -297,7 +298,7 @@ while True:
 
 In the [chart report card](/v4/report-card?group=consumers), select **Native agreement** to see where a source has been compared across interfaces. The tests compare IDs, cells, row order, geometry and relationships in the semantic table. In particular, two stores can share a label but still belong to different branches. A connected scatterplot can double back without losing its sequence.
 
-The JavaScript, React, Vue and Angular checks mount the actual packages, inspect readings, select a mark by keyboard and release the chart. The native tests compare a Rust application, an installed notebook wheel and the bounded Node renderer with the archive. The developer MCP test also asks for grounded answers and checks rasterized images. Force and process have native images and headless browser layouts. They lack an interactive mount.
+The JavaScript, React, Vue and Angular checks mount the actual packages, inspect readings, select a mark by keyboard and release the chart. The native tests compare a Rust application, an installed notebook wheel and the bounded Node renderer with the archive. The developer MCP test also asks for grounded answers and checks rasterized images. Force and process keep node anchors in the native table. The interactive `mountProcess` lists the individual transfers as well. Its stock levels and plotted transfers are compared with native output at two sizes.
 
 These checks leave separate questions about styling, accessible interaction in notebooks, hydration and visual fidelity. A matching table establishes the reading represented by the chart. It cannot establish what a reader noticed or how easily they understood it.
 

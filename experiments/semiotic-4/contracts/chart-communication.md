@@ -207,6 +207,8 @@ console.log(family.parent, family.children)
 
 A measure reading uses a `projection` basis. Its values come from the reported network or physics projection and its geometry locates the item in the layout. Hierarchies offer separate leaf and subtree values. Flow layouts can offer incoming and outgoing amounts. A Galton recipe can expose the projected observation’s value and its zero-based bin, an event-drop recipe can expose time and window, and a flow circuit can expose a queue count. Read the descriptor at runtime. A custom body layout with only positions has no inferred domain measure. Edge incidence and parent/child containment are separate questions.
 
+For Process Sankey, layout readings and both flow measures share a location on the largest stock span by area. A station with only immediate handoffs uses its first handoff. Idle stations have no mark to anchor a callout.
+
 ## Put an answer back on the chart
 
 ```js

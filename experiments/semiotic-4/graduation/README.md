@@ -10,6 +10,8 @@ A promotion that changes what a solver draws requires all three conditions for e
 2. The summed gap across both snapshots decreases, or previously present marks move less between snapshots. Gap compares a perceptual objective with a fixed lower bound. Bounds can be loose. The report records the units per family below. Stability sums distances between matched centers in pixels. Axis stability counts changes in tick visibility. Annotation stability measures movement relative to the data anchors.
 3. Candidate p99 solver time is at most the base p99 on **each** snapshot. The gate alternates the order of the two release WASM instances in one Node process and compares nearest-rank p99 in unrounded nanoseconds. Timing includes Rust decoding, solving and constructing the output. Module startup, host buffer copies and host-side checks happen outside the timed section. Each call must reproduce its initial output bytes.
 
+For changed output the family and author reports list the objectives that improved and worsened under `quality`. The gate permits a tradeoff. If a smaller summed gap comes with more movement or vice versa, review the individual frames and the reader task before interpreting the result.
+
 Both builds use a fixed number of synchronous calls per snapshot. Axis labels, annotations, the headless chart solvers and the author controls run 1,024 warmups and 4,096 measured calls each. On these short calls, a few interruptions on a shared runner can move the tail substantially. The larger sample puts p99 at the 41st slowest call instead of the fourth. Direct network and physics cases, including the large DAG refinement, keep 40 warmups and 320 measured calls. The schedule depends only on the solver family.
 
 | Family | Gap measured on the corpus |
@@ -39,13 +41,13 @@ Compiler options, a dependency update or a refactor can change the release modul
 
 | Basis | Evidence | What is required |
 | --- | --- | --- |
-| `identical-module` | The family's release WASM file has the same digest in both checkouts. | Zero hard violations and complete samples. The same module is not timed against itself. |
+| `identical-module` | The release WASM digests match. | Zero hard violations, complete samples and identical output on both snapshots. The report records timings but skips the timing comparison. |
 | `identical-output` | The module differs and every corpus snapshot returns the same bytes. | Zero hard violations, complete samples, and candidate p99 at most the family's allowance times the base p99 on **each** snapshot. |
 | `strict-gain` | Any returned byte differs. | The three conditions above. |
 
 The allowance in `thresholds.json` pays for checks the base build did not make, such as arithmetic overflow detection. It never excuses a hard violation, and it does not apply once output changes. Identical output is established on the corpus fixtures, the same evidence a gain is measured on.
 
-`equivalentMaximumP99Ratio` is 1.25. It applies to every family that `equivalentMaximumP99RatioByFamily` does not name. Two families are named, because release overflow checks cost them more than the rest. The report records the figure a family was held to as `p99Allowance`.
+The ordinary identical-output allowance is 1.25 for **every** family. Only the exact pair of workspace digests in `overflowCheckTransition` gets the two historical exceptions in `equivalentMaximumP99RatioByFamily`. Those measurements covered the cost of enabling release overflow checks. The report records the figure a family was held to as `p99Allowance`.
 
 | Family | Allowance | Candidate p99 over base p99 with overflow checks on |
 | --- | --- | --- |

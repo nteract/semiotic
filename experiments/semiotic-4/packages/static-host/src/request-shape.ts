@@ -1,4 +1,24 @@
 import { numericExtent, readAxes, readLegend, readTitle, type ReadAxes } from "@semiotic-experiment/host-core/core/furniture-request.js"
+import type { ChartAnnotation } from "./annotation-spec.js"
+
+/** Freeze the inputs at enqueue time. Only the host invokes these two
+ * annotation callbacks, which cannot cross the structured clone boundary. */
+export function captureRequest<T extends object>(input: T): T {
+  if (!("annotations" in input) || !Array.isArray(input.annotations)) return structuredClone(input)
+  const { annotations, ...rest } = input
+  const notes = annotations.map((note: ChartAnnotation) => {
+    if (note.type === "widget" && typeof note.content === "function") {
+      const { content, ...data } = note
+      return { ...structuredClone(data), content }
+    }
+    if (note.type === "highlight" && typeof note.filter === "function") {
+      const { filter, ...data } = note
+      return { ...structuredClone(data), filter }
+    }
+    return structuredClone(note)
+  })
+  return { ...structuredClone(rest), annotations: notes } as T
+}
 
 /** A replacement dataset supersedes either spelling of the previous one.
  * Keep both when both were supplied together so validation can reject it. */

@@ -50,7 +50,7 @@ const requests = [
   ["WordCloud", "word-cloud", "Supply measured words and weights for horizontal packing. Check omissions and use a table for exact comparisons."],
 
   ["SankeyDiagram", "sankey", "Use forward weighted links. Keep time intervals in a process layout when elapsed time matters."],
-  ["ProcessSankey", "process", "Give every transfer an integer startTime and endTime. Read lanes from the axis and times along the bottom. Ribbons run straight at a constant width. Keep v3 for curved or tapering ribbons and particles."],
+  ["ProcessSankey", "process", "Give every transfer an integer startTime and endTime. Read lanes from the axis and times along the bottom. Stock builds and empties between curved transfers. Opening stock is inferred from the largest shortfall. Keep v3 for tapering ribbons and particles."],
   ["ChordDiagram", "chord", "Group directed values by pair. Arc size follows outgoing value and a ribbon collects both directions."],
   ["TreeDiagram", "tree", "Choose a depth tree or a cluster with aligned leaves. Check other orientations separately."],
   ["Treemap", "treemap", "Map the hierarchy to nodes and leaf values. Compare areas after a change of tiling."],
