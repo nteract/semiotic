@@ -76,6 +76,12 @@ const suites: Suite[] = [
   ],
   [
     "network",
+    "process_inventory",
+    ["process"],
+    ["inventory_matches_minimum_stock_and_timed_strips"]
+  ],
+  [
+    "network",
     "returns",
     ["circular"],
     ["circular_allocation_has_valid_primal_and_dual_witnesses"]
@@ -198,10 +204,14 @@ async function main() {
   for (const suite of jobs) {
     // Registration precedes the implementation. Require the property as soon
     // as either the protected checkout or the candidate has the solver.
-    const adaptive = "crates/network/src/families/treemap_adaptive.rs"
-    if (suite[1] === "treemap_adaptive" &&
-      !existsSync(resolve(root, adaptive)) &&
-      !existsSync(new URL("../" + adaptive, import.meta.url))) continue
+    const sources = suite[1] === "treemap_adaptive"
+      ? ["crates/network/src/families/treemap_adaptive.rs"]
+      : suite[1] === "process_inventory"
+        ? ["crates/network/src/process_inventory.rs", "crates/network/src/delivery/process.rs"]
+        : []
+    if (sources.length && !sources.some(path =>
+      existsSync(resolve(root, path)) || existsSync(new URL("../" + path, import.meta.url))
+    )) continue
     accessSync(resolve(root, suitePath(suite)))
     for (const name of suite[3]) await runProperty(root, suite, name)
   }
