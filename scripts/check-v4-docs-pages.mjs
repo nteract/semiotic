@@ -1,3 +1,4 @@
+import { archiveOnly } from "../docs/src/v4/archive.js"
 import { hoverCanvasReading } from "../experiments/semiotic-4/scripts/canvas-mark-check.mjs"
 import assert from "node:assert/strict"
 import { once } from "node:events"
@@ -66,6 +67,9 @@ try {
     ...Object.keys(playgroundRedirects),
     ...blogEntriesMeta.map((p) => "/blog/" + p.slug)
   ])
+  for (const path of archiveOnly) {
+    assert.equal((await fetch(origin + publishedHref(path))).status, 404, "Unexpected archived route " + path)
+  }
   for (const route of routes) {
     const response = await fetch(origin + publishedHref(route))
     assert.equal(response.status, 200, route)

@@ -1,3 +1,5 @@
+import { archiveOnly, archiveCharts } from "./docs/src/v4/archive.js"
+import { EXAMPLE_DEFINITIONS } from "./docs/src/pages/examples/exampleDefinitions.js"
 import {
   copyFileSync,
   cpSync,
@@ -17,6 +19,41 @@ import { browserProcessDefines, semioticSourceAliases } from "./vite.shared.mjs"
 
 const repoRoot = dirname(fileURLToPath(import.meta.url))
 const docsRoot = resolve(repoRoot, "docs/public")
+
+// The v3 shell has lazy imports for its entire archive. Skip the old page
+// implementations in handbook builds, even when the router never opens them.
+function handbookArchive() {
+  const root = resolve(repoRoot, "docs/src/pages")
+  const examples = resolve(root, "examples")
+  const notice = resolve(root, "../v4/ArchiveNotice.jsx")
+  const shown = EXAMPLE_DEFINITIONS.filter(page => !archiveOnly.has(page.path))
+  const sources = new Set(shown.flatMap(page => page.sourceFiles?.length ? page.sourceFiles : [page.sourceFile])
+    .filter(Boolean).map(name => resolve(examples, name)))
+  const files = new Set([
+    ...EXAMPLE_DEFINITIONS.filter(({ path }) => archiveOnly.has(path)).map(({ sourceFile }) => "examples/" + sourceFile),
+    ...Array.from(archiveCharts.keys(), name => "charts/" + name + "Page.jsx"),
+    "accessibility/AnchoringComplexChartsPage.jsx", "features/PhysicsProcessGuidePage.jsx",
+    "features/WhenPhysicsPage.jsx", "dev/PhysicsFrameSandboxPage.jsx",
+    "frames/PhysicsFramePage.jsx", "examples/ExamplesOverviewPage.jsx",
+    "charts/PhysicsCustomChartPage.jsx", "charts/CrucibleChartPage.jsx", "charts/CollisionSwarmChartPage.jsx",
+    "charts/EventDropChartPage.jsx", "charts/GaltonBoardChartPage.jsx", "charts/UnitPileChartPage.jsx"
+  ].map(path => resolve(root, path)))
+  return {
+    name: "v4-archive-pages",
+    enforce: "pre",
+    resolveId(id, importer) {
+      if (!importer || !id.startsWith(".")) return
+      // The archive's code panels glob every file as raw text. Only ship
+      // source files used by an example that the handbook can open.
+      if (importer === join(examples, "exampleSourceMap.js") && id.endsWith("?raw")) {
+        if (!sources.has(resolve(examples, id.slice(0, -4)))) return notice + "?raw"
+      }
+      if (importer !== resolve(root, "../App.jsx")) return
+      const path = resolve(dirname(importer), id)
+      if (files.has(path) || files.has(path + ".jsx") || files.has(path + ".tsx")) return notice
+    }
+  }
+}
 
 function copyDocsPublicAssets(outDir, handbook, pages) {
   const machineFiles = new Map()
@@ -58,7 +95,8 @@ function copyDocsPublicAssets(outDir, handbook, pages) {
             recursive: true,
             // Finder metadata is ignored by Git but must not leak into the
             // deployed asset tree or make local payload checks host-specific.
-            filter: (path) => basename(path) !== ".DS_Store"
+            filter: (path) => basename(path) !== ".DS_Store" &&
+              !(handbook && dirname(path) === join(docsRoot, "examples/og") && archiveOnly.has("/examples/" + basename(path, ".png")))
           })
         } else {
           copyFileSync(source, target)
@@ -155,6 +193,7 @@ export default defineConfig(({ mode, command, docsOutDir }) => {
         exclude: [/dist\//, /node_modules\//]
       }),
       docsEntryContract({ entryPath: docsEntryPath }),
+      handbook && handbookArchive(),
       copyDocsPublicAssets(outDir, handbook, pages),
       // Task packets have one committed copy (ai/task-packets); expose it at /tasks/.
       docsTaskPackets({ root: repoRoot, outDir })

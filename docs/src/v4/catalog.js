@@ -1,3 +1,4 @@
+import { archiveOnly } from "./archive.js"
 import navData from "../components/navData.js"
 import { EXAMPLE_DEFINITIONS } from "../pages/examples/exampleDefinitions.js"
 import { chartSupport } from "./chartSupport.js"
@@ -72,7 +73,7 @@ const contracts = {
   "host-core": "Keys, errors and updates shared by the browser hosts",
   theming: "Themes and style rules",
   "network-author": "Network layout controls",
-  "physics-frame": "Physics layouts",
+  "physics-frame": "Physics charts",
   "axis-labels": "Axis tick labels",
   "v3-react-profile": "Migrating V3 props to JavaScript or React",
   "compiled-snapshot": "Compile a scatter snapshot",
@@ -312,7 +313,7 @@ const corePages = [
 ]
 const byPath = new Map(corePages.map((page) => [page.path, page]))
 function add(page) {
-  if (!byPath.has(page.path))
+  if (!archiveOnly.has(page.path) && !byPath.has(page.path))
     byPath.set(page.path, {
       ...page,
       support: chartSupport[page.path] ?? getFeatureSupport(page.path),
@@ -358,12 +359,6 @@ add({
   title: "Small multiples",
   section: "guides",
   family: "Features",
-})
-add({
-  path: "/dev/physics-frame",
-  title: "Physics frame sandbox",
-  section: "patterns",
-  family: "Playground",
 })
 for (const [oldPath, configuration] of Object.entries({ ...chartRedirects, ...playgroundRedirects })) {
   const page = byPath.get(configuration.split("#")[0])

@@ -1,3 +1,4 @@
+import { archiveCharts, archiveOnly } from "../docs/src/v4/archive.js"
 // Compare the handbook to the restored router, its navigation and example sources,
 // and to the contracts present on this branch. Keep these checks independent of
 // the lists the handbook uses to render its pages.
@@ -24,7 +25,6 @@ const chartOrFrame = (path) => /^\/(charts|frames)\//.test(path)
 const indexPaths = new Set(["/blog", "/charts", "/frames"])
 const chartAliases = {
   "/charts/physics-pile-chart": "/charts/unit-pile-chart",
-  "/charts/physical-flow-chart": "/charts/packet-flow-chart"
 }
 
 function checkSource(file) {
@@ -146,12 +146,16 @@ for (const page of pages) {
   if (support.evidence) checkSource(support.evidence)
 }
 
+for (const path of archiveOnly) {
+  assert(originalRoutes.has(path), "Stale archive exclusion " + path)
+  assert(!profiles.has(path), "Archived page in v4 " + path)
+}
 for (const path of [
   ...nav,
   ...EXAMPLE_ROUTE_DEFINITIONS.map((example) => example.path),
   ...nativePaths
 ]) {
-  if (path === "/") continue
+  if (path === "/" || archiveOnly.has(path)) continue
   const canonical = (chartRedirects[path] ?? playgroundRedirects[path])?.split("#")[0] ?? path
   assert(profiles.has(canonical), `Missing catalog entry: ${canonical}`)
   if (canonical !== path) assert(!profiles.has(path), `Duplicate chart entry: ${path}`)
@@ -166,6 +170,7 @@ for (const path of [
   )
 }
 for (const path of originalRoutes) {
+  if (archiveOnly.has(path)) continue
   if (chartOrFrame(path)) {
     const canonical = chartAliases[path] ?? chartRedirects[path]?.split("#")[0] ?? path
     assert(
@@ -188,6 +193,9 @@ for (const path of originalRoutes) {
 const experiment = resolve(root, "experiments/semiotic-4")
 const charts = buildHandbookFrames(experiment)
 const report = buildReportCard(charts)
+for (const [name, path] of archiveCharts) {
+  assert(!report.charts.some(c => c.href === path || c.v3Names.includes(name)), "Archived chart in report " + name)
+}
 for (const group of report.groups) {
   assert(pages.some(p => p.path === group.guide), "Missing report guide " + group.guide)
   for (const check of group.checks) statSync(resolve(root, check.evidence))

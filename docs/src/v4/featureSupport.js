@@ -1,3 +1,4 @@
+import { archiveOnly } from "./archive.js"
 import { chartSupport } from "./chartSupport.js"
 import { EXAMPLE_ROUTE_DEFINITIONS } from "../pages/examples/exampleRouteDefinitions.js"
 
@@ -95,7 +96,7 @@ const server = partial(
   nativeDelivery,
 )
 const activities = partial(
-  "The physics owner accepts the eleven recipe profiles and returns a simulated trace with scored terminal placements.",
+  "The physics owner accepts the five measured recipes and a custom chart and returns a simulated trace with scored terminal placements.",
   "The live v3 simulation controls, application callbacks and process instrumentation in this guide need a browser integration.",
   physics,
 )
@@ -239,8 +240,6 @@ const entries = {
     "contracts/chart-updates.md",
   ),
   "/features/push-api": streaming,
-  "/features/when-physics": activities,
-  "/features/physics-process-guide": activities,
   "/features/mobile-visualization": partial(
     "Scatter supports container-width resizing; the point snapshot player can select a variant for a small viewport.",
     "The v3 phone mode, touch policy and standard mobile control panel still need v4 equivalents.",
@@ -280,7 +279,6 @@ const entries = {
   "/api": compatible,
   "/api/charts": compatible,
   "/api/typedoc": compatible,
-  "/dev/physics-frame": activities,
   "/custom-charts": custom,
   "/custom-charts/overview": custom,
   "/custom-charts/intelligence": legacy(
@@ -322,10 +320,6 @@ const entries = {
     "The hierarchical AccessibleNavTree for networks, maps and grouped views is a v3 component.",
     semantics,
   ),
-  "/accessibility/anchoring-complex-charts": legacy(
-    "The linked overview and detail examples use v3 cross-chart highlighting and accessibility components.",
-  ),
-
   "/annotations": annotationSupport(
     "Use one annotation layer for callouts, ranges, groups and statistical subjects on mounted charts.",
     "The archived components, editorial review tools and custom React rules on this page use v3.",
@@ -671,7 +665,7 @@ const entries = {
     "This playground still runs v3. Its pie and stacked-area demonstrations and interpolation of a changing Sankey ribbon are outside the v4 motion profiles.",
   ),
   "/examples": originalExample,
-  ...Object.fromEntries(EXAMPLE_ROUTE_DEFINITIONS.map(({ path }) => [path, originalExample])),
+  ...Object.fromEntries(EXAMPLE_ROUTE_DEFINITIONS.filter(({ path }) => !archiveOnly.has(path)).map(({ path }) => [path, originalExample])),
 }
 
 const aliases = {

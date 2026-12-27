@@ -63,7 +63,6 @@ function MigrationGuide({ report, link }) {
     ["convert", totals.conversions, "Convert supported props"],
     ["request", totals.requests, "Write a v4 request"],
     ["prepare", totals.prepared, "Open a prepared view"],
-    ["retain", totals.retained, "Keep the v3 workflow"]
   ]
   return <details className="cr-study cr-migrations">
     <summary>Moving from v3 · {totals.browserTools} of {totals.tools} tools map to {totals.browserViews} browser views</summary>
@@ -78,7 +77,7 @@ function MigrationGuide({ report, link }) {
         )}</dd>
       </div>
     )}</dl>
-    <p>These <a href={sourceUrl("scripts/lib/v4-docs-migrations.mjs")}>API decisions</a> cover v3 schema tools.
+    <p>These <a href={sourceUrl("scripts/lib/v4-docs-migrations.mjs")}>API decisions</a> cover tools with a v4 counterpart. Another {totals.archived} stay in the v3 archive.
       Check the ratings separately for interaction, rendering and runtime support.</p>
   </details>
 }
@@ -89,7 +88,7 @@ function MigrationNotes({ chart }) {
     {chart.migrations.map(({ name, guidance, api, module, action }) =>
       <div key={name}>
         <strong>{name}</strong>{" · "}
-        {api ? <>Use <code>{api}</code> from <code>{module}</code>.</> : "Keep this workflow in v3."}
+        Use <code>{api}</code> from <code>{module}</code>.
         {action === "convert" && <> See <Link to="/v4/reference/v3-react-profile">supported props</Link>.</>}
         {action === "prepare" && <> It returns the request for a mounted chart. <Link to={api === "calendarView"
           ? "/v4/reference/custom-charts#calendar" : api === "valueView" ? "/v4/reference/custom-charts#value"

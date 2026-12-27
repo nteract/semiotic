@@ -27,10 +27,10 @@ describe("chart report", () => {
     }
   })
 
-  it("accounts for each v3 tool once without crediting a migration path as an adapter", () => {
+  it("accounts for each carried-over v3 tool once without crediting a migration path as an adapter", () => {
     const tools = charts.flatMap(c => c.v3Names)
     expect(new Set(tools).size).toBe(tools.length)
-    expect(tools).toHaveLength(65)
+    expect(tools).toHaveLength(60)
     for (const [name, id] of [
       ["RealtimeSwarmChart", "scatter"], ["TemporalHistogram", "histogram"],
       ["RealtimeLineChart", "line"], ["ParallelCoordinatesRecipe", "parallel-coordinates"],
@@ -47,25 +47,21 @@ describe("chart report", () => {
   })
   it("counts browser destinations separately from migration work for each tool", () => {
     expect(report.migration).toEqual({
-      tools: 65, browserTools: 52, browserViews: 45, conversions: 5, requests: 47, prepared: 12, retained: 1
+      tools: 60, browserTools: 52, browserViews: 45, conversions: 5, requests: 47, prepared: 8, archived: 5
     })
     for (const c of charts) {
       expect(c.migrations.map(r => r.name)).toEqual(c.v3Names)
       for (const route of c.migrations) {
         if (route.action === "request") expect(route.api).toBe(c.mount)
         if (route.action === "prepare") expect(c.surface).toBe(route.api === "settledView" ? "Headless" : "Mounted")
-        if (route.action === "retain") expect(route).not.toHaveProperty("api")
       }
     }
-    const routes = charts.flatMap(c => c.migrations)
-    expect(routes.filter(r => r.action === "retain").map(r => r.name).sort()).toEqual(["FlowCircuitChart"])
     // Three v3 tools are prepared for the plot. The value's own profile stays a comparison peer.
     expect(chart("plot").migrations.map(r => [r.name, r.api]).sort()).toEqual([
       ["BigNumber", "valueView"], ["CalendarHeatmapRecipe", "calendarView"], ["MinimapChart", "rangeView"]
     ])
     expect(charts.some(c => c.id === "minimap")).toBe(false)
     expect(chart("big-number").migrations).toEqual([])
-    expect(chart("FlowCircuitChart").surface).toBe("Headless")
     expect(chart("process").migrations[0].api).toBe("mountProcess")
     expect(chart("CollisionSwarmChart").migrations[0].api).toBe("settledView")
     expect(chart("swarm").migrations[0].api).toBe("mountSwarm")

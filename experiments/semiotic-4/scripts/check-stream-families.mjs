@@ -1,3 +1,4 @@
+import { chartCapabilities } from "../packages/communication/capabilities.mjs"
 // Compare an actual retained WASM owner with a fresh solve and an independent native process.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
@@ -56,19 +57,22 @@ for (const request of [...author, ...optimal]) {
   assert.throws(() => feed.snapshot(), /disposed/)
 }
 
+const physicsProfiles = new Set(chartCapabilities().filter(c => c.owner === "physics").map(c => c.component))
+const frame = read("fixtures/physics/lower-bound.json")
 const recipes = read("fixtures/physics/review.json")
 for (const { source: request } of recipes) {
   const { chart, spec } = request.recipe
-  const { data, nodes, links, modules, pipes, combines, remove, ...options } = spec
-  const batch = Object.fromEntries(Object.entries({ data, nodes, links, modules, pipes, combines, remove }).filter(([, value]) => value !== undefined))
+  if (!physicsProfiles.has(chart)) {
+    assert.throws(() => createPhysicsChart(request, physics), /Unknown physics chart/)
+    assert.throws(() => createPhysicsChart({ ...frame, chart }, physics), /Unknown physics chart/)
+    continue
+  }
+  const { data, combines, ...options } = spec
+  const batch = Object.fromEntries(Object.entries({ data, combines }).filter(([, value]) => value !== undefined))
   const once = await createPhysicsChart(request, physics)
   const feed = await createPhysicsChart({ ...request, recipe: { chart, spec: options } }, physics)
   assert.equal(feed.snapshot(), null, chart)
   const full = once.snapshot()
-  if (nodes) {
-    assert.equal(feed.push({ nodes }), null, "node metadata can precede packets")
-    delete batch.nodes
-  }
   assert.deepEqual(feed.push(batch), full, chart)
   const projection = native(nativePhysics, ["project"], request)
   sameNative(full, { projection, report: native(nativePhysics, [], projection.request) })
@@ -77,7 +81,6 @@ for (const { source: request } of recipes) {
   feed.dispose()
   once.dispose()
 }
-const frame = read("fixtures/physics/lower-bound.json")
 const { bodies, ...frameOptions } = frame
 const physical = await createPhysicsChart(frameOptions, physics)
 sameNative(physical.push(bodies), { projection: null, report: native(nativePhysics, [], frame) })
@@ -122,22 +125,22 @@ fullPool.dispose()
 pool.dispose()
 await assert.rejects(createPhysicsChart({
   version: 1, priority: "separation", budget: 64,
-  recipe: { chart: "ProcessFlowChart", spec: { stages: [] } }
+  recipe: { chart: "EventDropChart", spec: { width: 0 } }
 }, physics))
-const packet = recipes.find(x => x.source.recipe.chart === "PacketFlowChart").source
-const { nodes: pins, links, ...packetOptions } = packet.recipe.spec
-const packetConfig = { ...packet, recipe: { ...packet.recipe, spec: packetOptions } }
-await assert.rejects(createPhysicsChart({ ...packetConfig, version: 999 }, physics))
-await assert.rejects(createPhysicsChart({ ...packetConfig, budget: 0 }, physics))
-const pinFirst = await createPhysicsChart(packetConfig, physics)
-assert.throws(() => pinFirst.push({ nodes: [pins[0], pins[0]] }))
-assert.throws(() => pinFirst.push({ nodes: [{ ...pins[0], x: -10000 }] }))
-assert.throws(() => pinFirst.push({ nodes: [{ id: pins[0].id, x: "bad" }] }))
-assert.equal(pinFirst.push({ nodes: pins }), null)
-const packetFull = await createPhysicsChart(packet, physics)
-assert.deepEqual(pinFirst.push({ links }), packetFull.snapshot())
-pinFirst.dispose()
-packetFull.dispose()
+const mixture = recipes.find(x => x.source.recipe.chart === "CrucibleChart").source
+const { combines, data: ingredients } = mixture.recipe.spec
+const emptyMix = { ...mixture, recipe: { chart: "CrucibleChart", spec: {} } }
+await assert.rejects(createPhysicsChart({ ...emptyMix, version: 999 }, physics))
+await assert.rejects(createPhysicsChart({ ...emptyMix, budget: 0 }, physics))
+const batch = await createPhysicsChart(emptyMix, physics)
+assert.throws(() => batch.push({ combines: [{ ...combines[0], sources: [] }] }))
+assert.throws(() => batch.push({ combines: [{ ...combines[0], loss: -1 }] }))
+assert.throws(() => batch.push({ combines: [{ ...combines[0], product: "" }] }))
+assert.equal(batch.push({ combines }), null)
+const combined = await createPhysicsChart(mixture, physics)
+assert.deepEqual(batch.push(ingredients), combined.snapshot())
+batch.dispose()
+combined.dispose()
 
 // Raw JSON clients can supply duplicate object keys that a JS object cannot
 // express. Retaining the original bytes lets the native typed decoder reject
@@ -167,4 +170,4 @@ assert.equal(feed.snapshot().kind, graph.kind)
 assert.throws(() => feed.push({ edges: [], typo: [] }))
 feed.dispose()
 fresh.dispose()
-console.log(`Verified ${author.length + optimal.length} network sources, ${recipes.length} physics recipes, and a direct PhysicsFrame against fresh WASM and native Rust.`)
+console.log(`Verified ${author.length + optimal.length} network sources, ${physicsProfiles.size} physics recipes, and a direct PhysicsFrame against fresh WASM and native Rust.`)

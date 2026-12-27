@@ -19,15 +19,10 @@ const recipes = {
   EventDropChart: [["time", "Event time", "projected events"], ["window", "Window index", "projected events"]],
   CollisionSwarmChart: [["x", "Measured x", "swarm observations"]],
   UnitPileChart: [["amount", "Amount in this unit", "projected unit bodies"]],
-  ProcessFlowChart: [["work", "Work", "projected process items"]],
-  ChainReactionChart: [["depth", "Dependency depth", "projected tasks"]],
-  FlowCircuitChart: [["queued", "Queued amount", "module queue readings"]],
-  GauntletChart: [["viability", "Computed viability", "projected gauntlet items"]],
   CrucibleChart: [["amount", "Remaining amount", "projected crucible items"]]
 }
 const groupField = {
   CollisionSwarmChart: ["group", "Group"], UnitPileChart: ["sourceId", "Source ID"],
-  ProcessFlowChart: ["stage", "Stage"], ChainReactionChart: ["lane", "Lane"]
 }
 
 export function layoutCapabilities(report, request) {

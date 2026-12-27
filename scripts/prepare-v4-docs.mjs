@@ -1,3 +1,4 @@
+import { archiveOnly } from "../docs/src/v4/archive.js"
 import { buildRuntimeAdapters } from "./lib/v4-runtime-build.mjs"
 import { buildRuntimeRenders } from "./lib/v4-runtime-renders.mjs"
 import { execFileSync } from "node:child_process"
@@ -107,7 +108,7 @@ writeFileSync(
   })
 )
 const images = readdirSync(resolve(root, "docs/public/examples/og")).filter(
-  (file) => file.endsWith(".png")
+  (file) => file.endsWith(".png") && !archiveOnly.has("/examples/" + file.slice(0, -4))
 )
 writeFileSync(
   resolve(output, "gallery-images.json"),

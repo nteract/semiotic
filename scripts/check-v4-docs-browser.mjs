@@ -776,7 +776,7 @@ async function verifyFrames(page) {
   await expect(via("galton-board-chart")).toHaveCount(0)
   await page.getByRole("button", { name: "Clear frames" }).click()
   await page.waitForURL("**/v4/frames")
-  await expect(results.getByRole("link")).toHaveCount(59)
+  await expect(results.getByRole("link")).toHaveCount(54)
   await frames.getByRole("checkbox", { name: "Sequences", exact: true }).click()
   await frames.getByRole("checkbox", { name: "Distributions", exact: true }).click()
   await sameLayer.click()
@@ -972,8 +972,12 @@ try {
   await page.goto("/v4/status")
   assert.match(
     await page.locator(".hb-deck").innerText(),
-    /Of 60 chart types in this handbook, \d+ have a partial v4 implementation/
+    /Of 55 chart types in this handbook, \d+ have a partial v4 implementation/
   )
+  await page.goto("/charts/crucible-chart?runtime=javascript")
+  await expect(page.getByRole("heading", { name: "Crucible Chart", exact: true })).toBeVisible()
+  await expect(page.locator(".hb-legacy")).toHaveCount(0)
+  await expect(page.locator(".rt-single tbody")).toContainText("copper → bronze")
   await page.goto("/catalog/examples")
   const image = page.locator(".hb-gallery-grid img").first()
   await image.scrollIntoViewIfNeeded()

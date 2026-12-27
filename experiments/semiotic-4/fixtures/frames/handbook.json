@@ -379,7 +379,7 @@
     },
     {
       "path": "/charts/galton-board-chart",
-      "reading": "Follow simulated beads in mechanical mode, then read their distribution in the landing bins.",
+      "reading": "Follow measured observations as they fall, then read their distribution in the landing bins.",
       "layers": [
         { "id": "falling-beads", "facts": ["simulationRule"] },
         { "id": "landing-bins", "facts": ["encodedValue", "distributionSummary"] }
@@ -387,7 +387,7 @@
     },
     {
       "path": "/charts/event-drop-chart",
-      "reading": "Watch event bodies settle into their event-time windows and compare the resulting counts.",
+      "reading": "Follow arrivals in order and compare the counts in their event-time windows, including late readings.",
       "layers": [
         { "id": "event-bodies", "facts": ["orderedObservations", "simulationRule"] },
         { "id": "windows", "facts": ["encodedValue", "orderedObservations"] }
@@ -402,63 +402,22 @@
     },
     {
       "path": "/charts/collision-swarm-chart",
-      "reading": "Compare individual values within lanes while springs and contacts resolve overlaps.",
+      "reading": "Compare individual values within groups. The solver separates ties along the unmeasured direction.",
       "layers": [
         { "id": "samples", "facts": ["encodedValue", "categoryMembership", "simulationRule", "distributionSummary"] }
       ]
     },
     {
-      "path": "/charts/packet-flow-chart",
-      "reading": "Read measured routes from source to destination and watch packets traverse the apparatus.",
-      "layers": [
-        { "id": "routes", "facts": ["encodedValue", "linkedItems", "directedLinks", "transferAmounts"] },
-        { "id": "packets", "facts": ["simulationRule"] }
-      ]
-    },
-    {
-      "path": "/charts/flow-circuit-chart",
-      "reading": "Read observed transfer rates from pipe widths and the accompanying queue measurements.",
-      "layers": [
-        { "id": "pipes", "facts": ["encodedValue", "linkedItems", "directedLinks", "transferAmounts"] },
-        { "id": "gauges", "facts": ["encodedValue"] }
-      ]
-    },
-    {
-      "path": "/charts/process-flow-chart",
-      "reading": "Follow modeled work across ordered stages and read counts by stage.",
-      "layers": [
-        { "id": "work-items", "facts": ["orderedObservations", "simulationRule"] },
-        { "id": "stage-counts", "facts": ["encodedValue", "categoryMembership"] }
-      ]
-    },
-    {
-      "path": "/charts/gauntlet-chart",
-      "reading": "Follow compound bodies through successive gates and read their terminal outcome groups.",
-      "layers": [
-        { "id": "bodies", "facts": ["orderedObservations", "simulationRule"] },
-        { "id": "outcomes", "facts": ["categoryMembership"] }
-      ]
-    },
-    {
       "path": "/charts/crucible-chart",
-      "reading": "Watch peer bodies undergo phased treatments and trace the ingredients of resulting products.",
+      "reading": "Trace ingredients through successive combinations and compare products, remaining stock and recorded loss.",
       "layers": [
         { "id": "bodies", "facts": ["orderedObservations", "simulationRule"] },
         { "id": "provenance", "facts": ["linkedItems", "directedLinks"] }
       ]
     },
     {
-      "path": "/charts/chain-reaction-chart",
-      "reading": "In replay mode, read task progress by lane and follow the delivery balls released when prerequisites are satisfied.",
-      "layers": [
-        { "id": "dependencies", "facts": ["linkedItems", "directedLinks"] },
-        { "id": "tasks", "facts": ["categoryMembership", "encodedValue"] },
-        { "id": "delivery-balls", "facts": ["simulationRule"] }
-      ]
-    },
-    {
       "path": "/charts/physics-custom-chart",
-      "reading": "Inspect bodies whose positions and velocities evolve under the authored physics rules.",
+      "reading": "Follow identified observations as they settle in the columns chosen by the author.",
       "layers": [
         { "id": "bodies", "facts": ["simulationRule"] }
       ]

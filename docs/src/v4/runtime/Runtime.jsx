@@ -1,3 +1,4 @@
+import bookBagSource from "./bookBag.js?raw"
 import React from "react"
 import { Link, useLocation, useNavigate } from "../routing.jsx"
 import "./runtime.css"
@@ -166,7 +167,7 @@ export function Recipe({ choice, spec, component, request, image }) {
       <pre><code>{`import { ${spec.prepare} } from "@semiotic-experiment/chart-feeds"
 import input from "./input.json" with { type: "json" }
 
-const { request } = ${spec.prepare}(input)`}</code></pre>
+const { request } = ${spec.prepare}(input)${spec.prepare === "dropView" ? "\n\n" + bookBagSource + "\nrequest.mark = bookBag" : ""}`}</code></pre>
     </>}
     <pre><code>{example(runtime, spec, component, request)}</code></pre>
     <a href={"data:application/json;charset=utf-8," + encodeURIComponent(json)} download={isLive && spec.prepare ? "input.json" : "request.json"}>Download {isLive && spec.prepare ? "input.json" : "request.json"}</a>

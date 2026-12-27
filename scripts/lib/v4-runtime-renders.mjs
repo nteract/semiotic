@@ -74,7 +74,7 @@ export async function buildRuntimeRenders(root, experiment, output) {
   for (const row of reviewSamples) {
     const name = row.input?.chart ?? row.component
     const route = chartCapabilities().find(c => c.component === name)?.route
-    const key = row.id === "force" || row.prepare === "settledView" ? route
+    const key = row.id === "force" || ["settledView", "dropView"].includes(row.prepare) ? route
       : row.id === "value" ? "/charts/big-number" : "review/" + row.id
     assert.ok(key && (!catalog[key] || row.id === "force"), "Duplicate or missing sample " + row.id)
     catalog[key] = { id: row.id, label: row.label, question: row.question,
