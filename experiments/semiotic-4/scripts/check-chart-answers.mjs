@@ -451,7 +451,44 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
             }
             return { page, ids, similarity: overlap / union }
           }
-          const fills = Array.from(scene.querySelectorAll("[data-source-id]"), mark => {
+          const marks = [...scene.querySelectorAll("[data-source-id]")]
+          const checked = new Set()
+          if (source.kind === "sankey") {
+            // A 1px fill and a translucent curved stroke can round differently
+            // in WebKit. Rasterize each native path as a stroke and require
+            // its own ink at its own coordinates, even for repeated colors.
+            const canvas = element.querySelector("canvas")
+            const { width, height } = canvas
+            const actual = canvas.getContext("2d").getImageData(0, 0, width, height).data
+            const reference = canvas.cloneNode(false).getContext("2d")
+            reference.scale(width / source.plot.width, height / source.plot.height)
+            for (const edge of source.edges) {
+              const id = "link:" + edge.id
+              const mark = marks.find(node => node.getAttribute("data-source-id") === id)
+              const color = mark?.getAttribute("stroke")
+              if (!color || !CSS.supports("color", color)) throw Error("Missing native stroke for " + id)
+              const alpha = Number(mark.getAttribute("opacity") ?? 1) * Number(mark.getAttribute("stroke-opacity") ?? 1)
+              reference.clearRect(0, 0, source.plot.width, source.plot.height)
+              reference.strokeStyle = color
+              reference.globalAlpha = alpha
+              reference.lineWidth = Number(mark.getAttribute("stroke-width"))
+              reference.lineJoin = "round"
+              reference.stroke(new Path2D(mark.getAttribute("d")))
+              const expected = reference.getImageData(0, 0, width, height).data
+              let interior = 0, matched = 0
+              for (let i = 0; i < expected.length; i += 4) {
+                if (!expected[i + 3] || expected[i + 3] !== Math.round(255 * alpha)) continue
+                interior++
+                if (actual[i] === expected[i] && actual[i + 1] === expected[i + 1] &&
+                  actual[i + 2] === expected[i + 2] && actual[i + 3] === expected[i + 3]) matched++
+              }
+              // Crossings and intervening nodes can cover part of a link.
+              // Require an exact RGBA match on a majority of its interior.
+              if (matched * 2 <= interior) throw Error(id + " matched " + matched + "/" + interior + " interior pixels at " + color + " alpha " + alpha)
+              checked.add(mark)
+            }
+          }
+          const fills = marks.filter(mark => !checked.has(mark)).map(mark => {
             const line = mark.getAttribute("fill") === "none"
             const color = line ? mark.getAttribute("stroke") : mark.closest("[fill]")?.getAttribute("fill")
             const alpha = Number(mark.getAttribute("opacity") ?? 1) *
@@ -461,8 +498,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
           const swatch = document.createElement("canvas").getContext("2d")
           const missing = new Set()
           for (const { color: fill, alpha } of fills) {
-            // A themed Sankey link is translucent. Reproduce its alpha
-            // on an empty swatch before checking the actual Canvas pixels.
+            // Reproduce each color and opacity on an empty swatch.
             swatch.clearRect(0, 0, 1, 1)
             swatch.globalAlpha = alpha
             if (!fill || !CSS.supports("color", fill)) throw Error(component + " missing native fill")
