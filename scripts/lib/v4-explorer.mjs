@@ -1,0 +1,146 @@
+// Reader examples exercise the same hosts as the compact regression fixtures.
+// Keep every native source executable independently of the browser adapter.
+import { feature } from "topojson-client"
+import atlas from "world-atlas/countries-110m.json" with { type: "json" }
+import { geoAreas } from "../../experiments/semiotic-4/packages/layout-feed/geo-data.mjs"
+import { comparisons } from "../../experiments/semiotic-4/scripts/review-chart-requests.mjs"
+
+const plot = { width: 480, height: 276 }
+const theme = { version: 1, marks: { bar: { cornerRadius: 5 } } }
+const measured = rows => rows.map(([id, value]) => ({ id, value }))
+const review = id => comparisons.find(row => row.id === id).source
+const matrix = (series, values) => ({ series, rows: values.map((v, i) =>
+  ({ id: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug"][i], values: v })) })
+const graph = (names, links, layered = false) => ({
+  nodes: names.map((id, layer) => layered ? { id, layer } : { id }),
+  edges: links.map(([a, b, value], i) => ({ id: "route-" + i, source: names[a], target: names[b], value }))
+})
+
+function map(chart) {
+  const scores = { Sweden: 83, Finland: 91, Estonia: 73, Latvia: 86, Lithuania: 78, Poland: 80, Denmark: 76 }
+  const land = feature(atlas, atlas.objects.countries)
+  land.features = land.features.filter(f => Object.hasOwn(scores, f.properties.name))
+  const areas = geoAreas(land).map(a => ({ ...a, id: a.label }))
+  const points = [["Stockholm", 18.07, 59.33, 760], ["Helsinki", 24.94, 60.17, 645], ["Tallinn", 24.75, 59.44, 430],
+    ["Riga", 24.1, 56.95, 320], ["Gdańsk", 18.65, 54.35, 180], ["Klaipėda", 21.14, 55.71, 170], ["Visby", 18.3, 57.64, 250]]
+    .map(([id, lon, lat, value]) => ({ id, lon, lat, value }))
+  const lines = [[0, 1, 115], [0, 2, 210], [2, 1, 160], [0, 3, 128], [0, 6, 102], [6, 4, 80], [6, 5, 56], [3, 2, 70]]
+    .map(([a, b, value], i) => ({ id: "F" + (i + 1), from: points[a].id, to: points[b].id, value }))
+  const view = { center: [21.3, 57.65], zoom: 4.75 }
+  const base = { version: 1, chart, plot: { width: 520, height: 340 } }
+  if (chart === "choropleth") return { ...base, title: "On-time ferries (%)", geo: { view },
+    data: areas.map(area => ({ ...area, value: scores[area.id] })) }
+  if (chart === "proportional-symbol-map") return { ...base, title: "Daily boardings", data: points, geo: { view, pointLabels: true, context: { areas } } }
+  if (chart === "flow-map") return { ...base, title: "Passengers by crossing", data: lines,
+    geo: { view, pointLabels: true, context: { areas, points: points.map(({ value, ...port }) => port) } } }
+  return { ...base, title: "Baltic ferries", view, pointLabels: true, graticule: true, data: { areas, points, lines } }
+}
+
+function hierarchy(kind) {
+  const nodes = [{ id: "Library" }], styleRules = []
+  const sections = [["Fiction", "#25768a", "Mystery", "Classics", "Poetry", "Drama", "Fantasy", "Romance"],
+    ["Science", "#d37637", "Space", "Earth", "Medicine", "Biology", "Energy"],
+    ["Arts", "#7758a8", "Painting", "Cinema", "Dance", "Music", "Theatre", "Design"],
+    ["Travel", "#378157", "Europe", "Americas", "Asia", "Africa"]]
+  for (const [parent, fill, ...titles] of sections) {
+    nodes.push({ id: parent, parent: "Library" })
+    if (kind === "circlepack") styleRules.push({ when: { field: "id", eq: parent },
+      style: { fill: "#ffffff", stroke: fill, strokeWidth: 1.5 } })
+    titles.forEach((id, i) => {
+      nodes.push({ id, parent, value: [36, 21, 15, 11, 6, 4][i] })
+      styleRules.push({ when: { field: "id", eq: id }, style: { fill, stroke: "#ffffff", strokeWidth: 2 } })
+    })
+  }
+  return { kind, nodes, styleRules, plot: { width: 480, height: 370 }, title: "Books by section" }
+}
+
+function counts(chart) {
+  const heat = chart === "heatmap"
+  const axes = heat ? { x: { start: 0, step: 1, bins: 10 }, y: { start: 0, step: 1, bins: 7 }, aggregation: "count" }
+    : { x: { start: 0, step: 5, bins: 14 } }
+  const data = []
+  for (let i = 0; i < axes.x.bins; i++) for (let j = 0; j < (axes.y?.bins ?? 1); j++) {
+    const n = heat ? 1 + Math.round(20 * Math.exp(-((i - j - 2) ** 2 + (j - 3) ** 2) / 7))
+      : [1, 3, 8, 14, 23, 29, 25, 18, 14, 12, 7, 3, 3, 1][i]
+    for (let k = 0; k < n; k++) data.push(heat ? { x: i, y: j } : { x: i * 5 + k % 5 })
+  }
+  return { source: { chart, ...axes, data }, view: { chart, plot, ...axes } }
+}
+
+function samples(component, base) {
+  const solver = (data, title, options) => ({ ...base, plot, title, data, ...options })
+  switch (component) {
+    case "AreaChart": {
+      const frame = end => solver(matrix(["Copies"], [[15], [32], [28], [36], [24], [end], [end - 10], [43]]), "Print run (thousands)")
+      return [frame(31), "Which month peaks after the revised figures arrive?", frame(56)]
+    }
+    case "BumpChart": return [solver(matrix(["Oak", "Elm", "Ash", "Pine", "Fir"],
+      [[8, 6, 5, 4, 2], [7, 8, 3, 6, 4], [5, 9, 2, 7, 6], [4, 7, 1, 8, 9],
+        [6, 3, 4, 9, 7], [5, 2, 8, 7, 9], [7, 4, 9, 8, 3], [9, 6, 8, 7, 5]]), "Monthly sales rank")]
+    case "GroupedBarChart": return [solver({ ...matrix(["Bike", "Van", "Rail"], [[12, 22, 15], [18, 19, 11], [23, 15, 8], [29, 16, 19]]),
+      groupPadding: 0.16 }, "Shipments", { theme })]
+    case "LikertChart": return [review("survey")]
+    case "QuadrantChart": return [review("priorities")]
+    case "ViolinPlot": {
+      const { ridge, ...data } = review("ridges").data
+      return [solver(data, "Wait by shift (minutes)"), "Compare the middle half of each distribution with its tails."]
+    }
+    case "GaugeChart": return [solver({ rows: measured([["Occupied", 72]]), domain: [0, 100] }, "Occupancy (%)")]
+    case "FunnelChart": {
+      const frame = orientation => solver({ orientation, rows: measured([["Visit", 1230], ["Browse", 986], ["Cart", 570], ["Checkout", 318], ["Order", 247]]) }, "Shop visits", { theme })
+      return [frame("horizontal"), "Follow visitors down the steps, then switch to vertical bars to compare losses between stages.", frame("vertical")]
+    }
+    case "MotifBraidChart": return [solver(["ABCDF", "ABCDF", "ABCEF", "ABCEF", "ABCDF", "ABDEF", "ABDEF", "ACDEF", "ACDEF", "ACBDF", "ACBEF", "ABCEF"]
+      .map((path, i) => ({ id: "Trip " + (i + 1), states: [...path].map(letter => ({ A: "Entry", B: "Maps", C: "Prints", D: "Books", E: "Cards", F: "Exit" })[letter]) })),
+    "Paths through a shop"), "Which visits share a sequence of stops before splitting up?"]
+    case "WordCloud": return [solver(["harbor", "ferry", "quay", "port", "tide", "boats", "pier", "breeze", "coast", "bay", "sail", "sea"].map((text, i) => {
+      const fontSize = 46
+      return { id: text, text, width: Math.ceil(text.length * fontSize * 0.53), height: Math.ceil(fontSize * .78), fontSize, weight: 16 - i }
+    }), "Port stories")]
+    case "ChoroplethMap": case "GeoFrame": case "FlowMap": case "ProportionalSymbolMap":
+      return [map(base.chart), "Illustrative ferry data on a Natural Earth basemap. Compare the Baltic ports and regions."]
+    case "Treemap": case "CirclePack": return [hierarchy(base.kind)]
+    case "ChordDiagram": return [{ ...base, plot: { width: 440, height: 380 }, theme: "light",
+      ...graph(["Print", "Bind", "Pack", "Ship", "Trade"], [[0, 1, 18], [1, 2, 13], [2, 3, 17], [3, 4, 13], [4, 0, 16], [0, 2, 9], [1, 3, 12], [2, 4, 9]]
+        .flatMap(([a,b,n]) => [[a,b,n],[b,a,n-2]])) }, "Hover a ribbon to compare both directions of exchange."]
+    case "SankeyDiagram": {
+      const frame = routing => ({ ...base, plot: { width: 520, height: 320 }, routing,
+        ...graph(["Intake", "Press", "Review", "Ship"], [[0,1,46],[1,2,38],[2,3,32],[2,1,8],[3,0,4]], true) })
+      return [frame({}), "Trace both returns. Update to allow one full return and follow the matching dashed ends of the overflow.", frame({ maxFullLinks: 1 })]
+    }
+    case "Histogram": return [counts("histogram"), "How many trips last at least 35 minutes? Each bin spans five minutes."]
+    case "Heatmap": return [counts("heatmap"), "Darker cells contain more observations. How does the peak shift across rows?"]
+    case "WaterfallChart": return [{ source: { ...base.source, plot, gap: 13, data: measured([["Start", 115], ["Sales", 62], ["Returns", -19],
+      ["Rent", -32], ["Wages", -44], ["Fees", -11], ["Credit", 27]]).map((row, time) => ({ ...row, time })) }, view: { ...base.view, plot } },
+      "Start with the opening balance and follow each credit or expense to the closing balance."]
+    case "LineChart": return [{ ...base, plot, rows: [13, 17, 15, 23, 24, 21, 30, 37, 32, 46, 51].map((y, i) => ({ id: String(2015+i), x: 2015+i, y })) }, "Annual circulation in thousands, 2015–2025."]
+    case "ConnectedScatterplot": return [{ ...base, plot, rows: [[12,8],[17,16],[23,18],[26,13],[21,10],[16,12],[18,21],[24,24],[32,18]]
+      .map(([x,y], i) => ({ id: String(2017+i), x, y })) }, "Follow supply (x) and demand (y) from the thin purple start to the thick yellow end."]
+    case "Plot": return [{ version: 1, chart: "plot", plot, title: "Read vs. completed (%)",
+      data: [[7,13],[26,17],[24,33],[32,30],[44,51],[63,57],[68,82],[83,73],[90,95]].map(([x,y], i) => ({ id: "Chapter " + (i+1), x, y })) },
+    "Plot is the low-level x/y drawing API. Here each point compares the percentages of readers who opened a chapter (x) and finished its exercise (y)."]
+    default: return [base]
+  }
+}
+
+export function explorer(component, base, live, enqueue) {
+  const [source, question, update] = samples(component, base)
+  function edition(source) {
+    let request = live?.request
+    if (source !== base && live) {
+      const { version, chart, kind, ...options } = source
+      if (chart === "plot") request = { ...options, radius: 6, axes: {
+        x: { extent: [0,100], label: "Opened (%)" }, y: { extent: [0,100], label: "Finished (%)" }
+      } }
+      else if (version === 1 || kind) request = options
+      else if (source.rows) request = { data: source.rows, plot: source.plot }
+      else {
+        const { chart, ...settings } = { ...source.source, ...source.view }
+        request = settings
+        if (chart === "waterfall") request.connectors = true
+      }
+    }
+    return { component, live: live && { ...live, request }, source, image: source && enqueue(component, source) }
+  }
+  return { ...edition(source), question, updated: update && edition(update) }
+}

@@ -47,6 +47,9 @@ await withPackedBrowser(staticHost, async ({ page, browserEngine }) => {
       const label = [browserEngine, mount, config.data.orientation, width, theme].join(" ")
       const { semanticScene, svg, evidence } = JSON.parse(execFileSync("target/release/semiotic4-static",
         ["evidence"], { input: JSON.stringify(input) }))
+      if (input.chart === "connected-scatterplot") {
+        assert.doesNotMatch(svg, /(?:stroke|fill)="#440154"/, "A themed trajectory must use its own contrast palette")
+      }
       const expected = semanticScene.table.rows
       assert.deepEqual(expected.map(row => row.cells), cells, label)
       const native = await rasterPixels(svg, evidence)

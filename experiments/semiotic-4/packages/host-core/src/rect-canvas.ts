@@ -58,6 +58,7 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
   let overlay: Ink | undefined
   let underlay: Ink | undefined
   let labels: Labels | undefined
+  let corner = 0
   let look = canvasLook()
   let cursor: string | null = null
   let chosen: string | null = null
@@ -105,13 +106,14 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
       ctx.clip()
     }
     ctx.beginPath()
-    if (mark.radius)
+    const radius = mark.radius ?? corner
+    if (radius)
       ctx.roundRect(
         box.x,
         box.y,
         box.width,
         box.height,
-        Math.min(mark.radius, box.width / 2, box.height / 2)
+        Math.min(radius, box.width / 2, box.height / 2)
       )
     else ctx.rect(box.x, box.y, box.width, box.height)
     if (mark.fill !== "none") {
@@ -199,6 +201,7 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
       labels = above
     },
     setTheme(theme?: ResolvedTheme) {
+      corner = theme?.marks.bar.cornerRadius ?? 0
       look = canvasLook(theme)
       kept = theme?.selection.opacity ?? 0.35
     },

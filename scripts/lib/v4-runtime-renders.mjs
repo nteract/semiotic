@@ -1,3 +1,4 @@
+import { explorer } from "./v4-explorer.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { writeFileSync } from "node:fs"
@@ -47,7 +48,7 @@ export async function buildRuntimeRenders(root, experiment, output) {
     const live = gallery.find(row => nativeName(row.component) === component)
     const source = component === "Network" ? { kind: "force", ...live.request.data } : nativeCharts[component]
     if (!route || !(live || source)) continue
-    catalog[route] = { component, live, source, image: source && enqueue(component, source) }
+    catalog[route] = explorer(component, source, live, enqueue)
   }
   const reviewImages = new Set()
   function edition({ component, source, prepare, input }) {
@@ -60,10 +61,10 @@ export async function buildRuntimeRenders(root, experiment, output) {
     if (!prepare) {
       if (network) {
         const { kind: layout, nodes, edges, ...options } = source
-        request = { ...options, layout, data: { nodes, edges }, plot: { width: 600, height: 400 }, edgeWidth: 2, radius: 7, zoomable: true }
+        request = { ...options, layout, data: { nodes, edges }, plot: { width: 600, height: 400 }, radius: 7, zoomable: true }
       } else {
         const { version, chart, ...options } = source
-        request = options
+        request = source.chart === "stacked-bar" ? { ...options, legend: { interaction: "highlight" } } : options
       }
     }
     const image = source && enqueue(component, source)

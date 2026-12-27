@@ -14,13 +14,37 @@ export function navigatePlot(canvas, chart, size, subject, held) {
   plot.style.touchAction = "none"
   plot.style.cursor = "grab"
   let drag, moved = false
+  let frame, pending = 0, anchor
+  function stopZoom() {
+    if (frame !== undefined) win.cancelAnimationFrame(frame)
+    frame = undefined
+    pending = 0
+  }
+  function zoom() {
+    frame = undefined
+    const step = Math.abs(pending) < .002 ? pending : pending * .32
+    pending -= step
+    chart.zoomBy(step, anchor)
+    if (pending) frame = win.requestAnimationFrame(zoom)
+  }
   listen(canvas, "wheel", event => {
     if (event.ctrlKey || event.metaKey || !event.deltaY) return
     event.preventDefault()
-    chart.zoomBy(event.deltaY < 0 ? .5 : -.5, point(event))
+    if (subject !== "nodes") return chart.zoomBy(event.deltaY < 0 ? .5 : -.5, point(event))
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size().height : 1
+    const delta = Math.max(-.24, Math.min(.24, -event.deltaY * unit / 500))
+    anchor = point(event)
+    if (win.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      stopZoom()
+      return chart.zoomBy(delta, anchor)
+    }
+    if (pending * delta < 0) stopZoom()
+    pending = Math.max(-.6, Math.min(.6, pending + delta))
+    if (frame === undefined) frame = win.requestAnimationFrame(zoom)
   })
   listen(canvas, "pointerdown", event => {
     if (!event.isPrimary || event.button !== 0) return
+    stopZoom()
     // A pan by touch ends without a click, so the next press starts afresh.
     moved = false
     // A pointer that picked up a node moves the node, not the view.
@@ -53,6 +77,7 @@ export function navigatePlot(canvas, chart, size, subject, held) {
   plot.setAttribute("aria-description", [plot.getAttribute("aria-description"), help].filter(Boolean).join(" "))
   listen(plot, "keydown", event => {
     if (event.target !== plot || event.ctrlKey || event.metaKey) return
+    stopZoom()
     const delta = { ArrowRight: [-48, 0], ArrowLeft: [48, 0], ArrowUp: [0, 48], ArrowDown: [0, -48] }[event.key]
     if (event.altKey && delta) chart.pan(...delta)
     else if (event.key === "0") chart.fit()
@@ -60,5 +85,5 @@ export function navigatePlot(canvas, chart, size, subject, held) {
     else return
     event.preventDefault()
   })
-  return () => controller.abort()
+  return () => { stopZoom(); controller.abort() }
 }

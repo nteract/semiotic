@@ -19,6 +19,8 @@ pub(super) struct Bars {
     normalize: bool,
     #[serde(default)]
     orientation: Orientation,
+    #[serde(default, rename = "groupPadding")]
+    group_padding: Option<f64>,
     #[serde(default, rename = "barTraces", deserialize_with = "bar_traces")]
     bar_traces: Option<Vec<Value>>,
 }
@@ -127,6 +129,11 @@ fn validate_bar_traces(m: &Matrix, traces: &[Value]) -> Result<()> {
 }
 
 pub(super) fn bars(chart: &str, p: Plot, data: Bars, s: &mut Scene) -> Result<()> {
+    let padding = data.group_padding.unwrap_or(0.);
+    check(
+        data.group_padding.is_none() || (chart == "grouped-bar" && (0.0..1.).contains(&padding)),
+        "groupPadding requires grouped bars and a fraction in [0,1)",
+    )?;
     let fixed = matches!(chart, "likert" | "swimlane");
     check(
         !fixed || matches!(data.orientation, Orientation::Unspecified),
@@ -203,7 +210,8 @@ pub(super) fn bars(chart: &str, p: Plot, data: Bars, s: &mut Scene) -> Result<()
     for (i, j, a, b) in bars {
         let step = band * 0.84 / if stacked { 1. } else { k as f64 };
         let lo = band * (i as f64 + 0.08) + if stacked { 0. } else { step * j as f64 };
-        let hi = lo + step;
+        let hi = lo + step - step * padding / 2.;
+        let lo = lo + step * padding / 2.;
         let (start, end) = if horizontal {
             ([measure.at(a), lo], [measure.at(b), hi])
         } else {
@@ -650,9 +658,15 @@ pub fn samples(chart: &str, plot: Plot, mut data: Samples, s: &mut Scene) -> Res
 pub(super) struct Parts {
     rows: Vec<Sample>,
     inner_ratio: Option<f64>,
+    #[serde(default)]
+    orientation: Orientation,
     domain: Option<[f64; 2]>,
 }
 pub fn parts(chart: &str, p: Plot, data: Parts, s: &mut Scene) -> Result<()> {
+    check(
+        chart == "funnel" || matches!(data.orientation, Orientation::Unspecified),
+        "only a funnel uses orientation",
+    )?;
     within(data.rows.len() <= MAX_ROWS, "too many parts")?;
     names(data.rows.iter().map(|r| r.id.as_str()))?;
     for row in &data.rows {
@@ -700,7 +714,28 @@ pub fn parts(chart: &str, p: Plot, data: Parts, s: &mut Scene) -> Result<()> {
         }
     } else if chart == "funnel" {
         let peak = data.rows.iter().map(|r| r.value).fold(0., f64::max);
-        let h = p.height / data.rows.len().max(1) as f64;
+        let count = data.rows.len().max(1) as f64;
+        let h = p.height / count;
+        if !matches!(data.orientation, Orientation::Unspecified) {
+            let w = p.width / count;
+            let base = (p.height - 24.).max(p.height * 0.75);
+            let left = (p.width * 0.25).min(110.);
+            for (i, row) in data.rows.iter().enumerate() {
+                let t = if peak > 0. { row.value / peak } else { 0. };
+                let i = i as f64;
+                let (start, end) = if matches!(data.orientation, Orientation::Horizontal) {
+                    let inset = (p.width - left) * (1. - t) / 2.;
+                    (
+                        [left + inset, (i + 0.14) * h],
+                        [p.width - inset, (i + 0.86) * h],
+                    )
+                } else {
+                    ([(i + 0.08) * w, base * (1. - t)], [(i + 0.92) * w, base])
+                };
+                s.rect("stage", &[&row.id], start, end)?;
+            }
+            return Ok(());
+        }
         let width = |v: f64| {
             if peak == 0. {
                 0.

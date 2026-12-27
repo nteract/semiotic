@@ -424,6 +424,15 @@ pub fn document(
             xml(&mark.fill)
         )
         .expect("string write");
+        let corner = frame.look.theme().map_or(0., |t| t.marks.bar.corner_radius);
+        if corner > 0. {
+            write!(
+                out,
+                r#" rx="{}""#,
+                js_number(corner.min(mark.width / 2.).min(mark.height / 2.))
+            )
+            .unwrap();
+        }
         if let Some(paint) = &mark.paint {
             let text = [("stroke", &paint.stroke), ("stroke-dasharray", &paint.dash)];
             for (attribute, value) in text {

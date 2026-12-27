@@ -140,6 +140,8 @@ pub struct LineRun(pub usize, pub usize, pub usize);
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Scene<'a> {
+    #[serde(skip)]
+    trajectory: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) ingestion: Option<crate::line_stream::Progress>,
     pub version: u32,
@@ -316,15 +318,29 @@ pub fn outline(style: &Painted) -> f64 {
         .map_or(0.0, |_| style.stroke_width.unwrap_or(1.0) / 2.0)
 }
 
+// Sample Viridis by display order, including the two endpoints.
+fn trajectory_color(index: usize, count: usize) -> &'static str {
+    const RAMP: [&str; 9] = [
+        "#440154", "#472d7b", "#3b528b", "#2c728e", "#21918c", "#28ae80", "#5ec962", "#addc30",
+        "#fde725",
+    ];
+    let n = count.saturating_sub(1).max(1);
+    RAMP[(index * 8 + n / 2) / n]
+}
+
 impl Scene<'_> {
     pub fn point_paint(&self, record: usize, point: &Point) -> Painted {
-        Painted::resolve_with_base(
+        let mut paint = Painted::resolve_with_base(
             MarkKind::Point,
             self.patches.get(record).and_then(Option::as_ref),
             self.theme,
             self.point_radius(),
             point.series_index.map(|i| self.theme.category(i)),
-        )
+        );
+        if self.trajectory {
+            paint.fill = Some(trajectory_color(record, self.geometry.navigation.len()).into());
+        }
+        paint
     }
 
     fn path_direction(&self) -> Option<PathDirection> {
@@ -1024,6 +1040,24 @@ fn styles(
     g: &Geometry,
 ) -> (Vec<Option<Patch>>, Option<Vec<LineRun>>, Vec<Painted>) {
     let Some(rules) = req.rules.as_ref().filter(|rules| !rules.is_empty()) else {
+        // Explicit themes own the series ink and stroke width, including dark
+        // and high-contrast surfaces. Viridis is the unthemed default.
+        if req.trajectory && req.theme.is_none() {
+            let mut runs = Vec::new();
+            let mut paints = Vec::new();
+            for (i, segment) in g.segments.iter().enumerate() {
+                for end in 1..segment.len() {
+                    let n = segment.len() - 1;
+                    let mut paint = Painted::resolve(MarkKind::Line, None, req.theme(), 0.);
+                    paint.stroke = Some(trajectory_color(end - 1, n).into());
+                    paint.stroke_width =
+                        Some(1. + 4. * (end - 1) as f64 / n.saturating_sub(1).max(1) as f64);
+                    runs.push(LineRun(i, end - 1, end));
+                    paints.push(paint);
+                }
+            }
+            return (Vec::new(), Some(runs), paints);
+        }
         return (Vec::new(), None, Vec::new());
     };
     let theme = req.theme();
@@ -1295,6 +1329,9 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         || fitted.line_width != usual.line_width;
     let (patches, line_runs, run_paint) = styles(req, &rows, &g);
     let mut scene = Scene {
+        trajectory: req.trajectory
+            && req.theme.is_none()
+            && req.rules.as_ref().is_none_or(|rules| rules.is_empty()),
         intent: None,
         line_runs,
         report: req.theme.as_ref().map(ResolvedTheme::report),

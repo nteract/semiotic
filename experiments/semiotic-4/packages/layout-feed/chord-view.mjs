@@ -109,6 +109,16 @@ export async function mountChord(container, request = {}, options = {}) {
     arc(context, index, look, kind)
   }
   const links = {
+    hit(context, box) {
+      const transform = context.getTransform()
+      const band = ribbons.findLast(item => context.isPointInPath(item.path, box.left * transform.a, box.top * transform.d))
+      if (!band) return
+      const records = network.place.relationships(band.source).links.filter(link => band.records.has(link.id))
+      if (!records.length) return
+      const name = id => groups.find(group => group.id === id)?.label ?? id
+      return { link: records[0], node: band.source, box,
+        text: records.map(link => linkLabel(link, name) + " · " + link.value).join(" / ") }
+    },
     read(link) {
       const box = ribbons.find(band => band.records.has(link.id))?.box
       const name = id => groups.find(group => group.id === id)?.label ?? id

@@ -64,6 +64,23 @@ async function exerciseLayers(page, renderer) {
     return network.view
   }), { x: 12, y: 8, zoom: Math.log2(0.1) })
   await page.evaluate(() => window.layerTest.network.fit())
+  const zoom = await graphic.evaluate(async graphic => {
+    const { network } = window.layerTest
+    const { left, top } = graphic.getBoundingClientRect()
+    const step = () => new Promise(requestAnimationFrame)
+    graphic.dispatchEvent(new WheelEvent("wheel", { clientX: left + 100, clientY: top + 80, deltaY: -100, cancelable: true }))
+    const start = network.view.zoom
+    await step()
+    const first = network.view.zoom
+    await step()
+    const second = network.view.zoom
+    graphic.parentElement.dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true }))
+    await step()
+    return [start, first, second, network.view.zoom]
+  })
+  assert.equal(zoom[0], 0)
+  assert.ok(zoom[1] > 0 && zoom[1] < zoom[2] && zoom[2] < .2, "a wheel step eases towards 0.2")
+  assert.equal(zoom[3], 0, "fit cancels outstanding wheel motion")
   await graphic.hover({ position: { x: 150, y: 57 } })
   assert.equal(await page.evaluate(() => {
     const { network } = window.layerTest

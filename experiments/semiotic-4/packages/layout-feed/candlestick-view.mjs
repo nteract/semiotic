@@ -177,7 +177,9 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     const candle = candles[index]
     const { left, top, width, height } = candle.box
     context.beginPath()
-    context.rect(left, top, width, height)
+    const corner = look.theme?.marks.bar.cornerRadius
+    if (corner) context.roundRect(left, top, width, height, corner)
+    else context.rect(left, top, width, height)
     paintStyled(context, candle.role === "rise" ? look.ink("rise", riseFill) : look.ink("fall", fallFill), look.style(index))
     if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
   }

@@ -31,6 +31,10 @@ struct Source {
     kind: String,
     #[serde(default, rename = "nodeLabels")]
     node_labels: bool,
+    #[serde(default)]
+    directed: bool,
+    #[serde(default, deserialize_with = "specified")]
+    routing: Option<Value>,
     nodes: Vec<Value>,
     edges: Option<Vec<Value>>,
     plot: Option<Plot>,
@@ -338,27 +342,75 @@ fn paint_edges(
     edges: &[Value],
     look: &Appearance,
 ) -> Result<(), String> {
+    let mut stubs = HashMap::new();
+    for edge in edges.iter().filter(|e| e["part"] == "in") {
+        stubs.insert(text(edge, "id")?, text(edge, "path")?);
+    }
     for edge in edges {
         let path = text(edge, "path")?;
         let id = text(edge, "id")?;
         if kind == "sankey" {
-            if edge["shape"] != "line"
-                || ["part", "fade", "side"].iter().any(|k| !edge[*k].is_null())
-            {
-                return Err("expected forward flows".into());
+            if edge["part"] == "in" {
+                continue;
             }
-            let coords = path
-                .split_whitespace()
-                .filter_map(|s| s.parse::<f64>().ok())
-                .collect::<Vec<_>>();
-            let [a, b, c, d] = coords[..] else {
-                return Err("invalid flow path".into());
+            let coords = |path: &str| {
+                path.split_whitespace()
+                    .filter_map(|s| s.parse::<f64>().ok())
+                    .collect::<Vec<_>>()
             };
-            let (x1, y1, x2, y2) = (fit.x(a), fit.y(b), fit.x(c), fit.y(d));
+            let (route, x, y, kind, extra) = match coords(path).as_slice() {
+                &[a, b, c, d] => {
+                    let (x1, y1, x2, y2) = (fit.x(a), fit.y(b), fit.x(c), fit.y(d));
+                    let x = (x1 + x2) / 2.;
+                    (
+                        format!("M{x1} {y1} C{x} {y1} {x} {y2} {x2} {y2}"),
+                        x,
+                        (y1 + y2) / 2.,
+                        "",
+                        "",
+                    )
+                }
+                &[a, b, c, rail, f, g, h] => {
+                    let (x1, y1, x2, y2) = (fit.x(a), fit.y(b), fit.x(h), fit.y(g));
+                    let (u, v, y) = (fit.x(c), fit.x(f), fit.y(rail));
+                    (
+                        format!("M{x1} {y1} H{u} V{y} H{v} V{y2} H{x2}"),
+                        (x1 + x2) / 2.,
+                        y,
+                        " (return)",
+                        "",
+                    )
+                }
+                &[a, b, _, _, c, d] if edge["part"] == "out" => {
+                    let stub = |points: Vec<f64>| -> Result<String, String> {
+                        let &[x, y, _, _, u, v] = points.as_slice() else {
+                            return Err("invalid stub".into());
+                        };
+                        Ok(format!(
+                            "M{} {} Q{} {} {} {}",
+                            fit.x(x),
+                            fit.y(y),
+                            fit.x(u),
+                            fit.y(y),
+                            fit.x(u),
+                            fit.y(v)
+                        ))
+                    };
+                    let other = stubs.get(id).ok_or("missing return")?;
+                    (
+                        format!("{} {}", stub(coords(path))?, stub(coords(other))?),
+                        fit.x((a + c) / 2.),
+                        fit.y((b + d) / 2.),
+                        " (overflow)",
+                        r#" stroke-dasharray="5 3""#,
+                    )
+                }
+                _ => return Err("invalid flow path".into()),
+            };
             let width = number(edge, "width")? * fit.sy;
             let shape = ir::Shape::Rect {
-                x: (x1 + x2) / 2. - width / 2.,
-                y: (y1 + y2) / 2. - width / 2.,
+                x: x - width / 2.,
+                y: y - width / 2.,
                 width,
                 height: width,
             };
@@ -370,7 +422,7 @@ fn paint_edges(
             } else {
                 format!("{id} · ")
             };
-            let label = format!("{named}{source} → {target}");
+            let label = format!("{named}{source} → {target}{kind}");
             let key = format!("link:{id}");
             let rule = look.rule(
                 Datum {
@@ -396,7 +448,7 @@ fn paint_edges(
                 [json!(label),edge["value"].clone()],
                 shape,
                 json!({"kind":"link","link":relation(edge)}),
-                || format!(r##"path d="M{x1} {y1} L{x2} {y2}" fill="none" stroke="{color}" stroke-opacity="{opacity}" stroke-width="{width}""##)
+                || format!(r##"path d="{route}" stroke-linejoin="round"{extra} fill="none" stroke="{color}" stroke-opacity="{opacity}" stroke-width="{width}""##)
             );
         } else if let Some(svg) = &mut drawing.svg {
             let transform = edge["transform"]
@@ -450,6 +502,9 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     };
     let hierarchy = matches!(component, "tree" | "circlepack" | "orbit" | "treemap");
     let headless = matches!(component, "force" | "arc" | "radial" | "process");
+    if req.directed && !matches!(component, "force" | "arc" | "radial") {
+        return Err("directed requires a force, radial or arc network".into());
+    }
     if req.node_labels && !matches!(component, "force" | "arc" | "radial") {
         return Err("nodeLabels requires a force, radial or arc network".into());
     }
@@ -466,6 +521,14 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         return Err("invalid title".into());
     }
     let mut request = json!({"kind":req.kind});
+    let circular = req.routing.is_some();
+    if let Some(routing) = req.routing {
+        if component != "sankey" {
+            return Err("routing requires Sankey".into());
+        }
+        request["kind"] = json!("circular");
+        request["routing"] = routing;
+    }
     if let Some(mut tiling) = req.tiling {
         let (width, height) = req
             .plot
@@ -522,7 +585,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     {
         return Err("invalid plot size".into());
     }
-    let fit = Fit::new(
+    let mut fit = Fit::new(
         w,
         h,
         &plot,
@@ -531,6 +594,26 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
             "circlepack" | "orbit" | "chord" | "arc" | "radial"
         ),
     );
+    if req.directed && component == "force" && nodes.len() > 1 {
+        let (mut left, mut top, mut right, mut bottom) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
+        for node in nodes {
+            let (x, y) = (number(node, "x")?, number(node, "y")?);
+            left = left.min(x);
+            right = right.max(x);
+            top = top.min(y);
+            bottom = bottom.max(y);
+        }
+        let scale = 0.78 * (width / (right - left).max(1.)).min(height / (bottom - top).max(1.));
+        fit.sx = scale;
+        fit.sy = scale;
+        fit.dx = (width - (left + right) * scale) / 2.;
+        fit.dy = (height - (top + bottom) * scale) / 2.;
+    }
     let (left, top, outer_width, outer_height) = if component == "process" {
         let label = nodes
             .iter()
@@ -597,7 +680,13 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         process::draw(&mut drawing, scene, &plot, &look, &index)?;
         &[][..]
     } else {
-        paint_edges(&mut drawing, component, &fit, edges, &look)?;
+        if req.directed {
+            if let Some(svg) = &mut drawing.svg {
+                directed::draw(svg, component, nodes, edges, &fit, height, &look)?;
+            }
+        } else {
+            paint_edges(&mut drawing, component, &fit, edges, &look)?;
+        }
         nodes.as_slice()
     };
     let mut labels: Vec<(f64, f64, f64)> = Vec::new();
@@ -660,6 +749,12 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         match text(node, "shape")? {
             "rect" => {
                 let rect = fit.rect(node)?;
+                if let (Some(t), ir::Shape::Rect { width, height, .. }) = (&look.theme, rect) {
+                    let radius = t.marks.bar.corner_radius.min(width / 2.).min(height / 2.);
+                    if radius > 0. {
+                        write!(attrs, r#" rx="{radius}""#).unwrap();
+                    }
+                }
                 drawing.push(
                     key,
                     cells,
@@ -761,7 +856,14 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     };
     let (scope, labels) = match component {
         "treemap" => ("hierarchy leaves", ["Node", "Leaf weight"]),
-        "sankey" => ("forward flows", ["Mark", "Value"]),
+        "sankey" => (
+            if circular {
+                "flows and returns"
+            } else {
+                "forward flows"
+            },
+            ["Mark", "Value"],
+        ),
         "force" | "arc" | "radial" | "process" => ("node anchors", ["Layout X", "Layout Y"]),
         _ => ("node anchors", ["Node", "Value"]),
     };
@@ -823,6 +925,118 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         return Err("outputTooLarge".into());
     }
     Ok(bytes)
+}
+
+mod directed {
+    //! Terminal arrows on fitted nodes. Keep the same routing in network-placement.mjs.
+    use super::*;
+
+    pub(super) fn draw(
+        svg: &mut String,
+        kind: &str,
+        nodes: &[Value],
+        edges: &[Value],
+        fit: &Fit,
+        height: f64,
+        look: &Appearance,
+    ) -> Result<(), String> {
+        let mut positions = HashMap::new();
+        for n in nodes {
+            let id = text(n, "id")?;
+            let radius = fit.marker(number(n, "r")?);
+            let rule = look.rule(
+                Datum {
+                    id,
+                    index: look.places[id],
+                    value: n["value"].as_f64(),
+                    category: Some("node"),
+                    x: None,
+                    y: None,
+                },
+                MarkKind::Point,
+                radius,
+            );
+            positions.insert(
+                id,
+                (
+                    fit.x(number(n, "x")?),
+                    fit.y(number(n, "y")?),
+                    rule.radius.unwrap_or(radius),
+                ),
+            );
+        }
+        let mut counts = HashMap::new();
+        let mut routes = Vec::with_capacity(edges.len());
+        for e in edges {
+            let (a, b) = (text(e, "source")?, text(e, "target")?);
+            let key = (a.min(b), a.max(b));
+            let count = counts.entry(key).or_insert(0);
+            routes.push((e, a, b, key, *count));
+            *count += 1;
+        }
+        let color = look.edge();
+        for (e, a, b, key, i) in routes {
+            let count = counts[&key];
+            let (x, y, _) = positions[a];
+            let (u, v, radius) = positions[b];
+            let (dx, dy) = (u - x, v - y);
+            let d = dx.hypot(dy);
+            let mut path = format!("M{x},{y}");
+            let (ax, ay) = if d == 0. {
+                let r = (radius + 6.).max(15.) + 7. * i as f64;
+                let sign = if y < height / 2. { 1. } else { -1. };
+                let at = |j: f64| {
+                    let t = std::f64::consts::PI * j / 16.;
+                    (x + r * t.sin(), y + sign * r * (1. - t.cos()))
+                };
+                for j in 1..=32 {
+                    let (p, q) = at(j as f64);
+                    write!(path, " L{p},{q}").unwrap();
+                }
+                at(31.)
+            } else if kind == "arc" || count > 1 {
+                let bend = (i as f64 - (count - 1) as f64 / 2.)
+                    * 32.
+                    * if dx < 0. || dx == 0. && dy < 0. {
+                        -1.
+                    } else {
+                        1.
+                    };
+                let mid = (y + v) / 2.;
+                let lift = if kind != "arc" {
+                    0.
+                } else if dx > 0. {
+                    -(d * 0.55).min(1.8 * mid)
+                } else {
+                    (d * 0.55).min(1.8 * (height - mid))
+                };
+                let (cx, cy) = ((x + u) / 2. - dy / d * bend, mid + dx / d * bend + lift);
+                write!(path, " Q{cx},{cy} {u},{v}").unwrap();
+                (cx, cy)
+            } else {
+                write!(path, " L{u},{v}").unwrap();
+                (x, y)
+            };
+            let value = number(e, "value")?;
+            let width = (1.5 * value.abs().sqrt()).clamp(1.5, 10.);
+            let size = (width * 3.6).max(10.);
+            let (sin, cos) = (v - ay).atan2(u - ax).sin_cos();
+            let head = |back: f64, side: f64| {
+                format!(
+                    "{},{}",
+                    u - back * cos - side * sin,
+                    v - back * sin + side * cos
+                )
+            };
+            let tip = head(radius, 0.);
+            let left = head(radius + size, size * 0.5);
+            let right = head(radius + size, -size * 0.5);
+            let id = xml(text(e, "id")?);
+            let label = xml(&format!("{a} → {b}, {value}"));
+            write!(svg,r#"<path data-edge-id="{id}" role="img" aria-label="{label}" d="{path}" fill="none" stroke="{color}" stroke-width="{width}"/><path data-arrow-for="{id}" aria-hidden="true" d="M{tip} L{left} {right} Z" fill="{color}"/>"#).unwrap();
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

@@ -94,7 +94,10 @@
 }
 .rt-surface { min-height: 180px; }
 .rt-surface > div, .rt-single > div { margin-inline: auto; width: fit-content; }
-.rt-surface > div > :first-child { display: block; }
+.rt-surface > div > :first-child, .rt-single > div > :first-child { display: block; }
+.rt-single { padding-block: .75rem; overflow-anchor: none; }
+.rt-single summary { color: #245984; padding-block: .4rem; }
+.rt-single > div > * { min-width: 0; }
 .rt-svg { display: block; margin-inline: auto; width: 100%; max-width: 820px; background: #fff; border-radius: .4rem; }
 .rt-surface > .rt-native-brush { position: relative; width: 100%; max-width: 820px; }
 .rt-drag { position: absolute; cursor: crosshair; touch-action: none; }

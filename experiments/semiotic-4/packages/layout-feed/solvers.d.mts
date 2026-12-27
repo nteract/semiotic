@@ -27,7 +27,7 @@ export type SolverRequest = { plot: { width: number; height: number } } & (
   | { chart: "scatterplot-matrix"; data: { series: string[]; rows: (SeriesRow & { category?: string })[] } }
   | { chart: "stacked-area" | "likert"; data: SeriesMatrix & { normalize?: boolean } }
   | { chart: "stacked-bar"; data: SeriesMatrix & { barTraces?: MatrixBarTrace[]; normalize?: boolean; orientation?: "horizontal" | "vertical" } }
-  | { chart: "grouped-bar"; data: SeriesMatrix & { barTraces?: MatrixBarTrace[]; orientation?: "horizontal" | "vertical" } }
+  | { chart: "grouped-bar"; data: SeriesMatrix & { groupPadding?: number; barTraces?: MatrixBarTrace[]; orientation?: "horizontal" | "vertical" } }
   | { chart: "swimlane"; data: SeriesMatrix }
   | { chart: "bubble"; data: { rows: { id: string; x: number; y: number; size: number; category?: string }[]; maxRadius?: number } }
   | { chart: "quadrant"; data: {
@@ -41,7 +41,8 @@ export type SolverRequest = { plot: { width: number; height: number } } & (
   | { chart: "dot" | "swarm"; data: Samples & { radius?: number } }
   | { chart: "box"; data: BoxSamples }
   | { chart: "violin"; data: Samples & { bandwidth?: number; bins?: number; showIQR?: boolean; ridge?: number } }
-  | { chart: "pie" | "funnel"; data: { rows: Sample[] } }
+  | { chart: "pie"; data: { rows: Sample[] } }
+  | { chart: "funnel"; data: { rows: Sample[]; orientation?: "vertical" | "horizontal" } }
   | { chart: "donut"; data: { rows: Sample[]; innerRatio?: number } }
   | { chart: "gauge"; data: { rows: [Sample]; domain?: Point } }
   | { chart: "choropleth"; data: { id: string; rings: Point[][]; value: number }[] }
