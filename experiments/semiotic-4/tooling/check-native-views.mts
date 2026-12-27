@@ -30,6 +30,10 @@ export async function checkNativeViews(bin: string) {
   try {
     const sharp = require("sharp")
     const reviewed = reviewCases.map(({ component, input }) => [component, input] as const)
+    // A theme selects a palette. Only the styled fixtures request the pink override.
+    const highlighted = new Set(styledNativeCharts.map(([, input]) => input))
+    const crucible = reviewCases.find(({ name }) => name === "Review crucible")?.input
+    assert.ok(crucible, "Crucible has a native review case")
     for (const [component, nativeSource] of [...Object.entries(fixtures), ...styledNativeCharts, ...reviewed]) {
       const kind = "kind" in nativeSource && nativeSource.kind
       const binary = kind ? networkBinary : component === "Scatterplot" ? scatterBinary : staticBinary
@@ -38,7 +42,7 @@ export async function checkNativeViews(bin: string) {
       assert.equal(frame.evidence.component, kind || component)
       assert.deepEqual(frame.evidence, frame.semanticScene.evidence)
       assert(frame.evidence.markCount > 0)
-      if (nativeSource.theme || nativeSource.view?.theme)
+      if (highlighted.has(nativeSource))
         assert.match(frame.svg, /#e83571/i, component + " renders the requested color")
       assert.equal(command("svg"), frame.svg)
       const row = frame.semanticScene.table.rows[1]
@@ -69,11 +73,24 @@ export async function checkNativeViews(bin: string) {
       const pixels = (input: Buffer) => sharp(input).ensureAlpha().raw().toBuffer()
       const actual = await pixels(Buffer.from(image.content[0].data, "base64"))
       assert.deepEqual(actual, await pixels(Buffer.from(frame.svg)), component + " PNG uses native SVG")
-      if (nativeSource.theme || nativeSource.view?.theme) {
+      if (highlighted.has(nativeSource)) {
         // Compare the decoded image to a control changing just the requested
         // color. A palette entry or invisible rule alone cannot satisfy this.
         const control = frame.svg.replace(/#e83571/gi, "#36df94")
         assert(!actual.equals(await pixels(Buffer.from(control))), component + " highlight has no painted pixels")
+      }
+      if (nativeSource === crucible) {
+        const paths = frame.svg.match(/<path\b[^>]*>/g) as string[] | null
+        const colors = new Set<string>()
+        for (const { id, source } of crucible.edges.filter(edge => edge.target === "bronze")) {
+          const path = paths?.find(tag => tag.includes(`data-source-id="link:${id}"`))
+          const color = path?.match(/\bstroke="(#[0-9a-f]{6})"/i)?.[1]
+          assert.ok(path && color, source + " has a colored flow into bronze")
+          colors.add(color.toLowerCase())
+          const control = frame.svg.replace(path, "")
+          assert(!actual.equals(await pixels(Buffer.from(control))), source + " flow has no painted pixels")
+        }
+        assert.equal(colors.size, 2, "Copper and tin use distinct colors")
       }
       if ("version" in nativeSource && nativeSource.version === 1) {
         // Render the same source without its plot. Ticks, labels and a
