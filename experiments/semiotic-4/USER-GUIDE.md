@@ -24,7 +24,7 @@ Use the **Chart sample** menu to stay in one tab. The links in this guide are al
 
 ## A first pass
 
-You can do the whole pass in one browser without installing another framework. For a short pass, try the delivery routes, the two views of shift waits and the queue readings. Those give you a layout change, a data correction and a missing value. The full set has 22 samples. The first 12 have two editions, and the last ten are still views.
+You can do the whole pass in one browser without installing another framework. For a short pass, try the delivery routes, the two views of shift waits and the calendar. Those give you a layout change, a data correction and a missing value. The full set has 18 samples. The first 12 have two editions. The last six explore physics charts.
 
 ### Follow a delivery
 
@@ -54,9 +54,9 @@ In [Stacked bars](http://127.0.0.1:4185/v4/reference/adapters?sample=shares), pi
 
 Try [Big number](http://127.0.0.1:4185/v4/reference/adapters?sample=value). Can you tell an improvement from a goal reached? In [Calendar heatmap](http://127.0.0.1:4185/v4/reference/adapters?sample=calendar), find a day with no orders and a day with no report. Check both after the update.
 
-### Decide where motion would help
+### Follow an arrival
 
-The samples marked **still** show the measured outcome of a physics recipe. Choose one where the outcome answers your question and one where you would need to see what happened along the way. What would you watch for?
+The examples open with the final measurements. Try to answer the question from the still chart, then choose **Start over** and **Step** or **Replay arrivals** where available. Use the slider to revisit a single arrival. Does watching it change your answer?
 
 | Sample | Try to answer from the picture first |
 | --- | --- |
@@ -65,17 +65,17 @@ The samples marked **still** show the measured outcome of a physics recipe. Choo
 | [Unit pile](http://127.0.0.1:4185/v4/reference/adapters?sample=pile) | What does a partial unit mean for Shipping? |
 | [Galton board](http://127.0.0.1:4185/v4/reference/adapters?sample=galton) | Where does a yield of exactly 100 land? |
 | [Event drop](http://127.0.0.1:4185/v4/reference/adapters?sample=events) | Can you distinguish when a reading happened from when it arrived? |
-| [Packet flow](http://127.0.0.1:4185/v4/reference/adapters?sample=packet) | Do the crossing routes exchange anything? Follow each through the crossing. |
-| [Process flow](http://127.0.0.1:4185/v4/reference/adapters?sample=process) | Which stage holds the most work? How many batches is that? |
-| [Chain reaction](http://127.0.0.1:4185/v4/reference/adapters?sample=chain) | What can start now? What still blocks Deploy? |
-| [Gauntlet](http://127.0.0.1:4185/v4/reference/adapters?sample=gauntlet) | Which risks remain after review? Did removing a risk clear the whole item? |
-| [Flow circuit](http://127.0.0.1:4185/v4/reference/adapters?sample=circuit) | Which queue is empty and which was never measured? |
+| [Custom drops](http://127.0.0.1:4185/v4/reference/adapters?sample=custom) | Which slot stayed empty? How many books did the largest bag contain? |
+
+In **Event drop**, stop at the fourth arrival. Check its event time, window end and watermark. Did the reading land in the window you expected? For a longer walkthrough, open [Watermarks](http://127.0.0.1:4185/examples/watermarks) in the labeled Semiotic 3 archive.
+
+**Authors** can use [Custom drops](http://127.0.0.1:4185/v4/reference/physics-frame#custom-drops) to draw their own units. Try changing the return slots and giving two bags the same label while keeping their IDs distinct.
 
 ## Check your preferred environment
 
 **JavaScript, React, Vue, Angular, Svelte and Web Components** mount live charts. **Python, Rust, Node.js and MCP** show SVGs made by those tools when the handbook was built. Use **Read the values** on a native review sample. Each native tab supplies its own code or arguments. The build compares drawings and readings across the four tools. Browser and native charts can expose different information. For example, the live network lets you follow links, while its native image is accompanied by a shipment table.
 
-All twelve comparisons and the unit pile, swarm and crucible stills have ten tabs. The other seven stills use browser callbacks. On the native tabs, Plot, the calendar, the unit pile and Big number use data-only requests. The code panel shows the exact input each renderer accepts.
+All twelve comparisons and the unit pile, swarm and crucible stills have ten tabs. The Galton board, event windows and custom returns use browser callbacks. On the native tabs, Plot, the calendar, the unit pile and Big number use data-only requests. The code panel shows the exact input each renderer accepts.
 
 ### Check the chart library
 

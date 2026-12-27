@@ -8,7 +8,7 @@ import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createPhysicsChart } from "../packages/layout-feed/index.mjs"
-import { settledView } from "../packages/layout-feed/settled-view.mjs"
+import { settledView, dropView } from "../packages/layout-feed/settled-view.mjs"
 import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 const [tarball] = process.argv.slice(2)
@@ -22,8 +22,7 @@ async function projected(source) {
   try { return owner.snapshot().projection.semantics } finally { owner.dispose?.() }
 }
 
-const names = ["UnitPileChart", "GaltonBoardChart", "EventDropChart", "ProcessFlowChart", "GauntletChart", "CollisionSwarmChart",
-  "PacketFlowChart", "CrucibleChart", "ChainReactionChart", "FlowCircuitChart"]
+const names = ["UnitPileChart", "GaltonBoardChart", "EventDropChart", "CollisionSwarmChart", "CrucibleChart"]
 const fixtures = JSON.parse(await readFile(here("fixtures/physics/review.json"), "utf8"))
   .map(({ source }) => source).filter(({ recipe }) => names.includes(recipe.chart))
 assert.deepEqual([...new Set(fixtures.map(source => source.recipe.chart))].sort(), [...names].sort(), "every view has a reviewed recipe")
@@ -37,16 +36,8 @@ const edges = [
   // A watermark exactly at a window's end closes it. One before does not.
   recipe("EventDropChart", { width: 10, data: [{ id: "shut", time: 9, watermarkAtArrival: 10 }, { id: "open", time: 9, watermarkAtArrival: 9 },
     { id: "edge", time: 10, watermarkAtArrival: 19 }, { id: "gone", time: 10, watermarkAtArrival: 20 }] }),
-  recipe("GauntletChart", { remove: ["a", "a", "c", "z"], data: [{ id: "P", negatives: ["a", "b", "a", "a"] }, { id: "Q", negatives: ["c", "c"] },
-    { id: "R", negatives: [] }, { id: "S", negatives: Array(10).fill("b") }] }),
   recipe("CrucibleChart", { data: [{ id: "a", amount: 5 }, { id: "b", amount: 7 }, { id: "c", amount: 2 }],
     combines: [{ product: "ab", sources: ["a", "b"], loss: 2 }, { product: "abc", sources: ["ab", "c"], loss: 3 }] }),
-  recipe("ChainReactionChart", { data: [{ id: "last", lane: "L", done: false, dependsOn: ["mid", "root"] }, { id: "mid", lane: "M", done: true, dependsOn: ["root"] },
-    { id: "root", lane: "L", done: true, dependsOn: [] }, { id: "far", lane: "M", done: false, dependsOn: ["last"] }] }),
-  // A queue left out, one given as null and one measured at zero, with a pipe that skips a module and one that returns.
-  recipe("FlowCircuitChart", { modules: [{ id: "In", queued: 3 }, { id: "Hold" }, { id: "Check", queued: null }, { id: "Idle", queued: 0 }, { id: "Out", queued: 900 }],
-    pipes: [{ id: "skip", source: "In", target: "Check" }, { id: "back", source: "Out", target: "In" }, { id: "next", source: "Idle", target: "Out" },
-      { id: "again", source: "Idle", target: "Out" }] })
 ]
 const cases = []
 for (const source of [...fixtures, ...edges]) cases.push({ source, semantics: await projected(source) })
@@ -75,23 +66,8 @@ const compare = {
     }
     assert.equal(rows.length, spec.data.length)
   },
-  ProcessFlowChart({ semantics, rows, marks }) {
-    assert.deepEqual(rows, semantics.map(({ id, stage, work }) => [id, stage, String(work)]))
-    for (const { id, work } of semantics) assert.ok(Math.abs(marks[id].full / work - marks[semantics[0].id].full / semantics[0].work) < 1e-6)
-  },
-  GauntletChart({ spec, semantics, rows, ticks }) {
-    assert.deepEqual(ticks.x, semantics.map(({ id, viability }) => id + " (" + viability + ")"))
-    for (const { id, viability, remaining } of semantics) {
-      const own = rows.filter(([, column]) => column === id + " (" + viability + ")").map(([label]) => label)
-      assert.deepEqual(own.filter(label => label.endsWith(", remains")).map(label => label.replace(", remains", "")), remaining, id)
-      assert.equal(own.length, spec.data.find(project => project.id === id).negatives.length, id + " keeps what was removed in view")
-    }
-  },
   CollisionSwarmChart({ semantics, rows }) {
     assert.deepEqual(rows.map(([label, x]) => [label, Number(x)]).sort(), semantics.map(({ group, id, x }) => [group + " · sample " + id, x]).sort())
-  },
-  PacketFlowChart({ semantics, rows }) {
-    assert.deepEqual(rows.slice(0, semantics.length).map(row => row.slice(0, 2)), semantics.map(({ source, target, throughput }) => [source + " → " + target, String(throughput)]))
   },
   CrucibleChart({ spec, semantics, rows }) {
     const flows = rows.filter(([label]) => label.includes(" → ")).map(([label, value]) => [...label.split(" · ")[1].split(" → "), Number(value)])
@@ -100,32 +76,7 @@ const compare = {
     assert.equal(flows.filter(([, to]) => to === "Lost").reduce((sum, [,, amount]) => sum + amount, 0), semantics[0].totalLoss)
     assert.equal(total(spec.data, "amount"), total(semantics, "amount") + semantics[0].totalLoss)
   },
-  ChainReactionChart({ semantics, rows, marks }) {
-    const tasks = rows.slice(-semantics.length).map(([label]) => label)
-    assert.deepEqual(new Set(tasks), new Set(semantics.map(({ id, lane, state }) => id + ", " + lane + ", " + state)))
-    const links = rows.slice(0, -semantics.length).map(([label]) => label.split(" → ").map(end => end.split(",")[0]).join(">"))
-    assert.deepEqual(links.sort(), semantics.flatMap(({ id, prerequisites }) => prerequisites.map(from => from + ">" + id)).sort())
-    // A task stands to the right of everything it waits for, and level with its equals.
-    for (const a of semantics) for (const b of semantics) {
-      const ahead = marks["node:" + a.id].center - marks["node:" + b.id].center
-      assert.equal(Math.abs(ahead) < 1 ? 0 : Math.sign(ahead), Math.sign(a.depth - b.depth), a.id + " against " + b.id)
-    }
-  },
-  FlowCircuitChart({ spec, semantics, rows, marks }) {
-    const worded = ({ id, queued }) => id + ", " + (queued === null ? "unmeasured" : "queue " + queued)
-    assert.deepEqual(rows.slice(-semantics.length).map(([label]) => label), semantics.map(worded))
-    const pipes = rows.slice(0, -semantics.length).map(([label]) => label.split(" · ").find(part => part.includes(" → ")).split(" → ").map(end => end.split(",")[0]).join(">"))
-    assert.deepEqual(pipes.sort(), spec.pipes.map(({ source, target }) => source + ">" + target).sort())
-    const disk = module => marks["node:" + module.id]
-    semantics.forEach((module, i) => {
-      // Modules stand in the order they were given.
-      if (i) assert.ok(disk(module).center > disk(semantics[i - 1]).center + 1, module.id + " follows " + semantics[i - 1].id)
-      // A larger queue is a larger disk, and a zero is still a disk.
-      for (const other of semantics) if (module.queued !== null && other.queued !== null) {
-        assert.equal(Math.sign(disk(module).full - disk(other).full), Math.sign(module.queued - other.queued), module.id + " against " + other.id)
-      }
-    })
-  }
+
 }
 
 // What a recipe gets wrong is said before anything is mounted.
@@ -140,22 +91,31 @@ refused("UnitPileChart", { unitValue: 1, data: [row, row] }, /Duplicate id a/)
 refused("UnitPileChart", { unitValue: 1, data: [{ ...row, value: 1e9 }] }, /Raise the amount one unit stands for/)
 refused("GaltonBoardChart", { extent: [0, 1], bins: 2, data: [{ id: "out", value: 1.1 }] }, /outside the extent/)
 refused("GaltonBoardChart", { extent: [1, 1], bins: 2, data: [] }, /increasing extent/)
-refused("ProcessFlowChart", { stages: ["A"], data: [{ id: "a", stage: "B", work: 1 }] }, /Unknown stage B/)
 refused("CrucibleChart", { data: [{ id: "a", amount: 1 }, { id: "b", amount: 1 }], combines: [{ product: "c", sources: ["a", "b"], loss: 3 }] }, /exceeds its sources/)
 refused("CrucibleChart", { data: [{ id: "Lost", amount: 1 }], combines: [] }, /Rename that ingredient/)
 refused("CrucibleChart", { data: [{ id: "a", amount: 1 }, { id: "b", amount: 1 }], combines: [{ product: "c", sources: ["a", "b"], loss: 0 },
   { product: "d", sources: ["a", "c"], loss: 0 }] }, /consumed or unknown/)
-const task = (id, ...dependsOn) => ({ id, lane: "L", done: false, dependsOn })
-refused("ChainReactionChart", { data: [task("a", "b"), task("b", "a")] }, /Dependency cycle/)
-refused("ChainReactionChart", { data: [task("a", "a")] }, /Dependency cycle at a/)
-refused("ChainReactionChart", { data: [task("a", "z")] }, /Missing prerequisite z/)
-// A chain of 4,096 tasks is followed without exhausting the stack.
-settledView({ chart: "ChainReactionChart", spec: { data: Array.from({ length: 4096 }, (_, i) => task("t" + i, ...(i < 4095 ? ["t" + (i + 1)] : []))) } })
-refused("ChainReactionChart", { data: Array.from({ length: 4097 }, (_, i) => task("t" + i)) }, /at most 4096/)
-refused("FlowCircuitChart", { modules: [{ id: "a", queued: 1 }], pipes: [{ id: "p", source: "a", target: "z" }] }, /Pipe p names an unknown module z/)
-refused("FlowCircuitChart", { modules: [{ id: "a", queued: -1 }], pipes: [] }, /whole number from 0 for queued/)
-refused("FlowCircuitChart", { modules: [{ id: "a" }, { id: "a" }], pipes: [] }, /Duplicate id a in modules/)
-refused("FlowCircuitChart", { modules: [{ id: "a" }], pipes: [{ id: "p", source: "a", target: "a" }, { id: "p", source: "a", target: "a" }] }, /Duplicate id p in pipes/)
+const drops = { columns: ["Low", "High"], data: [{ id: "first", column: "Low", amount: 0 }, { id: "second", column: "High" }] }
+for (const options of [
+  { columns: ["Low", "Low"] }, { columns: ["High"] }, { columns: ["Low", " "] },
+  { data: [drops.data[0], drops.data[0]] }, { data: [{ id: "x", column: "High", amount: -1 }] },
+  { data: Array.from({ length: 4097 }, (_, i) => ({ id: String(i), column: "High" })) }
+]) assert.throws(() => dropView({ ...drops, ...options }), RangeError)
+const drop = dropView(drops)
+assert.deepEqual(drop.frame(0), [])
+assert.equal(drop.frame(1.5)[1].fall, .25)
+assert.deepEqual(drop.frame(2), drop.request.data)
+drop.frame(1)[0].amount = 9
+assert.equal(drop.frame(1)[0].amount, 0)
+const events = settledView({ chart: "EventDropChart", spec: { width: 10, data: [
+  { id: "first", time: 8, watermarkAtArrival: 10 }, { id: "second", time: 10, watermarkAtArrival: 12 }
+] } })
+assert.deepEqual(events.frame(2).map(row => [row.id, row.late]), [["first", true], ["second", false]])
+assert.deepEqual(events.request.axes.x.ticks, [0, 10, 20])
+for (const count of [-1, 3, NaN, Infinity]) assert.throws(() => drop.frame(count), /count/)
+for (const { source } of JSON.parse(await readFile(here("fixtures/physics/review.json"), "utf8"))) {
+  if (!names.includes(source.recipe.chart)) assert.throws(() => settledView(source), /No settled view/)
+}
 const authored = { unitValue: 1, data: [{ ...row }] }, before = JSON.stringify(authored)
 settledView({ chart: "UnitPileChart", spec: authored }).request.data[0].amount = 9
 assert.equal(JSON.stringify(authored), before, "a view keeps its own copy")
@@ -178,7 +138,7 @@ assert.deepEqual([packed.mount, packed.kind, packed.request.plot], ["mountDot", 
 await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   if (browserEngine === "chromium") {
     await writeFile(join(consumer, "consumer.mts"), `
-      import { mountDot, mountNetwork, mountPlot, mountSankey, mountSwarm, settledView } from "${pkg}"
+      import { mountDot, dropView, mountPlot, mountSankey, mountSwarm, settledView } from "${pkg}"
       declare const host: HTMLElement
       const pile = settledView({ chart: "UnitPileChart", spec: { unitValue: 2, data: [{ id: "a", category: "A", value: 5 }] } })
       const name: "mountPlot" = pile.mount
@@ -188,10 +148,11 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       if (swarm.mount === "mountSwarm") await mountSwarm(host, swarm.request)
       else await mountDot(host, swarm.request)
       await mountSankey(host, settledView({ chart: "CrucibleChart", spec: { data: [{ id: "a", amount: 5 }], combines: [] } }).request)
-      await mountNetwork(host, settledView({ recipe: { chart: "ChainReactionChart", spec: { data: [{ id: "a", lane: "L", done: true, dependsOn: [] }] } } }).request)
-      await mountNetwork(host, settledView({ chart: "FlowCircuitChart", spec: { modules: [{ id: "a", queued: null }, { id: "b" }], pipes: [{ id: "p", source: "a", target: "b" }] } }).request)
-      // @ts-expect-error A queue is a number, or null when it was not measured.
-      settledView({ chart: "FlowCircuitChart", spec: { modules: [{ id: "a", queued: "3" }], pipes: [] } })
+      const custom = dropView({ columns: ["A", "B"], data: [{ id: "lot", column: "B" }] })
+      const chart = await mountPlot(host, custom.request)
+      chart.reset(custom.frame(.5))
+      // @ts-expect-error A custom unit needs a column.
+      dropView({ columns: ["A"], data: [{ id: "lot" }] })
       // @ts-expect-error An authored board has no one still reading.
       settledView({ chart: "PhysicsCustomChart", spec: {} })
       // @ts-expect-error A pile needs the amount of one unit.
@@ -205,7 +166,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const feeds = await import(pkg), main = document.querySelector("main")
     window.show = async (source, options) => {
       window.chart?.dispose()
-      const view = feeds.settledView(source)
+      const view = source.columns ? feeds.dropView(source) : feeds.settledView(source)
       const chart = window.chart = await feeds[view.mount](main, { ...view.request, ...options })
       main.querySelector("details").open = true
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
@@ -219,6 +180,27 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
         aspect: canvas.width / chart.sizes.box[0], legend: Array.from(main.querySelectorAll('[data-layer="legend"] text'), text => text.textContent) }
     }
   }, pkg)
+  // Exercise the code readers copy, including the custom board's measured
+  // x axis and the separate placement of two instruments at the same minute.
+  const guide = await readFile(here("contracts/physics-frame.md"), "utf8")
+  for (const [heading, count] of [["Custom drops", 3], ["Constrained placement", 2]]) {
+    const snippet = guide.split("## " + heading + "\n")[1].split("```js\n")[1].split("```")[0]
+    const result = await page.evaluate(async source => {
+      window.chart?.dispose()
+      const url = URL.createObjectURL(new Blob(["const element = document.querySelector('main')\n", source,
+        "\nexport default chart"], { type: "text/javascript" }))
+      try {
+        window.chart = (await import(url)).default
+        return window.chart.semanticScene().table.rows
+      } finally { URL.revokeObjectURL(url) }
+    }, snippet)
+    assert.equal(result.length, count)
+    if (heading === "Constrained placement") {
+      assert.equal(result[0].shape.x, result[1].shape.x)
+      assert.notEqual(result[0].shape.y, result[1].shape.y)
+      assert.deepEqual(result.map(row => row.cells), [[12, "Arrival"], [12, "Arrival"]])
+    }
+  }
   const tip = page.locator("main").getByRole("tooltip")
   let hovered = 0
   for (const { source, semantics } of cases) {
@@ -251,49 +233,37 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     await tip.waitFor({ state: "hidden" })
     if (source === fixtures.find(other => other.recipe.chart === chart)) await auditMountedChart(page, "main")
   }
-  // At half size the drawn pipe is narrower than one CSS pixel. A reader
-  // can point just beside it without losing the node at either end.
   for (const renderer of ["canvas", "svg"]) {
-    await page.evaluate(async ({ pkg, renderer }) => {
+    const frames = await page.evaluate(async ({ pkg, renderer }) => {
+      const { dropView, mountPlot } = await import(pkg)
       window.chart.dispose()
-      const feeds = await import(pkg)
-      const main = document.querySelector("main")
-      main.style.width = "300px"
-      const view = feeds.settledView({ chart: "FlowCircuitChart", spec: {
-        modules: [{ id: "In", queued: 0 }, { id: "Out", queued: 1 }],
-        pipes: [{ id: "io", source: "In", target: "Out" }]
-      } })
-      window.chart = await feeds.mountNetwork(main, view.request, { renderer })
+      const view = dropView({ columns: ["East", "West"], data: [
+        { id: "x", column: "West" }, { id: "y", column: "East" }, { id: "z", column: "East" }
+      ] })
+      const chart = window.chart = await mountPlot(document.querySelector("main"), view.request, { renderer })
+      return [0, .25, .5, 1, 2, 3, 1].map(step => {
+        chart.reset(view.frame(step))
+        return chart.semanticScene().table.rows.map(({ id, shape }) => [id, shape.x, shape.y])
+      })
     }, { pkg, renderer })
-    const graphic = page.locator('main [role="group"] > ' + renderer + ':not([data-furniture])').first()
-    const { width, height } = await graphic.boundingBox()
-    assert.equal(width, 300)
-    await graphic.hover({ position: { x: width / 2, y: height / 2 + 1 } })
-    assert.match(await tip.innerText(), /In, queue 0 → Out, queue 1/)
-    await graphic.hover({ position: { x: width / 2, y: height / 2 + 4 } })
-    await tip.waitFor({ state: "hidden" })
-    await graphic.hover({ position: { x: width / 4, y: height / 2 } })
-    assert.match(await tip.innerText(), /^In, queue 0 · /)
-    assert.equal(await page.evaluate(() => window.chart.state().hovered?.id), "node:In")
-    await page.mouse.move(0, 0)
-    await tip.waitFor({ state: "hidden" })
-    hovered += 2
+    assert.deepEqual(frames.map(f => f.length), [0, 1, 1, 1, 2, 3, 1])
+    assert.equal(frames[1][0][1], frames[3][0][1])
+    assert.ok(frames[1][0][2] < frames[2][0][2] && frames[2][0][2] < frames[3][0][2])
+    assert.deepEqual(frames[3], frames[6])
+    assert.deepEqual(frames[4], frames[5].slice(0, 2))
   }
-  await page.locator("main").evaluate(main => main.style.removeProperty("width"))
   // Physics takes 1 to 64 bodies and eight columns. A still view has neither limit, and it can be empty.
   const many = await page.evaluate(async () => {
     const wide = await window.show({ chart: "UnitPileChart", spec: { unitValue: 1, data: Array.from({ length: 300 }, (_, i) => ({ id: "u" + i, category: "C" + i % 12, value: 1 })) } })
     const held = window.chart.semanticScene().table.totalRows
     const status = []
     for (const [chart, spec] of [["UnitPileChart", { unitValue: 1, data: [] }], ["GaltonBoardChart", { extent: [0, 1], bins: 3, data: [] }],
-      ["EventDropChart", { width: 5, data: [] }], ["ProcessFlowChart", { stages: ["A"], data: [] }], ["GauntletChart", { remove: [], data: [] }],
-      ["CollisionSwarmChart", { extent: [0, 1], data: [] }], ["PacketFlowChart", { nodes: [], links: [] }], ["CrucibleChart", { data: [], combines: [] }],
-      ["ChainReactionChart", { data: [] }], ["FlowCircuitChart", { modules: [], pipes: [] }]]) {
+      ["EventDropChart", { width: 5, data: [] }], ["CollisionSwarmChart", { extent: [0, 1], data: [] }],
+      ["CrucibleChart", { data: [], combines: [] }]]) {
       await window.show({ chart, spec })
       status.push([chart, window.chart.semanticScene().evidence.status])
     }
-    // Stages with nothing in them yet still name their columns.
-    const bare = await window.show({ chart: "ProcessFlowChart", spec: { stages: ["A", "B"], data: [] } })
+    const bare = await window.show({ columns: ["A", "B"], data: [] })
     // A crowd opens as a taller swarm, and one too dense to pack opens as dots on a line. Every reading is in both.
     const crowd = (n, spread) => ({ chart: "CollisionSwarmChart", spec: { extent: [0, 1],
       data: Array.from({ length: n }, (_, i) => ({ id: "r" + i, group: "G" + i % 2, x: .5 + spread * (i / n - .5) })) } })
@@ -302,20 +272,15 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       const shown = await window.show(source)
       crowds.push([shown.kind, window.chart.semanticScene().table.totalRows, window.chart.semanticScene().evidence.status])
     }
-    const idle = await window.show({ chart: "ProcessFlowChart", spec: { stages: ["A", "B"], data: [{ id: "wait", stage: "A", work: 0 }] } })
-    const later = window.show({ chart: "ProcessFlowChart", spec: { stages: ["A", "B"], data: [{ id: "one", stage: "A", work: 2 }] } })
+    const idle = await window.show({ columns: ["A", "B"], data: [{ id: "wait", column: "A", amount: 0 }] })
+    const later = window.show({ columns: ["A", "B"], data: [{ id: "one", column: "A", amount: 2 }] })
     await later
     const kept = JSON.stringify(window.chart.semanticScene())
     let outgrown
-    try { window.chart.push([{ id: "two", label: "two", stage: "A", amount: 1 }]) } catch (error) { outgrown = error.message }
+    try { window.chart.push([{ id: "two", label: "two", column: "A", amount: 1 }]) } catch (error) { outgrown = error.message }
     const same = JSON.stringify(window.chart.semanticScene()) === kept
-    // A circuit of twelve modules is four more than the physics board has columns for.
-    const long = await window.show({ chart: "FlowCircuitChart", spec: { modules: Array.from({ length: 12 }, (_, i) => ({ id: "m" + i, queued: i })),
-      pipes: Array.from({ length: 11 }, (_, i) => ({ id: "p" + i, source: "m" + i, target: "m" + (i + 1) })) } })
-    const apart = Object.entries(long.marks).filter(([id]) => id.startsWith("node:")).map(([, mark]) => mark.center).sort((a, b) => a - b)
     window.chart.dispose()
-    return { wide: [held, wide.ticks.x.length], status, bare: bare.ticks.x, crowds, idle: [idle.rows, idle.ticks.x], outgrown, same,
-      long: [apart.length, Math.min(...apart.slice(1).map((x, i) => x - apart[i])) > 40] }
+    return { wide: [held, wide.ticks.x.length], status, bare: bare.ticks.x, crowds, idle: [idle.rows, idle.ticks.x], outgrown, same }
   })
   assert.deepEqual(many.wide, [300, 12])
   assert.deepEqual(many.status, many.status.map(([chart]) => [chart, "empty"]))
@@ -325,6 +290,5 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.ok(many.crowds.every(([, , status]) => status !== "empty" && status !== "error"), JSON.stringify(many.crowds))
   assert.match(many.outgrown, /outgrew this view/)
   assert.equal(many.same, true)
-  assert.deepEqual(many.long, [12, true])
   console.log(browserEngine + " matched " + cases.length + " recipes on " + names.length + " settled views to their Rust projections and read " + hovered + " marks by pointer.")
 }, pkg)

@@ -84,17 +84,44 @@ export const comparisons = [
     } }))
 ]
 
-// The recipe stays executable in the browser. Only views with a matching
-// serializable chart can also be taken to the native renderers.
-export const stills = recipes.filter(({ id }) => !["custom", "bounded"].includes(id)).map(({ id, title, source: { recipe } }) => {
+// The historical replay corpus is larger than the public gallery.
+const examples = {
+  crucible: "How much bronze remains after mixing the copper and tin? Check the recorded loss.",
+  pile: "Each parcel holds four items. Which category ends with a partial parcel?",
+  swarm: "Which group has readings at the same value? Follow their horizontal position.",
+  galton: "Step through the measured yields. Which bin includes exactly 100?",
+  events: "Step through the sensor readings in arrival order. Which readings arrived after their windows closed?"
+}
+export const stills = Object.entries(examples).map(([id, question]) => {
+  const recipe = structuredClone(recipes.find(row => row.id === id).source.recipe)
+  if (id === "galton") {
+    recipe.spec.bins = 5
+    recipe.spec.data.push(...[10, 36, 20, 41, 47, 59, 62, 72, 85, 49, 44, 21, 55, 51, 63].map((value, i) =>
+      ({ id: "lot-" + String.fromCharCode(100 + i), value })))
+  }
+  if (id === "events") {
+    recipe.spec.data = [
+      ["pulse-a", 12, 0], ["pulse-b", 4, 2], ["pulse-c", 16, 5],
+      ["pulse-d", 9, 10], ["pulse-e", 21, 14], ["pulse-f", 10, 19], ["pulse-g", 19, 20]
+    ].map(([id, time, watermarkAtArrival]) => ({ id, time, watermarkAtArrival }))
+  }
   const { kind, request } = settledView(recipe)
   let native
   if (id === "pile") native = { component: recipe.chart, source: { version: 1, chart: "unit-pile", title: "Parcels · four to a unit",
     plot: { width: 400, height: 260 }, data: { unitValue: recipe.spec.unitValue, rows: recipe.spec.data.map(row => ({ id: row.category, value: row.value })) } } }
   if (kind === "swarm") native = { component: "SwarmPlot", source: { version: 1, chart: kind, ...request } }
   if (kind === "sankey") native = { component: "SankeyDiagram", source: { kind, ...request } }
-  return { id, label: recipe.chart + " · still", component: recipe.chart, question: title + ". What can you infer from the final readings alone?",
+  return { id, label: recipe.chart + (kind === "plot" ? " · arrivals" : " · still"), component: recipe.chart, question,
     prepare: "settledView", input: recipe, ...native }
+})
+stills.push({
+  id: "custom", component: "PhysicsCustomChart", label: "Custom drops · library returns",
+  prepare: "dropView", question: "One spine is one book. Hover a delivery to read the whole bag. Which slot had no returns? Which delivery carried the most books?",
+  input: {
+    columns: ["Lobby", "North", "South", "Mobile"], yLabel: "Books returned",
+    data: [["Lobby", 2], ["South", 1], ["Mobile", 3], ["Lobby", 1], ["South", 2], ["South", 1], ["Mobile", 1]]
+      .map(([column, amount], i) => ({ id: "Bag " + (i + 1), column, amount }))
+  }
 })
 
 for (const sample of comparisons) for (const frame of [sample, sample.updated]) {

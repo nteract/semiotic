@@ -43,7 +43,7 @@ const descriptions = {
   categorical: "Compare groups and distributions",
   network: "Relationships, flows and hierarchies",
   geo: "Location and spatial patterns",
-  physics: "Simulate forces and collisions",
+  physics: "Follow individual observations as they settle or combine",
   value: "Words, metrics and tables",
 }
 export function Tag({ status }) {

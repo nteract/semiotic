@@ -100,17 +100,18 @@ export function createNetworkChart(request, options = {}) {
 }
 
 const recipes = new Map([
-  ...["UnitPileChart", "CollisionSwarmChart", "GaltonBoardChart", "EventDropChart", "ProcessFlowChart", "ChainReactionChart", "PhysicsCustomChart"].map(chart => [chart, ["data"]]),
-  ["CrucibleChart", ["data", "combines"]], ["GauntletChart", ["data", "remove"]],
-  ["PacketFlowChart", ["links", "nodes"]], ["FlowCircuitChart", ["modules", "pipes"]]
+  ...["UnitPileChart", "CollisionSwarmChart", "GaltonBoardChart", "EventDropChart", "PhysicsCustomChart"].map(chart => [chart, ["data"]]),
+  ["CrucibleChart", ["data", "combines"]]
 ])
 
 export function createPhysicsChart(request, options = {}) {
   const source = options.source ?? new URL("./dist/physics-feed.wasm", import.meta.url)
   const { data, animation, ...config } = record(request, "physics request")
   options = animationOptions(options, animation)
-  if (!Object.hasOwn(config, "recipe"))
+  if (!Object.hasOwn(config, "recipe")) {
+    if (config.chart !== "StreamPhysicsFrame" && !recipes.has(config.chart)) throw Error(`Unknown physics chart ${config.chart}`)
     return owner(initialize(config, ["bodies"], "bodies", data), source, ["bodies"], "bodies", options, "physics")
+  }
   const recipe = record(config.recipe, "physics recipe")
   const fields = recipes.get(recipe.chart)
   if (!fields) throw Error(`Unknown physics chart ${recipe.chart}`)

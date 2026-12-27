@@ -245,7 +245,8 @@ The lab’s guarantee inventory identifies the theorem, assumptions and runtime 
 
 ## PhysicsFrame
 
-The independent Rust crate implements discrete disk motion and eleven chart profiles. The review displays the published Semiotic chart, replays the Rust trajectory and checks how moving a final disk changes overlap and target fidelity. Each setting carries its own proof scope and scores. [Open the review and reproduce a result](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/examples/physics-review/README.md) · [Native frame contract](contracts/physics-frame.md) · [Mathematical guarantees](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/physics/README.md)
+Follow [late arrivals](/v4/reference/adapters?sample=events), [mix ingredients](/v4/reference/adapters?sample=crucible), or try [custom drops and constrained placement](contracts/physics-frame.md). The guide explains what the motion encodes and how to read the same values at rest. [Mathematical guarantees](https://github.com/nteract/semiotic-math-lab/blob/main/experiments/semiotic-4/verification/physics/README.md)
+
 ## Network layout controls
 
 [Network layout optima and interactive review](contracts/network-optimality.md) · [Author controls and examples](contracts/network-author.md) · [Process Sankey lane optimality, bounds and review](contracts/process-optimality.md)

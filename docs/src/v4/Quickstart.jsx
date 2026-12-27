@@ -251,7 +251,7 @@ console.table(table.rows.map(({ id, cells, missing }) => ({ id, cells, missing }
             <Link to="/frames/network-frame">Network</Link> and{" "}
             <Link to="/frames/physics-frame">physics</Link> use <code>createNetworkChart</code> and{" "}
             <code>createPhysicsChart</code>. These headless owners return layout data for your
-            application to draw. For nine of the physics recipes, <code>settledView</code> returns a{" "}
+            application to draw. For the five measured recipes, <code>settledView</code> returns a{" "}
             <Link to="/v4/reference/physics-frame#a-reading-without-motion">chart you can mount without motion</Link>.
           </li>
         </ul>

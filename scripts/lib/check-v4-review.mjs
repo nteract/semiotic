@@ -88,7 +88,7 @@ export async function verifyReview(page) {
   await expect(surface.locator("tbody")).toContainText("Bind → Shop")
 
   // Aim for an actual reading, including ties, a zero, a stationary
-  // session, a flat interval and the second link at a crossing.
+  // session, a flat interval and a measured loss.
   const targets = {
     force: /Press.*4 links/, radial: /Press.*4 links/,
     sessions: /Thu.*open 19.*close 23/, intervals: /Wed.*low 4.*high 4/, priorities: /Ship.*5, 5.*Plan/,
@@ -96,9 +96,7 @@ export async function verifyReview(page) {
     shares: /North.*Bike.*8/, survey: /Hours.*Disagree.*4/,
     value: /Orders shipped.*870.*87%/, calendar: /2026-02-17.*0$/,
     pile: /parcel.*Shipping.*4/, swarm: /North.*sample n1.*35/, galton: /lot-a.*38/,
-    events: /pulse-a.*12/, packet: /top → bottom.*5/, process: /batch-a.*Review.*4/,
-    chain: /Brief.*done → Build.*ready/, gauntlet: /risk, remains.*Transit.*67/,
-    crucible: /copper → bronze.*9/, circuit: /Input, queue 0 → Review, queue 16/
+    events: /pulse-a.*12/, custom: /Bag 1.*Lobby.*2/, crucible: /copper → bronze.*9/
   }
   assert.deepEqual(["arc", ...Object.keys(targets)].sort(), reviewSamples.map(s => s.id).sort())
   for (const [id, match] of Object.entries(targets)) {
@@ -114,6 +112,35 @@ export async function verifyReview(page) {
 
   // Check the changes between the endpoints while motion is enabled.
   await page.emulateMedia({ reducedMotion: "no-preference" })
+  await choose("events")
+  await mounted("javascript")
+  const arrivals = gallery.getByRole("group", { name: "Arrival order" })
+  await button("Start over").click()
+  await expect(arrivals).toContainText("0 of 7")
+  for (let i = 0; i < 4; i++) await button("Step").click()
+  await expect(arrivals).toContainText("pulse-d · event time 9 · window [0, 10) · watermark 10 · Late")
+  await expect(surface.locator("tbody")).toContainText("pulse-d, late")
+  await expect(surface.locator("tbody")).not.toContainText("pulse-e")
+  await button("Step").click()
+  await button("Step").click()
+  await expect(arrivals).toContainText("window [10, 20) · watermark 19 · On time")
+  await button("Show all").click()
+  await expect(arrivals).toContainText("watermark 20 · Late")
+  await button("Replay arrivals").click()
+  await expect(arrivals).toContainText("1 of 7")
+  await button("Pause").click()
+  await button("Show all").click()
+  await expect(arrivals).toContainText("7 of 7")
+  await button("Replay arrivals").click()
+  await choose("custom")
+  await mounted("javascript")
+  await expect(arrivals).toContainText("Bag 7 · Mobile · 1")
+  await expect(gallery.locator(".rt-recipe")).toContainText("request.mark = bookBag")
+  await expect(surface).toContainText("North")
+  await arrivals.getByRole("slider").press("Home")
+  await button("Step").click()
+  await expect(arrivals).toContainText("Bag 1 · Lobby · 2")
+  await button("Show all").click()
   for (const id of ["arc", "force", "sessions", "intervals", "value", "/charts/area-chart"]) {
     await choose(id)
     await mounted("javascript")

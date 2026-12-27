@@ -82,6 +82,7 @@ const supportExports = new Set([
   "createLineReplay",
   // Turns a physics recipe into another mount's request. That mount owns the readings.
   "calendarView",
+  "dropView",
   "settledView",
   "valueView",
   "rangeView",
@@ -322,7 +323,11 @@ for (const { input } of networkFixtures) {
 }
 for (const { source } of json("fixtures/physics/review.json")) {
   const profile = byProfile("physics", source.recipe.chart)
-  assert.ok(profile, "Unregistered physics recipe " + source.recipe.chart)
+  if (!profile) {
+    // The proof replay corpus also exercises the old wire format.
+    assert.throws(() => createPhysicsChart(source), /Unknown physics chart/)
+    continue
+  }
   const owner = await createPhysicsChart(source, { source: physics })
   try {
     const { projection, report } = owner.snapshot()
@@ -331,7 +336,7 @@ for (const { source } of json("fixtures/physics/review.json")) {
     for (const row of rows) assert.deepEqual(row.shape, { kind: "point", x: row.cells[0], y: row.cells[1], radius: 0 })
     assert.equal(owner.relations, undefined)
     const measures = owner.readingCapabilities().measures
-    assert.equal(measures.length > 0, !["PhysicsCustomChart", "PacketFlowChart"].includes(source.recipe.chart))
+    assert.equal(measures.length > 0, source.recipe.chart !== "PhysicsCustomChart")
     for (const m of measures) {
       const measured = owner.measure(m.id)
       const page = measured.semanticScene()
@@ -353,12 +358,6 @@ for (const { source } of json("fixtures/physics/review.json")) {
       assert.deepEqual(answer.citations.map(r => r.cells[1]), [38, 42])
       assert.equal(answer.comparison.difference, -4)
       assert.deepEqual(answer.chart.rows.map(r => r.value), [38, 42])
-    }
-    if (source.recipe.chart === "FlowCircuitChart") {
-      const answer = await observeChartAnswer(owner.measure("queued"), { sourceId: "circuit", question: { kind: "lookup", id: "Output" } })
-      assert.deepEqual(answer.citations.map(r => [r.cells, r.plotted]), [[["Output", null], false]])
-      assert.match(answer.text, /omitted from this measure/)
-      assert.equal(answer.chart, null)
     }
   } finally { owner.dispose() }
 }

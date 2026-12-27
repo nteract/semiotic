@@ -1,3 +1,5 @@
+import ArchiveNotice from "./ArchiveNotice.jsx"
+import { archiveOnly } from "./archive.js"
 import { useDocsTheme } from "../hooks/useDocsTheme"
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { Link, Navigate, useLocation, useNavigate } from "./routing.jsx"
@@ -67,6 +69,7 @@ const groups = [
       ["/catalog/reference", "API & contracts", "code"],
       ["/v4/reference/chart-updates", "Data and push updates", "guide"],
       ["/v4/reference/custom-charts", "Custom charts", "layers"],
+      ["/v4/reference/physics-frame", "Physics charts", "chart"],
       ["/v4/reference/geo-frame", "GeoFrame and maps", "compass"],
       ["/v4/reference/intent", "Chart suggestion", "chart"],
       ["/v4/reference/chart-metaphors", "Chart metaphors", "layers"],
@@ -368,6 +371,20 @@ export default function Handbook() {
       <p><Link to={path}>Explore the linked dashboard</Link></p>
     </article>
   )
+  else if (archiveOnly.has(path)) content = <ArchiveNotice />
+  else if (path === "/getting-started") content = <Navigate replace to="/v4/quickstart" />
+  else if (path === "/examples") content = <Navigate replace to="/catalog/examples" />
+  else if (path === "/frames/physics-frame") content = <Navigate replace to="/v4/reference/physics-frame" />
+  else if (page?.family === "Physics" && path.startsWith("/charts/")) content = (
+    <article className="handbook-article">
+      <h1>{page.title}</h1>
+      <Suspense fallback={null}><ChartRuntime key={path} path={path} open /></Suspense>
+      {path === "/charts/crucible-chart" && <p>Semiotic 3 archive · <Link to="/examples/rhetorical-crucible">Debate concepts</Link> and <Link to="/examples/latent-crucible">latent topics</Link></p>}
+      {path === "/charts/event-drop-chart" && <p>Semiotic 3 archive · <Link to="/examples/watermarks">Watermarks experiment</Link></p>}
+      <FrameLinks path={path} />
+      <VersionNotice support={page.support} page={page} native />
+    </article>
+  )
   else if (page === stackStory) content = <Stacks />
   else if (page === ferryStory) content = <Ferries />
   else if (page === hierarchyStory) content = <Hierarchy />
@@ -477,7 +494,7 @@ export default function Handbook() {
           <Rail path={path} page={page} />
         </aside>
         <main className="hb-main" id="handbook-main" tabIndex="-1">
-          {path.startsWith("/charts/") && <Suspense fallback={null}><ChartRuntime key={path} path={path} /></Suspense>}
+          {page?.family !== "Physics" && path.startsWith("/charts/") && <Suspense fallback={null}><ChartRuntime key={path} path={path} /></Suspense>}
           <Suspense fallback={<p role="status">Loading page…</p>}>{content}</Suspense>
         </main>
       </div>

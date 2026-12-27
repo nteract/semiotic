@@ -143,3 +143,9 @@
 .rt-readings th, .rt-readings td { padding: .5rem; border-bottom: 1px solid var(--hb-line); overflow-wrap: anywhere; }
 
 .rt-compare .rt-svg { width: auto; max-width: 100%; }
+
+.rt-arrivals .rt-tools label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .5rem; font-variant-numeric: tabular-nums; }
+.rt-arrivals .rt-caption { min-height: 1.6em; font-variant-numeric: tabular-nums; }
+.rt-balance { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4em; font-variant-numeric: tabular-nums; }
+.rt-balance strong { color: var(--hb-accent); }
+.rt-balance span { padding-inline-start: .75em; border-inline-start: 1px solid currentColor; }

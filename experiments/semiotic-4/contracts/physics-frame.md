@@ -1,6 +1,76 @@
-# PhysicsFrame integer-disk profile
+# Physics charts
 
-Measured recipes may contain up to 4,096 UnitPile data rows or PacketFlow routes, including zero-valued records. Each recipe must produce 1–64 bodies. Other chart-specific bounds still apply, including the limit of eight category columns.
+Use motion to explain how an observation joined a group, how a late event changed a window, or where an ingredient went. Start with the question you want a reader to answer while the chart is at rest.
+
+- Choose [Crucible](/v4/reference/adapters?sample=crucible) to account for ingredients, products and loss. In the bronze example, nine units of copper plus four of tin produce twelve units of bronze and one unit of loss. The three units of stock remain separate.
+- Use [Unit Pile](/v4/reference/adapters?sample=pile) to show full and partial units. Use [Galton Board](/v4/reference/adapters?sample=galton) to stack measured observations in equal bins. An observation on the upper endpoint goes into the final bin. These arrivals replay data. Simulated turns belong to the separate seeded sampler.
+- Use [Event Drop](/v4/reference/adapters?sample=events) when event time and arrival order differ. The fourth reading occurred at tick 9. Its window covers ticks 0 through 9. At arrival the watermark had reached 10, so the window was already closed. The replay counts that late reading in its original window. The motion model can separate late arrivals into a holding area. Both preserve the event ID, its window and its late status.
+- Choose [Collision Swarm](/v4/reference/adapters?sample=swarm) to separate coincident measurements while keeping their measured x positions. Vertical separation in a group has no quantitative meaning.
+- Use [custom drops](#custom-drops) when a row has a destination you can name. Use [constrained placement](#constrained-placement) when the admissible positions depend on the observation.
+
+## Custom drops
+
+[Try the library returns](/v4/reference/adapters?sample=custom). One bag makes one mark. The height is the number of books inside. The North slot stays visible even though nobody used it.
+
+```js
+import { dropView, mountPlot } from "@semiotic-experiment/chart-feeds"
+
+const view = dropView({
+  columns: ["Lobby", "North", "South"],
+  yLabel: "Books returned",
+  data: [
+    { id: "bag-1", column: "Lobby", amount: 2 },
+    { id: "bag-2", column: "South", amount: 1 },
+    { id: "bag-3", column: "Lobby", amount: 3 }
+  ]
+})
+const chart = await mountPlot(element, { ...view.request, title: "Library returns" })
+chart.reset(view.frame(2))   // Show the first two bags.
+chart.reset(view.frame(2.5)) // The third is a quarter of the way down.
+chart.reset(view.frame(3))   // The final table and drawing agree.
+```
+
+Give each observation a unique string `id`, a `column` from the ordered list and optionally a `label`. Amounts are nonnegative safe integers and default to one. A measured zero draws a line. Each column total must also be a safe integer. You can supply up to 4,096 rows and 4,096 distinct column names. For your own symbols, use the [Plot mark callback](custom-charts.md#plot) on the request. Keep the hit area aligned with the drawing.
+
+`frame(n)` works on custom drops and on the unit pile, binned observations and event windows returned by `settledView`. An integer reveals the first n items in order. A fractional step moves only the next item. Its vertical travel follows the square of elapsed time under constant acceleration. The scales use the full batch. The moving item already has a table row and counts toward its destination. Call `reset` with another frame to seek, and `dispose` when finished. The chart opens complete. The gallery offers a scrubber and a step button and skips falling motion when reduced motion is requested.
+
+## Constrained placement
+
+A custom placement starts with a measurement, a target position and a small set of allowed alternatives. For instance, two instruments may report the same minute. Keep x fixed at that minute and let each instrument move above or below its target. Keep reporting the original minute even if the optimizer chooses another offset.
+
+```js
+import { createPhysicsChart, mountPlot } from "@semiotic-experiment/chart-feeds"
+
+const readings = [{ id: "North", minute: 12 }, { id: "South", minute: 12 }]
+const data = readings.map(({ id, minute }) => {
+  const x = 20 + 10 * minute
+  return { id, radius: 8, start: { x, y: 90 }, target: { x, y: 90 },
+    sites: [{ x, y: 70 }, { x, y: 110 }], velocity: { x: 0, y: 0 }, fixed: false }
+})
+const owner = await createPhysicsChart({
+  version: 1, priority: "separation", budget: 100,
+  recipe: { chart: "PhysicsCustomChart", spec: { gravity: { x: 0, y: 0 }, data } }
+})
+const { report } = owner.snapshot()
+owner.dispose()
+const centers = new Map(data.map(({ id }, i) => [id, report.optimized.positions[i]]))
+const chart = await mountPlot(element, {
+  data: readings, label: "id", x: "minute", y: () => "Arrival",
+  axes: { x: { extent: [0, 28], label: "Minute" } },
+  layout: ({ rows, plot }) => rows.map(({ id, x }) =>
+    ({ id, x, y: centers.get(id).y * plot.height / 180 }))
+})
+```
+
+The custom recipe uses a 320 by 180 board. Keep the complete disk within its board at the start and at every site. Inspect the score before relying on a separation. A crowded board can still overlap. The plot uses the original readings for hover, keyboard navigation and the data table. The drawing alone uses the vertical offsets. Recheck spacing at the actual display size.
+
+## Design sources
+
+[Visual Sedimentation](https://romain.vuillemot.net/publis/infovis13-visual-sedimentation.pdf) motivates linking each arriving token to its aggregate. [Atom](https://www.microsoft.com/en-us/research/publication/atom-a-grammar-for-unit-visualizations/) describes composing layouts over individual data items. Here an identified unit, its placement and its drawing can be changed separately. [Watermarks in Stream Processing Systems](https://www.vldb.org/pvldb/vol14/p3135-begoli.pdf) describes progress in event time. The example explicitly chooses the window end as the cutoff and retains late readings. These papers inform the examples. They do not establish that animation improves any particular reading task.
+
+## Integer disk model
+
+Measured recipes may contain up to 4,096 Unit Pile data rows, including zero-valued records. Each simulation must produce 1–64 bodies. Other chart-specific bounds still apply, including the limit of eight category columns.
 
 The Rust frame maps identified disks to an integer board, advances a deterministic trajectory, then searches for legible presentation positions. The two stages are independently inspectable. Scrubbing the trajectory shows the physical model. Selecting a placement shows a possible presentation of the same disks and their chart targets.
 
@@ -27,19 +97,14 @@ In React, Vue or Angular, `view.kind` names the component to use. Add a `plot`, 
 | `UnitPileChart` | Plot | Units and a remainder, stacked to the total of each category |
 | `GaltonBoardChart` | Plot | Observations by bin, one unit each |
 | `EventDropChart` | Plot | Events in the window they belong to. Late ones are colored and named. |
-| `ProcessFlowChart` | Plot | Work by stage, including stages with none |
-| `GauntletChart` | Plot | Attachments that remain or were removed, with each viability on the axis |
 | `CollisionSwarmChart` | Swarm, or a dot plot | Every reading at its measured position |
-| `PacketFlowChart` | Network | Throughput as width on the authored positions |
 | `CrucibleChart` | Sankey | Amounts through each combine, to what remains and what was lost |
-| `ChainReactionChart` | Network | Tasks by dependency depth, marked done, ready or waiting |
-| `FlowCircuitChart` | Network | Modules in order, sized by queue length, with each pipe drawn once. An unmeasured queue is a hollow ring |
 
-A view takes up to 4,096 records and has no limit of 64 bodies or eight columns. It can be empty, and stages or columns with nothing in them yet keep their axis. It is made for the data it is given, so build a new one when the data changes. The scales of a stack do not grow with a push. A measured value outside a Galton board's `extent` is refused, where the simulation would stop it at the wall.
+A view takes up to 4,096 records and has no limit of 64 bodies or eight columns. It can be empty, and columns with nothing in them yet keep their axis. It is made for the data it is given, so build a new one when the data changes. The scales of a stack do not grow with a push. A measured value outside a Galton board's `extent` is refused, where the simulation would stop it at the wall.
 
 Two views are smaller than their recipe may be, and say so before a mount would. A Crucible view is a Sankey of at most 128 ingredients, products and balance columns, 256 flows and 1,000,000 in one flow, and a larger balance is refused with `Settled view limit exceeded`. A swarm view gives each group the room its closest readings need. Where that would be taller than 1,600 pixels it uses smaller disks, and where readings still cannot stand apart it draws each at its measured place on its group's line, as a dot plot. `view.mount` and `view.kind` name the one it chose.
 
-`PhysicsCustomChart` has no still reading of its own, since its author decides what a position means. Playback stays with the application: V4 ships no shared player for recorded intervals, and a recipe is read through its still view. [The check](../scripts/check-settled-views.mjs) compares each view with the Rust projection of the same recipe.
+An author decides what a custom board means and supplies its own plot. [The check](../scripts/check-settled-views.mjs) compares each view with the Rust projection of the same recipe.
 
 ## Canonical input
 

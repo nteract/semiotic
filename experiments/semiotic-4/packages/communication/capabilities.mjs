@@ -54,12 +54,7 @@ const profiles = [
   ["event-drop-chart", "EventDropChart", "physics"],
   ["unit-pile-chart", "UnitPileChart", "physics"],
   ["collision-swarm-chart", "CollisionSwarmChart", "physics"],
-  ["packet-flow-chart", "PacketFlowChart", "physics"],
-  ["flow-circuit-chart", "FlowCircuitChart", "physics"],
-  ["process-flow-chart", "ProcessFlowChart", "physics"],
-  ["gauntlet-chart", "GauntletChart", "physics"],
   ["crucible-chart", "CrucibleChart", "physics"],
-  ["chain-reaction-chart", "ChainReactionChart", "physics"],
   ["physics-custom-chart", "PhysicsCustomChart", "physics"],
 ]
 function questions(profile) {

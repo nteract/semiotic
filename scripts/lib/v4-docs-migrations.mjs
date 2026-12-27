@@ -1,3 +1,4 @@
+import { archiveCharts } from "../../docs/src/v4/archive.js"
 // Review the reader's task explicitly. A matching component label can describe
 // a different input, and a single view can serve several v3 update patterns.
 import assert from "node:assert/strict"
@@ -75,16 +76,7 @@ const prepared = [
   ["EventDropChart", "EventDropChart", "Count events in the window they belong to. The watermark at arrival colors the late ones."],
   ["UnitPileChart", "UnitPileChart", "Stack units and the remainder to the measured total of each category."],
   ["CollisionSwarmChart", "CollisionSwarmChart", "Every point keeps its measured position and none overlap. A swarm too dense for the plot is refused."],
-  ["PacketFlowChart", "PacketFlowChart", "Width encodes measured throughput on the authored positions. Packets in motion stay with the recipe."],
-  ["ProcessFlowChart", "ProcessFlowChart", "Stack measured work in the authored stage order. An empty stage keeps its place. Grouped completion rules still need v3."],
-  ["GauntletChart", "GauntletChart", "Compare what remains with what was removed. The axis names the viability of each project."],
   ["CrucibleChart", "CrucibleChart", "Follow amounts through each combine to what remains and what was lost. The columns are the order of combining."],
-  ["ChainReactionChart", "ChainReactionChart", "Read tasks left to right by dependency depth. Fill and outline separate done, ready and waiting."]
-]
-
-// Keep related report entries searchable even where their semantics differ.
-const retained = [
-  ["FlowCircuitChart", "FlowCircuitChart", "Keep the atlas reader for interval replay, the time cursor and separate observed and modeled editions. The similarly named physics recipe positions queue gauges."]
 ]
 
 const packages = {
@@ -95,7 +87,6 @@ const packages = {
 }
 
 function entryPoint(action, chart, api = "settledView") {
-  if (action === "retain") return {}
   if (action === "prepare") {
     if (api === "settledView") assert.equal(chart.owner, "physics", chart.id)
     else assert.equal(chart.surface, "Mounted", chart.id)
@@ -111,7 +102,7 @@ function entryPoint(action, chart, api = "settledView") {
 export function reviewMigrations(charts, tools) {
   const byId = new Map(charts.map(chart => [chart.id, chart]))
   const reviewed = new Map()
-  for (const [action, rows] of Object.entries({ convert: conversions, request: requests, prepare: prepared, retain: retained })) {
+  for (const [action, rows] of Object.entries({ convert: conversions, request: requests, prepare: prepared })) {
     for (const [name, id, guidance, api] of rows) {
       const chart = byId.get(id)
       assert(chart, "Unknown migration destination " + id)
@@ -128,8 +119,10 @@ export function reviewMigrations(charts, tools) {
     chart.v3Names = []
     chart.migrations = []
   }
+  const archived = new Set(archiveCharts.keys())
   const views = new Set()
   for (const { function: { name } } of tools) {
+    if (archived.delete(name)) continue
     const decision = reviewed.get(name)
     assert(decision, "Review missing or duplicate v3 schema tool " + name)
     reviewed.delete(name)
@@ -138,14 +131,15 @@ export function reviewMigrations(charts, tools) {
     chart.migrations.push(route)
     if (route.action === "convert" || route.action === "request") views.add(chart.id)
   }
+  assert.equal(archived.size, 0, "Stale archive decisions")
   assert.equal(reviewed.size, 0, "Stale migration decisions for " + [...reviewed.keys()].join(", "))
   return {
-    tools: tools.length,
+    tools: tools.length - archiveCharts.size,
+    archived: archiveCharts.size,
     browserTools: conversions.length + requests.length,
     browserViews: views.size,
     conversions: conversions.length,
     requests: requests.length,
-    prepared: prepared.length,
-    retained: retained.length
+    prepared: prepared.length
   }
 }

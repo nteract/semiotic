@@ -1,3 +1,4 @@
+import { archiveCharts, archiveOnly } from "../docs/src/v4/archive.js"
 import assert from "node:assert/strict"
 import { buildReportCard } from "./lib/v4-docs-report-card.mjs"
 import { readFileSync } from "node:fs"
@@ -63,6 +64,8 @@ for (const name of ["llms.txt", "llms-full.txt"]) {
 
   const text = (await readText("/" + name)).toString("utf8")
   assert.match(text, /^# Semiotic 4 handbook$/m)
+  for (const tool of archiveCharts.keys()) assert(!text.includes(tool), "Archived tool in " + name + ": " + tool)
+  for (const path of archiveOnly) assert(!text.includes("](" + path + ")"), "Archived route in " + name + ": " + path)
   assert(text.includes("](/chart-report.json)"))
   assert(
     text.includes("](/v3/llms.txt)") && text.includes("](/v3/llms-full.txt)")

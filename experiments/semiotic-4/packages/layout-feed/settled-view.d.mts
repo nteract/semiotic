@@ -1,4 +1,4 @@
-import type { NetworkRequest, PlotRequest } from "./author-view.mjs"
+import type { PlotRequest } from "./author-view.mjs"
 import type { SankeyRequest } from "./sankey-view.mjs"
 import type { MountedSolverRequest } from "./solver-mounts.mjs"
 
@@ -8,31 +8,30 @@ export interface SettledSpecs {
   UnitPileChart: { data: (Measured & { category: string; value: number })[]; unitValue: number }
   GaltonBoardChart: { data: (Measured & { value: number })[]; extent: [number, number]; bins: number }
   EventDropChart: { data: (Measured & { time: number; watermarkAtArrival: number })[]; width: number }
-  ProcessFlowChart: { data: (Measured & { stage: string; work: number })[]; stages: string[] }
-  GauntletChart: { data: (Measured & { negatives: string[] })[]; remove: string[] }
   CollisionSwarmChart: { data: (Measured & { x: number; group: string })[]; extent: [number, number] }
-  PacketFlowChart: { nodes: (Measured & { x: number; y: number })[]
-    links: (Measured & { source: string; target: string; value: number })[]; unitsPerPacket?: number }
   CrucibleChart: { data: (Measured & { amount: number })[]; combines: { product: string; sources: string[]; loss: number }[] }
-  ChainReactionChart: { data: (Measured & { lane: string; done: boolean; dependsOn: string[] })[] }
-  /** `queued: null` is a queue that was not measured, which a view keeps apart from zero. */
-  FlowCircuitChart: { modules: (Measured & { queued?: number | null })[]; pipes: (Measured & { source: string; target: string })[] }
 }
-export interface PlotView { mount: "mountPlot"; kind: "plot"; request: PlotRequest<Record<string, unknown>> }
-export interface NetworkView { mount: "mountNetwork"; kind: "network"; request: NetworkRequest<Record<string, unknown>, Record<string, unknown>> }
+export interface PlotView {
+  mount: "mountPlot"
+  kind: "plot"
+  request: PlotRequest<Record<string, unknown>>
+  /** Complete items in arrival order plus an optional fractional step for the next item. */
+  frame(count: number): Record<string, unknown>[]
+}
+export interface DropSpec {
+  columns: readonly string[]
+  data: readonly { id: string; column: string; label?: string; amount?: number }[]
+  yLabel?: string
+}
+export function dropView(spec: DropSpec): PlotView
 export interface SettledViews {
   UnitPileChart: PlotView
   GaltonBoardChart: PlotView
   EventDropChart: PlotView
-  ProcessFlowChart: PlotView
-  GauntletChart: PlotView
   /** A packed swarm, or a dot plot when too many readings share a place to stand apart. */
   CollisionSwarmChart: { mount: "mountSwarm"; kind: "swarm"; request: MountedSolverRequest<"swarm"> } |
     { mount: "mountDot"; kind: "dot"; request: MountedSolverRequest<"dot"> }
-  PacketFlowChart: NetworkView
   CrucibleChart: { mount: "mountSankey"; kind: "sankey"; request: SankeyRequest }
-  ChainReactionChart: NetworkView
-  FlowCircuitChart: NetworkView
 }
 type Recipe<K extends keyof SettledSpecs> = { chart: K; spec: SettledSpecs[K] }
 

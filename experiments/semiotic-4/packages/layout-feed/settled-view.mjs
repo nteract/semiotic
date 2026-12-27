@@ -1,8 +1,5 @@
-// The physics recipes explain a process by letting bodies move. What a reader
-// takes away once they rest is a count, an amount, a position or a path. Each
-// view here states that reading in a chart that is already mounted, from the
-// same recipe the physics owner takes. Nothing moves and nothing overlaps, so
-// there is no limit of 64 bodies and no eight columns.
+// Project measured outcomes onto ordinary charts. They can also show
+// individual arrivals without creating a disk simulation for every row.
 
 /** The most records one recipe holds, and the most unit marks a view draws of them. */
 const MAX_UNITS = 4096
@@ -54,14 +51,29 @@ function wholeTicks(top) {
  * Columns of identified units. `column` places a row, `amount` is the height
  * of its unit, and rows stack in the order they come. An empty column stays.
  */
-function units(rows, { column, columns, extent, step, xLabel, yLabel, parcel, ...request }) {
+function units(rows, { column, columns, extent, step, xLabel, yLabel, parcel, bead, ...request }) {
   if (rows.length > MAX_UNITS) throw tooMany(" units in one view")
   const totals = new Map()
-  for (const row of rows) totals.set(column(row), (totals.get(column(row)) ?? 0) + row.amount)
+  for (const row of rows) {
+    const key = column(row)
+    totals.set(key, whole((totals.get(key) ?? 0) + row.amount, "column total"))
+  }
   const top = Math.max(1, ...totals.values())
-  return { mount: "mountPlot", kind: "plot", request: {
-    data: rows, y: "amount", label: "label",
-    axes: { x: { label: xLabel, extent: columns ? columns.length ? columns : undefined : extent }, y: { label: yLabel, extent: [0, top], ticks: wholeTicks(top) } },
+  const intervals = columns ? 0 : Math.round((extent[1] - extent[0]) / step)
+  const ticks = intervals > 0 && intervals <= 8
+    ? Array.from({ length: intervals + 1 }, (_, i) => i === intervals ? extent[1] : extent[0] + i * step)
+    : undefined
+  // Integer counts show the first n arrivals. Only the next mark can be
+  // in flight. Its displacement under constant acceleration is t squared.
+  function frame(count) {
+    if (!Number.isFinite(count) || count < 0 || count > rows.length) throw RangeError("Expected a count between 0 and " + rows.length)
+    const arrived = Math.floor(count), result = rows.slice(0, arrived).map(row => ({ ...row }))
+    if (arrived < count) result.push({ ...rows[arrived], fall: (count - arrived) ** 2 })
+    return result
+  }
+  return { mount: "mountPlot", kind: "plot", frame, request: {
+    data: frame(rows.length), y: "amount", label: "label",
+    axes: { x: { label: xLabel, ticks, extent: columns ? columns.length ? columns : undefined : extent }, y: { label: yLabel, extent: [0, top], ticks: wholeTicks(top) } },
     layout({ rows: placed, scales }) {
       const used = new Map()
       return placed.map(({ id, datum }) => {
@@ -69,7 +81,7 @@ function units(rows, { column, columns, extent, step, xLabel, yLabel, parcel, ..
         used.set(key, to)
         // A later batch can outgrow the axis this view was made for.
         if (to > top) throw RangeError("The column at " + key + " outgrew this view. Build a new one from all of the data")
-        return { id, x: columns ? scales.x(key) : (scales.x(key) + scales.x(key + step)) / 2, y: scales.y(to) }
+        return { id, x: columns ? scales.x(key) : (scales.x(key) + scales.x(key + step)) / 2, y: scales.y(to) * (datum.fall ?? 1) }
       })
     },
     mark({ amount }, { x, y, scales }) {
@@ -77,6 +89,9 @@ function units(rows, { column, columns, extent, step, xLabel, yLabel, parcel, ..
       const left = x - slot / 2, height = scales.y(0) - scales.y(amount)
       // A measured zero is a line, not a missing unit.
       if (!(height > 0)) return { shape: "path", points: [[left, y], [left + slot, y]], stroke: "series", strokeWidth: 1.5 }
+      if (bead && Math.min(slot, height) >= 5) {
+        return { shape: "point", x, y: y + height / 2, radius: Math.min(slot, height) * .46 }
+      }
       const gap = height > 4 ? 1 : 0
       const box = { shape: "rect", x: left, y: y + gap / 2, width: slot, height: height - gap }
       if (!parcel || slot < 8 || height < 8) return box
@@ -88,12 +103,20 @@ function units(rows, { column, columns, extent, step, xLabel, yLabel, parcel, ..
   } }
 }
 
-// A thin link can occupy less than one CSS pixel on a narrow screen.
-// Keep its weight and dash pattern visible and give the whole route a
-// continuous pointer target. Nodes are drawn last and win at endpoints.
-function route(drawing) {
-  const { dash, ...path } = drawing
-  return { drawing, hitArea: { ...path, strokeWidth: Math.max(8, path.strokeWidth) } }
+/** A drop is one observed item. Authors choose the columns and the glyph. */
+export function dropView({ columns, data, yLabel = "Count" }) {
+  if (list(columns, "columns").length > MAX_UNITS) throw tooMany(" columns")
+  const names = new Set(columns)
+  if (!names.size || names.size !== columns.length ||
+      columns.some(name => typeof name !== "string" || !name.trim())) {
+    throw RangeError("Expected 1 to " + MAX_UNITS + " distinct nonblank columns")
+  }
+  const rows = identified(data).map(({ id, column, label = id, amount = 1 }) => {
+    if (!names.has(column)) throw RangeError("Unknown column " + column)
+    if (typeof label !== "string" || !label.trim()) throw TypeError("Expected a nonblank label")
+    return { id, label, column, amount: whole(amount, "amount") }
+  })
+  return units(rows, { column: row => row.column, columns: [...columns], x: "column", yLabel })
 }
 
 const views = {
@@ -113,12 +136,12 @@ const views = {
     const [low, high] = span(extent)
     const step = (high - low) / whole(bins, "bins", 1)
     const rows = identified(data).map(({ id, value }) => {
-      if (!(value >= low && value <= high)) throw RangeError("Reading " + id + " is outside the extent")
+      if (!Number.isFinite(value) || !(value >= low && value <= high)) throw RangeError("Reading " + id + " is outside the extent")
       // The last bin holds its own upper edge.
       return { id, label: id, value, bin: Math.min(bins - 1, Math.floor((value - low) * bins / (high - low))), amount: 1 }
     })
     return units(rows, { column: row => low + row.bin * step, extent: [low, high], step, x: "value",
-      title: "Observations by bin", yLabel: "Observations" })
+      bead: true, title: "Observations by bin", yLabel: "Observations" })
   },
 
   EventDropChart({ data, width }) {
@@ -127,43 +150,10 @@ const views = {
     const low = data.length ? Math.min(...windows) * width : 0, high = data.length ? (Math.max(...windows) + 1) * width : width
     const rows = data.map(({ id, time, watermarkAtArrival }, i) => {
       const late = (windows[i] + 1) * width <= whole(watermarkAtArrival, "watermarkAtArrival")
-      return { id, label: late ? id + ", late" : id, time, window: windows[i], late, status: late ? "Late" : "On time", amount: 1 }
+      return { id, label: late ? id + ", late" : id, time, watermarkAtArrival, window: windows[i], late, status: late ? "Late" : "On time", amount: 1 }
     })
-    // A late event is counted in the window it belongs to, above those that were on time.
-    rows.sort((a, b) => a.late - b.late)
     return units(rows, { column: row => row.window * width, extent: [low, high], step: width, x: "time", colorBy: "status",
       title: "Events by window", xLabel: "Event time", yLabel: "Events" })
-  },
-
-  ProcessFlowChart({ data, stages }) {
-    if (new Set(list(stages, "stages")).size !== stages.length || !stages.length) throw RangeError("Expected distinct stages")
-    const rows = identified(data).map(({ id, stage, work }) => {
-      if (!stages.includes(stage)) throw RangeError("Unknown stage " + stage)
-      return { id, label: id, stage, amount: whole(work, "work") }
-    })
-    return units(rows, { column: row => row.stage, columns: [...stages], x: "stage",
-      title: "Work by stage", yLabel: "Work" })
-  },
-
-  GauntletChart({ data, remove }) {
-    const gates = list(remove, "remove"), columns = []
-    const rows = identified(data).flatMap(({ id, negatives }) => {
-      // One removal takes one matching attachment, the last of them.
-      const removed = new Set()
-      for (const name of gates) {
-        const at = list(negatives, "negatives").findLastIndex((held, i) => held === name && !removed.has(i))
-        if (at >= 0) removed.add(at)
-      }
-      const viability = Math.max(0, 75 - 8 * (negatives.length - removed.size))
-      const column = id + " (" + viability + ")"
-      columns.push(column)
-      return negatives.map((name, i) => ({ id: id + "-" + i, label: name + (removed.has(i) ? ", removed" : ", remains"), source: id, column,
-        status: removed.has(i) ? "Removed" : "Remains", viability, amount: 1 }))
-    })
-    // What remains sits on the axis, so its height is the load still carried.
-    rows.sort((a, b) => (a.status === "Removed") - (b.status === "Removed"))
-    return units(rows, { column: row => row.column, columns, x: "column", colorBy: "status", members: row => [row.source],
-      title: "Attachments after removal", xLabel: "Project (viability)", yLabel: "Attachments" })
   },
 
   CollisionSwarmChart({ data, extent }) {
@@ -201,29 +191,6 @@ const views = {
     return { mount: "mountDot", kind: "dot", request: { ...request, plot: { width: SWARM_WIDTH, height: Math.max(160, 28 * groups.size) } } }
   },
 
-  PacketFlowChart({ nodes, links }) {
-    identified(nodes, "nodes")
-    const widest = Math.max(1, ...identified(links, "links").map(link => whole(link.value, "value")))
-    const plot = { width: 600, height: 340 }, margin = 40
-    const box = axis => {
-      const values = nodes.map(node => node[axis])
-      return [Math.min(...values), Math.max(...values)]
-    }
-    return { mount: "mountNetwork", kind: "network", request: { data: { nodes, edges: links }, plot, title: "Throughput by route",
-      // One scale for both axes keeps the authored shape of the routes.
-      layout({ nodes: placed, plot: { width, height } }) {
-        const [left, right] = box("x"), [top, bottom] = box("y")
-        const k = Math.min((width - 2 * margin) / Math.max(1, right - left), (height - 2 * margin) / Math.max(1, bottom - top))
-        return placed.map(({ id, datum }) => ({ id, x: width / 2 + (datum.x - (left + right) / 2) * k, y: height / 2 + (datum.y - (top + bottom) / 2) * k }))
-      },
-      edgeWidth: link => Math.max(1, link.value / widest * 16),
-      // A route with no throughput is still a route.
-      edgeMark: (link, { base }) => route({ ...base, stroke: "edge", ...(link.value === 0 && { dash: [3, 4] }) }),
-      // A label stands on the outer side of its stop, away from the routes.
-      nodeMark: (_node, { base, x, y, label, plot: { height } }) =>
-        [base, { shape: "text", x, y: y > height / 2 + 1 ? y + 24 : y - 16, text: label }] } }
-  },
-
   CrucibleChart({ data, combines }) {
     const held = new Map(identified(data).map(({ id, amount }) => [id, whole(amount, "amount")]))
     const known = new Set(held.keys()), layer = new Map([...held.keys()].map(id => [id, 0])), edges = []
@@ -255,86 +222,9 @@ const views = {
     if (used.size > MAX_SANKEY_NODES) throw tooManyFor("Crucible", MAX_SANKEY_NODES + " ingredients, products and balance columns")
     if (edges.length > MAX_SANKEY_FLOWS) throw tooManyFor("Crucible", MAX_SANKEY_FLOWS + " flows")
     if (edges.some(({ value }) => value > MAX_SANKEY_AMOUNT)) throw tooManyFor("Crucible", "an amount of " + MAX_SANKEY_AMOUNT + " in one flow")
-    return { mount: "mountSankey", kind: "sankey", request: { title: "Amounts through each combine", edges,
+    return { mount: "mountSankey", kind: "sankey", request: { title: "Amounts through each combine", plot: { width: 560, height: 280 }, theme: "light", edges,
       nodes: [...known].filter(id => used.has(id)).map(id => ({ id, layer: layer.get(id) }))
         .concat(Object.values(ends).filter(id => used.has(id)).map(id => ({ id, layer: last }))) } }
-  },
-
-  ChainReactionChart({ data }) {
-    const byId = new Map(identified(data).map(row => [row.id, row])), depth = new Map(), open = new Set()
-    // Follow prerequisites without recursion: a long chain must not exhaust the stack.
-    for (const { id } of data) {
-      const path = [id]
-      while (path.length) {
-        const at = path.at(-1), needs = byId.get(at)?.dependsOn
-        if (!needs) throw RangeError("Missing prerequisite " + at)
-        if (depth.has(at)) { path.pop(); continue }
-        open.add(at)
-        const next = needs.find(other => !depth.has(other))
-        if (next === undefined) {
-          depth.set(at, needs.length ? 1 + Math.max(...needs.map(other => depth.get(other))) : 0)
-          open.delete(at)
-          path.pop()
-        } else if (open.has(next)) throw RangeError("Dependency cycle at " + next)
-        else path.push(next)
-      }
-    }
-    const lanes = [...new Set(data.map(row => row.lane))]
-    // Each task has a row of its own, so no link runs along another task.
-    const ordered = [...data].sort((a, b) => lanes.indexOf(a.lane) - lanes.indexOf(b.lane) || depth.get(a.id) - depth.get(b.id))
-    const nodes = ordered.map(({ id, lane, done, dependsOn }, row) => {
-      const state = done ? "Done" : dependsOn.every(other => byId.get(other).done) ? "Ready" : "Waiting"
-      return { id, label: id + ", " + lane + ", " + state.toLowerCase(), lane, state, depth: depth.get(id), row }
-    })
-    const deepest = Math.max(0, ...depth.values())
-    return { mount: "mountNetwork", kind: "network", request: { title: "Tasks by dependency", colorBy: "state",
-      plot: { width: 600, height: Math.max(80, 40 * nodes.length) },
-      data: { nodes, edges: data.flatMap(({ id, dependsOn }) => dependsOn.map(source => ({ source, target: id }))) },
-      layout: ({ nodes: placed, plot: { width, height } }) => placed.map(({ id, datum }) => ({ id,
-        x: 110 + (deepest ? datum.depth / deepest : 0) * (width - 210), y: (datum.row + 0.5) * height / placed.length })),
-      edgeWidth: 1.5,
-      edgeMark: (_link, { base }) => route({ ...base, stroke: "edge" }),
-      // The state is drawn as well as colored: solid, ringed, or hollow and dashed.
-      nodeMark: ({ id, state }, { base, x, y }) => [
-        { ...base, ...(state !== "Done" && { fill: "surface", stroke: "series", strokeWidth: 2, ...(state === "Waiting" && { dash: [2, 2] }) }) },
-        { shape: "text", x, y: y - 12, text: id }],
-      background: ({ nodes: placed }) => lanes.map(lane => ({ shape: "text", text: lane, anchor: "start", x: 4, fill: "muted",
-        y: Math.min(...placed.filter(({ datum }) => datum.lane === lane).map(({ y }) => y)) + 4 })) } }
-  },
-
-  FlowCircuitChart({ modules, pipes }) {
-    const at = new Map(identified(modules, "modules").map(({ id }, i) => [id, i]))
-    for (const { id, source, target } of identified(pipes, "pipes")) {
-      for (const end of [source, target]) if (!at.has(end)) throw RangeError("Pipe " + id + " names an unknown module " + end)
-    }
-    // A queue that was not measured stays apart from one measured at zero.
-    const read = ({ queued }) => queued === null || queued === undefined ? null : whole(queued, "queued")
-    const most = Math.max(1, ...modules.map(module => read(module) ?? 0))
-    const nodes = modules.map(module => {
-      const queued = read(module)
-      return { id: module.id, queued, label: module.id + ", " + (queued === null ? "unmeasured" : "queue " + queued) }
-    })
-    return { mount: "mountNetwork", kind: "network", request: { title: "Queue by module",
-      plot: { width: Math.max(600, 72 * nodes.length), height: 240 },
-      data: { nodes, edges: pipes },
-      // Modules stand in the order they were given, as the gauges of the recipe do.
-      layout: ({ nodes: placed, plot: { width, height } }) => placed.map(({ id }) => ({ id,
-        x: (at.get(id) + 0.5) * width / placed.length, y: height / 2 })),
-      // The area of a disk follows its queue, so a zero is the smallest solid disk.
-      radius: ({ queued }) => queued === null ? 6 : 6 + 14 * Math.sqrt(queued / most),
-      edgeWidth: 1.5,
-      // A pipe to the next module is straight. A longer one arcs over the modules between, and one that returns arcs under.
-      edgeMark({ source, target }, { base, source: from, target: to }) {
-        const reach = at.get(target) - at.get(source)
-        if (Math.abs(reach) <= 1) return route({ ...base, stroke: "edge" })
-        const lift = Math.min(90, 24 * Math.abs(reach)) * (reach > 0 ? -1 : 1)
-        return route({ ...base, stroke: "edge", curve: "quadratic", points: [[from.x, from.y], [(from.x + to.x) / 2, from.y + 2 * lift], [to.x, to.y]] })
-      },
-      // An unmeasured queue is drawn as well as worded: a hollow, dashed ring.
-      nodeMark: ({ id, queued }, { base, x, y, plot: { height } }) => [
-        queued === null ? { ...base, fill: "surface", stroke: "series", strokeWidth: 2, dash: [2, 2] } : base,
-        { shape: "text", x, y: height - 26, text: id },
-        { shape: "text", x, y: height - 10, text: queued === null ? "unmeasured" : String(queued), fill: "muted" }] } }
   }
 }
 

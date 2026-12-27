@@ -27,16 +27,17 @@ test("the benchmark and coverage claim remain reproducible", () => {
   const catalog = screen(load("contracts/chart-capabilities.json").charts.map(c => ({id:c.id,layers:[c.readings]})),frames,tasks)
   const handbook = screen(fixtures,frames,tasks)
   assert.deepEqual([catalog,handbook].map(x => [x.pairs,x.overlap,x.retention,x.lessons.length]),
-    [[2256,2066,485,223],[4032,3400,1022,486]])
+    [[2256,2066,485,223],[3422,2844,792,374]])
   const gaps = opportunities(fixtures, frames)
-  assert.deepEqual([gaps.observed, gaps.closed, gaps.edges.length, gaps.ranked.length], [28,575,40,130])
+  assert.deepEqual([gaps.observed, gaps.closed, gaps.edges.length, gaps.ranked.length], [27,575,37,130])
   assert.equal(gaps.ranked[0].shape, "distributions+groups+measurements+sequences")
   assert.equal(gaps.ranked[0].added,4)
   assert.equal(gaps.ranked[1].added,3)
   const weighted = gaps.ranked.sort((a,b) => b.weighted - a.weighted)
-  assert.equal(weighted[0].shape, "connections+measurements")
-  assert.equal(weighted[0].weighted,17)
-  assert.equal(weighted[1].weighted,16)
+  assert.equal(weighted[0].shape, "sequences")
+  assert.equal(weighted[0].weighted,14)
+  assert.equal(weighted[1].shape, "connections+measurements")
+  assert.equal(weighted[1].weighted,13)
 })
 
 test("the atlas includes asymmetric comparisons, complementary views and unnamed common readings", () => {

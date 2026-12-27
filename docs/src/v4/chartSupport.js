@@ -220,12 +220,12 @@ export const chartSupport = {
   "/charts/galton-board-chart": partial(
     physics,
     "The physics recipe maps measured values to bins and returns disk placements. The native sampler can also reproduce seeded mechanical turns and bin counts.",
-    "settledView counts the same readings by bin in a mounted chart, without motion. A board with playback, per-ball styling, hover and reference lines still uses v3.",
+    "settledView counts the same readings by bin in a mounted chart, without motion. The gallery replays observed values. Mechanical paths with per-ball styling and reference lines still use v3.",
   ),
   "/charts/event-drop-chart": partial(
     physics,
     "The recipe puts events into time windows and classifies late arrivals using each event’s watermark at arrival. Its report preserves the event IDs.",
-    "settledView counts the same events by window in a mounted chart and colors the late ones. Live source rails, admission animation, clock callbacks and the interactive event ledger on this page still use v3.",
+    "settledView counts the same events by window in a mounted chart and colors the late ones. Live source rails, admission animation, clock callbacks and the full event ledger still use v3.",
   ),
   "/charts/unit-pile-chart": partial(
     physics,
@@ -237,41 +237,15 @@ export const chartSupport = {
     "The recipe holds each disk on the x coordinate derived from its measured value and compares vertical placements for separation.",
     "settledView opens the same readings as a packed swarm, without motion or overlap, or as a dot plot when they are too close to pack. The per-row radius accessor, settle controls and hover callbacks still use v3.",
   ),
-  "/charts/packet-flow-chart": partial(
-    physics,
-    "The physics recipe places identified packet bodies on horizontal or vertical links. Set unitsPerPacket to convert throughput into a packet count. Body positions support transitions and trails across updates.",
-    "settledView draws each route at a width that follows its throughput. The packet simulation, custom route paths and continuous emission of simulated bodies still use v3. For a visual stream of particles along a network edge, use the v4 animation.flow channel.",
-    animationGuide,
-  ),
-  "/charts/flow-circuit-chart": partial(
-    physics,
-    "A separate v4 physics recipe takes modules, pipes and queue readings and returns positioned module gauges. settledView draws the same modules in order, each queue as a disk and each pipe once.",
-    "The atlas component on this page takes a prepared circuit, an edition and a reading. Its time cursor, linked selections and rendered transfers still require v3.",
-  ),
-  "/charts/process-flow-chart": partial(
-    physics,
-    "The recipe takes measured work and stage names and places bodies in the columns of the authored stage sequence.",
-    "settledView stacks the same work by stage in a mounted chart. Grouped completion, capacity callbacks and custom body marks still use v3.",
-  ),
-  "/charts/gauntlet-chart": partial(
-    physics,
-    "The recipe applies named attachment removals and reports each surviving inventory, viability score and terminal column.",
-    "settledView shows what each project keeps and loses in a mounted chart. The v3 component supplies gate choreography, tether drawing, crash detection and interactive playback.",
-  ),
   "/charts/crucible-chart": partial(
     physics,
     "The recipe tracks ingredient and product IDs and amounts through combine events, including cumulative loss and the active mass balance.",
-    "settledView draws the same balance as a mounted Sankey, from the ingredients to what remains and what was lost, for up to 128 columns and 256 flows. The phases, bonds, playback controls and observation callbacks on this page still use the mounted v3 chart.",
-  ),
-  "/charts/chain-reaction-chart": partial(
-    physics,
-    "The recipe takes dependencies, lanes and completion states and returns each task’s readiness and depth column.",
-    "settledView draws the tasks and their dependencies as a mounted network. Schedule playback, progress accessors and blocker explanations still use v3.",
+    "settledView draws the same balance as a mounted Sankey, from the ingredients to what remains and what was lost, for up to 128 columns and 256 flows. The phases, bonds, playback controls and observation callbacks still use the mounted v3 chart.",
   ),
   "/charts/physics-custom-chart": partial(
     physics,
-    "The custom recipe takes identified disks, positions, velocities, fixed flags and alternative sites. It returns a trace and compares settled placements.",
-    "JavaScript layout callbacks, arbitrary colliders, sensors and overlay marks on this page still use v3.",
+    "Use dropView for identified items that fill named columns. To separate tied readings, use PhysicsCustomChart with authored sites and let Plot draw the chosen positions.",
+    "JavaScript layout callbacks, arbitrary colliders, sensors and overlay marks still use v3.",
   ),
   "/charts/big-number": partial(
     "contracts/custom-charts.md",
@@ -302,7 +276,7 @@ export const chartSupport = {
     "Custom parallels, tilted maps, particle trails and raw custom SVG overlays still use the archived component.", mapGuide),
   "/frames/physics-frame": partial(
     "contracts/physics-frame.md",
-    "The frame replays up to 64 identified disks on an integer board and compares terminal placements for eleven recipes. Animation frames can show a body’s trail across observed updates.",
+    "The frame replays up to 64 identified disks on an integer board and compares terminal placements for five measured recipes and a custom board. Animation frames can show a body’s trail across observed updates.",
     "The general v3 frame’s rendering layers, arbitrary shapes, sensors and custom simulation controllers still use v3.",
     animationGuide,
   ),
