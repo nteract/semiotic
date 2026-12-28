@@ -1,0 +1,50 @@
+.encoding-lab {
+  margin: 1.4rem 0 2rem;
+  padding: clamp(12px, 2vw, 22px);
+  border: 1px solid #cbd5ca;
+  border-radius: 10px;
+  background: #eff3e9;
+  color: #163d38;
+  font-size: .94rem;
+}
+.encoding-lab :is(header, header div, .encoding-controls, label) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+.encoding-lab header { justify-content: space-between; }
+.encoding-lab header h2 { font-size: 1.45rem; margin: 0; color: inherit; }
+.encoding-lab :is(p, label, summary, output) { color: inherit; font-size: inherit; }
+.encoding-lab .encoding-controls { gap: .55rem 1.25rem; margin-block: .8rem; }
+.encoding-lab :is(button, select) {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid #8ba59b;
+  border-radius: 5px;
+  background: #fffefa;
+  padding: .4rem .6rem;
+}
+.encoding-lab :is(button, select, summary):focus-visible { outline: 3px solid #b24a0a; outline-offset: 2px; }
+.encoding-lab button[aria-pressed=true] { color: #fff; background: #116263; border-color: #116263; }
+.encoding-lab input { accent-color: #116263; }
+.encoding-lab output { text-transform: capitalize; font-weight: 700; }
+.encoding-lab .encoding-paper { border-block: 1px solid #cbd5ca; background: #fffefa; padding: .65rem; }
+.encoding-paper > div { width: fit-content; max-width: 100%; margin: 0 auto; }
+.encoding-lab summary { cursor: pointer; font-weight: 600; }
+.encoding-lab pre { max-height: 24rem; overflow: auto; }
+.encoding-lab [role=alert] { color: #982f0d; }
+.encoding-editor textarea {
+  display: block;
+  font: 0.9rem/1.4 ui-monospace, monospace;
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  background: #fffefa;
+  color: #163d38;
+  padding: .7rem;
+  border: 1px solid #8ba59b;
+  border-radius: 5px;
+}
+.encoding-editor textarea:focus-visible { outline: 3px solid #b24a0a; }

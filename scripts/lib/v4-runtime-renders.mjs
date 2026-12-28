@@ -69,7 +69,7 @@ export async function buildRuntimeRenders(root, experiment, output) {
     }
     const image = source && enqueue(component, source)
     if (image) reviewImages.add(image)
-    const transition = network || prepare === "valueView" || ["candlestick", "quadrant", "violin", "box", "stacked-bar", "likert"].includes(kind)
+    const transition = network || prepare === "valueView" || ["candlestick", "quadrant", "violin", "box", "stacked-bar", "likert", "area", "donut"].includes(kind)
     if (transition) request = { ...request, animation: { transition: { durationMs: 700, easing: "easeInOut" } } }
     return { component, transition, live: { ...host, request, prepare }, source, image }
   }
@@ -147,6 +147,10 @@ export async function buildRuntimeRenders(root, experiment, output) {
             image.table = { columns: ["Proposal", "Effort", "Benefit"], rows: rows.map(row => [row.id, ...row.cells]) }
           } else {
             image.table = { columns, rows: rows.map(row => row.cells) }
+          }
+          if (rows.some(row => row.details?.dataState)) {
+            image.table.columns = [...image.table.columns, "Data state"]
+            image.table.rows = image.table.rows.map((cells, i) => [...cells, rows[i].details?.dataState ?? "settled"])
           }
         }
       }

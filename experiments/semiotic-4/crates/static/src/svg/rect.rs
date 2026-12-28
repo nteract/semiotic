@@ -413,6 +413,11 @@ pub fn document(
     out.push_str(&chrome(frame).replacen(r#" xmlns="http://www.w3.org/2000/svg""#, "", 1));
     out.push_str(r#"<g data-layer="marks">"#);
     for mark in marks {
+        let tile = mark
+            .paint
+            .as_ref()
+            .and_then(|style| style.tile.as_ref())
+            .map(|tile| tile.svg_in(&mut out, &mark.fill, mark.y, mark.height));
         write!(
             out,
             r#"<rect role="img" tabindex="0" data-source-id="{}" x="{}" y="{}" width="{}" height="{}" fill="{}""#,
@@ -421,7 +426,7 @@ pub fn document(
             js_number(mark.y),
             js_number(mark.width),
             js_number(mark.height),
-            xml(&mark.fill)
+            xml(tile.as_deref().unwrap_or(&mark.fill))
         )
         .expect("string write");
         let corner = frame.look.theme().map_or(0., |t| t.marks.bar.corner_radius);
@@ -443,7 +448,14 @@ pub fn document(
             let numbers = [
                 ("stroke-width", paint.stroke_width),
                 ("stroke-opacity", paint.stroke_opacity),
-                ("fill-opacity", paint.fill_opacity),
+                (
+                    "fill-opacity",
+                    if tile.is_some() {
+                        paint.tile_opacity
+                    } else {
+                        paint.fill_opacity
+                    },
+                ),
             ];
             for (attribute, value) in numbers {
                 if let Some(value) = value {

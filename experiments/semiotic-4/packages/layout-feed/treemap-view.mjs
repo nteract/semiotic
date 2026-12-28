@@ -19,7 +19,9 @@ function leaves(report) {
 function ruled(style) {
   if (!style) return undefined
   const { stroke, strokeWidth, strokeOpacity, fillOpacity, opacity, dash } = style
-  const paint = { stroke, strokeWidth, strokeOpacity: strokeOpacity ?? opacity, fillOpacity: fillOpacity ?? opacity,
+  const fold = value => opacity === undefined ? value : opacity * (value ?? 1)
+  const paint = { stroke, strokeWidth, strokeOpacity: fold(strokeOpacity), fillOpacity: fold(fillOpacity),
+    tile: style.tile, tileOpacity: opacity, state: style.state,
     dash: dash?.join(" ") }
   return Object.values(paint).some(value => value !== undefined) ? paint : undefined
 }

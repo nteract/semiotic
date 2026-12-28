@@ -44,7 +44,7 @@ export async function mountCandlestick(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
   const { plot, data, title = "Candlestick chart", description, animation, ...unknown } = own
   if (Object.keys(unknown).length) throw new TypeError("Unknown candlestick option " + Object.keys(unknown)[0])
-  const animate = selectAnimation(options.animation, animation)
+  const animate = selectAnimation(options.animation, animation, shared.styleRules)
   const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
   let { rows, bodyWidth } = readData(data)
   const [frame, engine] = await openTogether(openChartFrame("candlestick", shared, options, { furnished: true, plot: { width, height } }),
@@ -165,7 +165,7 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     paintStyled(context, "none", { fill: "none", stroke: style?.stroke ?? ink, strokeWidth: style?.strokeWidth ?? edge,
       opacity: style?.opacity, strokeOpacity: style?.strokeOpacity, dash: style?.dash })
     ends()
-    paintStyled(context, ink, style && { fill: ink, opacity: style.opacity, fillOpacity: style.fillOpacity })
+    paintStyled(context, ink, style && { fill: ink, opacity: style.opacity, fillOpacity: style.fillOpacity, tile: style.tile })
     if (!emphasis) return
     ends()
     strokeEmphasis(context, look, emphasis, cursorStroke)
@@ -188,7 +188,7 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     if (corner) context.roundRect(left, top, width, height, corner)
     else context.rect(left, top, width, height)
     paintStyled(context, candle.role === "rise" ? look.ink("rise", riseFill) : look.ink("fall", fallFill),
-      candle.opacity === undefined ? style : { ...style, opacity: candle.opacity * (style?.opacity ?? 1) })
+      candle.opacity === undefined ? style : { ...style, opacity: candle.opacity * (style?.opacity ?? 1) }, candle.box)
     if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
   }
   function draw(context, cursor, { look }) {
@@ -223,7 +223,7 @@ export async function mountCandlestick(container, request = {}, options = {}) {
       records: ruledRecords(frame, () => candles.map(candle => ({ id: candle.id, value: candle.close ?? candle.high, x: candle.sourceX,
         y: candle.close ?? candle.high, ...(!ranges && { category: candle.role }), mark: "fill" })))
     }, members.source)
-    if (motion) motion.commit({ items: candles.map((row, index) => ({ ...row, index, look: view.look })) }, reset)
+    if (motion) motion.commit({ items: candles.map((row, index) => ({ ...row, index, look: view.look })) }, reset, view)
   }
   function snapshot() {
     guard()

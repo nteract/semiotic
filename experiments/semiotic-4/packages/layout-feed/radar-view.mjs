@@ -79,7 +79,7 @@ export async function mountRadar(container, request = {}, options = {}) {
   const { plot, data, title = "Radar chart", description, animation, ...unknown } = own
   const legendInteraction = legendInteractionOf(shared)
   if (Object.keys(unknown).length) throw new TypeError("Unknown radar option " + Object.keys(unknown)[0])
-  const animate = selectAnimation(options.animation, animation)
+  const animate = selectAnimation(options.animation, animation, shared.styleRules)
   const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
   let { series, rows } = readData(data)
   const columns = ["", ""]
@@ -168,7 +168,7 @@ export async function mountRadar(container, request = {}, options = {}) {
     trace(context, row.points, true)
     const style = look.style(index)
     paintStyled(context, look.series(index, radarColor(index)), factor === 1 ? style :
-      { ...style, opacity: factor * (style?.opacity ?? 1) })
+      { ...style, opacity: factor * (style?.opacity ?? 1) }, row.box)
   }
   function draw(context, cursor, { look, highlighted }) {
     clipped(context, () => {
@@ -204,7 +204,7 @@ export async function mountRadar(container, request = {}, options = {}) {
       series: polygons.map((polygon, index) => ({ label: String(polygon.id), fill: radarColor(index) })),
       records: ruledRecords(frame, () => polygons.map(polygon => ({ id: String(polygon.id), category: String(polygon.id), mark: "fill" })))
     }, members.source)
-    if (motion) motion.commit({ items: polygons.map((row, index) => ({ ...row, index, look: view.look })) }, reset)
+    if (motion) motion.commit({ items: polygons.map((row, index) => ({ ...row, index, look: view.look })) }, reset, view)
   }
   function snapshot() {
     guard()

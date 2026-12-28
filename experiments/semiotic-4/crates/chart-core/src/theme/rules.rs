@@ -5,7 +5,7 @@
 //! matching rule wins.
 use super::model::{object, unknown, wrong, Dash, DataState, Read, TextureInput};
 use super::resolve::{
-    join, substitute, Diagnostic, Look, LookStroke, Paint, ResolvedTheme, ThemeError,
+    join, substitute, Diagnostic, LookSet, LookStroke, Paint, ResolvedTheme, ThemeError,
 };
 use super::texture::Texture;
 use serde_json::Value;
@@ -104,6 +104,7 @@ enum When {
 struct StyleInput {
     fill: Option<String>,
     fill_opacity: Option<f64>,
+    stroke_opacity: Option<f64>,
     pattern: Option<Option<TextureInput>>,
     data_state: Option<DataState>,
     stroke: Option<String>,
@@ -130,6 +131,7 @@ impl Read for StyleInput {
                 }
                 "dataState" => out.data_state = Some(Read::read(value, &at)?),
                 "stroke" => out.stroke = Some(Read::read(value, &at)?),
+                "strokeOpacity" => out.stroke_opacity = Some(Read::read(value, &at)?),
                 "strokeWidth" => out.stroke_width = Some(Read::read(value, &at)?),
                 "strokeDasharray" => out.stroke_dasharray = Some(Read::read(value, &at)?),
                 "opacity" => out.opacity = Some(Read::read(value, &at)?),
@@ -175,6 +177,7 @@ impl Read for RuleInput {
 pub struct Patch {
     fill: Option<Paint>,
     fill_opacity: Option<f64>,
+    stroke_opacity: Option<f64>,
     texture: Option<Option<Texture>>,
     state: Option<DataState>,
     stroke: Option<Option<Paint>>,
@@ -194,6 +197,7 @@ impl Patch {
         take!(
             fill,
             fill_opacity,
+            stroke_opacity,
             texture,
             state,
             stroke,
@@ -305,6 +309,20 @@ fn unit(
 }
 
 impl StyleRules {
+    /// A theme may dress the baseline even when no thresholds were supplied.
+    pub fn baseline(theme: &ResolvedTheme) -> Option<Self> {
+        (theme.data_states.settled != LookSet::default()).then(|| Self {
+            rules: vec![Rule {
+                when: When::Always(true),
+                patch: Patch {
+                    state: Some(DataState::Settled),
+                    ..Default::default()
+                },
+            }],
+            ..Default::default()
+        })
+    }
+
     /// Compile `styleRules` against a resolved theme. `fields` are the record
     /// fields this chart can test; a rule naming any other is refused, so a
     /// typo cannot silently match nothing.
@@ -329,7 +347,7 @@ impl StyleRules {
                 "a chart carries at most 64 style rules",
             ));
         }
-        let mut compiled = Self::default();
+        let mut compiled = Self::baseline(theme).unwrap_or_default();
         for (i, item) in items.into_iter().enumerate() {
             let path = format!("styleRules[{i}]");
             let rule = RuleInput::read(&item, &path)?;
@@ -364,6 +382,7 @@ impl StyleRules {
         let paint = |at: &str, text: &str| theme.paint(at, text);
         let mut patch = Patch {
             fill_opacity: unit(path, "fillOpacity", style.fill_opacity, [0.0, 1.0])?,
+            stroke_opacity: unit(path, "strokeOpacity", style.stroke_opacity, [0.0, 1.0])?,
             state: style.data_state,
             stroke_width: unit(path, "strokeWidth", style.stroke_width, [0.0, 32.0])?,
             dash: style.stroke_dasharray,
@@ -433,6 +452,8 @@ pub struct Painted {
     pub fill: Option<String>,
     pub fill_opacity: Option<f64>,
     pub stroke: Option<String>,
+    /// Some hosts resolve series colors after the engine computes rules.
+    pub stroke_from_mark: bool,
     pub stroke_width: Option<f64>,
     pub stroke_opacity: Option<f64>,
     pub dash: Option<String>,
@@ -476,17 +497,22 @@ impl Painted {
         let empty = Patch::default();
         let patch = patch.unwrap_or(&empty);
         let state = patch.state();
-        let quiet = Look::default();
-        let look = match (state, kind) {
-            (DataState::Settled, _) => &quiet,
-            (DataState::Pending, MarkKind::Fill) => &theme.data_states.pending.fill,
-            (DataState::Pending, MarkKind::Line) => &theme.data_states.pending.line,
-            (DataState::Pending, MarkKind::Point) => &theme.data_states.pending.point,
-            (DataState::Projected, MarkKind::Fill) => &theme.data_states.projected.fill,
-            (DataState::Projected, MarkKind::Line) => &theme.data_states.projected.line,
-            (DataState::Projected, MarkKind::Point) => &theme.data_states.projected.point,
+        let looks = match state {
+            DataState::Settled => &theme.data_states.settled,
+            DataState::Pending => &theme.data_states.pending,
+            DataState::Projected => &theme.data_states.projected,
         };
-        let own = patch.fill.as_ref().or(base).map(|paint| paint.attr(mode));
+        let look = match kind {
+            MarkKind::Fill => &looks.fill,
+            MarkKind::Line => &looks.line,
+            MarkKind::Point => &looks.point,
+        };
+        let own = patch
+            .fill
+            .as_ref()
+            .or(look.fill.as_ref())
+            .or(base)
+            .map(|paint| paint.attr(mode));
         let color = own.clone().unwrap_or_else(|| theme.series().attr(mode));
         let outline = match (&patch.stroke, &look.stroke) {
             (Some(Some(paint)), _) => Some(paint.attr(mode)),
@@ -499,14 +525,23 @@ impl Painted {
             Some(texture) => texture.clone(),
             None => look.texture.clone(),
         };
+        let hollow = look.hollow && patch.texture.is_none();
+        let patterned = kind == MarkKind::Fill || (kind == MarkKind::Point && !hollow);
         let interior = texture
             .as_ref()
-            .filter(|_| kind == MarkKind::Fill)
+            .filter(|_| patterned)
             .map(Texture::interior);
         let mut painted = Self {
-            fill_opacity: patch.fill_opacity.or(look.fill_opacity).or(interior),
+            fill_opacity: patch.fill_opacity.or(if patch.texture.is_some() {
+                interior
+            } else {
+                look.fill_opacity.or(interior)
+            }),
             stroke_width: patch.stroke_width.or(look.stroke_width),
-            stroke_opacity: look.stroke_opacity,
+            stroke_opacity: patch.stroke_opacity.or(look.stroke_opacity),
+            stroke_from_mark: own.is_none()
+                && patch.stroke.is_none()
+                && matches!(look.stroke, Some(LookStroke::Mark)),
             dash: patch.dash.as_ref().or(look.dash.as_ref()).map(Dash::attr),
             opacity: patch.opacity,
             state,
@@ -516,24 +551,17 @@ impl Painted {
         match kind {
             // A line has no interior; its color is its stroke.
             MarkKind::Line => {
-                painted.stroke = match &patch.stroke {
-                    Some(Some(paint)) => Some(paint.attr(mode)),
-                    _ => own,
-                };
+                painted.stroke = outline.or(own);
                 painted.fill_opacity = None;
             }
             MarkKind::Fill | MarkKind::Point => {
-                painted.fill = if look.hollow {
-                    Some("none".to_owned())
-                } else {
-                    own
-                };
+                painted.fill = if hollow { Some("none".to_owned()) } else { own };
                 painted.stroke = outline;
                 painted.radius = patch
                     .radius
                     .or(look.radius.map(|scale| base_radius * scale))
                     .filter(|_| kind == MarkKind::Point);
-                painted.texture = texture.filter(|_| kind == MarkKind::Fill);
+                painted.texture = texture.filter(|_| patterned);
             }
         }
         painted

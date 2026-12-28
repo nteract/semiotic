@@ -22,6 +22,64 @@ A chart request can carry a `theme` and, for line and bar charts and every chart
 }
 ```
 
+## When data is incomplete
+
+Start with what you know. A missing observation, a value that can still change and an estimate make three different promises to the reader.
+
+| What you know | What to set | What the reader gets |
+| --- | --- | --- |
+| The request has no answer yet | `chartPlaceholder(host, { title, size })` | A reserved space and a loading message. Call `empty()`, `failed(reason)` or `dispose()` when the request resolves. |
+| The source supplied a provisional value | A matching rule with `dataState: "pending"` | A shaded grid or faded line and the word “pending” |
+| The value is a forecast | A matching rule with `dataState: "projected"` | A shaded grid with a dashed edge, a dashed line or a lightly filled point with a dashed edge |
+| The report is final | Remove the matching rule or set `dataState: "settled"` | The usual mark, subject to any other matching styles |
+| A feed has gone quiet | `animation.stale` | A freshness status and optional dimming. A late feed can still contain final measurements. |
+| A texture distinguishes a category | `style.pattern` | A visual distinction without a claim about certainty |
+
+The application supplies the reporting boundary in the same units as the data. A device clock, position on screen or the order in which a stream happens to arrive cannot decide whether a reading is final.
+
+```js
+const through = 5
+const styleRules = [
+  { when: { axis: "x", eq: through + 1 }, style: { dataState: "pending" } },
+  { when: { axis: "x", gt: through + 1 }, style: { dataState: "projected" } }
+]
+const chart = await mountArea(host, {
+  title: "Orders by month",
+  data: {
+    series: ["Orders"],
+    rows: [
+      { id: "Apr", x: 4, values: [18] },
+      { id: "May", x: 5, values: [25] },
+      { id: "Jun", x: 6, values: [27] },
+      { id: "Jul", x: 7, values: [34] }
+    ]
+  },
+  styleRules,
+  animation: { texture: { when: "pending", periodMs: 1800, amount: 0.5 } }
+})
+```
+
+The solid area ends at May. May to June is the pending interval, and June to July is projected. An area or stacked area uses the state or pattern of the reading at the end of each interval. A synthetic zero crossing follows that interval and adds no row. A plain color rule still highlights individual observations. In a matrix of series, `axis: "x"` uses the supplied coordinate or the zero-based position of the source row. For a stack of parts, test `field: "category"` against the series name. A network that mixes node and link records uses qualified IDs such as `node:Press`.
+
+To change the look of all pending fills, pass a theme. To distinguish just one mark, set the pattern on its matching rule. Both accept the same descriptor.
+
+```json
+{
+  "version": 1,
+  "dataStates": {
+    "pending": { "fill": {
+      "fillOpacity": 0.15,
+      "pattern": { "type": "grid", "cell": "diamond", "pitch": 8, "size": 4, "density": 0.75 }
+    } },
+    "projected": { "fill": {
+      "pattern": { "type": "hatch", "angle": 135, "spacing": 6 }
+    } }
+  }
+}
+```
+
+An explicit pattern replaces the state's interior. Set `pattern: "none"` to restore solid ink while retaining the state and its outline. Set `fillOpacity` explicitly for a tint beneath a transparent pattern. Use `opacity` to fade the entire mark. A line uses stroke and dash. A projection turns the drawing while the rule continues to read the original record.
+
 ## Choosing a theme
 
 | Form | Example | How it is read |
@@ -46,7 +104,7 @@ These theme settings are optional once the version is set.
 | `marks` | `bar` (`bandPadding`, `maxWidth`, `cornerRadius`), `line` (`width`, `pointRadius`) and `point` (`radius`, `opacity`) |
 | `selection` | `color`, `opacity`, `strokeWidth` |
 | `tooltip` | `background`, `text`, `border`, `radius`, `fontSize`, `shadow`, `padding` |
-| `dataStates` | `pending` and `projected`, each with a look for `fill`, `line` and `point` marks |
+| `dataStates` | `settled`, `pending` and `projected`, each with a look for `fill`, `line` and `point` marks |
 | `accessibility` | `contrast` (`report`, `enforce` or `off`), `colorBlindSafe`, `highContrast` |
 
 A size is a number of pixels or a string such as `"12px"`. A color is a hex value with three, four, six or eight digits, `rgb()`, `hsl()`, a CSS color name, or `var(--name, <color>)`. Only `colors.background` may be `transparent`. A translucent color is composited over the chart's backdrop, so the resolved value is always opaque. A font family is a plain comma-separated list or `var(--name, <list>)`. No authored string reaches an SVG attribute or a CSS property without passing one of these grammars; `url()` is never accepted.
@@ -122,7 +180,7 @@ Every matching rule applies, in order. For a single property the last matching r
 | Style | Effect |
 | --- | --- |
 | `fill` | The mark's color: a color, a theme role such as `"var(--semiotic-danger)"`, or a token reference |
-| `fillOpacity`, `opacity` | 0 to 1 |
+| `fillOpacity`, `strokeOpacity`, `opacity` | 0 to 1 |
 | `pattern` | A hatch or grid texture as used for data states. Set `"none"` to clear an earlier pattern while retaining the fill color |
 | `dataState` | `"settled"`, `"pending"` or `"projected"` |
 | `stroke`, `strokeWidth`, `strokeDasharray` | The outline of a bar or a point, or the stroke of a line |
@@ -134,20 +192,62 @@ A texture stands in for the solid fill. A hatch is drawn in the mark's color ove
 
 ## Data states
 
-A record that is not settled is `pending`, meaning the value may still change, or `projected`, meaning it is an estimate. The theme's `dataStates` gives each state a look for filled marks, lines and points: `fill: "none"`, `fillOpacity`, `strokeOpacity`, `stroke` (`"mark"` outlines the mark in its own color), `strokeWidth`, `strokeDasharray`, a `radius` multiplier and a `pattern`. The built-in theme draws pending bars as a faint fill under a dot lattice and projected bars as a dashed outline over a hatch; pending lines are dotted and projected lines are dashed.
+Choose which observations are settled, pending or projected with `styleRules`. Choose how those states look with `theme.dataStates`. The defaults follow Semiotic 3 and keep the series color.
+
+| State | Filled mark | Line | Point |
+| --- | --- | --- | --- |
+| Settled | Ordinary fill | Ordinary stroke | Ordinary fill |
+| Pending | Shaded squares over a 30% tint, pulsing on Canvas | 50% stroke opacity | 50% fill opacity |
+| Projected | Shaded squares over a clear interior, 1 px outline with a 4 4 dash | 4 4 dash | 20% fill, 1 px outline with a 2 2 dash |
+
+The squares measure 3 px on a 4 px grid. The cells fade from full strength at the bottom to 35% at the top. On live mounts, a pending fill rule at creation enables a 1,600 ms pulse with an amplitude of 50%. Use `animation.texture` to change the timing or to enable a pulse before adding a rule later. Use `animation: false` for a still chart. Reduced motion leaves the pattern legible. Static images preserve the design at rest.
+
+### Design your own state
+
+In the warehouse notebook choose **Edit the dataStates theme**, change a coordinate, then **Apply theme**. The editor takes the contents of `dataStates`. To use a design across charts, put it in a theme and pass the same theme to each chart. A named mode can replace any of the nine state and mark combinations.
+
+```js
+const theme = {
+  version: 1,
+  tokens: { review: { ink: "#995123" } },
+  dataStates: {
+    pending: {
+      fill: {
+        fill: "{review.ink}", fillOpacity: 0.15,
+        pattern: {
+          type: "grid", pitch: 10, size: 7,
+          cell: { polygon: [[0, 0], [0.5, 0.35], [1, 0], [1, 0.6], [0.5, 1], [0, 0.6]] },
+          shade: { top: 0.45, bottom: 1 }
+        }
+      },
+      line: { stroke: "{review.ink}", strokeOpacity: 0.6, strokeWidth: 2 },
+      point: { fill: "{review.ink}", radius: 1.3 }
+    },
+    projected: { fill: { pattern: { type: "hatch" }, stroke: "mark", strokeDasharray: "1 3" } }
+  }
+}
+```
+
+A supplied entry replaces the entire look for that state and mark kind. Omit `projected.point` to keep its default. Set it to `{}` to use normal point styling while retaining the projected reading. An optional `settled` entry applies to unflagged records as well. Use `fill: "none"` for an open mark and `stroke: "mark"` to outline it in its own color. A theme point radius multiplies the base size. An explicit rule radius sets pixels.
+
+A polygon uses 3 to 16 vertices in a unit square. The top left is `[0, 0]` and the bottom right is `[1, 1]`. The engine closes it automatically. This supports custom cells in JSON, including server renders. `shade.top` and `shade.bottom` are opacity multipliers between zero and one. The tint and stroke keep their own opacity. For a visual exception on a single mark, put the property on the matching style rule.
 
 State is never carried by appearance alone. The mark has `data-state`, its accessible name ends in the state (`sat, projected`), and the chart description counts the records in each state. Line and bar frames also report provisional records by source ID in `scene.dataStates`. The mounted cursor and data table, including the static fallback table, read that same state.
 
 ## Textures
 
-The Canvas bar painter clips the texture to the moving bar. In SVG a texture uses one path inside a nested `<svg data-layer="texture">` that follows its mark, shares its box, clips to it and is hidden from assistive technology and pointer events. The output contains no `<pattern>`, `<defs>`, `id` or `url()`, so two charts on one page cannot collide and an SVG sanitizer has nothing to strip.
+The Canvas bar painter clips the texture to the moving bar. In the static bar host a texture uses one path inside a nested `<svg data-layer="texture">` that follows its mark, shares its box, clips to it and is hidden from assistive technology and pointer events. That bar snapshot contains no `<pattern>`, `<defs>`, `id` or `url()`, so two charts on one page cannot collide and an SVG sanitizer has nothing to strip.
 
 | Texture | Fields |
 | --- | --- |
 | `hatch` | `background`, `stroke`, `lineWidth` (0.25 to 16), `spacing` (2 to 64), `angle`, `lineOpacity` |
-| `grid` | `cell` (`square` or `dot`), `pitch`, `size`, `color`, `opacity`, `background`, `backgroundOpacity` |
+| `grid` | `cell` (`square`, `dot`, `diamond`, `cross`, `triangle` or a polygon), `shade`, `density` (0 to 1), `pitch`, `size`, `color`, `opacity`, `background`, `backgroundOpacity` |
 
-A grid lattice is fitted to the mark so that only whole cells are drawn. A mark carries at most 512 stripes or 4,096 cells; a coarser lattice is drawn beyond that.
+Bar snapshots center whole cells in each bar. The engine widens the pitch when a mark would exceed 512 stripes or 4,096 cells. Other filled shapes repeat a plot-aligned tile and clip it to the path, including donut holes and map boundaries. Canvas and standalone SVG use the same resolved paths, colors and opacities. The SVG definitions are local to the drawing.
+
+A grid defaults to full density. A four-by-four ordered grid rounds density to sixteenths. Reducing it removes sites without moving the remaining ones. Zero density leaves only the background. Choose a visible tint or stroke for very small marks. The pattern is a visual key. The table retains the source value.
+
+On the shared Canvas mounts, the summary counts pending and projected readings. A state with a common pattern gets a small swatch beside the count when the legend is enabled. The tooltip and data table state the status in words. Native solver tables include it in `details.dataState`, alongside any bar trace. Settled rows omit the field.
 
 ## Refusals
 
@@ -228,7 +328,7 @@ A heatmap needs color stops. A ramp given as a scheme name must be one of `blues
 
 The theme also sets the axis group: backdrop, grid lines on a histogram or waterfall, axis line, tick marks, a baseline at zero, and the tick labels' color, size and font family. The margins grow with the tick size. A themed value axis shows the settled ticks that fit. A chart without a theme keeps its built-in look: the page's text color and font, the ends of the value scale, and the fills it has always had.
 
-A rule's `when` reads `field`: `id`, `category`, `value` (the displayed value of the rectangle) or `index` (its place in reading order). `fill` replaces the chart's own color. `stroke`, `strokeWidth`, `strokeDasharray`, `fillOpacity` and `dataState` are carried as the rectangle's `paint`. A rule's `opacity` is folded into the fill and stroke opacities, because the animation painter owns the `opacity` attribute during a transition. A texture is not drawn on these rectangles; a data state still appears as `data-state` and in the accessible name.
+A rule's `when` reads `field`: `id`, `category`, `value` (the displayed value of the rectangle) or `index` (its place in reading order). `fill` replaces the chart's own color. `stroke`, `strokeWidth`, `strokeDasharray`, `fillOpacity` and `dataState` are carried as the rectangle's `paint`. A rule's `opacity` is folded into the fill and stroke opacities, because the animation painter owns the `opacity` attribute during a transition. The resolved texture fills each rectangle and follows its geometry during updates. Its state appears in the accessible name and the data table.
 
 A refused theme or rule rejects the mount with a `ThemeError` carrying `error`, `code`, `path` and `detail`, and no chart is created. `update({ theme, styleRules })` on the handle replaces the look of a mounted chart, and a look it refuses leaves the one in force. The tooltip takes the theme's `tooltip` colors; without a theme it keeps its built-in ones.
 

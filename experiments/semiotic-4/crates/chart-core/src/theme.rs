@@ -31,14 +31,16 @@ pub mod sizes;
 mod texture;
 
 pub use color::Color;
-pub use model::{Cell, ContrastPolicy, Dash, DataState, PaintMode, Scheme, Strict, Swatch};
+pub use model::{
+    Cell, CellShape, ContrastPolicy, Dash, DataState, PaintMode, Scheme, Shade, Strict, Swatch,
+};
 pub use resolve::{
     default_theme, resolve, Axis, BarMarks, Colors, DataStates, Diagnostic, Family, GridLines,
     Legend, Level, LineMarks, Look, LookSet, LookStroke, Marks, Paint, PointMarks, ResolvedRamp,
     ResolvedTheme, Selection, Stroke, ThemeError, TickMarks, Tooltip, Typography,
 };
 pub use rules::{Datum, MarkKind, Painted, Patch, StyleRules};
-pub use texture::{Area, Texture};
+pub use texture::{Area, Texture, Tile};
 
 /// Parse theme or rule JSON, refusing a duplicate key at any depth.
 pub fn parse(json: &str) -> Result<serde_json::Value, ThemeError> {

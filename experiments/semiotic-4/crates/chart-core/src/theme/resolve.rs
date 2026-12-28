@@ -255,6 +255,7 @@ pub enum LookStroke {
 pub struct Look {
     /// Empty the interior and leave the outline.
     pub hollow: bool,
+    pub fill: Option<Paint>,
     pub fill_opacity: Option<f64>,
     pub stroke_opacity: Option<f64>,
     pub stroke: Option<LookStroke>,
@@ -274,6 +275,7 @@ pub struct LookSet {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DataStates {
+    pub settled: LookSet,
     pub pending: LookSet,
     pub projected: LookSet,
 }
@@ -354,6 +356,7 @@ impl Stroke {
 impl Look {
     fn report(&self) -> Value {
         Report::new()
+            .opt("fill", self.fill.as_ref().map(hex))
             .opt("hollow", self.hollow.then_some(true))
             .opt("fillOpacity", self.fill_opacity)
             .opt("strokeOpacity", self.stroke_opacity)
@@ -544,6 +547,7 @@ impl ResolvedTheme {
             .put(
                 "dataStates",
                 Report::new()
+                    .put("settled", self.data_states.settled.report())
                     .put("pending", self.data_states.pending.report())
                     .put("projected", self.data_states.projected.report())
                     .done(),
@@ -1102,17 +1106,13 @@ impl Finisher {
             return Ok(Look::default());
         };
         let backdrop = self.backdrop;
-        let hollow = match layer.fill.as_deref() {
-            None => false,
-            Some("none") => true,
-            Some(_) => {
-                return Err(ThemeError::new(
-                    "invalidField",
-                    join(path, "fill"),
-                    "a state keeps the mark's color; only none is accepted",
-                ))
-            }
-        };
+        let hollow = layer.fill.as_deref() == Some("none");
+        let fill = layer
+            .fill
+            .as_deref()
+            .filter(|_| !hollow)
+            .map(|text| paint_at(&join(path, "fill"), text, backdrop))
+            .transpose()?;
         let stroke = match layer.stroke.as_deref() {
             None => None,
             Some("mark") => Some(LookStroke::Mark),
@@ -1141,6 +1141,7 @@ impl Finisher {
         };
         Ok(Look {
             hollow,
+            fill,
             fill_opacity: unit(self, "fillOpacity", layer.fill_opacity)?,
             stroke_opacity: unit(self, "strokeOpacity", layer.stroke_opacity)?,
             stroke,
@@ -1477,6 +1478,7 @@ fn finish(
         })?;
 
     let data_states = DataStates {
+        settled: f.looks("dataStates.settled", &layer.data_states.settled)?,
         pending: f.looks("dataStates.pending", &layer.data_states.pending)?,
         projected: f.looks("dataStates.projected", &layer.data_states.projected)?,
     };

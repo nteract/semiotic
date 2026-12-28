@@ -25,6 +25,72 @@ use std::collections::HashMap;
 type Row = ir::Observation<String>;
 type Result<T> = std::result::Result<T, Error>;
 
+/// A band owns the interval leading up to each reading. Keep sign
+/// crossings in both boundaries without inventing source observations.
+fn paint_bands(
+    drawing: &Drawing,
+    ink: &mut String,
+    mark: &Mark,
+    shape: Option<ir::Shape>,
+    color: &str,
+    rows: &[Row],
+    styles: &HashMap<usize, semiotic_chart_core::theme::Painted>,
+    start: usize,
+    look: &Look,
+) -> Result<()> {
+    let Shape::Path { points, .. } = &mark.shape else {
+        return Err("missingSource");
+    };
+    let count = points.len() / 2;
+    let mut cursor = rows.len();
+    let mut next = cursor - 1;
+    let mut runs = Vec::new();
+    for i in (1..count).rev() {
+        if cursor > 0
+            && matches!(rows[cursor-1].shape, Some(ir::Shape::Point{x,..}) if x == points[i][0])
+        {
+            cursor -= 1;
+            next = cursor;
+        }
+        let rule = styles.get(&(start + next));
+        if runs.last().is_some_and(|(_, _, prior)| *prior == rule) {
+            runs.last_mut().unwrap().0 = i - 1;
+        } else {
+            runs.push((i - 1, i, rule));
+        }
+    }
+    let mut first = 0;
+    for (lo, hi, rule) in runs.into_iter().rev() {
+        let mut band = points[lo..=hi].to_vec();
+        band.extend_from_slice(&points[points.len() - 1 - hi..points.len() - lo]);
+        let end = rows.partition_point(
+            |row| matches!(row.shape,Some(ir::Shape::Point{x,..}) if x<=points[hi][0]),
+        );
+        drawing.paint(
+            ink,
+            &Mark {
+                role: mark.role,
+                key: mark.key.clone(),
+                shape: Shape::Path {
+                    points: band,
+                    closed: true,
+                },
+            },
+            shape,
+            geometry::Paint {
+                color,
+                rule,
+                bar_trace: None,
+            },
+            &rows[first..end],
+            |i| styles.get(&(start + first + i)).map(|s| s.state),
+            look,
+        )?;
+        first = end;
+    }
+    Ok(())
+}
+
 fn identity(chart: &str) -> Result<(&'static str, &'static str)> {
     Ok(match chart {
         "big-number" => ("BigNumber", "ordinal"),
@@ -373,7 +439,7 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
     for mark in &scene.marks {
         let first = rows.len();
         let shape = drawing.shape(mark);
-        let group = joins.read(&drawing, mark, shape, &mut rows)?;
+        let (group, source) = joins.read(&drawing, mark, shape, &mut rows)?;
         let series = if group.is_empty() {
             0
         } else {
@@ -386,12 +452,18 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
             let bytes = row.id.len() + row.cells.iter().map(|c| name(c).len()).sum::<usize>();
             budget = budget.checked_sub(bytes).ok_or("outputTooLarge")?;
         }
-        if paint {
-            if presentation.rules {
-                for row in &rows[first..] {
-                    records.push(joins.record(&drawing, mark, row, groups.get(series)));
-                }
+        if presentation.rules {
+            for (offset, row) in rows[first..].iter().enumerate() {
+                records.push(joins.record(
+                    &drawing,
+                    mark,
+                    row,
+                    groups.get(series),
+                    source.map(|first| first + offset),
+                ));
             }
+        }
+        if paint {
             let slot = if mark.role == "region" {
                 joins.index(&mark.key[0])?
             } else {
@@ -402,8 +474,8 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
     }
     let layout = drawing.layout(&groups, &presentation)?;
     let mut ink = String::new();
+    let styles = presentation.styles(plot, records)?;
     if paint {
-        let styles = presentation.styles(plot, records)?;
         let mut dots = String::new();
         for (at, (mark, (shape, index, range))) in scene.marks.iter().zip(marks).enumerate() {
             let slice = &rows[range.clone()];
@@ -414,18 +486,44 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
                 styles.get(&range.start).filter(|_| !slice.is_empty())
             };
             let color = drawing.color(mark, index, slice, look, &layout);
-            drawing.paint(
-                &mut ink,
-                mark,
-                shape,
-                geometry::Paint {
-                    color: &color,
-                    rule,
-                    bar_trace: bar_traces.get(range.start),
-                },
-                slice,
-                look,
-            )?;
+            if mark.role == "area"
+                && !slice.is_empty()
+                && range.clone().any(|i| {
+                    styles.get(&i).is_some_and(|s| {
+                        s.texture.is_some()
+                            || s.state != semiotic_chart_core::theme::DataState::Settled
+                            || look
+                                .theme()
+                                .is_some_and(|t| t.data_states.settled.fill != Default::default())
+                    })
+                })
+            {
+                paint_bands(
+                    &drawing,
+                    &mut ink,
+                    mark,
+                    shape,
+                    &color,
+                    slice,
+                    &styles,
+                    range.start,
+                    look,
+                )?;
+            } else {
+                drawing.paint(
+                    &mut ink,
+                    mark,
+                    shape,
+                    geometry::Paint {
+                        color: &color,
+                        rule,
+                        bar_trace: bar_traces.get(range.start),
+                    },
+                    slice,
+                    |i| styles.get(&(range.start + i)).map(|s| s.state),
+                    look,
+                )?;
+            }
             // The four regions come first. What divides and names them sits under the points.
             if chart == "quadrant" && at == 3 {
                 drawing.divide(&mut ink, look, &layout);
@@ -454,6 +552,7 @@ pub(super) fn render(chart: &str, input: &[u8], output: Output) -> Result<Vec<u8
             rows,
             basis: "render",
             bar_traces,
+            styles: &styles,
         },
         &ink,
     )
@@ -474,6 +573,7 @@ struct Table<'a> {
     scope: &'a str,
     basis: &'a str,
     bar_traces: &'a [Value],
+    styles: &'a HashMap<usize, semiotic_chart_core::theme::Painted>,
     rows: Vec<Row>,
 }
 
@@ -492,6 +592,7 @@ fn finish(
         scope,
         basis,
         bar_traces,
+        styles,
         rows,
     } = table;
     let plot = layout.plot;
@@ -535,6 +636,12 @@ fn finish(
     for row in &mut scene.table.rows {
         if let Some(trace) = bar_traces.get(row.row_index) {
             row.details = Some(json!({"barTrace": trace}));
+        }
+        if let Some(paint) = styles.get(&row.row_index) {
+            if paint.state != semiotic_chart_core::theme::DataState::Settled {
+                row.details.get_or_insert_with(|| json!({}))["dataState"] =
+                    paint.state.as_str().into();
+            }
         }
     }
     let mut page = serde_json::to_value(scene).map_err(|_| "invalidInput")?;
@@ -877,6 +984,7 @@ mod recipes {
                 scope: "recipe readings",
                 basis: "render",
                 bar_traces: &[],
+                styles: &HashMap::new(),
                 rows,
             },
             &ink,

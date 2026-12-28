@@ -501,11 +501,11 @@ fn a_data_state_takes_the_themes_look_and_a_rule_key_overrides_it() {
     assert_eq!(attrs(&paint(MarkKind::Line, 1.0)), "");
     assert_eq!(
         attrs(&paint(MarkKind::Line, 3.0)),
-        r#" data-state="projected" stroke-dasharray="5 3""#
+        r#" data-state="projected" stroke-dasharray="4 4""#
     );
     assert_eq!(
         attrs(&paint(MarkKind::Line, 4.0)),
-        r#" data-state="pending" stroke-dasharray="2 6""#
+        r#" data-state="pending" stroke-dasharray="2 6" stroke-opacity="0.5""#
     );
     // `settled` clears the state; the dash the rule set explicitly remains.
     assert_eq!(
@@ -519,11 +519,16 @@ fn a_data_state_takes_the_themes_look_and_a_rule_key_overrides_it() {
     let bar = paint(MarkKind::Fill, 3.0);
     assert_eq!(
         attrs(&bar),
-        r##" data-state="projected" stroke="#2468ac" stroke-dasharray="5 3" fill-opacity="0" stroke-width="1""##
+        r##" data-state="projected" stroke="#2468ac" stroke-dasharray="4 4" fill-opacity="0" stroke-width="1""##
     );
     assert!(matches!(
         bar.texture,
-        Some(Texture::Hatch { angle: 135, .. })
+        Some(Texture::Grid {
+            pitch: 4.0,
+            size: 3.0,
+            shade: Some(_),
+            ..
+        })
     ));
     assert!(paint(MarkKind::Point, 3.0).texture.is_none());
 }
@@ -713,4 +718,92 @@ fn a_texture_is_clipped_geometry_with_no_paint_server() {
         wide.matches('M').count()
     );
     assert!(wide.len() < 32 * 1024);
+}
+
+#[test]
+fn state_designs_replace_one_kind_and_preserve_the_other_v3_looks() {
+    let defaults = default_theme().report();
+    for state in ["pending", "projected"] {
+        let pattern = &defaults["dataStates"][state]["fill"]["pattern"];
+        assert_eq!(pattern["cell"], "square");
+        assert_eq!(pattern["pitch"], 4.0);
+        assert_eq!(pattern["size"], 3.0);
+        assert_eq!(pattern["shade"], json!({"top":0.35,"bottom":1.0}));
+    }
+    assert_eq!(
+        defaults["dataStates"]["pending"]["line"]["strokeOpacity"],
+        0.5
+    );
+    assert_eq!(
+        defaults["dataStates"]["pending"]["point"]["fillOpacity"],
+        0.5
+    );
+    let theme = ok(json!({"version":1,"tokens":{"ink":"#ae3b13"},"dataStates":{
+        "settled":{"fill":{"fill":"#314159"}},
+        "pending":{
+            "fill":{"fill":"{ink}","pattern":{"type":"grid","cell":{"polygon":[[0,0],[1,0],[0.5,1]]},"shade":{"top":1,"bottom":0.25}}},
+            "line":{"stroke":"{ink}","strokeOpacity":0.75},
+            "point":{"radius":1.5}
+        },
+        "projected":{"fill":{}}
+    }}));
+    let compiled = rules(
+        json!([
+            {"when":{"axis":"x","gte":1},"style":{"dataState":"pending"}},
+            {"when":{"axis":"x","eq":2},"style":{"fill":"#123456","strokeOpacity":0.25}},
+            {"when":{"axis":"x","eq":3},"style":{"dataState":"projected"}}
+        ]),
+        &theme,
+    );
+    let get = |kind, x| {
+        let patch = compiled.style(&Datum {
+            x: Some(x),
+            ..Default::default()
+        });
+        Painted::resolve(kind, patch.as_ref(), &theme, 4.)
+    };
+    assert_eq!(get(MarkKind::Fill, 0.).fill.as_deref(), Some("#314159"));
+    let pending = get(MarkKind::Fill, 1.);
+    assert_eq!(pending.fill.as_deref(), Some("#ae3b13"));
+    assert!(matches!(
+        pending.texture,
+        Some(Texture::Grid {
+            cell: CellShape::Polygon(_),
+            ..
+        })
+    ));
+    assert_eq!(get(MarkKind::Line, 1.).stroke.as_deref(), Some("#ae3b13"));
+    assert_eq!(get(MarkKind::Line, 1.).stroke_opacity, Some(0.75));
+    assert_eq!(get(MarkKind::Point, 1.).radius, Some(6.));
+    assert_eq!(get(MarkKind::Point, 1.).fill_opacity, None);
+    assert_eq!(get(MarkKind::Fill, 2.).fill.as_deref(), Some("#123456"));
+    assert_eq!(get(MarkKind::Line, 2.).stroke_opacity, Some(0.25));
+    assert_eq!(get(MarkKind::Fill, 3.).texture, None);
+    assert_eq!(get(MarkKind::Fill, 3.).stroke, None);
+    assert_eq!(get(MarkKind::Line, 3.).dash.as_deref(), Some("4 4"));
+    assert_eq!(get(MarkKind::Point, 3.).dash.as_deref(), Some("2 2"));
+}
+
+#[test]
+fn drawing_descriptors_admit_only_bounded_cells_and_alpha() {
+    for invalid in [
+        json!({"cell":{"polygon":[[0,0],[1,0]]}}),
+        json!({"cell":{"polygon":vec![[0.,1.];17]}}),
+        json!({"cell":{"polygon":[[0,0],[1,0],[1.1,1]]}}),
+        json!({"cell":{"polygon":[[0,0],[1,0],[0,1]],"path":"M0 0"}}),
+        json!({"shade":{"top":0,"bottom":1.1}}),
+        json!({"shade":{"top":0.45}}),
+    ] {
+        let mut pattern = invalid;
+        pattern["type"] = "grid".into();
+        let failure =
+            resolve(&json!({"version":1,"dataStates":{"projected":{"fill":{"pattern":pattern}}}}))
+                .unwrap_err();
+        assert!(
+            failure
+                .path
+                .starts_with("dataStates.projected.fill.pattern."),
+            "{failure:?}"
+        );
+    }
 }

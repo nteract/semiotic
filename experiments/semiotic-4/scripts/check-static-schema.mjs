@@ -191,6 +191,10 @@ check({ ...bar, theme: { version: 1, tokens: { brand: { blue: { $value: "#2468ac
 check(fill({ pattern: { type: "hatch", angle: 45 }, dataState: "projected", strokeDasharray: [4, 2] }), true)
 check(fill({ pattern: { type: "grid", cell: "dot", pitch: 6 } }, true), true)
 check(fill({ pattern: "none" }), true)
+check(fill({ pattern: { type: "grid", cell: { polygon: [[0,0],[1,0],[.5,1]] }, shade: { top: .4, bottom: 1 } }, strokeOpacity: .45 }), true)
+check({ ...line, theme: { version: 1, dataStates: { settled: { point: { fill: "#123456" } } } } }, true)
+for (const cell of [{ polygon: [[0,0],[1,1]] }, { polygon: [[0,0],[1,0],[.5,3]] }, { path: "<path/>" }])
+  check(fill({ pattern: { type: "grid", cell } }), false)
 for (const style of [
   { pattern: { type: "grid", cell: "circle" } }, { fill: { type: "hatch" } }, { fillPattern: "pulse" },
   { pattern: { type: "grid", speed: 2 } }, { cursor: "pointer" }, { mark: "point" }, { glyph: "diamond" },

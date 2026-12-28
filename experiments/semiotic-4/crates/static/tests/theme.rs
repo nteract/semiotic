@@ -198,7 +198,7 @@ fn style_rules_color_marks_and_split_a_line_where_its_state_changes() {
     // The stroke into the first projected point is already projected.
     assert!(out.contains(concat!(
         r##"<path data-layer="line" stroke="#2468ac" stroke-width="2" fill="none" d="M0.0 150.0L75.0 60.0L150.0 120.0"/>"##,
-        r##"<path data-layer="line" stroke="#b2433f" stroke-width="2" fill="none" data-state="projected" stroke-dasharray="5 3" d="M150.0 120.0L225.0 30.0L300.0 0.0"/>"##,
+        r##"<path data-layer="line" stroke="#b2433f" stroke-width="2" fill="none" data-state="projected" stroke-dasharray="4 4" d="M150.0 120.0L225.0 30.0L300.0 0.0"/>"##,
     )), "{out}");
     assert!(out.contains(r##"aria-label="p2" cx="150.0" cy="120.0" r="3"/>"##));
     assert!(out.contains(r##"aria-label="p3, projected" cx="225.0" cy="30.0" r="5" data-state="projected" fill="#b2433f" stroke="#b2433f" stroke-dasharray="2 2" fill-opacity="0.2" stroke-width="1"/>"##));
@@ -428,5 +428,27 @@ fn projected_outlines_follow_the_series_even_when_hollow() {
             assert!(point.contains(&format!(r#"fill="{interior}""#)), "{point}");
             assert!(point.contains(&format!(r#"stroke="{stroke}""#)), "{point}");
         }
+    }
+}
+
+#[test]
+fn bar_glyphs_use_the_same_density_without_resource_references() {
+    for cell in ["diamond", "cross", "dot", "square"] {
+        let out = svg(
+            "bar",
+            json!({"styleRules":[{"when":{"field":"id","eq":"c"},
+            "style":{"pattern":{"type":"grid","cell":cell,"pitch":10,"size":5,"density":0.5}}}]}),
+        );
+        let overlay = out
+            .split_once("data-layer=\"texture\"")
+            .unwrap()
+            .1
+            .split_once("</svg>")
+            .unwrap()
+            .0;
+        // An 80 by 75 bar fits 8 by 8 whole glyphs at this pitch.
+        assert_eq!(overlay.matches('M').count(), 32, "{cell}");
+        assert!(!out.contains("url("));
+        assert!(!out.contains("<defs"));
     }
 }

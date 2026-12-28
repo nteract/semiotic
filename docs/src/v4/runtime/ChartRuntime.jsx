@@ -27,6 +27,8 @@ function TransitionPreview({ runtime, live }) {
     let active = true
     async function update() {
       if (live !== current.current) {
+        if (JSON.stringify(live.request.styleRules) !== JSON.stringify(current.current.request.styleRules))
+          await chart.update({ styleRules: request.styleRules ?? [] })
         if (chart.replace) chart.replace(request.data)
         else await chart.push(request.data)
         current.current = live

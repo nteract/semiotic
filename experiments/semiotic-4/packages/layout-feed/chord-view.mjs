@@ -1,3 +1,4 @@
+import { interior } from "@semiotic-experiment/host-core/core/interior.js"
 import { checkLabels } from "./network-labels.mjs"
 import { linkLabel, readingPage, selectedNetworkScene } from "./readings.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
@@ -52,7 +53,7 @@ function commits(input) {
 
 export async function mountChord(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, edges, data, plot: stated, title = "Chord", description, animation,
+  const { nodes, edges, data, plot: stated, title = "Chord", description, animation, perspective,
     nodeLabels = false, padAngle, groupWidth, ...unknown } = own
   checkLabels(nodeLabels)
   if (Object.keys(unknown).length) throw TypeError("Unknown chord option " + Object.keys(unknown)[0])
@@ -83,13 +84,22 @@ export async function mountChord(container, request = {}, options = {}) {
   function arc(context, index, look, emphasis) {
     const group = groups[index], style = look.style(index)
     const fill = style?.fill ?? look.series(index, nodeFill)
-    context.globalAlpha = (style?.opacity ?? 1) * (style?.fillOpacity ?? 1)
-    context.fillStyle = fill === "none" ? "transparent" : fill
+    interior(context, fill, style, style?.opacity ?? 1, 1, { top: 0, height })
     context.beginPath()
     if (group.shape === "circle") {
       if (traceDisk(context, group.x, group.y, group.r)) context.fill()
     } else context.fill(group.path)
     context.globalAlpha = 1
+    if (!emphasis && style?.stroke && style.stroke !== "none") {
+      context.save()
+      context.strokeStyle = style.strokeFromMark ? look.series(index, nodeFill) : style.stroke
+      context.globalAlpha = (style.opacity ?? 1) * (style.strokeOpacity ?? 1)
+      context.lineWidth = style.strokeWidth ?? 1
+      if (style.dash) context.setLineDash(style.dash)
+      if (group.shape === "circle") context.stroke()
+      else context.stroke(group.path)
+      context.restore()
+    }
     if (!emphasis) return
     context.strokeStyle = look.ink(emphasis === "selected" ? "selection" : "cursor", cursorStroke)
     context.lineWidth = emphasis === "selected" ? look.selection.strokeWidth : look.sizes.cursor
@@ -153,7 +163,7 @@ export async function mountChord(container, request = {}, options = {}) {
   try {
     view = networkCanvasView(container, { name: "chord", nodeLabels, title, description, width, height, semantics, draw, emphasize,
       contains, frame: network.frame, relations: id => network.place.relationships?.(id), links })
-    await network.prepareMotion(container, view, animation)
+    await network.prepareMotion(container, view, animation, perspective)
     return network.handle(view, present, commits, {
       semanticScene: semantics, contributorFrame: () => network.transferFrame(groups),
       relations(id) { return network.owner.relations(id) }

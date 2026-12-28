@@ -1,3 +1,4 @@
+import { solvedFloor } from "./network-floor.mjs"
 import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
 import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
 import { createNetworkChart } from "./index.mjs"
@@ -68,8 +69,11 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
      * report and draws it; `commits(input)` says whether a push changed the
      * chart; `extra` holds the members only this chart has.
      */
-    async prepareMotion(container, view, animation) {
-      const spec = selectAnimation(options.animation, animation)
+    async prepareMotion(container, view, animation, perspective) {
+      if (perspective !== undefined) {
+        view.setFloor(solvedFloor(perspective, view.plotSize), true)
+      }
+      const spec = selectAnimation(options.animation, animation, frame.authored.styleRules)
       if (!spec) return
       const { sceneMotion } = await import("./scene-motion.mjs")
       motion = await sceneMotion(container, spec, options.animationSource, () => [view.canvas], view.repaint)
@@ -78,12 +82,28 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
       members = chartMembers(frame, view, () => revision, () => {
         active()
         present(owner.snapshot())
-        motion?.commit(true)
+        motion?.commit(true, view.look)
       })
       // The first frame is drawn before the handle is made: a brush a request asked for runs along the axes that frame draws.
       present(owner.snapshot())
-      motion?.commit()
+      motion?.commit(false, view.look)
+      function setPerspective(given) {
+        active()
+        const next = solvedFloor(given, view.plotSize)
+        motion?.capture()
+        view.setFloor(next)
+        motion?.commit(false, view.look)
+        frame.observations.geometryChanged()
+      }
+      const read = extra.semanticScene
+      if (read && chart !== "process") extra.semanticScene = (...args) => {
+        const scene = read(...args)
+        const floor = view.floor
+        if (!floor) return scene
+        return { ...scene, table: { ...scene.table, rows: scene.table.rows.map(row => ({ ...row, shape: floor.shape(row.shape) })) } }
+      }
       return members.handle({
+        ...(chart !== "process" && { setPerspective }),
         get animation() { return motion?.controller },
         get presentationError() { return motion?.controller.error ?? null },
         ...extra,
@@ -97,7 +117,7 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
           members.changed()
           motion?.capture()
           present(report)
-          motion?.commit()
+          motion?.commit(false, view.look)
           return report
         },
         /**
@@ -119,7 +139,7 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
           members.changed(true)
           const report = owner.snapshot()
           present(report)
-          motion?.commit(true)
+          motion?.commit(true, view.look)
           return report
         },
         snapshot() { return owner.snapshot() },

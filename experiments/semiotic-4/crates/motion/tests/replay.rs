@@ -1295,3 +1295,21 @@ fn spline_retargets_from_the_sampled_controls_even_for_a_stationary_knot() {
     assert_eq!(restart["marks"][0]["spline"], first["marks"][0]["spline"]);
     assert_eq!(sample(&mut m, 200.)["marks"][0]["spline"][1], 70.);
 }
+
+#[test]
+fn host_texture_clock_does_not_invent_readings_or_keep_settled_frames_awake() {
+    let mut player = open(
+        json!({"texture":{"when":"pending","amount":0.5}}),
+        json!([{"id":"scene","x":0,"y":0,"textureActive":true}]),
+    );
+    let frame = sample(&mut player, 750.);
+    assert_eq!(frame["marks"], json!([]));
+    assert_eq!(frame["texture"], 0.);
+    let still = run(
+        &mut player,
+        json!({"op":"commit","now":800,"marks":[
+        {"id":"scene","x":0,"y":0,"textureActive":false}]}),
+    );
+    assert!(still["texture"].is_null());
+    assert!(still["nextMs"].is_null());
+}

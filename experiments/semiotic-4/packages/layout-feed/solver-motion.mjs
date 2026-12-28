@@ -83,7 +83,7 @@ export function solverMotion(container, spec, source, sizes, draw, resume) {
         rows[i] = { ...rows[i], point, box, item }
       }
     }
-    draw({ ...target, items, rows, exits })
+    draw({ ...target, look: undefined, items, rows, exits })
   }
   function interpolate(item, at, target, track) {
     if (track.fixed) return item

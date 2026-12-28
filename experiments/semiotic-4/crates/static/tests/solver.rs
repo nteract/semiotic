@@ -1194,3 +1194,105 @@ fn portable_recipes_bound_and_escape_input() {
         assert!(render_chart(invalid.to_string().as_bytes()).is_err());
     }
 }
+
+#[test]
+fn area_states_follow_source_coordinates_even_across_inserted_knots() {
+    for chart in ["area", "stacked-area"] {
+        let mut request = input(
+            chart,
+            json!({"series":["A","B"],"rows":[
+            {"id":"Mar","x":10,"values":[4,5]},
+            {"id":"Apr","x":20,"values":[2,1]},
+            {"id":"May","x":30,"values":[-3,2]},
+            {"id":"Jun","x":40,"values":[5,4]}]}),
+        );
+        request["styleRules"] = json!([
+            {"when":{"axis":"x","eq":30},"style":{"dataState":"pending"}},
+            {"when":{"axis":"x","gt":30},"style":{"dataState":"projected"}}
+        ]);
+        let result = snapshot(&request);
+        let svg = result["svg"].as_str().unwrap();
+        assert_eq!(svg.matches("data-role=\"area\"").count(), 6, "{chart}");
+        assert_eq!(svg.matches("<pattern ").count(), 8);
+        assert_eq!(svg.matches("<linearGradient ").count(), 4);
+        assert_eq!(svg.matches("<mask ").count(), 4);
+        assert_eq!(svg.matches("data-source-id=").count(), 8);
+        assert_eq!(svg.matches("data-state=\"projected\"").count(), 2);
+        assert!(svg.contains("May · -3 · pending"));
+        let rows = result["semanticScene"]["table"]["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 8);
+        for (i, row) in rows.iter().enumerate() {
+            let expected = match i % 4 {
+                2 => json!("pending"),
+                3 => json!("projected"),
+                _ => Value::Null,
+            };
+            assert_eq!(row["details"]["dataState"], expected);
+            let page = semantic_page(request.to_string().as_bytes(), i, 1).unwrap();
+            assert_eq!(
+                &serde_json::to_value(&page.table.rows[0]).unwrap()["details"]["dataState"],
+                &expected
+            );
+        }
+    }
+}
+
+#[test]
+fn sparse_glyphs_are_bounded_and_rules_can_restore_a_solid_interior() {
+    let mut request = input(
+        "donut",
+        json!({"rows":[{"id":"Paid","value":25},{"id":"Plan","value":75}]}),
+    );
+    for cell in ["dot", "square", "cross", "diamond"] {
+        request["styleRules"] = json!([
+            {"when":true,"style":{"dataState":"projected","fill":"#123456","pattern":{"type":"grid","cell":cell,"density":0.25,"pitch":7}}},
+            {"when":{"field":"category","eq":"Paid"},"style":{"pattern":"none"}}
+        ]);
+        let result = snapshot(&request);
+        let svg = result["svg"].as_str().unwrap();
+        let (first, rest) = svg.split_once("<pattern ").unwrap();
+        assert!(first.contains("fill=\"#123456\""));
+        assert!(!first.contains("fill-opacity=\"0\""));
+        assert_eq!(rest.matches("url(#").count(), 1);
+        let tile = rest.split_once("</pattern>").unwrap().0;
+        assert!(tile.contains("width=\"28\""));
+        assert_eq!(tile.matches('M').count(), 4);
+        for density in [json!(-0.1), json!(1.01), json!("half")] {
+            let mut bad = request.clone();
+            bad["styleRules"][0]["style"]["pattern"]["density"] = density;
+            assert!(render_chart(bad.to_string().as_bytes()).is_err());
+        }
+    }
+}
+
+#[test]
+fn a_theme_can_style_settled_marks_alone_and_rules_replace_their_state() {
+    let mut request = input(
+        "stacked-bar",
+        json!({"series":["A","B"],"rows":[{"id":"May","values":[2,3]}]}),
+    );
+    request["theme"] = json!({"version":1,"dataStates":{
+        "settled":{"fill":{"fill":"#120345"}},
+        "projected":{"fill":{"fill":"#bd501e","pattern":{"type":"grid","cell":{"polygon":[[0,0],[1,0],[0.5,1]]},"size":6,"pitch":8}}}
+    }});
+    let first = snapshot(&request);
+    assert_eq!(
+        first["svg"]
+            .as_str()
+            .unwrap()
+            .matches("fill=\"#120345\"")
+            .count(),
+        2
+    );
+    request["styleRules"] =
+        json!([{"when":{"field":"category","eq":"B"},"style":{"dataState":"projected"}}]);
+    let result = snapshot(&request);
+    let svg = result["svg"].as_str().unwrap();
+    assert_eq!(svg.matches("fill=\"#120345\"").count(), 1);
+    assert!(svg.contains("M1 1L7 1L4 7Z"));
+    assert!(svg.contains("fill=\"#bd501e\""));
+    assert_eq!(
+        result["semanticScene"]["table"]["rows"][1]["details"]["dataState"],
+        "projected"
+    );
+}

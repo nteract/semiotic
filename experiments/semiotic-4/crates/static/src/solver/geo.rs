@@ -773,29 +773,29 @@ pub fn render(source: &Source, plot: Size, p: &Presentation, output: Output) -> 
         frame["ramp"] = json!({"domain":[lo,hi],"values":region_values,"stops":stops});
     }
     let layout = p.layout(frame)?;
+    let rules = if p.rules {
+        p.styles(
+            plot,
+            readings
+                .iter()
+                .map(|r| {
+                    style::record(
+                        &r.row,
+                        match r.layer {
+                            "lines" => "line",
+                            "points" => "point",
+                            _ => "fill",
+                        },
+                        Some(r.layer),
+                        r.value,
+                    )
+                })
+                .collect(),
+        )?
+    } else {
+        HashMap::new()
+    };
     if !matches!(output, Output::Semantics { .. }) {
-        let rules = if p.rules {
-            p.styles(
-                plot,
-                readings
-                    .iter()
-                    .map(|r| {
-                        style::record(
-                            &r.row,
-                            match r.layer {
-                                "lines" => "line",
-                                "points" => "point",
-                                _ => "fill",
-                            },
-                            Some(r.layer),
-                            r.value,
-                        )
-                    })
-                    .collect(),
-            )?
-        } else {
-            HashMap::new()
-        };
         let mut keyed = std::collections::HashSet::new();
         for m in &marks {
             let row = m.owner.map(|i| &readings[i]);
@@ -834,6 +834,7 @@ pub fn render(source: &Source, plot: Size, p: &Presentation, output: Output) -> 
             labels: ["Geographic observation", "Reading"],
             basis: "render",
             bar_traces: &[],
+            styles: &rules,
             scope: "geographic records",
             rows,
         },

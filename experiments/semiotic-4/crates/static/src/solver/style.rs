@@ -44,6 +44,7 @@ impl Presentation {
         let theme = opts.remove("theme").map(|v| v.to_string());
         let rules = opts.remove("styleRules").map(|v| v.to_string());
         let look = Look::resolve(theme.as_deref(), rules.as_deref()).map_err(|e| e.error)?;
+        let ruled = look.has_rules();
         let chart = Chart::named(if id == "geo-custom-chart" {
             "geo-frame"
         } else {
@@ -66,7 +67,7 @@ impl Presentation {
         if records::owns(id) {
             return Ok(Self {
                 look,
-                rules: rules.is_some(),
+                rules: ruled,
                 axes: false.into(),
                 legend: false,
             });
@@ -97,7 +98,7 @@ impl Presentation {
         }
         Ok(Self {
             look,
-            rules: rules.is_some(),
+            rules: ruled,
             axes,
             legend,
         })

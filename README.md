@@ -15,6 +15,8 @@ A React data visualization library designed for AI-assisted development and stre
 
 **Start in the top-level `semiotic` folder.** It contains `docs`, `experiments` and `package.json`. For example, if you keep projects in `~/sites`, type `cd ~/sites/semiotic` in Terminal.
 
+**New review** · [Review guide for loading, forecasts, patterns, perspective and live updates](experiments/semiotic-4/ENCODING-REVIEW.md) · [Open the warehouse notebook](http://127.0.0.1:4185/v4/reference/theming)
+
 **Already built the handbook?** Run these two lines in Terminal. The first takes you back to the top from any subfolder, including `experiments`. The second starts the last build without needing Rust.
 
 ```sh

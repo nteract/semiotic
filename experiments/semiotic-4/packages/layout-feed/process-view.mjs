@@ -1,3 +1,4 @@
+import { interior } from "@semiotic-experiment/host-core/core/interior.js"
 import { inventoryReading, linkLabel, readingPage, selectedNetworkScene } from "./readings.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { legendInteractionOf, ruledRecords, splitFrameRequest } from "./chart-frame.mjs"
@@ -131,18 +132,17 @@ export async function mountProcess(container, request = {}, options = {}) {
   function transfer(context, index, look, emphasis, highlighted) {
     const mark = drawn[index], style = dimmed(look.style(index), grouped ? place(mark) : undefined, look, highlighted)
     const fill = emphasis ? look.ink(emphasis === "selected" ? "selection" : "cursor", cursorStroke) : ink(mark, look, transferFill)
-    paintPath(context, mark.path, fill, emphasis ? undefined : { fillOpacity: transferOpacity, ...style })
+    paintPath(context, mark, fill, emphasis ? undefined : { fillOpacity: transferOpacity, ...style })
   }
-  function paintPath(context, path, fill, style) {
-    context.globalAlpha = (style?.opacity ?? 1) * (style?.fillOpacity ?? 1)
+  function paintPath(context, { path, box }, fill, style) {
     const own = style?.fill ?? fill
     if (own !== "none") {
-      context.fillStyle = own
+      interior(context, own, style, style?.opacity ?? 1, 1, box)
       context.fill(path)
     }
     if (style?.stroke && style.stroke !== "none") {
       context.globalAlpha = (style.opacity ?? 1) * (style.strokeOpacity ?? 1)
-      context.strokeStyle = style.stroke
+      context.strokeStyle = style.strokeFromMark ? fill : style.stroke
       context.lineWidth = style.strokeWidth ?? 1
       context.setLineDash(style.dash ?? [])
       context.stroke(path)
@@ -153,7 +153,7 @@ export async function mountProcess(container, request = {}, options = {}) {
   function lane(context, index, look, emphasis, highlighted) {
     const mark = drawn[index]
     if (!mark.selectable) return
-    paintPath(context, mark.path, ink(mark, look, laneFill), dimmed(look.style(index), grouped ? place(mark) : undefined, look, highlighted))
+    paintPath(context, mark, ink(mark, look, laneFill), dimmed(look.style(index), grouped ? place(mark) : undefined, look, highlighted))
     if (emphasis) {
       context.strokeStyle = look.ink(emphasis === "selected" ? "selection" : "cursor", cursorStroke)
       context.lineWidth = 2

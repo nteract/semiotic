@@ -62,14 +62,15 @@ export interface MatrixBarTrace extends Omit<BarContributionTrace, "aggregate"> 
 
 export interface SemanticRow<Id extends string | number = string | number> {
   id: Id
-  details?: { relationships: SemanticRelationships; inventory?: {
+  details?: ({ relationships: SemanticRelationships; inventory?: {
     opening: number; peak: number; closing: number; levels: Array<[time: number, held: number]>
   } } | { category: string }
     | { category?: string; size: number | null; sizeLabel: string; coincident: number | null }
     | { barTrace: BarContributionTrace | MatrixBarTrace }
     | { window: { start: number; end: number; count: number; partial: boolean
     sampleRange?: { minimum: number; maximum: number }; sourceIds?: string[] } } |
-    { bin: SemanticBin } | { change: { before: number; after: number } }
+    { bin: SemanticBin } | { change: { before: number; after: number } } |
+    { dataState: "pending" | "projected" }) & { dataState?: "pending" | "projected" }
   rowIndex: number
   cells: [string | number | null, string | number | null]
   shape: SemanticShape | null

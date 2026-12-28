@@ -398,7 +398,7 @@
         "<desc>6 of 7 records plotted. 1 omitted. 2 projected.</desc>",
         "<path data-layer=\"line\" stroke=\"#b2433f\" stroke-width=\"2\" fill=\"none\" d=\"M0.0 140.0L91.42857142857142 46.666666666666664\"/>",
         "<path data-layer=\"line\" stroke=\"#2468ac\" stroke-width=\"2\" fill=\"none\" d=\"M182.85714285714283 93.33333333333333L228.57142857142858 62.22222222222222\"/>",
-        "<path data-layer=\"line\" stroke=\"#b2433f\" stroke-width=\"2\" fill=\"none\" data-state=\"projected\" stroke-dasharray=\"5 3\" d=\"M228.57142857142858 62.22222222222222L274.2857142857143 0.0L320.0 31.11111111111111\"/>",
+        "<path data-layer=\"line\" stroke=\"#b2433f\" stroke-width=\"2\" fill=\"none\" data-state=\"projected\" stroke-dasharray=\"4 4\" d=\"M228.57142857142858 62.22222222222222L274.2857142857143 0.0L320.0 31.11111111111111\"/>",
         "aria-label=\"reading-2\" cx=\"91.42857142857142\" cy=\"46.666666666666664\" r=\"3\" fill=\"#b2433f\"/>",
         "aria-label=\"reading-6, projected\" cx=\"320.0\" cy=\"31.11111111111111\" r=\"3\" data-state=\"projected\" fill=\"#b2433f\" stroke=\"#b2433f\" stroke-dasharray=\"2 2\" fill-opacity=\"0.2\" stroke-width=\"1\"/>"
       ],
@@ -528,9 +528,11 @@
         "aria-label=\"mon\" x=\"5.333333333333334\" y=\"105.0\" width=\"42.66666666666667\" height=\"35.0\" fill=\"#b2433f\"/>",
         "aria-label=\"thu\" x=\"165.33333333333334\" y=\"0.0\" width=\"42.66666666666667\" height=\"105.0\" stroke=\"#2468ac\" fill-opacity=\"0\"/><svg data-layer=\"texture\" aria-hidden=\"true\" pointer-events=\"none\" x=\"165.33333333333334\" y=\"0.0\" width=\"42.66666666666667\" height=\"105.0\" overflow=\"hidden\"><path fill=\"none\" stroke=\"#2468ac\" stroke-width=\"1.5\" d=\"M-101.69 0l105 105",
         "aria-label=\"fri, pending\" x=\"218.66666666666666\" y=\"35.0\" width=\"42.66666666666667\" height=\"70.0\" data-state=\"pending\" fill-opacity=\"0.3\"/>",
-        "<path fill=\"none\" stroke=\"#2468ac\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-dasharray=\"0.01 5.99\" d=\"M3.33 2h36.01M3.33 8h36.01",
-        "aria-label=\"sat, projected\" x=\"272.0\" y=\"23.333333333333332\" width=\"42.66666666666667\" height=\"81.66666666666667\" data-state=\"projected\" stroke=\"#2468ac\" stroke-dasharray=\"5 3\" fill-opacity=\"0\" stroke-width=\"1\"/>",
-        "<path fill=\"none\" stroke=\"#2468ac\" stroke-width=\"1\" stroke-opacity=\"0.6\" d=\"M1.65 0l-81.67 81.67"
+        "<path fill=\"none\" stroke=\"#2468ac\" stroke-width=\"3\" stroke-dasharray=\"3 1\" stroke-opacity=\"0.38\" d=\"M1.83 3h39\"/>",
+        "<path fill=\"none\" stroke=\"#2468ac\" stroke-width=\"3\" stroke-dasharray=\"3 1\" stroke-opacity=\"0.97\" d=\"M1.83 67h39\"/>",
+        "aria-label=\"sat, projected\" x=\"272.0\" y=\"23.333333333333332\" width=\"42.66666666666667\" height=\"81.66666666666667\" data-state=\"projected\" stroke=\"#2468ac\" stroke-dasharray=\"4 4\" fill-opacity=\"0\" stroke-width=\"1\"/>",
+        "<path fill=\"none\" stroke=\"#2468ac\" stroke-width=\"3\" stroke-dasharray=\"3 1\" stroke-opacity=\"0.37\" d=\"M1.83 2.83h39\"/>",
+        "<path fill=\"none\" stroke=\"#2468ac\" stroke-width=\"3\" stroke-dasharray=\"3 1\" stroke-opacity=\"0.98\" d=\"M1.83 78.83h39\"/>"
       ],
       "absent": [
         "url(",

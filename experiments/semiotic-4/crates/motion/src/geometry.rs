@@ -41,6 +41,10 @@ pub enum DataState {
 pub struct Mark {
     #[serde(default)]
     pub data_state: DataState,
+    /// A host with its own filled paths can request the shared texture clock
+    /// without asking the player to draw a rectangular overlay.
+    #[serde(default, deserialize_with = "crate::supplied")]
+    pub texture_active: Option<bool>,
     pub id: String,
     #[serde(default)]
     pub kind: Kind,
@@ -150,6 +154,7 @@ impl Mark {
         if self.kind != old.kind
             || self.attention != old.attention
             || self.data_state != old.data_state
+            || self.texture_active != old.texture_active
             || self.group != old.group
             || self.source_group != old.source_group
             || self.target_group != old.target_group

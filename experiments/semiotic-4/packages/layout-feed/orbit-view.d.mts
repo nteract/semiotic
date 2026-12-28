@@ -1,3 +1,4 @@
+import type { LayoutPerspective } from "./author-view.mjs"
 import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { TreemapNode } from "./treemap-view.mjs"
@@ -17,9 +18,11 @@ export interface OrbitRequest extends ChartFrameRequest {
   data?: TreemapNode | TreemapNode[]
   title?: TitleRequest
   description?: string
+  perspective?: LayoutPerspective
   animation?: SolverAnimation
 }
 export function mountOrbit(container: HTMLElement, request?: OrbitRequest, options?: ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<OrbitRequest["data"]>>, "reset"> & TransitionHandle & {
+  setPerspective(perspective?: LayoutPerspective): void
   /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
   reset(data?: NonNullable<OrbitRequest["data"]>): Promise<Record<string, unknown> | null>
   push(nodes: TreemapNode | TreemapNode[]): Record<string, unknown> | null

@@ -1,3 +1,4 @@
+import type { LayoutPerspective } from "./author-view.mjs"
 import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
@@ -32,9 +33,11 @@ export interface SankeyRequest extends ChartFrameRequest {
   data?: SankeyNode[] | { nodes?: SankeyNode[], edges?: SankeyEdge[] }
   title?: TitleRequest
   description?: string
+  perspective?: LayoutPerspective
   animation?: SolverAnimation
 }
 export function mountSankey(container: HTMLElement, request?: SankeyRequest, options?: ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<SankeyRequest["data"]>>, "reset"> & TransitionHandle & {
+  setPerspective(perspective?: LayoutPerspective): void
   /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
   reset(data?: NonNullable<SankeyRequest["data"]>): Promise<Record<string, unknown> | null>
   push(input: SankeyNode | SankeyNode[] | { nodes?: SankeyNode[], edges?: SankeyEdge[] }): Record<string, unknown> | null

@@ -71,7 +71,7 @@ function commits(input) {
 
 export async function mountSankey(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, edges, data, routing, plot: given, title = "Sankey", description, animation,
+  const { nodes, edges, data, routing, plot: given, title = "Sankey", description, animation, perspective,
     nodeLabels = false, orientation = "horizontal", edgeColorBy = "source", ...unknown } = own
   checkLabels(nodeLabels)
   if (!["vertical", "horizontal"].includes(orientation)) throw TypeError("Invalid sankey orientation")
@@ -135,7 +135,7 @@ export async function mountSankey(container, request = {}, options = {}) {
     const corner = look.theme?.marks.bar.cornerRadius
     if (corner) context.roundRect(mark.box.left, mark.box.top, mark.box.width, mark.box.height, corner)
     else context.rect(mark.box.left, mark.box.top, mark.box.width, mark.box.height)
-    paintStyled(context, look.series(places.get(mark.node) ?? 0, nodeFill), look.style(index))
+    paintStyled(context, look.series(places.get(mark.node) ?? 0, nodeFill), look.style(index), mark.box)
     if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
   }
   function draw(context, cursor, { look }) {
@@ -202,7 +202,7 @@ export async function mountSankey(container, request = {}, options = {}) {
       name: "sankey", nodeLabels, title, description, width, height, semantics, draw, emphasize, contains, columns: ["Mark", "Value"],
       frame: network.frame, relations: id => network.place.relationships?.(id)
     })
-    await network.prepareMotion(container, view, animation)
+    await network.prepareMotion(container, view, animation, perspective)
     return network.handle(view, present, commits, {
       semanticScene: semantics, contributorFrame: () => network.transferFrame(drawn)
     })

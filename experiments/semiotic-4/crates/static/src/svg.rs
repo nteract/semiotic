@@ -315,6 +315,7 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             style
                 .stroke
                 .as_deref()
+                .filter(|_| !style.stroke_from_mark)
                 .or(category.as_deref())
                 .unwrap_or(&series),
             style.stroke_width.unwrap_or(line_width),

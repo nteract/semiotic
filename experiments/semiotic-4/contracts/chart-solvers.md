@@ -136,6 +136,8 @@ All 32 chart keys support transitions in the browser. Bubbles and quadrant point
 
 Use `animation: true` for 300 ms or omit it for an immediate update. A transition accepts `durationMs`, `delayMs`, `easing` and either `"fade"` or `"none"` for `enter` and `exit`. All vertices share the same clock. A boundary whose vertex count or observation order changes fades between drawings. Pointer hits follow the moving marks. Retiring marks cannot be selected. The table, snapshot and semantic scene report the accepted data throughout. A refused frame leaves the last accepted one in place. If the motion engine cannot present a solved frame, the mount shows the destination and reports `presentationError`. See [playback and reduced motion](animation.md#playback-accessibility-and-cost).
 
+The same animation object accepts `stale` for feed freshness and `texture` for active filled paths. [Forecast example and rule precedence](theming.md#when-data-is-incomplete) · [Activity and reduced motion](animation.md#patterned-readings)
+
 ### Tracing a box plot
 
 `prepareBoxPlot` takes a flat table and returns grouped `data` for the solver and a `trace` for the application. A median need not be an order amount. In this example the two middle orders are Web and Store. Adding the refund leaves Web in the middle and makes the refund a second outlier.

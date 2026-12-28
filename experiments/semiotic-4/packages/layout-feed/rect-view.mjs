@@ -1,3 +1,4 @@
+import { svgInterior } from "@semiotic-experiment/host-core/core/interior.js"
 import { observeSize } from "./observe-size.mjs"
 import { plotLayers } from "./plot-layers.mjs"
 import { HostError } from "@semiotic-experiment/host-core/core/errors.js"
@@ -135,7 +136,7 @@ export function createRectView(container, options) {
   const inline = options.inline === true, readable = options.reading !== false
   let viewport = options.viewport
   const { width: outerWidth, height: outerHeight, plot: frame } = viewport
-  const spec = selectAnimation(options.animation, usual)
+  const spec = selectAnimation(options.animation, options.renderer === "svg" ? usual : { ...usual, texture: { when: "pending", periodMs: 1600, amount: .5 } })
   if (spec && !player) throw Error("Await loadRectAnimation before a rect view that animates")
   const listeners = new win.AbortController()
   function svg(tag, attrs) {
@@ -255,7 +256,9 @@ export function createRectView(container, options) {
     announce()
   }
   function labelFor(mark) {
-    return mark.label ?? options.columns.map((name, i) => name + " " + mark.cells[i]).join(", ")
+    const label = mark.label ?? options.columns.map((name, i) => name + " " + mark.cells[i]).join(", ")
+    const state = mark.paint?.state
+    return state && !label.endsWith(", " + state) ? label + ", " + state : label
   }
   /** The text a reader gets for a mark: the chart's own, or the host's wording of it. */
   function reading(mark) {
@@ -411,19 +414,25 @@ export function createRectView(container, options) {
   // The optional SVG view keeps one roving tab stop among its marks. A chart nobody reads keeps none.
   const roving = readable ? rovingMarks(shapes, markSelector, "data-source-id")
     : { refresh() {}, marks: () => [], move: () => null, dispose() {} }
+  const provisional = new Map()
+  function tableRow(mark) {
+    const cells = mark.cells.map(String)
+    if (provisional.size) cells.push(mark.paint?.state ?? "settled")
+    return { id: mark.id, cells }
+  }
   // Adaptive treemaps keep the source table separate from spatial traversal.
   const rows = {
     caption: options.title + " data",
-    columns: options.columns,
+    get columns() { return provisional.size ? [...options.columns, "Data state"] : options.columns },
     get total() { return bitmap ? order.length : shapes.childElementCount },
     rows(offset, limit) {
       if (options.partition) return [...data.values()].sort((a, b) => a.sourceIndex - b.sourceIndex)
-        .slice(offset, offset + limit).map(mark => ({ id: mark.id, cells: mark.cells.map(String) }))
-      if (bitmap) return order.slice(offset, offset + limit).map(id => ({ id, cells: committed.get(id).cells.map(String) }))
+        .slice(offset, offset + limit).map(tableRow)
+      if (bitmap) return order.slice(offset, offset + limit).map(id => tableRow(committed.get(id)))
       const page = []
       for (let i = offset; i < Math.min(offset + limit, shapes.childElementCount); i++) {
         const id = shapes.children[i].getAttribute("data-source-id")
-        page.push({ id, cells: nodes.get(id).mark.cells.map(String) })
+        page.push(tableRow(nodes.get(id).mark))
       }
       return page
     }
@@ -665,9 +674,16 @@ export function createRectView(container, options) {
   }
   function motionMark(mark) {
     const { id, x, y, width, height, value, baseline, group, fingerprint } = mark
-    return { id, kind: "rect", x, y, width, height, value, baseline, group, fingerprint }
+    return { id, kind: "rect", x, y, width, height, value, baseline, group, fingerprint,
+      ...(mark.paint?.state && { dataState: mark.paint.state }),
+      ...(bitmap && mark.paint?.state === "pending" && { textureActive: Boolean(mark.paint.tile) }) }
   }
   function draw() {
+    for (const id of dirty) {
+      const state = data.get(id)?.paint?.state
+      if (state) provisional.set(id, state)
+      else provisional.delete(id)
+    }
     const resized = nextViewport !== undefined && resizeSurface(nextViewport)
     nextViewport = undefined
     if (nextChrome) { drawAxes(nextChrome); nextChrome = undefined }
@@ -707,6 +723,7 @@ export function createRectView(container, options) {
       const entry = nodes.get(id)
       if (entry && !data.has(id)) {
         if (inspected === entry.rect) dismiss()
+        entry.pattern?.remove()
         entry.rect.remove()
         entry.label?.remove()
         painter?.removeTarget(id)
@@ -748,6 +765,13 @@ export function createRectView(container, options) {
         }
         entry.painted = Boolean(mark.paint)
       }
+      entry.pattern?.remove()
+      entry.pattern = undefined
+      if (mark.paint?.tile && mark.fill !== "none") {
+        entry.pattern = svgInterior(rect, mark.paint.tile, mark.fill)
+        shapes.before(entry.pattern)
+        rect.setAttribute("fill-opacity", String(mark.paint.tileOpacity ?? 1))
+      }
       const label = labelFor(mark)
       rect.setAttribute("aria-label", label)
       entry.mark = mark
@@ -782,7 +806,8 @@ export function createRectView(container, options) {
   const animation = spec && player.attachAnimation(root, spec, {
     source: options.animationSource,
     paint(frame) {
-      if (bitmap) bitmap.sample(frame, ctx => player.paintAnimationOverlay(ctx, frame, spec, motionColor))
+      if (bitmap) bitmap.sample(frame, ctx => player.paintAnimationOverlay(ctx, frame, spec, motionColor),
+        frame.texture == null ? 1 : 1 - (spec.texture?.amount ?? .25) + frame.texture)
       else painter.paint(frame)
       const content = player.animationStatus(frame, spec)
       if (status.textContent !== content) status.textContent = content
@@ -795,6 +820,7 @@ export function createRectView(container, options) {
   })
   return {
     animation: animation || undefined,
+    get states() { return provisional },
     get readingPresentation() { return { geometry: "committed-target", presentedRevision, paused: Boolean(animation?.paused) } },
     get presentationError() { return animation?.error ?? null },
     redrawDecoration() { bitmap?.draw() },

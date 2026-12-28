@@ -154,6 +154,8 @@ The layout has to return positions. One that returns complete `marks` owns its g
 
 Set `perspective` to lay the network on a tilted floor.
 
+The browser mounts for tree, orbit, circle pack, chord and Sankey also take these named views and expose `setPerspective(view)`. Use a numeric `thickness` or `elevation` for the whole connected layout. Links and ports stay together. Labels face the reader, and hit testing uses the inverse projection. The layout snapshot stays in floor coordinates. A semantic reading reports its projected anchor or bounding box. For individual elevations, upright markers or a custom node drawing, use `mountNetwork`. Static native layouts and the rectangular treemap remain flat.
+
 ```js
 const services = await mountNetwork(element, {
   data, layout: "force",
@@ -178,7 +180,7 @@ Do not ask a reader to compare values by height alone. Nearer nodes cover farthe
 
 The layout, pins, data and record IDs stay flat. `layout`, `nodeMark` and `edgeMark` receive the same coordinates as before, and `background` is drawn on the floor. Text always faces the reader, and the lines of one mark's label keep their spacing. Hover, selection, L and N, dragging and zoom follow the drawing on the screen. Dragging slides a node along the floor at its own height, and `pins` reports where it is in the flat plot. The arrow keys move it across or up the screen.
 
-`setPerspective(view)` draws the same layout from another side. It does not run the layout or change the source revision, and the selection stays. It changes at once, without animation. `locate([x, y], height)` returns where a layout point is drawn, which places an HTML label in your own overlay. Without a perspective it applies only the zoom. Containers from `layer()` keep plot coordinates, so do not use them for content that has to lie on the floor.
+`setPerspective(view)` draws the same layout from another side. It does not run the layout or change the source revision, and the selection stays. An authored network turns immediately. The connected layout mounts can blend between views when transitions are enabled. `locate([x, y], height)` returns where a layout point is drawn, which places an HTML label in your own overlay. Without a perspective it applies only the zoom. Containers from `layer()` keep plot coordinates, so do not use them for content that has to lie on the floor.
 
 The floor always fits the plot, so a tilted network is smaller than a flat one. Leave room for it, or set `zoomable`. On a drawing of 2,000 nodes and links, each tilted redraw took about 66 ms in our check, against 7 ms flat.
 

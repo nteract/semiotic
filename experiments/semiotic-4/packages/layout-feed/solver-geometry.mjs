@@ -1,3 +1,4 @@
+import { interior } from "@semiotic-experiment/host-core/core/interior.js"
 import { traceDisk, traceSector } from "./chart-frame.mjs"
 const turn = Math.PI * 2
 
@@ -125,7 +126,7 @@ export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
   const { mark, path, box, fill, style } = item
   if (item.empty) return
   const color = style?.fill ?? item.color
-  const outline = emphasis ? look?.ink(emphasis === "selected" ? "selection" : "cursor", ink) ?? ink : style?.stroke ?? color
+  const outline = emphasis ? look?.ink(emphasis === "selected" ? "selection" : "cursor", ink) ?? ink : style?.strokeFromMark ? item.color : style?.stroke ?? color
   const hollow = color === "none"
   ctx.fillStyle = hollow ? "transparent" : color
   ctx.strokeStyle = outline === "none" ? "transparent" : outline
@@ -154,7 +155,7 @@ export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
       ctx.globalAlpha = 1
     }
   } else if (fill) {
-    ctx.globalAlpha = opacity * (style?.fillOpacity ?? item.alpha ?? 1)
+    interior(ctx, color, style, opacity, item.alpha ?? 1, box)
     ctx.fill(path, "evenodd")
     ctx.globalAlpha = opacity * (emphasis ? 1 : style?.strokeOpacity ?? 1)
     if (emphasis || style?.stroke || mark.role === "tile" || mark.role === "quartiles" || !box.width || !box.height) {

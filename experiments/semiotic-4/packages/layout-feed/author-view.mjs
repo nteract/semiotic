@@ -119,7 +119,7 @@ async function open(net, request, options, container) {
   for (const key of ["mark", "nodeMark", "edgeMark", "background", "foreground"]) {
     if (own[key] !== undefined && typeof own[key] !== "function") throw TypeError("Expected a function for " + key)
   }
-  const animate = selectAnimation(options.animation, own.animation)
+  const animate = selectAnimation(options.animation, own.animation, container && options.renderer !== "svg" ? shared.styleRules : undefined)
   if (!["canvas", "svg"].includes(options.renderer ?? "canvas") || (animate && (!container || options.renderer === "svg")))
     throw TypeError("Animation requires a mounted Canvas renderer")
   const initial = structuredClone(network ? net.graph(data) : rows(data === undefined ? [] : data, "data"))
@@ -179,7 +179,7 @@ async function open(net, request, options, container) {
     if (!reset) motion?.capture()
     view.present(current.rows, current.rows.length + " readings", around(current, frame), members.source)
     layers?.update(current.plot, camera)
-    motion?.commit(reset)
+    motion?.commit(reset, view.look)
   }
   /** Lay the data out, or draw the last layout again when only the pins changed. */
   function stage(data, plot, held = pins, seen = tilted, layout = placement.place(structuredClone(data), Object.freeze(plot), frame.sizes(plot))) {

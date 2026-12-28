@@ -99,22 +99,15 @@ fn structure() -> Layer {
             ..Default::default()
         },
         data_states: DataStatesLayer {
+            settled: LookSetLayer::default(),
             pending: LookSetLayer {
                 fill: Some(LookLayer {
                     fill_opacity: Some(0.3),
-                    pattern: Some(TextureInput::Grid {
-                        cell: Some(Cell::Dot),
-                        pitch: Some(6.0),
-                        size: Some(2.5),
-                        color: None,
-                        opacity: None,
-                        background: None,
-                        background_opacity: None,
-                    }),
+                    pattern: Some(shaded_squares()),
                     ..Default::default()
                 }),
                 line: Some(LookLayer {
-                    stroke_dasharray: Some(Dash(vec![1.0, 3.0])),
+                    stroke_opacity: Some(0.5),
                     ..Default::default()
                 }),
                 point: Some(LookLayer {
@@ -127,19 +120,12 @@ fn structure() -> Layer {
                     fill_opacity: Some(0.0),
                     stroke: text("mark"),
                     stroke_width: Some(Px(1.0)),
-                    stroke_dasharray: Some(Dash(vec![5.0, 3.0])),
-                    pattern: Some(TextureInput::Hatch {
-                        background: None,
-                        stroke: None,
-                        line_width: Some(1.0),
-                        spacing: Some(6.0),
-                        angle: Some(135.0),
-                        line_opacity: Some(0.6),
-                    }),
+                    stroke_dasharray: Some(Dash(vec![4.0, 4.0])),
+                    pattern: Some(shaded_squares()),
                     ..Default::default()
                 }),
                 line: Some(LookLayer {
-                    stroke_dasharray: Some(Dash(vec![5.0, 3.0])),
+                    stroke_dasharray: Some(Dash(vec![4.0, 4.0])),
                     ..Default::default()
                 }),
                 point: Some(LookLayer {
@@ -327,4 +313,21 @@ pub(super) fn layer(family: &str, scheme: Scheme) -> Layer {
     };
     layer.scheme = Some(scheme);
     layer
+}
+
+fn shaded_squares() -> TextureInput {
+    TextureInput::Grid {
+        cell: Some(CellShape::Named(Cell::Square)),
+        shade: Some(Shade {
+            top: 0.35,
+            bottom: 1.0,
+        }),
+        density: None,
+        pitch: Some(4.0),
+        size: Some(3.0),
+        color: None,
+        opacity: None,
+        background: None,
+        background_opacity: None,
+    }
 }

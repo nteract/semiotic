@@ -273,7 +273,7 @@ impl Look {
             .transpose()
             .map_err(refuse("invalidTheme"))?;
         let rules = match rules {
-            None => None,
+            None => resolved.as_ref().and_then(StyleRules::baseline),
             Some(raw) => {
                 let value = theme::parse(raw).map_err(refuse("invalidStyleRules"))?;
                 let base = resolved.as_ref().unwrap_or_else(|| default_theme());
@@ -291,7 +291,12 @@ impl Look {
         })
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[inline]
+    pub fn has_rules(&self) -> bool {
+        self.rules.is_some()
+    }
+
     pub fn theme(&self) -> Option<&ResolvedTheme> {
         self.theme.as_ref()
     }
@@ -1597,6 +1602,15 @@ pub fn style_json(index: usize, id: &str, painted: &Painted) -> Value {
         if let Some(value) = value {
             style.insert(key.into(), value.into());
         }
+    }
+    if painted.stroke_from_mark {
+        style.insert("strokeFromMark".into(), true.into());
+    }
+    if let Some(texture) = &painted.texture {
+        style.insert(
+            "tile".into(),
+            serde_json::json!(texture.tile(painted.fill_opacity)),
+        );
     }
     match painted.state {
         DataState::Settled => {}

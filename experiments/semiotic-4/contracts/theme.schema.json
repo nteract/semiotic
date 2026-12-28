@@ -246,6 +246,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "settled": { "$ref": "#/$defs/looks" },
             "pending": { "$ref": "#/$defs/looks" },
             "projected": { "$ref": "#/$defs/looks" }
           }
@@ -275,7 +276,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "fill": { "const": "none" },
+        "fill": { "$ref": "#/$defs/color" },
         "fillOpacity": { "$ref": "#/$defs/unit" },
         "strokeOpacity": { "$ref": "#/$defs/unit" },
         "stroke": { "$ref": "#/$defs/color", "description": "A color, or `mark` for the mark's own." },
@@ -303,7 +304,32 @@
     "gridFields": {
       "type": "object",
       "properties": {
-        "cell": { "enum": ["square", "dot"] },
+        "cell": {
+          "oneOf": [
+            { "enum": ["square", "dot", "diamond", "cross", "triangle"] },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["polygon"],
+              "properties": {
+                "polygon": {
+                  "type": "array", "minItems": 3, "maxItems": 16,
+                  "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
+                }
+              }
+            }
+          ]
+        },
+        "shade": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["top", "bottom"],
+          "properties": {
+            "top": { "$ref": "#/$defs/unit" },
+            "bottom": { "$ref": "#/$defs/unit" }
+          }
+        },
+        "density": { "type": "number", "minimum": 0, "maximum": 1 },
         "pitch": { "$ref": "#/$defs/number" },
         "size": { "$ref": "#/$defs/number" },
         "color": { "$ref": "#/$defs/color" },
@@ -363,6 +389,7 @@
         "fillOpacity": { "$ref": "#/$defs/unit" },
         "pattern": { "oneOf": [{ "$ref": "#/$defs/texture" }, { "const": "none" }] },
         "dataState": { "enum": ["settled", "pending", "projected"] },
+        "strokeOpacity": { "$ref": "#/$defs/unit" },
         "stroke": { "$ref": "#/$defs/color" },
         "strokeWidth": { "$ref": "#/$defs/number" },
         "strokeDasharray": { "$ref": "#/$defs/dash" },
