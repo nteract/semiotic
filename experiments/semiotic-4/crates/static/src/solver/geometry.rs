@@ -74,11 +74,15 @@ pub fn bounds(shape: &Shape) -> Rect {
             let extrema = (first..first + 4)
                 .map(|i| i as f64 * FRAC_PI_2)
                 .take_while(|a| *a < end);
+            // Match solver-geometry.mjs at the bounds only. Different sin/cos
+            // implementations can otherwise disagree on the same reading.
+            let coord = |v: f64| (v * 1e9 + 0.5).floor() / 1e9;
             envelope(
                 [start, end]
                     .into_iter()
                     .chain(extrema)
-                    .flat_map(|a| [polar(center, inner, a), polar(center, outer, a)]),
+                    .flat_map(|a| [polar(center, inner, a), polar(center, outer, a)])
+                    .map(|point| point.map(coord)),
             )
         }
     }

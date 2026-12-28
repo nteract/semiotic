@@ -25,6 +25,27 @@ function scene(offset = 0, limit = 512, values = data, revision = 2, basis = "re
 }
 const request = question => ({ sourceId: "weekly", question })
 
+test("answer witnesses keep provisional states alongside their other evidence", () => {
+  const page = scene()
+  page.table.rows[0].details = { dataState: "pending" }
+  page.table.rows[1].details = { dataState: "projected", category: "North" }
+  const answer = answerChart(page, request({ kind: "compare", left: 1, right: "1", column: 1 }))
+  assert.match(answer.text, /projected.*9.*pending.*2/)
+  assert.deepEqual(answer.table.rows.map(row => row.details), [page.table.rows[1].details, page.table.rows[0].details])
+  assert.deepEqual(answer.citations.map(row => row.dataState), ["projected", "pending"])
+  assert.deepEqual(answer.chart.styleRules, [
+    { when: { field: "id", eq: "row-1" }, style: { dataState: "projected" } },
+    { when: { field: "id", eq: "row-0" }, style: { dataState: "pending" } }
+  ])
+  assert.match(answerChart(page, request({ kind: "lookup", id: 1 })).text, /projected/)
+  assert.match(answerChart(page, request({ kind: "extreme", column: 1, operation: "max" })).text, /projected/)
+  assert.equal(verifyChartAnswer(answer, page, "weekly"), true)
+  delete page.table.rows[0].details
+  assert.equal(verifyChartAnswer(answer, page, "weekly"), false)
+  page.table.rows[1].details.dataState = "delayed"
+  assert.throws(() => answerChart(page, request({ kind: "table" })), /data state/)
+})
+
 test("bar lookups retain independent contributor evidence and reject false totals and repeated IDs", async () => {
   const bars = [{ id: "North", cells: ["North", 12] }, { id: "South", cells: ["South", 9] }]
   const build = (offset = 0, limit = 2) => {

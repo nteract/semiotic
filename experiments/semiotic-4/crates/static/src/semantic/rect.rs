@@ -496,6 +496,12 @@ impl RectView {
             line_paths: 0,
             domains: [None, None],
         };
+        let with_state = |mark: &Mark, mut details: Value| {
+            if let Some(state) = mark.paint.as_ref().and_then(|paint| paint.state) {
+                details["dataState"] = json!(state);
+            }
+            details
+        };
         let (page, basis, scope, observations) = match &self.scene {
             Scene::Count(scene) => {
                 let marks = scene.reading();
@@ -525,11 +531,14 @@ impl RectView {
                         .zip(&mark.cells)
                         .map(|(field, label)| json!({ "field": field, "label": label }))
                         .collect();
-                    row.details = Some(json!({ "bin": {
-                        "dimensions": named,
-                        "count": mark.count,
-                        "aggregation": scene.aggregation(),
-                    } }));
+                    row.details = Some(with_state(
+                        mark,
+                        json!({ "bin": {
+                            "dimensions": named,
+                            "count": mark.count,
+                            "aggregation": scene.aggregation(),
+                        } }),
+                    ));
                 }
                 let totals = scene.totals;
                 let scope = if scene.grouped() {
@@ -566,9 +575,12 @@ impl RectView {
                     limit,
                 )?;
                 for row in &mut page.table.rows {
-                    row.details = rows[row.row_index].mark.map(
-                        |(_, before, after)| json!({ "change": { "before": before, "after": after } }),
-                    );
+                    row.details = rows[row.row_index].mark.map(|(mark, before, after)| {
+                        with_state(
+                            mark,
+                            json!({ "change": { "before": before, "after": after } }),
+                        )
+                    });
                 }
                 (page, "render", "retained changes", None)
             }

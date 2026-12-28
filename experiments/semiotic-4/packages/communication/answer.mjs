@@ -68,7 +68,19 @@ function valueChart(rows, column, source) {
       value.category = nativeLabel(value.category + " (" + row + ")", row)
     })
   }
-  return barAnswer(source.title, source.columns[column], values)
+  const chart = barAnswer(source.title, source.columns[column], values)
+  for (const [index, row] of rows.entries()) {
+    const dataState = row.details?.dataState
+    if (dataState) {
+      chart.styleRules ??= []
+      chart.styleRules.push({ when: { field: "id", eq: values[index].id }, style: { dataState } })
+    }
+  }
+  return chart
+}
+
+function stateLabel(row) {
+  return row.details?.dataState ? " (" + row.details.dataState + ")" : ""
 }
 
 function rowText(row, source) {
@@ -77,7 +89,7 @@ function rowText(row, source) {
     const dimensions = bin.dimensions.map(d => d.field + " " + d.label)
     const count = bin.count + (bin.count === 1 ? " observation" : " observations")
     if (bin.aggregation !== "count") dimensions.push(source.columns[1] + " " + row.cells[1])
-    return [...dimensions, count].join(", ")
+    return [...dimensions, count].join(", ") + stateLabel(row)
   }
   const values = row.cells.map((value, i) => source.columns[i] + ": " + (value === null ? "missing" : String(value)))
   if (row.details?.barTrace) {
@@ -92,7 +104,7 @@ function rowText(row, source) {
     if (row.details.coincident) values.push("Other points at these coordinates: " + row.details.coincident)
   }
   const observed = row.plotted ? "" : " (omitted from " + sourceSurface(source.basis) + ")"
-  const description = String(row.id) + " — " + values.join(", ") + observed
+  const description = String(row.id) + " — " + values.join(", ") + stateLabel(row) + observed
   const relations = row.details?.relationships
   if (!relations) return description
   if (relations.kind === "hierarchy") {
@@ -185,8 +197,8 @@ function answer(source, request, generation, sameSource = true) {
     const [left, right] = matches.map(row => row.cells[q.column])
     const relation = left < right ? "less" : left > right ? "greater" : "equal"
     result.comparison = { relation, difference: Number.isFinite(left - right) ? left - right : null }
-    result.text = source.columns[q.column] + ": " + String(q.left) + " (" + left + ") " +
-      ({ less: "<", greater: ">", equal: "=" })[relation] + " " + String(q.right) + " (" + right + ")."
+    result.text = source.columns[q.column] + ": " + String(q.left) + stateLabel(matches[0]) + " (" + left + ") " +
+      ({ less: "<", greater: ">", equal: "=" })[relation] + " " + String(q.right) + stateLabel(matches[1]) + " (" + right + ")."
     if (witnesses.some(row => !row.plotted)) result.text += " The comparison includes a row omitted from " + sourceSurface(source.basis) + "."
     result.chart = valueChart(witnesses, q.column, source)
   } else if (q.kind === "window-threshold") {
@@ -202,7 +214,7 @@ function answer(source, request, generation, sameSource = true) {
       ? (exceeded ? "At least one sample exceeded " : "No sample exceeded ")
       : (exceeded ? "Every sample exceeded " : "At least one sample was at or below ")
     result.text = statement + q.threshold + " in [" + window.start + ", " + window.end + "). " +
-      window.count + " contributing samples at this revision" + (window.partial ? " (partial window)." : ".")
+      window.count + " contributing samples at this revision" + (window.partial ? " (partial window)" : "") + stateLabel(matches[0]) + "."
   } else if (q.kind === "extreme") {
     const tied = []
     let ties = 0
@@ -233,7 +245,7 @@ function answer(source, request, generation, sameSource = true) {
       : unplotted ? representedVerb(source.basis) + " " + source.scope : source.scope
     const name = source.basis === "aggregate" && best.details?.bin ? best.cells[0] : best.id
     result.text = (q.operation === "min" ? "Minimum " : "Maximum ") + source.columns[q.column] +
-      " among " + population + ": " + best.cells[q.column] + " (" + String(name) + ")."
+      " among " + population + ": " + best.cells[q.column] + " (" + String(name) + ")" + stateLabel(best) + "."
     if (ties > 1) result.text += " " + ties + " rows share this value."
     if (ties > cited.length) result.text += " The first " + cited.length + " are cited."
     result.chart = valueChart(witnesses, q.column, source)
@@ -243,6 +255,7 @@ function answer(source, request, generation, sameSource = true) {
     result.table.rows = cited
     for (const row of cited) {
       result.citations.push({ id: row.id, rowIndex: row.rowIndex, cells: [...row.cells], plotted: row.plotted,
+        ...(row.details?.dataState && { dataState: row.details.dataState }),
         ...(row.details?.relationships && { relationships: row.details.relationships }) })
       // Mounted bins have real targets. A headless aggregate or a zero-area
       // rectangle can support a citation without providing an anchor.

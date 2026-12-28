@@ -236,6 +236,24 @@ fn a_bar_takes_a_semantic_fill_a_texture_and_a_state() {
 }
 
 #[test]
+fn semantic_pages_keep_states_at_their_source_ids() {
+    for (chart, id) in [("bar", "b"), ("line", "p1")] {
+        let data = request(
+            chart,
+            json!({ "styleRules": [
+            { "when": { "field": "id", "eq": id }, "style": { "dataState": "projected" } }
+        ] }),
+        );
+        let bytes = semiotic4_static::semantic::render(&data, 1, 2, false).unwrap();
+        let page: Value = serde_json::from_slice(&bytes).unwrap();
+        let rows = &page["table"]["rows"];
+        assert_eq!(rows[0]["id"], id);
+        assert_eq!(rows[0]["details"]["dataState"], "projected");
+        assert!(rows[1]["details"].get("dataState").is_none());
+    }
+}
+
+#[test]
 fn a_refused_appearance_names_itself_and_the_theme_operation_says_why() {
     let refused = |extra: Value| render(&request("bar", extra), Mode::Svg).unwrap_err();
     assert_eq!(

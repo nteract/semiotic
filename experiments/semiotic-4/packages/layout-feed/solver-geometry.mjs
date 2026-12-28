@@ -40,7 +40,10 @@ function sector(path, mark) {
   traceSector(path, cx, cy, inner, outer, start, end)
   const angles = [start, end]
   for (let q = Math.ceil(start / (turn / 4)); q * turn / 4 < end; q++) angles.push(q * turn / 4)
-  return bounds(angles.flatMap(a => [inner, outer].map(r => [cx + r * Math.cos(a), cy + r * Math.sin(a)])))
+  // Trig functions can differ by one ulp across engines. Match the native
+  // sector bounds at subpixel precision, leaving the actual arc untouched.
+  const coord = v => Math.floor(v * 1e9 + .5) / 1e9
+  return bounds(angles.flatMap(a => [inner, outer].map(r => [coord(cx + r * Math.cos(a)), coord(cy + r * Math.sin(a))])))
 }
 
 /**

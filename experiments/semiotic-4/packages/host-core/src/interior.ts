@@ -36,10 +36,14 @@ function repeat(ctx: CanvasRenderingContext2D, tile: Tile, color: string, box?: 
   if (!cache) patterns.set(ctx, cache = new Map())
   const shaded = tile.shade && box && box.height > 0 ? box : undefined
   const height = shaded ? Math.min(16384, Math.max(1, Math.ceil(shaded.height))) : tile.side
-  const key = signature(tile) + color + ":" + height
-  const size = Math.min(384, Math.ceil(tile.side * 3))
+  // Match the output pixel grid. Downsampling a fixed supersampled tile
+  // aliases thin hatch strokes as the pattern repeats across the mark.
+  const { a, b, c, d } = ctx.getTransform()
+  const scale = Math.min(3, Math.max(1, Math.hypot(a, b), Math.hypot(c, d)))
+  const size = Math.min(384, Math.ceil(tile.side * scale))
   // Limit the strip area as well as its height for large sparse grids.
-  const pixels = shaded ? Math.min(1536, Math.floor(147456 / size), Math.ceil(height * 3)) : size
+  const pixels = shaded ? Math.min(1536, Math.floor(147456 / size), Math.ceil(height * scale)) : size
+  const key = signature(tile) + color + ":" + height + ":" + size + ":" + pixels
   function align(pattern: CanvasPattern) {
     pattern.setTransform({ a: tile.side / size, d: height / pixels, f: shaded?.top ?? 0 })
     return pattern

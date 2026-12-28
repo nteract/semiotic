@@ -836,7 +836,11 @@ fn style_rules_paint_single_marks_and_name_their_state() {
         { "when": { "field": "id", "eq": "bin:1" }, "style": { "dataState": "pending" } }
     ]);
     let (source, view) = histogram();
-    let (packet, _) = first_packet(source, view, Some(json!({ "styleRules": rules })));
+    let (packet, live) = first_packet(source, view, Some(json!({ "styleRules": rules })));
+    let page = read(&live.semantics(1, 1).unwrap());
+    let details = &page["table"]["rows"][0]["details"];
+    assert_eq!(details["dataState"], "pending");
+    assert_eq!(details["bin"]["count"], 1);
     let marks = packet["upsert"].as_array().unwrap();
     let mark = |id: &str| marks.iter().find(|mark| mark["id"] == id).unwrap();
     assert_eq!(mark("bin:0")["fill"], "#aa3311");
@@ -958,6 +962,16 @@ fn a_page_carries_what_the_presentation_knows() {
     assert_eq!(
         page["table"]["rows"][1]["details"],
         json!({ "change": { "before": 15.0, "after": 7.0 } })
+    );
+    let (source, view) = changes();
+    let rules = json!({ "styleRules": [
+        { "when": { "field": "id", "eq": "down" }, "style": { "dataState": "projected" } }
+    ] });
+    let (_, styled) = first_packet(source, view, Some(rules));
+    let page = read(&styled.semantics(1, 1).unwrap());
+    assert_eq!(
+        page["table"]["rows"][0]["details"],
+        json!({ "change": { "before": 15.0, "after": 7.0 }, "dataState": "projected" })
     );
 }
 
