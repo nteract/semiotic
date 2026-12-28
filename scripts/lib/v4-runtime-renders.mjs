@@ -22,7 +22,7 @@ for source in json.load(sys.stdin):
 `
 
 export async function buildRuntimeRenders(root, experiment, output) {
-  const engines = ["network", "static", "scatter"]
+  const engines = ["network", "static", "scatter", "physics"]
   execFileSync("cargo", ["build", "--locked", "--release", ...engines.flatMap(name => ["-p", "semiotic4-" + name])],
     { cwd: experiment, stdio: "inherit" })
   const engine = name => resolve(experiment, "target/release/semiotic4-" + name)
@@ -36,7 +36,7 @@ export async function buildRuntimeRenders(root, experiment, output) {
     alias: { "semiotic/server/node": resolve(root, "src/components/server/boundedRender.ts") }
   })
   const { createBoundedRenderer, renderNativeMcpChart } = await import(pathToFileURL(file))
-  const renderers = Object.fromEntries(engines.map(name => [name, createBoundedRenderer({ nativeBinary: engine(name) })]))
+  const renderers = Object.fromEntries(engines.filter(name => name !== "physics").map(name => [name, createBoundedRenderer({ nativeBinary: engine(name) })]))
   const requests = new Map()
   function enqueue(component, nativeSource) {
     const key = JSON.stringify([component, nativeSource])
@@ -69,15 +69,20 @@ export async function buildRuntimeRenders(root, experiment, output) {
     }
     const image = source && enqueue(component, source)
     if (image) reviewImages.add(image)
-    return { component, live: { ...host, request, prepare }, source, image }
+    const transition = network || prepare === "valueView" || ["candlestick", "quadrant", "violin", "box", "stacked-bar", "likert"].includes(kind)
+    if (transition) request = { ...request, animation: { transition: { durationMs: 700, easing: "easeInOut" } } }
+    return { component, transition, live: { ...host, request, prepare }, source, image }
   }
   for (const row of reviewSamples) {
     const name = row.input?.chart ?? row.component
     const route = chartCapabilities().find(c => c.component === name)?.route
-    const key = row.id === "force" || ["settledView", "dropView"].includes(row.prepare) ? route
+    const key = row.id === "force" || ["settledView", "dropView", "crucibleView"].includes(row.prepare) ? route
       : row.id === "value" ? "/charts/big-number" : "review/" + row.id
     assert.ok(key && (!catalog[key] || row.id === "force"), "Duplicate or missing sample " + row.id)
-    catalog[key] = { id: row.id, label: row.label, question: row.question,
+    const mechanical = row.id === "galton" ? JSON.parse(execFileSync(engine("physics"), ["galton-sample"], {
+      input: JSON.stringify({ version: 1, bins: 7, seed: 42, count: 32 }), encoding: "utf8"
+    })) : undefined
+    catalog[key] = { mechanical, id: row.id, label: row.label, question: row.question,
       ...edition(row), updated: row.updated && edition(row.updated) }
   }
 

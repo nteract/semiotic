@@ -281,17 +281,8 @@ export default function DifferenceChartPage() {
         Crossovers are still computed at the linear-interpolation crossover
         x — the smoothed curve just rounds the shape between vertices.
       </p>
-      <p>
-        <em>Heads-up:</em> with a non-linear curve, the overlay lines and
-        the fill boundary drift a few pixels apart near crossovers. Each
-        side has different control-point context (a segment starts at the
-        crossover; the continuous line has a real prior neighbor there),
-        so the curve tangents diverge. Linear curve gives perfect
-        alignment; if you want smooth boundaries, pair{" "}
-        <code>curve="monotoneX"</code> with <code>showLines={`{false}`}</code>{" "}
-        — the classic NYT-style look has no overlay lines to compare
-        against.
-      </p>
+      <p>Each stroke follows its fill through the same crossover vertices.
+        Hover reports the original two series.</p>
 
       <LiveExample
         frameProps={{

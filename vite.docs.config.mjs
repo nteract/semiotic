@@ -35,7 +35,7 @@ function handbookArchive() {
     "accessibility/AnchoringComplexChartsPage.jsx", "features/PhysicsProcessGuidePage.jsx",
     "features/WhenPhysicsPage.jsx", "dev/PhysicsFrameSandboxPage.jsx",
     "frames/PhysicsFramePage.jsx", "examples/ExamplesOverviewPage.jsx",
-    "charts/PhysicsCustomChartPage.jsx", "charts/CrucibleChartPage.jsx", "charts/CollisionSwarmChartPage.jsx",
+    "charts/GauntletChartPage.jsx", "charts/PhysicsCustomChartPage.jsx", "charts/CrucibleChartPage.jsx", "charts/CollisionSwarmChartPage.jsx",
     "charts/EventDropChartPage.jsx", "charts/GaltonBoardChartPage.jsx", "charts/UnitPileChartPage.jsx"
   ].map(path => resolve(root, path)))
   return {

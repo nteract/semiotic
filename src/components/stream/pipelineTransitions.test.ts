@@ -136,6 +136,22 @@ describe("pipelineTransitions — candlestick", () => {
     expect(moved.lowY).toBeLessThan(80)
   })
 
+  it("interpolates the sorted ends of a candle on a reversal", () => {
+    const positions = new Map<string, PrevPosition>()
+    const paths = new Map<string, PrevPath>()
+    snapshotPositions(ctx, [makeCandle({ openY: 60, closeY: 30, highY: 20, lowY: 70 })], positions, paths)
+    const candle = makeCandle({ openY: 40, closeY: 70, highY: 30, lowY: 80, isUp: false })
+    const state: TransitionState = { scene: [candle], exitNodes: [], activeTransition: null }
+    startTransition(ctx, transition, state, positions, paths)
+    const start = state.activeTransition!.startTime
+    for (const elapsed of [10, 75, 150, 225, 300]) {
+      advanceTransition(start + elapsed, transition, state, positions, paths)
+      expect(candle.closeY - candle.openY).toBeCloseTo(30)
+      expect(candle.highY).toBeLessThan(candle.openY)
+      expect(candle.lowY).toBeGreaterThan(candle.closeY)
+    }
+  })
+
   it("advanceTransition snaps to targets and clears fields at t=1", () => {
     const prior: SceneNode[] = [makeCandle({ x: 100, openY: 50, closeY: 40, highY: 30, lowY: 60 })]
     const prevPos = new Map<string, PrevPosition>()

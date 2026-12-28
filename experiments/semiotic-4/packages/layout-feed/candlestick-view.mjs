@@ -1,3 +1,4 @@
+import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
 import { readingPage, strokeBox } from "./readings.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
@@ -43,7 +44,7 @@ export async function mountCandlestick(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
   const { plot, data, title = "Candlestick chart", description, animation, ...unknown } = own
   if (Object.keys(unknown).length) throw new TypeError("Unknown candlestick option " + Object.keys(unknown)[0])
-  if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
+  const animate = selectAnimation(options.animation, animation)
   const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
   let { rows, bodyWidth } = readData(data)
   const [frame, engine] = await openTogether(openChartFrame("candlestick", shared, options, { furnished: true, plot: { width, height } }),
@@ -51,7 +52,8 @@ export async function mountCandlestick(container, request = {}, options = {}) {
   const { edge, point: dot } = frame.sizes({ width, height })
   const measures = () => rangesIn(rows) ? ["low", "high"] : prices
   const columns = () => rangesIn(rows) ? ["Low", "High"] : ["Open", "Close"]
-  let view
+  let view, motion, displayed, presentedRevision
+  let exits = []
   let members
   let revision = 0
   let scales = []
@@ -117,7 +119,8 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     }))
     return readingPage({
       component: "CandlestickChart", frameType: "xy", title, basis: "render", scope: "source rows",
-      columns: columns(), width, height, revision, ...members?.place
+      columns: columns(), width, height, revision, ...members?.place,
+      presentation: motion && { geometry: "committed-target", presentedRevision, paused: motion.controller.paused }
     }, pageRows, offset, limit)
   }
   function contains(_context, mark, x, y) {
@@ -141,8 +144,10 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     context.restore()
   }
   /** A line from low to high with a dot at each end, so an interval of no length is still seen. */
-  function range(context, index, look, emphasis) {
-    const { mid, wickY0, wickY1 } = candles[index], style = look.style(index)
+  function range(context, index, look, emphasis, row = displayed[index]) {
+    const { mid, wickY0, wickY1 } = row
+    const base = look.style(index)
+    const style = { ...base, opacity: (row.opacity ?? 1) * (base?.opacity ?? 1) }
     const ink = style?.fill ?? look.ink("series", rangeFill)
     const line = () => {
       context.beginPath()
@@ -171,42 +176,54 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     context.fillStyle = look.ink("text", wickFill)
     // A wick is never wider than its candle.
     const thick = Math.min(look.sizes.edge, candle.box.width)
+    context.globalAlpha = candle.opacity ?? 1
     context.fillRect(candle.mid - thick / 2, top, thick, bottom - top)
+    context.globalAlpha = 1
   }
-  function body(context, index, look, emphasis) {
-    const candle = candles[index]
+  function body(context, index, look, emphasis, candle = displayed[index]) {
+    const style = look.style(index)
     const { left, top, width, height } = candle.box
     context.beginPath()
     const corner = look.theme?.marks.bar.cornerRadius
     if (corner) context.roundRect(left, top, width, height, corner)
     else context.rect(left, top, width, height)
-    paintStyled(context, candle.role === "rise" ? look.ink("rise", riseFill) : look.ink("fall", fallFill), look.style(index))
+    paintStyled(context, candle.role === "rise" ? look.ink("rise", riseFill) : look.ink("fall", fallFill),
+      candle.opacity === undefined ? style : { ...style, opacity: candle.opacity * (style?.opacity ?? 1) })
     if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
   }
   function draw(context, cursor, { look }) {
     clipped(context, () => {
-      if (rangesIn(rows)) {
-        for (const index of candles.keys()) range(context, index, look, index === cursor && "cursor")
+      for (const old of exits) {
+        if (old.role === "range") range(context, old.index, old.look, false, old)
+        else { wick(context, old, old.look); body(context, old.index, old.look, false, old) }
+      }
+      if (displayed[0]?.role === "range") {
+        for (const index of displayed.keys()) range(context, index, look, index === cursor && "cursor")
         return
       }
-      for (const candle of candles) wick(context, candle, look)
-      for (const index of candles.keys()) body(context, index, look, index === cursor && "cursor")
+      for (const candle of displayed) wick(context, candle, look)
+      for (const index of displayed.keys()) body(context, index, look, index === cursor && "cursor")
     })
   }
   function emphasize(context, index, kind, look) {
     clipped(context, () => {
-      if (candles[index].role === "range") return range(context, index, look, kind)
-      wick(context, candles[index], look)
+      if (displayed[index].role === "range") return range(context, index, look, kind)
+      wick(context, displayed[index], look)
       body(context, index, look, kind)
     })
   }
-  function present() {
+  function present(reset = false) {
+    if (motion?.controller.paused && displayed) return
+    displayed = candles
+    exits = []
+    presentedRevision = revision
     const ranges = rangesIn(rows)
     view.present(candles, summary(candles.length, ranges), {
       axes: xyAxes(scales), series: ranges ? [{ label: "range", fill: rangeFill }] : [{ label: "rise", fill: riseFill }, { label: "fall", fill: fallFill }],
       records: ruledRecords(frame, () => candles.map(candle => ({ id: candle.id, value: candle.close ?? candle.high, x: candle.sourceX,
         y: candle.close ?? candle.high, ...(!ranges && { category: candle.role }), mark: "fill" })))
     }, members.source)
+    if (motion) motion.commit({ items: candles.map((row, index) => ({ ...row, index, look: view.look })) }, reset)
   }
   function snapshot() {
     guard()
@@ -242,11 +259,23 @@ export async function mountCandlestick(container, request = {}, options = {}) {
     ;({ candles, scales } = solved)
     revision++
     members.changed(whole)
-    present()
+    present(whole)
     return snapshot()
   }
   try {
     ({ candles, scales } = solve({ rows, bodyWidth }))
+    if (animate) {
+      const { rowMotion } = await import("./row-motion.mjs")
+      motion = await rowMotion(container, animate, options.animationSource, frame => {
+        displayed = frame.items
+        exits = frame.exits ?? []
+        view.sample(displayed)
+      }, () => {
+        if (!displayed) return
+        present(true)
+        frame.observations.geometryChanged()
+      })
+    }
     view = networkCanvasView(container, {
       name: "candlestick", title, description, width, height, semantics, draw, emphasize, contains, columns, frame,
       cells: mark => (mark.role === "range" ? [mark.low, mark.high] : [mark.open, mark.close]).map(value => frame.word("y", value)),
@@ -254,9 +283,11 @@ export async function mountCandlestick(container, request = {}, options = {}) {
         cells: mark => [mark.id, frame.word("x", mark.sourceX), ...measures().map(key => frame.word("y", mark[key]))] },
       tip: mark => mark.id + " · " + measures().map(key => key + " " + frame.word("y", mark[key])).join(", ")
     })
-    members = chartMembers(frame, view, () => revision, () => { guard(); present() })
+    members = chartMembers(frame, view, () => revision, () => { guard(); present(true) })
     present()
     return members.handle({
+      get animation() { return motion?.controller },
+      get presentationError() { return motion?.controller.error ?? null },
       contributorFrame: () => members.byId(rows),
       semanticScene(offset, limit) { guard(); return semantics(offset, limit) },
       push(input) {
@@ -273,12 +304,14 @@ export async function mountCandlestick(container, request = {}, options = {}) {
       dispose() {
         if (disposed) return
         disposed = true
+        motion?.dispose()
         view?.dispose()
         engine.dispose()
         frame.dispose()
       }
     })
   } catch (error) {
+    motion?.dispose()
     view?.dispose()
     engine.dispose()
     frame.dispose()

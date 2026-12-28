@@ -2,6 +2,7 @@ import type { OrdinalSceneNode, OrdinalLayout } from "../ordinalTypes"
 import type { Style } from "../types"
 import type { Datum } from "../../charts/shared/datumTypes"
 import { makeSymbolResolver, type SymbolName } from "../symbolPath"
+import { radarAngle } from "../../charts/shared/radialGeometry"
 import type { OrdinalSceneContext } from "./types"
 
 /**
@@ -41,10 +42,10 @@ export function buildPointScene(ctx: OrdinalSceneContext, _layout: OrdinalLayout
   const hasMultiAxis = multiScales.length > 0
   const shapeFor = makeShapeResolver(ctx)
 
-  const twoPi = Math.PI * 2
-  const startAngleOffset = -Math.PI / 2
-
   for (const col of ctx.orderedColumns) {
+    const angle = isRadial ? radarAngle(scales.radar
+      ? scales.o(col.name) ?? 0
+      : col.pctStart + col.pct / 2) : 0
     for (const d of col.pieceData) {
       const rIndex = d.__rIndex ?? 0
       const val = d.__rValue ?? getR(d)
@@ -56,10 +57,9 @@ export function buildPointScene(ctx: OrdinalSceneContext, _layout: OrdinalLayout
 
       if (isRadial) {
         // Radial: angle from category position, radius from value
-        const midAngle = startAngleOffset + (col.pctStart + col.pct / 2) * twoPi
         const radius = scale(val)
-        px = Math.cos(midAngle) * radius
-        py = Math.sin(midAngle) * radius
+        px = Math.cos(angle) * radius
+        py = Math.sin(angle) * radius
       } else if (isVertical) {
         px = col.middle
         py = scale(val)

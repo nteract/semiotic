@@ -1,3 +1,4 @@
+import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
 import { readingPage } from "./readings.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
@@ -78,13 +79,14 @@ export async function mountRadar(container, request = {}, options = {}) {
   const { plot, data, title = "Radar chart", description, animation, ...unknown } = own
   const legendInteraction = legendInteractionOf(shared)
   if (Object.keys(unknown).length) throw new TypeError("Unknown radar option " + Object.keys(unknown)[0])
-  if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
+  const animate = selectAnimation(options.animation, animation)
   const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
   let { series, rows } = readData(data)
   const columns = ["", ""]
   const [frame, engine] = await openTogether(openChartFrame("radar", shared, options, { furnished: true, plot: { width, height }, interaction: legendInteraction }),
     loadChartSolvers(options.source))
-  let view
+  let view, motion, displayed, presentedRevision
+  let exits = []
   let members
   let revision = 0
   let axes = []
@@ -137,7 +139,8 @@ export async function mountRadar(container, request = {}, options = {}) {
     }))
     return readingPage({
       component: "RadarChart", frameType: "xy", title, basis: "render", scope: "source rows",
-      columns: columns.slice(), width, height, revision, ...members?.place
+      columns: columns.slice(), width, height, revision, ...members?.place,
+      presentation: motion && { geometry: "committed-target", presentedRevision, paused: motion.controller.paused }
     }, pageRows, offset, limit)
   }
   function contains(_context, mark, x, y) {
@@ -160,8 +163,9 @@ export async function mountRadar(container, request = {}, options = {}) {
     paint()
     context.restore()
   }
-  function polygon(context, index, look, factor = 1) {
-    trace(context, polygons[index].points, true)
+  function polygon(context, index, look, factor = 1, row = displayed[index]) {
+    factor *= row.opacity ?? 1
+    trace(context, row.points, true)
     const style = look.style(index)
     paintStyled(context, look.series(index, radarColor(index)), factor === 1 ? style :
       { ...style, opacity: factor * (style?.opacity ?? 1) })
@@ -174,10 +178,11 @@ export async function mountRadar(container, request = {}, options = {}) {
         trace(context, axis.points, false)
         context.stroke()
       }
-      for (const index of polygons.keys()) polygon(context, index, look,
+      for (const old of exits) polygon(context, old.index, old.look, 1, old)
+      for (const index of displayed.keys()) polygon(context, index, look,
         !highlighted || highlighted.has(index) ? 1 : look.selection.opacity)
-      if (polygons[cursor]) {
-        trace(context, polygons[cursor].points, true)
+      if (displayed[cursor]) {
+        trace(context, displayed[cursor].points, true)
         strokeEmphasis(context, look, "cursor", cursorStroke)
       }
     })
@@ -185,16 +190,21 @@ export async function mountRadar(container, request = {}, options = {}) {
   function emphasize(context, index, kind, look) {
     clipped(context, () => {
       polygon(context, index, look)
-      trace(context, polygons[index].points, true)
+      trace(context, displayed[index].points, true)
       strokeEmphasis(context, look, kind, cursorStroke)
     })
   }
-  function present() {
+  function present(reset = false) {
+    if (motion?.controller.paused && displayed) return
+    displayed = polygons
+    exits = []
+    presentedRevision = revision
     view.present(polygons, summary(polygons.length), {
       notes: spokeNotes(axes), legend: true,
       series: polygons.map((polygon, index) => ({ label: String(polygon.id), fill: radarColor(index) })),
       records: ruledRecords(frame, () => polygons.map(polygon => ({ id: String(polygon.id), category: String(polygon.id), mark: "fill" })))
     }, members.source)
+    if (motion) motion.commit({ items: polygons.map((row, index) => ({ ...row, index, look: view.look })) }, reset)
   }
   function snapshot() {
     guard()
@@ -237,7 +247,7 @@ export async function mountRadar(container, request = {}, options = {}) {
     revision++
     updateColumns(series)
     members.changed(whole)
-    present()
+    present(whole)
     return snapshot()
   }
   try {
@@ -245,6 +255,18 @@ export async function mountRadar(container, request = {}, options = {}) {
     axes = solved.axes
     polygons = solved.polygons
     updateColumns(series)
+    if (animate) {
+      const { rowMotion } = await import("./row-motion.mjs")
+      motion = await rowMotion(container, animate, options.animationSource, frame => {
+        displayed = frame.items
+        exits = frame.exits ?? []
+        view.sample(displayed)
+      }, () => {
+        if (!displayed) return
+        present(true)
+        frame.observations.geometryChanged()
+      })
+    }
     view = networkCanvasView(container, {
       name: "radar", palette: radarColor, legendInteraction, title, description, width, height, semantics, draw, emphasize, contains, columns, frame,
       cells: mark => mark.values.slice(0, 2).map(value => frame.word("value", value)),
@@ -252,9 +274,11 @@ export async function mountRadar(container, request = {}, options = {}) {
         cells: mark => [mark.id, ...mark.values.map(value => frame.word("value", value))] },
       tip: mark => mark.id + " · " + mark.seriesNames.map((name, index) => name + " " + frame.word("value", mark.values[index])).join(", ")
     })
-    members = chartMembers(frame, view, () => revision, () => { guard(); present() })
+    members = chartMembers(frame, view, () => revision, () => { guard(); present(true) })
     present()
     return members.handle({
+      get animation() { return motion?.controller },
+      get presentationError() { return motion?.controller.error ?? null },
       contributorFrame: () => members.byId(rows),
       semanticScene(offset, limit) { guard(); return semantics(offset, limit) },
       push(input) {
@@ -271,12 +295,14 @@ export async function mountRadar(container, request = {}, options = {}) {
       dispose() {
         if (disposed) return
         disposed = true
+        motion?.dispose()
         view?.dispose()
         engine.dispose()
         frame.dispose()
       }
     })
   } catch (error) {
+    motion?.dispose()
     view?.dispose()
     engine.dispose()
     frame.dispose()

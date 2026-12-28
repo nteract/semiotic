@@ -381,6 +381,14 @@ describe("styleRules across families (server / renderChart)", () => {
     expect(svg).toContain(">v<")
     expect(svg).toContain(">2<")
     expect(svg).toContain(">9<")
+    const formatted = renderChart("ChoroplethMap", {
+      areas,
+      valueAccessor: "v",
+      showLegend: true,
+      legendFormat: (value: number) => "$" + value.toFixed(2)
+    })
+    expect(formatted).toContain(">$2.00<")
+    expect(formatted).toContain(">$9.00<")
   })
 
   it("Geo ProportionalSymbolMap — SSR colors points by colorBy (CSR parity)", () => {
@@ -570,6 +578,27 @@ describe("styleRules across families (server / renderChart)", () => {
       styleRules: [{ when: { axis: "y", gte: 15 }, style: { stroke: "#d7263d" } }]
     })
     expect(svg).toContain("#d7263d")
+  })
+
+  it("Geo FlowMap builds the legend from the same visible routes as its edge colors", () => {
+    const svg = renderChart("FlowMap", {
+      nodes: [{ id: "A", lon: 0, lat: 0 }, { id: "B", lon: 10, lat: 10 }],
+      flows: [
+        { source: "A", target: "B", route: "Express", value: 12 },
+        { source: "B", target: "A", route: "Local", value: 2 },
+        { source: "B", target: "missing", route: "Unused", value: 3 }
+      ],
+      edgeColorBy: "route",
+      showLegend: true,
+      colorScheme: ["#d7263d", "#127e9c"]
+    })
+    expect(svg).toContain(">Express<")
+    expect(svg).toContain(">Local<")
+    expect(svg).not.toMatch(/>(undefined|Unused)</)
+    for (const color of ["#d7263d", "#127e9c"]) {
+      expect(svg).toContain('stroke="' + color + '"')
+      expect(svg).toContain('fill="' + color + '"')
+    }
   })
 
   it("Geo FlowMap — restyles heavy edges", () => {

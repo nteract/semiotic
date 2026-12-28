@@ -18,6 +18,12 @@
  */
 import { getMinMax } from "./minMax"
 
+/** Radar spokes follow the ordinal domain clockwise from 12 o'clock.
+ * The radial band scale maps categories to fractions of one turn. */
+export function radarAngle(turn: number): number {
+  return turn * 2 * Math.PI - Math.PI / 2
+}
+
 /** Result of `sweepToAngles`. All angles are in the
  *  12-o'clock-zero, clockwise-positive convention used by pieScene
  *  and the underlying gauge implementation. */

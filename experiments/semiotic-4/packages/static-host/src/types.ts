@@ -291,6 +291,7 @@ export interface StaticScene {
   lineRuns?: Array<[segment: number, first: number, last: number]>
   /** Plot-space clearance for a nonzero last step. Placement also checks the displayed size and annotations. */
   direction?: {
+    filled: boolean
     from: string
     to: string
     description: string

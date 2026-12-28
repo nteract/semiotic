@@ -21,28 +21,24 @@ export function buildStandardBezier(
 ): BezierCache {
   const hw = (edge.sankeyWidth || 1) / 2
 
-  if (edge.direction === "down") {
-    // Vertical sankey: d3-sankey uses swapped extent so x = depth, y = breadth.
-    // For rendering: breadth (y) → horizontal, depth (x) → vertical.
-    const y0 = sourceNode.x1
-    const y1 = targetNode.x0
-    const xi = interpolateNumber(y0, y1)
-    const p0: BezierPoint = { x: edge.y0, y: y0 }
-    const p1: BezierPoint = { x: edge.y0, y: xi(curvature) }
-    const p2: BezierPoint = { x: edge.y1, y: xi(1 - curvature) }
-    const p3: BezierPoint = { x: edge.y1, y: y1 }
-    return { circular: false, points: [p0, p1, p2, p3], halfWidth: hw }
-  }
+  const point = projection(edge)
+  const xi = interpolateNumber(sourceNode.x1, targetNode.x0)
+  return { circular: false, halfWidth: hw, points: [
+    point(sourceNode.x1, edge.y0), point(xi(curvature), edge.y0),
+    point(xi(1 - curvature), edge.y1), point(targetNode.x0, edge.y1)
+  ] }
+}
 
-  // Horizontal (default)
-  const x0 = sourceNode.x1
-  const x1 = targetNode.x0
-  const xi = interpolateNumber(x0, x1)
-  const p0: BezierPoint = { x: x0, y: edge.y0 }
-  const p1: BezierPoint = { x: xi(curvature), y: edge.y0 }
-  const p2: BezierPoint = { x: xi(1 - curvature), y: edge.y1 }
-  const p3: BezierPoint = { x: x1, y: edge.y1 }
-  return { circular: false, points: [p0, p1, p2, p3], halfWidth: hw }
+function projection(edge: RealtimeEdge) {
+  return (x: number, y: number): BezierPoint => edge.direction === "down" ? { x: y, y: x } : { x, y }
+}
+
+export function returnEnds(cpd: NonNullable<RealtimeEdge["circularPathData"]>) {
+  const { sourceX, sourceY, targetX, targetY } = cpd
+  const length = (space: number) => Math.min(space, 40, Math.max(15, space / 3))
+  return { sourceX, sourceY, targetX, targetY,
+    right: sourceX + length(cpd.rightFullExtent - sourceX),
+    left: targetX - length(targetX - cpd.leftFullExtent) }
 }
 
 export function buildCircularBezier(
@@ -54,76 +50,24 @@ export function buildCircularBezier(
   const cpd = edge.circularPathData
   if (!cpd) throw new Error("buildCircularBezier requires circularPathData")
 
-  // Stub edges: particles travel outbound stub, then teleport to inbound stub
-  if (edge._circularStub) {
-    const stubLen = Math.max(
-      15,
-      Math.min(40, (cpd.rightFullExtent - cpd.sourceX) * 0.33)
-    )
-    const stubLenT = Math.max(
-      15,
-      Math.min(40, (cpd.targetX - cpd.leftFullExtent) * 0.33)
-    )
-
-    const segments: Array<
-      [BezierPoint, BezierPoint, BezierPoint, BezierPoint]
-    > = [
-      [
-        { x: cpd.sourceX, y: cpd.sourceY },
-        { x: cpd.sourceX + stubLen * 0.33, y: cpd.sourceY },
-        { x: cpd.sourceX + stubLen * 0.66, y: cpd.sourceY },
-        { x: cpd.sourceX + stubLen, y: cpd.sourceY }
-      ],
-      [
-        { x: cpd.targetX - stubLenT, y: cpd.targetY },
-        { x: cpd.targetX - stubLenT * 0.66, y: cpd.targetY },
-        { x: cpd.targetX - stubLenT * 0.33, y: cpd.targetY },
-        { x: cpd.targetX, y: cpd.targetY }
-      ]
-    ]
-
-    return { circular: true, segments, halfWidth: hw }
+  const point = projection(edge)
+  const { sourceX, sourceY, targetX, targetY, verticalFullExtent } = cpd
+  const { left, right } = edge._circularStub ? returnEnds(cpd)
+    : { left: cpd.leftFullExtent, right: cpd.rightFullExtent }
+  const segments: [BezierPoint, BezierPoint, BezierPoint, BezierPoint][] = []
+  function segment(x: number, y: number, endX: number, endY: number) {
+    const dx = endX - x, dy = endY - y
+    segments.push([point(x, y), point(x + dx / 3, y + dy / 3),
+      point(x + (2 * dx) / 3, y + (2 * dy) / 3), point(endX, endY)])
   }
 
-  // Full circular path: source → right → vertical → left → target
-  let waypoints: BezierPoint[]
-
-  if (edge.direction === "down") {
-    waypoints = [
-      { x: cpd.sourceY, y: cpd.sourceX },
-      { x: cpd.sourceY, y: cpd.rightFullExtent },
-      { x: cpd.verticalFullExtent, y: cpd.rightFullExtent },
-      { x: cpd.verticalFullExtent, y: cpd.leftFullExtent },
-      { x: cpd.targetY, y: cpd.leftFullExtent },
-      { x: cpd.targetY, y: cpd.targetX }
-    ]
-  } else {
-    waypoints = [
-      { x: cpd.sourceX, y: cpd.sourceY },
-      { x: cpd.rightFullExtent, y: cpd.sourceY },
-      { x: cpd.rightFullExtent, y: cpd.verticalFullExtent },
-      { x: cpd.leftFullExtent, y: cpd.verticalFullExtent },
-      { x: cpd.leftFullExtent, y: cpd.targetY },
-      { x: cpd.targetX, y: cpd.targetY }
-    ]
+  segment(sourceX, sourceY, right, sourceY)
+  if (!edge._circularStub) {
+    segment(right, sourceY, right, verticalFullExtent)
+    segment(right, verticalFullExtent, left, verticalFullExtent)
+    segment(left, verticalFullExtent, left, targetY)
   }
-
-  const segments: Array<
-    [BezierPoint, BezierPoint, BezierPoint, BezierPoint]
-  > = []
-  for (let i = 0; i < waypoints.length - 1; i++) {
-    const a = waypoints[i]
-    const b = waypoints[i + 1]
-    const dx = b.x - a.x
-    const dy = b.y - a.y
-    segments.push([
-      a,
-      { x: a.x + dx / 3, y: a.y + dy / 3 },
-      { x: a.x + (2 * dx) / 3, y: a.y + (2 * dy) / 3 },
-      b
-    ])
-  }
-
+  segment(left, targetY, targetX, targetY)
   return { circular: true, segments, halfWidth: hw }
 }
 

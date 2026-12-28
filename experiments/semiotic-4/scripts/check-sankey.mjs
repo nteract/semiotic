@@ -62,6 +62,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       import { mountSankey } from "@semiotic-experiment/chart-feeds"
       declare const host: HTMLElement
       const chart = await mountSankey(host, {
+        nodeLabels: true, orientation: "vertical", edgeColorBy: "target",
         animation: false,
         nodes: ${JSON.stringify(nodes)},
         edges: ${JSON.stringify(edges)}
@@ -79,6 +80,21 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       "consumer.mts"], { cwd: consumer, stdio: "inherit" })
   }
   await page.emulateMedia({ reducedMotion: "reduce" })
+  const counts = await page.evaluate(async () => {
+    const { mountSankey } = await import("@semiotic-experiment/chart-feeds")
+    const nodes = [{ id: "a", layer: 0 }, { id: "b", layer: 1 }]
+    const edges = [{ id: "ab", source: "a", target: "b", value: 10 },
+      ...[1, 2, 3, 4, 5].map(value => ({ id: "back" + value, source: "b", target: "a", value }))]
+    const counts = []
+    for (const routing of [{}, { maxFullLinks: 0 }, { maxFullLinks: 5 }]) {
+      const chart = await mountSankey(document.querySelector("main"), { nodes, edges, routing })
+      const report = chart.snapshot()
+      counts.push(report.candidates[report.ranking.selected].routing.counts)
+      chart.dispose()
+    }
+    return counts
+  })
+  assert.deepEqual(counts, [{ full: 4, faded: 1 }, { full: 0, faded: 5 }, { full: 5, faded: 0 }])
   const result = await page.evaluate(async ({ nodes, edges, depot, combined }) => {
     const { mountSankey } = await import("@semiotic-experiment/chart-feeds")
     const linePath = /^M (-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?) L (-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)$/
@@ -176,7 +192,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const main = document.querySelector("main")
     const aside = document.querySelector("aside")
     let unknown
-    try { await mountSankey(main, { orientation: "vertical", nodes, edges }) }
+    try { await mountSankey(main, { orientation: "radial", nodes, edges }) }
     catch (error) { unknown = error.message }
     const unknownPainted = main.querySelector("canvas") !== null
     const empty = await mountSankey(aside, { nodes: [], animation: false })
@@ -203,7 +219,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     }
   }, { nodes, edges, depot, combined })
 
-  assert.equal(result.unknown, "Unknown sankey option orientation")
+  assert.equal(result.unknown, "Invalid sankey orientation")
   assert.equal(result.unknownPainted, false)
   assert.equal(result.emptyPainted, true)
   assert.equal(result.emptyRows, 0)
@@ -241,6 +257,34 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   await page.evaluate(() => window.sharedSankey.push({ id: "C", layer: 1 }))
   assert.equal(await sharedTip.innerText(), "A · A → B · 7")
   await page.evaluate(() => window.sharedSankey.dispose())
+
+  const vertical = await page.evaluate(async () => {
+    const { mountSankey } = await import("@semiotic-experiment/chart-feeds")
+    const host = document.querySelector("aside")
+    const chart = await mountSankey(host, { orientation: "vertical", nodeLabels: true,
+      theme: "light", edgeColorBy: "target", plot: { width: 240, height: 280 },
+      nodes: [{ id: "In", layer: 0 }, { id: "Out", layer: 1 }],
+      edges: [{ id: "send", source: "In", target: "Out", value: 7 }] })
+    window.vertical = chart
+    return Object.fromEntries(chart.semanticScene().table.rows.map(row => [row.id, row.shape]))
+  })
+  assert.ok(vertical["node:Out"].y > vertical["node:In"].y)
+  const verticalCanvas = page.locator("aside canvas")
+  for (const width of [240, 160]) {
+    await verticalCanvas.evaluate((canvas, w) => { canvas.style.width = w + "px" }, width)
+    const box = await verticalCanvas.boundingBox()
+    const edge = vertical["link:send"]
+    const x = box.x + (edge.x + edge.width / 2) * box.width / 240
+    const y = box.y + (edge.y + edge.height / 2) * box.height / 280
+    await page.mouse.move(x, y)
+    await sharedTip.waitFor()
+    assert.equal(await sharedTip.innerText(), "send · In → Out · 7")
+    const anchor = await sharedTip.boundingBox()
+    assert.ok(Math.abs(anchor.x + anchor.width / 2 - x) < 30)
+    await page.mouse.move(0, 0)
+    await sharedTip.waitFor({ state: "hidden" })
+  }
+  await page.evaluate(() => window.vertical.dispose())
 
   const { initial } = result
   assert.equal(initial.unparsed, null, "Unparsed forward path: " + JSON.stringify(initial.raw))

@@ -1,3 +1,4 @@
+import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
@@ -15,21 +16,25 @@ export interface SankeyEdge {
 }
 export interface SankeyRequest extends ChartFrameRequest {
   /**
-   * The plot's width and height: 600 × 400 unless the request states one, or
-   * a sparkline's 120 × 24. The layout is found in its own 600 × 400 space and
-   * stretched along each axis to fill the plot.
+   * The flow fills the stated plot, or takes the layout's natural size.
+   * Vertical layouts exchange the natural width and height.
    */
   plot?: { width: number; height: number }
-  /** Enable the circular solver. Excess return links get matched stubs. */
+  /** Enable the circular solver. Excess returns get matched stubs. In vertical plots top and bottom become left and right. */
   routing?: { side?: "top" | "bottom" | "both"; maxFullLinks?: number; minValue?: number; gap?: number; nodeFlowHeight?: number; sides?: Record<string, "top" | "bottom"> }
+  /** Draw names where they fit. All names remain in the accessible table. */
+  nodeLabels?: boolean
+  orientation?: "horizontal" | "vertical"
+  /** Which group's theme color the flow inherits. */
+  edgeColorBy?: "source" | "target"
   nodes?: SankeyNode[]
   edges?: SankeyEdge[]
   data?: SankeyNode[] | { nodes?: SankeyNode[], edges?: SankeyEdge[] }
   title?: TitleRequest
   description?: string
-  animation?: false
+  animation?: SolverAnimation
 }
-export function mountSankey(container: HTMLElement, request?: SankeyRequest, options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<SankeyRequest["data"]>>, "reset"> & {
+export function mountSankey(container: HTMLElement, request?: SankeyRequest, options?: ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<SankeyRequest["data"]>>, "reset"> & TransitionHandle & {
   /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
   reset(data?: NonNullable<SankeyRequest["data"]>): Promise<Record<string, unknown> | null>
   push(input: SankeyNode | SankeyNode[] | { nodes?: SankeyNode[], edges?: SankeyEdge[] }): Record<string, unknown> | null

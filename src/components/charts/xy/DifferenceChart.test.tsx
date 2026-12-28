@@ -1,3 +1,4 @@
+import { differenceBoundaries, createDifferenceProjection } from "./differenceSegments"
 import { scaleLinear } from "d3-scale"
 import { buildLineNode } from "../../stream/SceneGraph"
 import { findAllNodesAtX } from "../../stream/CanvasHitTester"
@@ -987,4 +988,21 @@ describe("DifferenceChart accessor coercion", () => {
     expect(typeof segmentRows[0].__x).toBe("number")
     expect(typeof segmentRows[0].__y).toBe("number")
   })
+})
+
+it("shares every crossover and every curve control sample with both difference boundaries", () => {
+  const { segmented, areaGroups } = createDifferenceProjection("x", "a", "b").read([
+    { x: 0, a: 2, b: 7 }, { x: 1, a: 9, b: 3 }, { x: 2, a: 6, b: 5 }, { x: 3, a: 2, b: 8 }
+  ])
+  const lines = differenceBoundaries(segmented)
+  expect(areaGroups).toHaveLength(3)
+  for (const group of areaGroups) {
+    const fill = segmented.filter(row => row.__diffSegment === group)
+    for (const side of ["A", "B"]) {
+      const boundary = lines.filter(row => row.__diffSegment === group + "-line-" + side)
+      expect(boundary.map(row => [row.__x, row.__y])).toEqual(
+        fill.map(row => [row.__x, row.__diffWinner === side ? row.__y : row.__y0])
+      )
+    }
+  }
 })

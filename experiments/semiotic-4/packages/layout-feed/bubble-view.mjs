@@ -1,3 +1,4 @@
+import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
 import { readingPage } from "./readings.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
@@ -36,13 +37,14 @@ export async function mountBubble(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
   const { plot, data, title = "Bubble chart", description, animation, ...unknown } = own
   if (Object.keys(unknown).length) throw new TypeError("Unknown bubble option " + Object.keys(unknown)[0])
-  if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
+  const animate = selectAnimation(options.animation, animation)
   const legendInteraction = legendInteractionOf(shared, true)
   const { width, height } = framePlot(shared, plot, { width: 240, height: 160 })
   let { rows, maxRadius } = readData(data)
   const [frame, engine] = await openTogether(openChartFrame("bubble", shared, options, { furnished: true, plot: { width, height }, interaction: legendInteraction }),
     loadChartSolvers(options.source))
-  let view
+  let view, motion, displayed, presentedRevision
+  let exits = []
   let members
   let revision = 0
   let points = []
@@ -84,11 +86,13 @@ export async function mountBubble(container, request = {}, options = {}) {
     }))
     return readingPage({
       component: "BubbleChart", frameType: "xy", title, basis: "render", scope: "source rows" + (hidden.size ? ", " + hiddenNote(hidden, groups.names.length) + " in the legend" : ""),
-      columns, width, height, revision, ...members?.place
+      columns, width, height, revision, ...members?.place,
+      presentation: motion && { geometry: "committed-target", presentedRevision, paused: motion.controller.paused }
     }, pageRows, offset, limit)
   }
-  function disk(context, index, look, emphasis, highlighted) {
-    const point = points[index], style = dimmed(look.style(index), points[index].series, look, highlighted)
+  function disk(context, index, look, emphasis, highlighted, point = displayed[index]) {
+    const base = dimmed(look.style(index), point.series, look, highlighted)
+    const style = point.opacity === undefined ? base : { ...base, opacity: point.opacity * (base?.opacity ?? 1) }
     context.beginPath()
     if (!traceDisk(context, point.x, point.y, style?.radius ?? point.radius)) return
     paintStyled(context, look.series(point.series ?? 0, fill), style)
@@ -103,17 +107,23 @@ export async function mountBubble(container, request = {}, options = {}) {
     context.restore()
   }
   function draw(context, cursor, { look, highlighted }) {
-    clipped(context, () => { for (const index of points.keys()) disk(context, index, look, index === cursor && "cursor", highlighted) })
+    clipped(context, () => { for (const old of exits) disk(context, old.index, old.look, false, undefined, old)
+      for (const index of displayed.keys()) disk(context, index, look, index === cursor && "cursor", highlighted) })
   }
   function emphasize(context, index, kind, look) {
     clipped(context, () => disk(context, index, look, kind))
   }
-  function present() {
+  function present(reset = false) {
+    if (motion?.controller.paused && displayed) return
+    displayed = points
+    exits = []
+    presentedRevision = revision
     view.present(points, summary(points.length) + (hidden.size ? " · " + hiddenNote(hidden, groups.names.length) : ""), {
       axes: xyAxes(scales), ...(groups.names.length ? { series: groups.series, legend: true, swatch: "circle" } : { keyless: true, series: [{ label: title, fill }] }),
       records: ruledRecords(frame, () => points.map(point => ({ id: point.id, value: point.size, x: point.sourceX,
         y: point.sourceY, mark: "point", radius: point.radius, ...categoryOf(point.category) })))
     }, members.source)
+    if (motion) motion.commit({ items: points.map((row, index) => ({ ...row, index, look: view.look })) }, reset)
   }
   function snapshot() {
     guard()
@@ -152,7 +162,7 @@ export async function mountBubble(container, request = {}, options = {}) {
     hidden = solved.hidden
     revision++
     members.changed(whole)
-    present()
+    present(whole)
     return snapshot()
   }
   const filter = legendInteraction === "filter" ? legendFilter({
@@ -166,6 +176,18 @@ export async function mountBubble(container, request = {}, options = {}) {
   }) : undefined
   try {
     ({ points, scales, groups } = solve(rows, maxRadius))
+    if (animate) {
+      const { rowMotion } = await import("./row-motion.mjs")
+      motion = await rowMotion(container, animate, options.animationSource, frame => {
+        displayed = frame.items
+        exits = frame.exits ?? []
+        view.sample(displayed)
+      }, () => {
+        if (!displayed) return
+        present(true)
+        frame.observations.geometryChanged()
+      })
+    }
     view = networkCanvasView(container, {
       name: "bubble", title, description, width, height, semantics, draw, emphasize, columns, frame,
       palette: seriesColor, legendInteraction, filter: filter?.view,
@@ -175,9 +197,11 @@ export async function mountBubble(container, request = {}, options = {}) {
         [mark.id, frame.word("x", mark.sourceX), frame.word("y", mark.sourceY), frame.word("value", mark.size),
           ...(mark.category === undefined ? [] : [mark.category])] }
     })
-    members = chartMembers(frame, view, () => revision, () => { guard(); present() })
+    members = chartMembers(frame, view, () => revision, () => { guard(); present(true) })
     present()
     const mounted = {
+      get animation() { return motion?.controller },
+      get presentationError() { return motion?.controller.error ?? null },
       contributorFrame: () => members.byId(hidden.size ? points : rows),
       semanticScene(offset, limit) {
         guard()
@@ -197,6 +221,7 @@ export async function mountBubble(container, request = {}, options = {}) {
       dispose() {
         if (disposed) return
         disposed = true
+        motion?.dispose()
         view?.dispose()
         engine.dispose()
         frame.dispose()
@@ -205,6 +230,7 @@ export async function mountBubble(container, request = {}, options = {}) {
     if (filter) Object.defineProperties(mounted, filter.members)
     return members.handle(mounted)
   } catch (error) {
+    motion?.dispose()
     view?.dispose()
     engine.dispose()
     frame.dispose()

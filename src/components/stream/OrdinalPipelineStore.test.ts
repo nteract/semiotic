@@ -186,6 +186,24 @@ describe("OrdinalPipelineStore", () => {
       ).toEqual(categories)
     })
 
+    it("keeps radar vertices on fixed, evenly spaced axes when magnitudes change", () => {
+      const store = new OrdinalPipelineStore(makeConfig({
+        projection: "radial", chartType: "point", connectorAccessor: () => "series", rExtent: [0, 100]
+      }))
+      for (const values of [[10, 30, 40, 90], [85, 55, 5, 15]]) {
+        store.ingest({ inserts: makeData(["A", "B", "C", "D"], values), bounded: true })
+        store.computeScene({ width: 200, height: 200 })
+        const points = store.scene.filter(node => node.type === "point")
+        expect(points).toHaveLength(4)
+        const [a, b, c, d] = values
+        const expected = [[0, -a], [b, 0], [0, c], [-d, 0]]
+        points.forEach((point, i) => {
+          expect(point.x).toBeCloseTo(expected[i][0])
+          expect(point.y).toBeCloseTo(expected[i][1])
+        })
+      }
+    })
+
     it("computes pct and pctStart for radial projection", () => {
       const store = new OrdinalPipelineStore(makeConfig({ projection: "radial", chartType: "pie" }))
       store.ingest({

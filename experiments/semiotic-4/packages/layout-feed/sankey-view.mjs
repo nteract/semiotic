@@ -1,3 +1,4 @@
+import { checkLabels } from "./network-labels.mjs"
 import { linkLabel, readingPage, selectedNetworkScene } from "./readings.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis } from "./chart-frame.mjs"
@@ -7,7 +8,7 @@ import { networkFit, networkPlot } from "./network-fit.mjs"
 const nodeFill = "#267582"
 const linkStroke = "#829da1"
 const cursorStroke = "#16323d"
-// How strongly a theme's category tints the links that leave its node.
+// How strongly the chosen endpoint tints a themed link.
 const linkTint = 0.45
 
 function sceneOf(report) {
@@ -44,7 +45,12 @@ function linksOf(scene, fit, Path) {
     })
     const { path } = links.get(edge.id)
     path.moveTo(x1, y1)
-    if (edge.part) path.quadraticCurveTo(x2, y1, x2, y2)
+    if (edge.part) {
+      const mark = links.get(edge.id)
+      mark.fade ??= {}
+      mark.fade[edge.part] = { x1, x2 }
+      path.quadraticCurveTo(x2, y1, x2, y2)
+    }
     else if (edge.side) {
       path.lineTo(fit.x(p[2]), y1)
       path.lineTo(fit.x(p[2]), y)
@@ -65,9 +71,13 @@ function commits(input) {
 
 export async function mountSankey(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, edges, data, routing, plot: given, title = "Sankey", description, animation, ...unknown } = own
+  const { nodes, edges, data, routing, plot: given, title = "Sankey", description, animation,
+    nodeLabels = false, orientation = "horizontal", edgeColorBy = "source", ...unknown } = own
+  checkLabels(nodeLabels)
+  if (!["vertical", "horizontal"].includes(orientation)) throw TypeError("Invalid sankey orientation")
+  if (!["source", "target"].includes(edgeColorBy)) throw TypeError("Invalid sankey edgeColorBy")
+  const vertical = orientation === "vertical"
   if (Object.keys(unknown).length) throw TypeError("Unknown sankey option " + Object.keys(unknown)[0])
-  if (animation !== undefined && animation !== false) throw TypeError("This mount supports immediate updates only")
   // A sankey not told its size is drawn at the size its layout found; one that is, fills it.
   const { plot, stated } = networkPlot(shared, given)
   let network
@@ -102,11 +112,19 @@ export async function mountSankey(container, request = {}, options = {}) {
     context.save()
     context.lineCap = "butt"
     context.lineJoin = "round"
-    if (mark.overflow) context.setLineDash([5, 3])
-    // Under a theme a link takes the color of the node it leaves. The cursor recolors the whole link.
-    const own = look.themed ? look.series(places.get(mark.source) ?? 0, linkStroke) : linkStroke
+    const own = look.themed ? look.series(places.get(mark[edgeColorBy]) ?? 0, linkStroke) : linkStroke
     context.globalAlpha = emphasis ? 1 : (style?.opacity ?? 1) * (style?.strokeOpacity ?? (look.themed ? linkTint : 1))
     context.strokeStyle = emphasis ? look.ink(emphasis === "selected" ? "selection" : "cursor", cursorStroke) : style?.stroke ?? own
+    if (mark.fade) {
+      const { in: incoming, out } = mark.fade
+      const span = out.x2 - incoming.x2
+      const gradient = vertical ? context.createLinearGradient(0, incoming.x2, 0, out.x2) : context.createLinearGradient(incoming.x2, 0, out.x2, 0)
+      gradient.addColorStop(0, "transparent")
+      gradient.addColorStop((incoming.x1 - incoming.x2) / span, context.strokeStyle)
+      gradient.addColorStop((out.x1 - incoming.x2) / span, context.strokeStyle)
+      gradient.addColorStop(1, "transparent")
+      context.strokeStyle = gradient
+    }
     context.lineWidth = mark.width
     context.stroke(mark.path)
     context.restore()
@@ -134,10 +152,12 @@ export async function mountSankey(container, request = {}, options = {}) {
   function place(scene) {
     const space = { width: scene?.width, height: scene?.height }
     if (!stated) {
-      if (Number.isFinite(space.width)) width = space.width
-      if (Number.isFinite(space.height)) height = space.height
+      if (Number.isFinite(space.width) && Number.isFinite(space.height)) {
+        width = vertical ? space.height : space.width
+        height = vertical ? space.width : space.height
+      }
     }
-    fit = networkFit(space, { width, height }, "stretch", network.frame.sizes({ width, height }).point)
+    fit = networkFit(space, vertical ? { width: height, height: width } : { width, height }, "stretch", network.frame.sizes({ width, height }).point)
   }
   function present(report) {
     const scene = sceneOf(report)
@@ -146,6 +166,20 @@ export async function mountSankey(container, request = {}, options = {}) {
     const nodesDrawn = nodesOf(scene, fit)
     const links = linksOf(scene, fit, container.ownerDocument.defaultView.Path2D)
     drawn = [...links, ...nodesDrawn]
+    // Transpose the fitted paths themselves so hit testing, cursor anchors
+    // and the semantic page share the exact same vertical geometry.
+    if (vertical) for (const mark of drawn) {
+      const { left, top, width, height } = mark.box
+      mark.box = { left: top, top: left, width: height, height: width }
+      const x = mark.x
+      mark.x = mark.y
+      mark.y = x
+      if (mark.path) {
+        const path = new container.ownerDocument.defaultView.Path2D()
+        path.addPath(mark.path, { a: 0, b: 1, c: 1, d: 0, e: 0, f: 0 })
+        mark.path = path
+      }
+    }
     places = new Map(nodesDrawn.map((mark, index) => [mark.node, index]))
     const nodeText = nodesDrawn.length + (nodesDrawn.length === 1 ? " node" : " nodes")
     const linkText = links.length + (links.length === 1 ? " link" : " links")
@@ -155,14 +189,20 @@ export async function mountSankey(container, request = {}, options = {}) {
         category: mark.kind, mark: mark.kind === "node" ? "fill" : "line" })))
     }, network.source)
   }
-  network = await openNetwork("sankey", routing === undefined ? { kind: "sankey" } : { kind: "circular", routing }, { nodes, edges, data }, shared, options,
-    stated ? plot : undefined)
+  let layout = { kind: "sankey" }
+  if (routing !== undefined) {
+    if (!routing || typeof routing !== "object" || Array.isArray(routing)) throw TypeError("Expected a Sankey routing object")
+    const { maxFullLinks = 4, ...options } = routing
+    layout = { kind: "circular", routing: { maxFullLinks, ...options } }
+  }
+  network = await openNetwork("sankey", layout, { nodes, edges, data }, shared, options, stated ? plot : undefined)
   try {
     place(sceneOf(network.owner.snapshot()))
     view = networkCanvasView(container, {
-      name: "sankey", title, description, width, height, semantics, draw, emphasize, contains, columns: ["Mark", "Value"],
+      name: "sankey", nodeLabels, title, description, width, height, semantics, draw, emphasize, contains, columns: ["Mark", "Value"],
       frame: network.frame, relations: id => network.place.relationships?.(id)
     })
+    await network.prepareMotion(container, view, animation)
     return network.handle(view, present, commits, {
       semanticScene: semantics, contributorFrame: () => network.transferFrame(drawn)
     })

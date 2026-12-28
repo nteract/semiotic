@@ -76,6 +76,7 @@ const prepared = [
   ["EventDropChart", "EventDropChart", "Count events in the window they belong to. The watermark at arrival colors the late ones."],
   ["UnitPileChart", "UnitPileChart", "Stack units and the remainder to the measured total of each category."],
   ["CollisionSwarmChart", "CollisionSwarmChart", "Every point keeps its measured position and none overlap. A swarm too dense for the plot is refused."],
+  ["GauntletChart", "GauntletChart", "Compare what remains with what was removed. The axis names the viability of each project."],
   ["CrucibleChart", "CrucibleChart", "Follow amounts through each combine to what remains and what was lost. The columns are the order of combining."],
 ]
 

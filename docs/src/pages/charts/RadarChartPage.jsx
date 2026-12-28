@@ -72,6 +72,8 @@ export default function RadarChartPage() {
           seriesAccessor: "name",
           colorBy: "name",
           showLegend: true,
+          showGrid: true,
+          valueExtent: [0, 100],
         }}
         type={RadarChart}
         startHidden={false}

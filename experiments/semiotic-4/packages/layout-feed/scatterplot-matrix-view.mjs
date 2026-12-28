@@ -1,3 +1,4 @@
+import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
 // A scatterplot matrix is a composition, not a chart of its own: a plot for
 // each pair of fields, a histogram for each field, and one link between
 // them. Hover, pin, legend and brush all come from the link.
@@ -128,7 +129,7 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
   const [shared, own] = splitFrameRequest(request)
   const { plot, data, title = "Scatterplot matrix", description, animation, brush = false, ...unknown } = own
   if (Object.keys(unknown).length) throw new TypeError("Unknown scatterplot matrix option " + Object.keys(unknown)[0])
-  if (animation !== undefined && animation !== false) throw new TypeError("This mount supports immediate updates only")
+  const animate = selectAnimation(options.animation, animation)
   if (shared.mode !== undefined || shared.inline !== undefined) throw new TypeError("A scatterplot matrix is not drawn in a line of text")
   if (brush !== false && !brushModes.includes(brush)) throw new TypeError("Expected brush as crossfilter, intersect, union or false")
   if (options.format != null && typeof options.format !== "object") throw new TypeError("Expected format to be an object of functions by field")
@@ -154,7 +155,7 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
   let shown = rows
   // Each category's place in the palette. A category keeps its place while it is in the data, hidden or not.
   let palette = []
-  let grid, look, readings, reported, queue = Promise.resolve()
+  let grid, motion, look, readings, reported, queue = Promise.resolve()
   const attachment = Symbol("matrix")
 
   const root = doc.createElement("div")
@@ -459,17 +460,19 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
     return next
   }
   /** Draw other rows. The panels are kept when the fields and their limits are, and built again otherwise. */
-  function replace(next) {
+  function replace(next, reset = false) {
     return turn(async () => {
       const kept = sameFields(next.series) && named(next.rows).length > 0 === grid.lattice.grouped &&
         next.series.every((_, field) => {
           const bin = binsOf(next.rows, field), now = grid.lattice.bins[field]
           return bin.start === now.start && bin.step === now.step && bin.bins === now.bins
         })
+      if (!reset) motion?.capture()
       if (kept) {
         redraw(shownPoints(next.rows, hidden), next.rows)
         await grid.links.refresh()
       } else show(await build({ ...next, hidden }, sameFields(next.series) ? brushes() : undefined), next.rows)
+      motion?.commit(reset)
       return snapshot()
     })
   }
@@ -489,7 +492,14 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
   container.append(root)
   try {
     show(await build({ series, rows, hidden }, options.resume), rows)
+    if (animate) {
+      const { sceneMotion } = await import("./scene-motion.mjs")
+      motion = await sceneMotion(container, animate, options.animationSource, () =>
+        [...grid.stage.querySelectorAll("[data-panel]")].map(el => el.querySelector("canvas")).filter(Boolean))
+      motion.commit()
+    }
   } catch (error) {
+    motion?.dispose()
     grid?.dispose()
     filter?.toolbar?.dispose()
     table.dispose()
@@ -498,6 +508,8 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
     throw error
   }
   const mounted = {
+    get animation() { return motion?.controller },
+    get presentationError() { return motion?.controller.error ?? null },
     /** The chart drawn for a pair of fields: a plot, or with one field its histogram. */
     cell(x, y = x) {
       guard()
@@ -538,7 +550,7 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
     /** Replace the fields and the rows. The brushes are kept when the fields are. */
     reset(next) {
       guard()
-      return replace(readData(next))
+      return replace(readData(next), true)
     },
     /** Change the theme or the style rules. A refused look leaves the one in force. */
     async update(change) {
@@ -556,6 +568,7 @@ export async function mountScatterplotMatrix(container, request = {}, options = 
       if (disposed) return
       disposed = true
       listeners.clear()
+      motion?.dispose()
       grid.dispose()
       filter?.toolbar?.dispose()
       table.dispose()

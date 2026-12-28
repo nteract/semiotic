@@ -53,7 +53,7 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => (
 describe("DistanceCartogram", () => {
   beforeEach(() => {
     lastGeoFrameProps = {} as CapturedGeoFrameProps
-    mockGetCartogramLayout.mockClear()
+    mockGetCartogramLayout.mockReset()
   })
 
   // ── Basic rendering ───────────────────────────────────────────────────
@@ -369,6 +369,25 @@ describe("DistanceCartogram", () => {
       expect(markup).not.toContain("hrs")
       // No north-compass chrome in strip mode.
       expect(markup).not.toMatch(/>N</)
+    })
+
+    it("uses round intervals and spaces the labels while keeping dense custom rings", async () => {
+      const chart = (showRings: boolean | number[]) => <Wrapper><DistanceCartogram
+        points={samplePoints} center="London" costAccessor="flightHours" costLabel="hrs"
+        showRings={showRings} showNorth={false} /></Wrapper>
+      const { rerender } = render(chart(true))
+      await waitFor(() => expect(lastGeoFrameProps.foregroundGraphics).toBeTruthy())
+      const svg = document.createElement("div")
+      const read = () => {
+        svg.innerHTML = renderToStaticMarkup(<svg>{lastGeoFrameProps.foregroundGraphics}</svg>)
+        return [...svg.querySelectorAll("text")]
+      }
+      const labels = read()
+      expect(labels.map(t => t.textContent)).toEqual(["5 hrs", "10 hrs", "15 hrs", "20 hrs"])
+      expect(labels.map(t => Number(t.getAttribute("x")) > 300)).toEqual([false, true, false, true])
+      rerender(chart([11, 10, 12, 12, 13, 14]))
+      expect(read()).toHaveLength(2)
+      expect(svg.querySelectorAll("circle")).toHaveLength(5)
     })
 
     it("shows ring labels by default in primary mode", async () => {

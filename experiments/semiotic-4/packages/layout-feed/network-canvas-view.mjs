@@ -1,3 +1,4 @@
+import { drawNodeLabels } from "./network-labels.mjs"
 import { observeSize } from "./observe-size.mjs"
 import { plotLayers } from "./plot-layers.mjs"
 import { createTooltip } from "@semiotic-experiment/host-core/core/tooltip.js"
@@ -35,7 +36,7 @@ const percent = share => (share * 100) + "%"
  * under it. Unless the frame is also `reading`, nothing answers a pointer or
  * a keyboard and the chart is not a tab stop.
  */
-export function networkCanvasView(container, { name, title, description, width, height, semantics, draw, emphasize, contains, pick,
+export function networkCanvasView(container, { name, nodeLabels, title, description, width, height, semantics, draw, emphasize, contains, pick,
   palette, legendInteraction, drawSvg, onActivate, embedded = false, nestedReadings = false, keyboardAll = false,
   // A legend that takes series out of the drawing: `hidden()` gives the names
   // the mount has left out, and `ask(label)` asks it to turn one, or with no
@@ -238,6 +239,7 @@ export function networkCanvasView(container, { name, title, description, width, 
     draw(context, cursor, { selected, look, highlighted: legend?.indices() })
     emphasizeSelected()
     if (followed) links.paint(context, followed.link, look, cursor)
+    if (nodeLabels) drawNodeLabels(context, look, marks, name, plotWidth, plotHeight)
   }
 
   function emphasizeSelected() {
@@ -332,9 +334,12 @@ export function networkCanvasView(container, { name, title, description, width, 
     const x = (event.clientX - box.left) / box.width * plotWidth
     const y = (event.clientY - box.top) / box.height * plotHeight
     pointerPosition = { left: x, top: y, width: 0, height: 0 }
-    return pick ? pick(context, x, y) : marks.findLastIndex(mark => contains
+    return markAt(x, y)
+  }
+  function markAt(x, y) {
+    return pick ? pick(context, x, y) : marks.findLastIndex(mark => mark.opacity !== 0 && (contains
       ? contains(context, mark, x, y)
-      : (x - mark.x) ** 2 + (y - mark.y) ** 2 <= mark.r ** 2)
+      : (x - mark.x) ** 2 + (y - mark.y) ** 2 <= mark.r ** 2))
   }
   function point(event) {
     const index = hit(event)
@@ -494,13 +499,26 @@ export function networkCanvasView(container, { name, title, description, width, 
     /** The answer layer the mount was given, when it was given one. */
     annotations: layer,
     canvas,
+    repaint: paint,
+    /** A motion sample changes hit regions and anchors, leaving the table,
+     * source revision and keyboard position on the accepted frame. */
+    sample(next) {
+      marks = next
+      if (pointer && pointerPosition && cursor >= 0 && markAt(pointerPosition.left, pointerPosition.top) !== cursor) {
+        move(-1)
+      } else {
+        paint()
+        if (tooltip.visible && marks[cursor]) tooltip.reposition(anchor())
+      }
+      annotate()
+    },
     /** A camera move can put a different place under a stationary pointer. */
     dismissPointer(stillOver) {
       if (pointer && !(pointerPosition && marks[cursor] &&
         stillOver?.(context, pointerPosition.left, pointerPosition.top, marks[cursor].id))) move(-1)
     },
     /** The mark whose painted region holds this plot point, or -1. */
-    markAt: (x, y) => pick(context, x, y),
+    markAt,
     /** Tell a screen reader what a control on the chart just did. */
     say,
     /** Paint the answer layer again, after its callouts changed. */

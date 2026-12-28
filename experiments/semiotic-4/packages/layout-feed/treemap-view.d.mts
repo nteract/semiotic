@@ -40,6 +40,9 @@ export interface TreemapRequest extends ChartFrameRequest {
   /** Use the plot for scoring. Adaptive updates swap the geometry atomically. */
   tiling?: TreemapTiling
   goals?: TreemapGoals
+  /** Draw names where they fit. All names remain in the accessible table. */
+  nodeLabels?: boolean
+  colorByDepth?: boolean
   nodes?: TreemapNode[]
   data?: TreemapNode | TreemapNode[]
   title?: TitleRequest

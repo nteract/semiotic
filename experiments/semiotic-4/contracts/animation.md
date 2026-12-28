@@ -100,13 +100,29 @@ For a feed expected every five seconds, `stale: { afterMs: 5000, graded: { aging
 | Scatter | Stable source ID, stringified for numeric-ID charts. SVG, Canvas and worker charts use the same motion engine. Pointer hits follow displayed geometry. |
 | Line and bar | Source row ID. Line transitions preserve breaks for missing values. Smooth lines interpolate the incoming handle, knot and outgoing handle with each identified point. Retargeting starts at the currently drawn curve. The line from each direct label follows its moving endpoint while the text stays in its new slot. Area fills close on the zero tick of the displayed axis, which updates when the data changes. Bars grow from zero along the value axis. A custom rectangle uses `baselineX` for horizontal growth or `baseline` for vertical growth. Supply only one. |
 | Histogram and heatmap | `bin:<index>` identifies an occupied bin. The retained count owner sends changed count bins directly to motion from the Rust receipt when the selected cues permit keyed updates. Supply `animationPlot: { width, height }` for the consumer's plot units. |
+| [32 solver mounts](chart-solvers.md#motion-between-frames) | Match by role and key. Move compatible points, rectangles, paths, sector angles and radii, and word positions on a shared clock. The browser accepts the transition channel with timing, easing and optional fades. |
 | Waterfall and time swarm | Source row ID, including signed waterfall bars and category groups on swarm points. |
 | Network | Node key `node:<id>`. Routes come from the chosen layout, including separate visible pieces of circular overflow links. Flow follows edge ports and curved centerlines. Chord streams use `"chord:" + JSON.stringify([sourceId,targetId])` for each actual direction, including self-loops. Matrix cells use rectangular cues keyed by `"cell:" + JSON.stringify([rowId,columnId])`. Other directed paths use `"edge:" + JSON.stringify([edgeId,part,""])`, where `part` is empty for whole edges, or `"in"` / `"out"` for fading return ports. For link coloring, a chord direction uses its first contributing record ID. Optimal network owners request a display scene automatically when animation needs marks and the author omitted `includeScene`. |
+| [Geographic layers](geo-frame.md#motion-between-frames) | Symbols move by identity. Changed polygons and clipped paths fade intact. Direct navigation stays immediate. |
+| Networks, Plot and the scatterplot matrix | Connected scenes crossfade as complete drawings. Matrix panels share a clock. The value recipe formats intermediate numbers using the supplied number format. |
 | Physics | Body ID and optimized position from the direct frame or recipe, including its radius. Use a trail to preserve the positions observed across updates. |
 
 Mounted line, bar, connected scatterplot, histogram, heatmap, treemap and waterfall charts paint their supported transitions and cues on Canvas by default. The main-thread and worker-backed scatterplots paint transitions, age, staleness, highlights, trails, change markers and data-state outlines on their Canvas surface. The shared painter also draws flow on directed paths and texture on rectangular marks when supplied by a host. [Canvas-first rendering](rendering.md)
 
 Headless owners accept the same top-level `animation`, plus an optional `onAnimation(frame)` renderer or `projectAnimation(snapshot)` that supplies plot-space marks with stable IDs. An explicit mount option overrides the authored setting, including `false`. `frame.marks` carries sparse overrides to apply to the committed scene. `paintAnimationOverlay(svgGroup, frame, spec)` paints decorative cues in that coordinate system. For Canvas, draw the marks first, then call `paintAnimationOverlay(ctx, frame, spec, foreground)` using the same plot transform and clip. Set the context’s layer alpha to include `frame.opacity`. The painter preserves the caller’s drawing state and current path. Pass the resolved foreground color for cues that use `currentColor` (default black). Network particles require directed route geometry, texture requires a rectangle, and a trail needs two distinct observed positions. Route particles immediately follow the newly committed centerline on a layout change. Simulation ticks, event-time playback and interpolation of a Sankey ribbon’s shape are chart-specific operations. [v3 migration notes and research](animation-research.md)
+
+### Complete scenes
+
+For `mountPlot` and `mountNetwork`, use `animation: true` on a Canvas mount and call `chart.replace(data)` to transition to a complete dataset. `push` appends and `reset` starts a new generation immediately. The six specialized network mounts animate a push by crossfading complete layouts. Links always retain their actual endpoints. The scatterplot matrix uses a single transition for all panels. During a crossfade the incoming scene owns inspection. A still SVG remains available for export.
+
+```js
+const first = valueView({ label: "Orders", value: 870, animation: true })
+const chart = await mountPlot(element, first.request)
+await chart.animation.finished()
+chart.replace(valueView({ label: "Orders", value: 1030 }).request.data)
+await chart.animation.finished()
+chart.dispose()
+```
 
 ## Playback, accessibility and cost
 

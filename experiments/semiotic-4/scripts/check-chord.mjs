@@ -72,6 +72,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       import { mountChord } from "@semiotic-experiment/chart-feeds"
       declare const host: HTMLElement
       const chart = await mountChord(host, {
+        nodeLabels: true, padAngle: 0.05, groupWidth: 24,
         animation: false,
         nodes: [{ id: "A", label: "A" }, { id: "B", label: "B" }],
         edges: [
@@ -159,9 +160,15 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const main = document.querySelector("main")
     const aside = document.querySelector("aside")
     let unknown
-    try { await mountChord(main, { padAngle: 0.1, nodes, edges }) }
+    try { await mountChord(main, { padding: 0.1, nodes, edges }) }
     catch (error) { unknown = error.message }
     const unknownPainted = main.querySelector("canvas") !== null
+    const wide = await mountChord(aside, { nodes, edges, nodeLabels: true, padAngle: 0.1, groupWidth: 34 })
+    const arcs = readScene(wide.snapshot()).groups.filter(group => group.shape === "arc")
+    if (!arcs.length || arcs.some(group => Math.abs(Math.hypot(group.x - 300, group.y - 200) - 148) > .001))
+      throw Error("Wide chord groups should have centered anchors")
+    if (!wide.semanticScene().table.rows.some(row => row.shape.radius === 17)) throw Error("Missing group radius")
+    wide.dispose()
     const fromData = await mountChord(document.createElement("div"), { data: { nodes, edges }, animation: false })
     const dataScene = readScene(fromData.snapshot())
     fromData.dispose()
@@ -200,7 +207,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       idleKind: idle?.kind ?? null, idleRevision, pushedKind: pushed?.kind ?? null, after, rebuilt }
   }, { nodes, edges, added })
 
-  assert.equal(result.unknown, "Unknown chord option padAngle")
+  assert.equal(result.unknown, "Unknown chord option padding")
   assert.equal(result.unknownPainted, false)
   assert.equal(result.duplicate, "invalid or duplicate node identity, label or group")
   assert.equal(result.preserved, true)

@@ -47,7 +47,7 @@ impl Tree {
 pub(super) fn lay_out(s: &mut Geometry, g: &Graph, kind: Kind) {
     let tree = Tree::new(g, &mut s.order);
     match kind {
-        Kind::Tree | Kind::Cluster => branches(s, &tree, kind, g.branch_policy),
+        Kind::Tree | Kind::Cluster => branches(s, &tree, kind, g.branch_policy, g.orientation),
         Kind::Partition => partition(s, g, &tree),
         Kind::Treemap => treemap(s, g, &tree),
         Kind::Orbit => orbit(s, g, &tree),
@@ -55,7 +55,13 @@ pub(super) fn lay_out(s: &mut Geometry, g: &Graph, kind: Kind) {
         _ => unreachable!(),
     }
 }
-fn branches(s: &mut Geometry, t: &Tree, kind: Kind, policy: BranchPolicy) {
+fn branches(
+    s: &mut Geometry,
+    t: &Tree,
+    kind: Kind,
+    policy: BranchPolicy,
+    orientation: super::Orientation,
+) {
     let leaves = s
         .order
         .iter()
@@ -102,6 +108,30 @@ fn branches(s: &mut Geometry, t: &Tree, kind: Kind, policy: BranchPolicy) {
             BranchPolicy::Centered => anchor.reference_x,
         };
         mark.p.x = f64::from(x) / 1000.;
+    }
+    // Preserve the certificate on the original leaf axis. Score candidates
+    // and generate paths and motion routes in the actual projected space.
+    for mark in &mut s.marks {
+        let p = mark.p;
+        mark.p = match orientation {
+            super::Orientation::Vertical => p,
+            super::Orientation::Horizontal => {
+                Point::new(p.y * WIDTH / HEIGHT, p.x * HEIGHT / WIDTH)
+            }
+            super::Orientation::Radial => {
+                let radius = if max == 0 {
+                    0.
+                } else {
+                    (p.y - 22.) / (HEIGHT - 44.) * (HEIGHT / 2. - 28.)
+                };
+                // Reserve one more leaf interval between the last and first spokes.
+                let turn = (p.x - 28.) / (WIDTH - 56.) * (count - 1) as f64 / count as f64;
+                Point::new(WIDTH / 2., HEIGHT / 2.).polar(
+                    radius,
+                    std::f64::consts::TAU * turn - std::f64::consts::FRAC_PI_2,
+                )
+            }
+        };
     }
     s.branch_placement = Some(placement);
 }

@@ -104,8 +104,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   assert.equal(await page.evaluate(() => document.querySelector("main canvas") !== null), false)
   await assert.rejects(page.evaluate(async () => {
     const { mountRadar } = await import("@semiotic-experiment/chart-feeds")
-    await mountRadar(document.querySelector("main"), { animation: true, data: { series: ["A", "B", "C"], rows: [] } })
-  }), /immediate updates only/)
+    await mountRadar(document.querySelector("main"), { animation: { transition: { staggerMs: 10 } }, data: { series: ["A", "B", "C"], rows: [] } })
+  }), /Solver transitions take/)
 
   await assert.rejects(page.evaluate(async () => {
     const { mountRadar } = await import("@semiotic-experiment/chart-feeds")

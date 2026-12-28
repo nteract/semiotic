@@ -263,8 +263,10 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       const first = await read()
       const { xDomain, yDomain } = (await chart.push([])).scene
       const domain = [xDomain, yDomain]
-      const lines = Array.from(host.querySelectorAll('[data-annotation-id="path-direction"] line'),
-        n => Number(n.getAttribute("x2")) - Number(n.getAttribute("x1")))
+      const arrow = host.querySelector('[data-annotation-id="path-direction"] path')
+      const points = arrow.getAttribute("d").match(/[-+.\de]+/g).map(Number)
+      if (arrow.getAttribute("fill") !== "#ffffff" || points.length !== 14) throw Error("Missing white arrow or stem")
+      const lines = [points[0] - points[2], points[0] - points[12]]
       const name = host.querySelector('[data-annotation-id="path-direction"]')?.getAttribute("aria-label")
       const prior = await read()
       const d = { id: "D", x: 0.25, y: 0.2, day: 4 }
@@ -339,7 +341,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     assert.deepEqual(test.restarted.ids, ["A", "B"])
     assert.match(test.boundary, /advance/)
     assert.deepEqual(test.removed.notes, [])
-    assert.deepEqual(test.updated.notes, [["direction", "Latest step from a to b", "motion", "b"]])
+    assert.deepEqual(test.updated.notes, [], "the single 1px segment has no room for an arrow")
     for (const key of ["gap", "trailing", "crowded", "retraced"]) assert.deepEqual(test[key], [], key)
     assert.deepEqual(test.clear, ["Latest step from 0/0 to 1/1"])
     assert.deepEqual(test.covered, ["band"])

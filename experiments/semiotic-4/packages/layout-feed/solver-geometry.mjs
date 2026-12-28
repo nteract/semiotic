@@ -143,12 +143,16 @@ export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
     ctx.globalAlpha = opacity * (style?.fillOpacity ?? 1)
     // Match SVG textLength on x. A supplied box bounds the glyphs, but its
     // height must not enlarge small letters beyond their weighted font size.
-    const sy = Math.min(1, box.height / height)
+    const sy = (item.inkHeight ?? Math.min(box.height, height)) / height
     ctx.translate(box.left, box.top + (box.height - height * sy) / 2)
     ctx.scale(box.width / width, sy)
     ctx.fillText(mark.text, left, ascent)
     ctx.restore()
-    if (emphasis) ctx.stroke(path)
+    if (emphasis) {
+      ctx.globalAlpha = opacity
+      ctx.stroke(path)
+      ctx.globalAlpha = 1
+    }
   } else if (fill) {
     ctx.globalAlpha = opacity * (style?.fillOpacity ?? item.alpha ?? 1)
     ctx.fill(path, "evenodd")
@@ -165,7 +169,9 @@ export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
       ctx.font = "12px " + family
       ctx.textAlign = "center"
       ctx.textBaseline = "middle"
+      ctx.globalAlpha = opacity
       ctx.fillText(mark.key.slice(0, 3).join("/"), tile.left + tile.width / 2, tile.top + tile.height / 2, tile.width - 4)
+      ctx.globalAlpha = 1
     }
   } else {
     // A line has no fill, so a rule's fill is the ink it is drawn in.

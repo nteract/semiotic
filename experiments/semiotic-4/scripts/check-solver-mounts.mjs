@@ -5,6 +5,9 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 import { corpus, plot } from "../graduation/chart-solvers/corpus.mjs"
 import { withPackedBrowser, auditMountedChart } from "./packed-browser-consumer.mjs"
+import { checkSceneMotion } from "./check-scene-motion.mjs"
+import { checkSpecializedMotion } from "./check-specialized-motion.mjs"
+import { checkSolverMotion } from "./check-solver-motion.mjs"
 import { solverWitnesses } from "./solver-mount-witnesses.mjs"
 
 // Logical positions and expected source readings in the independent graduation fixtures.
@@ -38,7 +41,11 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
     "await mountViolin(host, {data: {groups: [], orientation: 'radial', valueExtent: [0, 10], bins: 25, showIQR: true}})",
     "await mountViolin(host, {data: {groups: [], orientation: 'horizontal', ridge: 1.5}})",
     "await mountBox(host, {data: {...prepared.data, orientation: 'horizontal', outlierRadius: 6, showOutliers: true}})",
-    "const box = await mountBox(host, {data: prepared.data})",
+    "const box = await mountBox(host, {data: prepared.data, animation: {transition: {durationMs: 200, easing: 'easeInOut'}}})",
+    "await box.animation?.finished()",
+    "// @ts-expect-error staggering individual vertices would split shared boundaries",
+    "await mountBox(host, {data: prepared.data, animation: {transition: {staggerMs: 10}}})",
+    "await mountChoropleth(host, {data: [], animation: true})",
     "box.select(trace.groups[0].median.markId)",
     "await mountPie(host, { data: { rows: [{ id: 'a', value: 1 }] }, legend: { interaction: 'highlight' } })",
     "// @ts-expect-error a value ramp has no named series to highlight",
@@ -360,5 +367,9 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
   }
   // Each module is fetched once: the solver, and the furniture view every chart's frame shares.
   assert.deepEqual(wasmRequests.map(r => r.file.split("/").pop()).sort(), ["chart-solvers.wasm", "rect-view.wasm"])
+  await checkSolverMotion(page, name)
+  await checkSpecializedMotion(page, name)
+  await checkSceneMotion(page, name)
+  assert.equal(wasmRequests.filter(r => r.file.endsWith("semiotic_motion.wasm")).length, 1)
 }, name, [], { deviceScaleFactor: 2 })
 console.log("Verified source readings, Canvas pixels, real hover, resize, keyboard and replacement for all 27 mounts")

@@ -27,7 +27,7 @@ Choose the chart by the question the reader wants to answer. When adding a chart
 | RealtimeWaterfallChart | `mountWaterfall` | Accumulate signed changes. Use `x: "step"` for equally spaced steps or `x: "time"` to preserve the spacing of observed times. Evicted changes carry into the opening balance. Set `connectors: true` to draw each gap at the shared balance. |
 | Treemap | `mountTreemap` | Paint one rectangle for each leaf. Area follows the leaf value. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict leaves. |
 | Orbit | `mountOrbit` | Paint the static orbit on Canvas. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
-| Tree | `mountTree` | Paint a tree or a cluster on Canvas. `layout: "cluster"` aligns every leaf; omission paints the depth tree. Each parent link is a straight branch, and each node is a disk. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
+| Tree | `mountTree` | Paint a tree or a cluster on Canvas. `layout: "cluster"` aligns every leaf; omission paints the depth tree. Branches can be straight or curved in vertical, horizontal and radial layouts. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
 | Circle pack | `mountCirclePack` | Paint one disk for each node on Canvas. Leaf area follows the leaf value, and a parent disk encloses its children. The network owner retains the hierarchy. This mount has no separate capacity window and does not evict nodes. |
 | Radar | `mountRadar` | Paint one closed polygon per row and a spoke for each series. The chart retains the submitted rows and joins each polygon to its source values. A push replaces the whole frame. |
 | Scatterplot matrix | `mountScatterplotMatrix` | Mount a plot for each pair of fields and a histogram for each field, linked so that a highlight, the legend and a brush reach every panel. The matrix retains the submitted rows. A push draws the given rows in place of the ones drawn. [Scatterplot matrix](#scatterplot-matrix) |
@@ -77,7 +77,7 @@ Both `mountLine` and `mountConnectedScatterplot` accept `orderField`. Each snaps
 
 Keep a shared scale across snapshots with `axes.x.extent` and `axes.y.extent`. In the [inventory example](/charts/connected-scatterplot), Monday has the highest stock. When it leaves the window, the other days keep their positions because the ranges still include them. An observation outside the stated limits expands the domain. Inspect `semanticScene()` for the actual domains.
 
-The [frozen chevron](motion-annotations.md) is optional. Read `annotationScene()` after a commit to learn whether it fit. A short step, missing endpoint, crossing or label can leave too little room. Changing the display size can change the answer without changing any source rows.
+The [direction marker](motion-annotations.md) is optional. Read `annotationScene()` after a commit to learn whether it fit. A short step, missing endpoint, crossing or label can leave too little room. Changing the display size can change the answer without changing any source rows.
 
 Build the static host from the v4 branch for this entry point. The downloadable preview built at `8cb6f1bb95d0` predates the connected scatterplot.
 
@@ -115,7 +115,7 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Waterfall | `mountWaterfall(element, request)`, `chart.push(rowOrRows)` | Rust maintains an opening balance and computes bar geometry from the retained window. Every bar's place depends on the whole window, so Rust names all of them after a push and the host moves the elements it already holds. `await chart.reset(rows)` replaces every retained change. Use `chart.update({ connectors })` to show or hide the gaps at shared balances. |
 | Treemap | `mountTreemap(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns leaf rectangles. A duplicate id is rejected and the previous leaves stay. There is no capacity window. |
 | Orbit | `mountOrbit(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns parent-centered rings, node positions and straight parent links. A duplicate id is rejected and the previous orbit stays. There is no capacity window. |
-| Tree | `mountTree(element, request)`, `chart.push(nodeOrNodes)` | `layout` selects `tree` or `cluster`. Rust retains the hierarchy and returns node positions and straight parent links. A duplicate id is rejected and the previous drawing stays. There is no capacity window. |
+| Tree | `mountTree(element, request)`, `chart.push(nodeOrNodes)` | `layout` selects `tree` or `cluster`. Rust retains the hierarchy and returns projected node positions and parent paths. A duplicate id is rejected and the previous drawing stays. There is no capacity window. |
 | Circle pack | `mountCirclePack(element, request)`, `chart.push(nodeOrNodes)` | Rust retains the hierarchy and returns every disk. A duplicate id is rejected and the previous disks stay. There is no capacity window. |
 | Radar | `mountRadar(element, request)`, `chart.push(rows)` | The chart retains the submitted rows and solves a fresh frame. An empty push and a rejected batch leave the previous polygons, source values and revision. |
 | Scatterplot matrix | `mountScatterplotMatrix(element, request)`, `await matrix.push(rows)` | The matrix retains the submitted rows and gives them to its linked panels. The panels are kept while the fields and their bins are, and built again otherwise. An empty push leaves the matrix as it is, and a malformed batch throws before anything changes. |
@@ -125,7 +125,7 @@ An ordinary unaggregated line or bar retains up to 50,000 rows by default. Setti
 | Network | `createNetworkChart(request)`, e.g. `chart.push({ nodes, edges })` | Rust retains the authored graph and validates and solves a batch together. One edge can change positions anywhere in a layout. The result uses the same goal weights and author solver as a fresh graph. |
 | Physics | `createPhysicsChart(request)`, e.g. `chart.push({ data, combines })` for Crucible | Rust retains the authored recipe, then projects and solves the updated input together. The six recipe profiles and the direct frame use their existing layout, validation and size limits. |
 | Chord | `mountChord(element, request)`, `chart.push(nodeOrEdges)` | Rust retains the graph and returns group arcs and ribbons. A duplicate id is rejected and the previous chord stays. There is no capacity window. |
-| Sankey | `mountSankey(element, request)`, `chart.push(nodeOrEdges)` | Rust retains the graph and returns node rectangles and forward link strokes. A duplicate id is rejected and the previous drawing stays. There is no capacity window. |
+| Sankey | `mountSankey(element, request)`, `chart.push(nodeOrEdges)` | Rust retains the graph and returns node rectangles, flows and optional returns. A duplicate id is rejected and the previous drawing stays. There is no capacity window. |
 
 Every mount in `@semiotic-experiment/chart-feeds` also has `reset(data)`, which takes what the request's `data` takes and replaces it whole. The view, its data table and the reader's place in the page are kept, and `state().generation` moves on by one. On tree, orbit, circle pack, chord, Sankey and treemap a push adds to the retained hierarchy or graph and `reset` starts it again; these mounts and the waterfall resolve `reset` once the new layout is drawn, so `await` it. On the mounts that solve a fresh frame from each push, `reset` is that same replacement. The framework components send new `data` to `reset`. [Handle members](chart-furniture.md#handle-members)
 
@@ -190,7 +190,7 @@ const treemap = await mountTreemap(element, {
 const snapshot = treemap.push({ id: "C", parent: "root", label: "C", value: 2 })
 ```
 
-`mountTreemap` paints leaf rectangles from the treemap owner. A root with children stays hidden. A lone root paints as a leaf. [Adaptive treemaps](treemap-adaptive.md) can compare additional layouts for a reading task. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous leaves in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict leaves. Nested child accessors, label modes, padding and the interactive legend remain in v3.
+`mountTreemap` paints leaf rectangles from the treemap owner. A root with children stays hidden. A lone root paints as a leaf. [Adaptive treemaps](treemap-adaptive.md) can compare additional layouts for a reading task. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous leaves in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict leaves. Nested child accessors, custom labels, padding and the interactive legend remain in v3.
 
 ```js
 import { mountCirclePack } from "@semiotic-experiment/chart-feeds"
@@ -205,7 +205,7 @@ const packed = await mountCirclePack(element, {
 const packedSnapshot = packed.push({ id: "C", parent: "root", label: "C", value: 2 })
 ```
 
-`mountCirclePack` paints every disk from the circle-pack owner on Canvas. Leaf disk area follows the leaf value, and each parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous disks in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict nodes. Depth-based color, label callbacks, the interactive legend and motion remain in v3.
+`mountCirclePack` paints every disk from the circle-pack owner on Canvas. Leaf disk area follows the leaf value, and each parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous disks in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict nodes. Custom label callbacks, the interactive legend and motion remain in v3.
 
 ```js
 import { mountBubble } from "@semiotic-experiment/chart-feeds"
@@ -253,6 +253,7 @@ Build chart-feeds from the v4 checkout with `npm --prefix packages/layout-feed r
 import { mountTree } from "@semiotic-experiment/chart-feeds"
 
 const tree = await mountTree(element, {
+  orientation: "horizontal", edgeStyle: "curve", nodeLabels: true, colorByDepth: true,
   nodes: [
     { id: "root", label: "All" },
     { id: "A", parent: "root", label: "A" },
@@ -262,7 +263,7 @@ const tree = await mountTree(element, {
 const treeSnapshot = tree.push({ id: "C", parent: "root", label: "C" })
 ```
 
-`mountTree` paints a tree or a cluster from the network owner on Canvas. Pass `layout: "cluster"` to place every leaf on one level; omission paints the depth tree. The root sits above its children, and each parent link is a straight branch between those nodes. The plot is one tab stop; arrow keys move a cursor over the nodes. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous nodes and branches in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict nodes. `branchPlacement`, orientation, label callbacks, edge style, perspective and motion remain outside this mount.
+`mountTree` paints a tree or a cluster from the network owner on Canvas. Pass `layout: "cluster"` to place every leaf on one level; omission paints the depth tree. The default is a vertical tree with straight branches. Set `orientation` to `"horizontal"` or `"radial"` to change the direction. Set `edgeStyle` to `"curve"` for smooth branches. `branchPlacement` accepts `"shortest-horizontal"` (default) or `"centered"`. The distance guarantee concerns the original vertical layout before projection. The plot is one tab stop; arrow keys move a cursor over the nodes. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous nodes and branches in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict nodes. Custom label callbacks, perspective and motion remain outside this mount.
 
 ```js
 import { mountOrbit } from "@semiotic-experiment/chart-feeds"
@@ -356,6 +357,7 @@ The mounted histogram and heatmap animate their displayed sums, means and catego
 import { mountChord } from "@semiotic-experiment/chart-feeds"
 
 const chord = await mountChord(element, {
+  nodeLabels: true, padAngle: 0.05, groupWidth: 24,
   nodes: [{ id: "A", label: "A" }, { id: "B", label: "B" }],
   edges: [
     { id: "ab", source: "A", target: "B", value: 2 },
@@ -366,12 +368,13 @@ const touching = chord.relations("A")
 const chordSnapshot = chord.push({ edges: [{ id: "ac", source: "A", target: "C", value: 4 }], nodes: [{ id: "C", label: "C" }] })
 ```
 
-`mountChord` paints the chord from the chord owner on Canvas. Each group's arc follows its outgoing value, a group with no outgoing amount is a dot, and one ribbon collects both directions between a pair. `relations(id)` lists every directed transfer that touches that group: `touching` contains `ab` from A to B with value 2 and `ba` from B to A with value 3. An unknown ID returns `not-found`. The next push advances `sourceRevision` on both that reading and `semanticScene()`. The plot is one tab stop; arrow keys move a cursor over the groups. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous arcs and ribbons in place. The network owner retains the graph up to its existing limit of 64 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Pad angle, group width, custom labels, the legend and flow particles remain outside this mount.
+`mountChord` paints the chord from the chord owner on Canvas. Each group's arc follows its outgoing value, a group with no outgoing amount is a dot, and one ribbon collects both directions between a pair. `relations(id)` lists every directed transfer that touches that group: `touching` contains `ab` from A to B with value 2 and `ba` from B to A with value 3. An unknown ID returns `not-found`. The next push advances `sourceRevision` on both that reading and `semanticScene()`. The plot is one tab stop; arrow keys move a cursor over the groups. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous arcs and ribbons in place. The network owner retains the graph up to its existing limit of 64 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Set `padAngle` in radians per group (default 0.025) and `groupWidth` in layout units (default 15). A positive gap must leave room for the groups. The ring thickness must be positive and less than 165. Custom labels, the legend and flow particles remain outside this mount.
 
 ```js
 import { mountSankey } from "@semiotic-experiment/chart-feeds"
 
 const sankey = await mountSankey(element, {
+  nodeLabels: true, orientation: "vertical", theme: "light", edgeColorBy: "target",
   nodes: [
     { id: "dispatch", label: "Dispatch", layer: 0 },
     { id: "north", label: "North", layer: 1 },
@@ -388,7 +391,7 @@ const sankeySnapshot = sankey.push({
 })
 ```
 
-`mountSankey` paints the forward Sankey from the sankey owner on Canvas. Each node is a rectangle and each forward link is a straight stroke whose width follows its value. The plot is one tab stop. Arrow keys visit the links and then the nodes in paint order. [L and N](custom-charts.md#following-links) follow a node's links to the other end. Semantic row IDs use `link:<source ID>` and `node:<source ID>` so a node and link can share an authored ID. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous rectangles and strokes in place. The network owner retains the graph up to its existing limit of 128 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Circular returns, orientation, alignment and flow particles remain outside this mount.
+`mountSankey` draws curved links with widths proportional to flow. Pass `orientation: "vertical"` to read top to bottom. With a theme, `edgeColorBy` selects the source (default) or target color. Pass `routing: {}` to allow cycles. `routing.maxFullLinks` defaults to four. Excess returns fade out and back in as one keyboard stop. In a vertical flow the top and bottom routing sides become left and right. The plot is one tab stop. Arrow keys visit the links and then the nodes in paint order. [L and N](custom-charts.md#following-links) follow a node's links to the other end. Semantic row IDs use `link:<source ID>` and `node:<source ID>` so a node and link can share an authored ID. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous rectangles and strokes in place. The network owner retains the graph up to its existing limit of 128 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Alignment and flow particles remain outside this mount.
 
 Build chart-feeds from the v4 checkout with `npm --prefix packages/layout-feed run build` in `experiments/semiotic-4`. The downloadable preview tarball at `8cb6f1b` does not include chart-feeds.
 

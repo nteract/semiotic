@@ -588,6 +588,10 @@ impl LayoutKernel for Wire {
             goals: Goals::default(),
             intent: None,
             branch_placement: None,
+            orientation: None,
+            edge_style: None,
+            pad_angle: None,
+            group_width: None,
             tiling: None,
         };
         let graph = Graph::from_input(&input)?;
@@ -715,6 +719,10 @@ mod tests {
                 goals: Goals::default(),
                 intent: None,
                 branch_placement: None,
+                orientation: None,
+                edge_style: None,
+                pad_angle: None,
+                group_width: None,
                 tiling: None,
             };
             let g = Graph::from_input(&input).unwrap();

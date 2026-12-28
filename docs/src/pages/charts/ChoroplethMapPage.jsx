@@ -72,6 +72,7 @@ function WorldChoropleth({ colorScheme = "viridis", graticule = false, width = 7
     <ChoroplethMap
       areas={areas}
       valueAccessor="gdpPerCapita"
+      legendFormat={value => "$" + value.toLocaleString("en-US", { maximumFractionDigits: 0 })}
       colorScheme={colorScheme}
       graticule={graticule}
       projection="equalEarth"
@@ -170,6 +171,7 @@ function StreamingChoroplethDemo({ width }) {
 
 const choroplethMapProps = [
   { name: "areas", type: 'GeoJSON.Feature[] | "world-110m" | "world-50m" | "land-110m" | "land-50m"', required: true, default: null, description: "GeoJSON features or a reference string. Reference strings load built-in Natural Earth data via dynamic import." },
+  { name: "legendFormat", type: "(value: number) => string", required: false, default: null, description: "Format the numeric gradient labels without changing the color domain." },
   { name: "valueAccessor", type: "string | function", required: true, default: null, description: "Field name or function to extract the numeric value for color encoding from each feature's properties." },
   { name: "colorScheme", type: '"blues" | "reds" | "greens" | "viridis"', required: false, default: '"blues"', description: "Sequential color scheme for the choropleth fill." },
   { name: "projection", type: "string | object | function", required: false, default: '"equalEarth"', description: 'Projection name ("mercator", "equalEarth", "naturalEarth", etc.), config object, or d3 projection function.' },
@@ -265,6 +267,7 @@ const areas = mergeData(worldFeatures, countryGDP, {
 <ChoroplethMap
   areas={areas}
   valueAccessor="gdpPerCapita"
+  legendFormat={value => "$" + value.toLocaleString("en-US", { maximumFractionDigits: 0 })}
   colorScheme="viridis"
   projection="equalEarth"
   tooltip

@@ -56,6 +56,7 @@ const b = { id: "B", x: 162, y: 48 }
 const at = (id, x, y = 48) => ({ id, x, y })
 const rule = (id, style) => [{ when: { field: "id", eq: id }, style }]
 const directions = [
+  ["thin", [a, b], "shown"],
   ["forward", [a, b], "shown"],
   ["reverse", [b, a], "shown"],
   ["diagonal", [at("A", 12, 7), at("B", 170, 78)], "shown", { theme: "dark" }],
@@ -76,10 +77,13 @@ const directions = [
 ]
 export const directionCases = directions.flatMap(([name, points, status, options, lineOnly]) =>
   (lineOnly ? ["line"] : ["line", "connected-scatterplot"]).map(chart => ({
-    name: chart + " " + name, status,
+    name: chart + " " + name,
+    status: chart === "line" ? status : name === "thin" ? "withheld" : name === "heavy" ? "shown" : status,
     component: chart === "line" ? "LineChart" : "ConnectedScatterplot",
     input: { version: 4, chart, plot: { width: 180, height: 96 }, direction: true,
-      axes: { x: { extent: [0, 180] }, y: { extent: [0, 96] } }, rows: points, ...options }
+      axes: { x: { extent: [0, 180] }, y: { extent: [0, 96] } }, rows: points,
+      ...(chart !== "line" && name !== "thin" && !options?.theme && !options?.styleRules && points.length === 2 &&
+        { styleRules: rule(points[1].id, { strokeWidth: 2 }) }), ...options }
   })))
 
 export const nativeCharts = {

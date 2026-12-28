@@ -55,6 +55,12 @@ describe("hierarchyLayoutPlugin", () => {
         const size: [number, number] = [360, 360]
         hierarchyLayoutPlugin.computeLayout(nodes, edges, config, size)
         const scene = hierarchyLayoutPlugin.buildScene(nodes, edges, config, size)
+        if (treeOrientation === "radial") {
+          for (const edge of scene.sceneEdges) {
+            if (edge.type !== "curved") throw Error("Expected curved tree edges")
+            expect(edge.pathD).toMatch(/^M .* C /)
+          }
+        }
         expect(scene.labels).toHaveLength(nodes.length)
         for (const label of scene.labels) {
           const width = label.text.length * label.fontSize! * 0.6

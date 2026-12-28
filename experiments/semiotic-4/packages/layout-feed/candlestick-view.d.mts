@@ -1,3 +1,4 @@
+import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
@@ -20,7 +21,7 @@ export interface CandlestickRequest extends ChartFrameRequest {
   data?: CandleFrame
   title?: TitleRequest
   description?: string
-  animation?: false
+  animation?: SolverAnimation
 }
 export interface CandlestickMark {
   role: string
@@ -47,7 +48,7 @@ export interface CandlestickSnapshot {
   bodyWidth?: number
   marks: CandlestickMark[]
 }
-export function mountCandlestick(container: HTMLElement, request?: CandlestickRequest, options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<CandlestickRequest["data"]>>, "reset"> & {
+export function mountCandlestick(container: HTMLElement, request?: CandlestickRequest, options?: ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<CandlestickRequest["data"]>>, "reset"> & TransitionHandle & {
   /** Replace the data whole. The view, its table and the reader's place in it are kept. */
   reset(data: NonNullable<CandlestickRequest["data"]>): CandlestickSnapshot
   push(input: CandlestickRow | CandlestickRow[] | CandleFrame): CandlestickSnapshot

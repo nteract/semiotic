@@ -77,6 +77,15 @@ export interface SankeyLayout {
   size(_: [number, number]): SankeyLayout
 }
 
+export function layoutSankey(
+  graph: { nodes: Datum[]; links: Datum[] },
+  settings: {
+    x1: number; y1: number; dx: number; pyRatio: number; iterations: number
+    id: (node: Datum) => unknown
+    align: (node: SankeyNode, count: number) => number
+  }
+): void
+
 export function sankeyCircular(): SankeyLayout
 export function sankeyLeft(node: any): number
 export function sankeyRight(node: any, n: number): number

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs"
 import { pages } from "../../docs/src/v4/catalog.js"
 import { chartCapabilities } from "../../experiments/semiotic-4/packages/communication/capabilities.mjs"
 import { suggestChartViews } from "../../experiments/semiotic-4/packages/communication/interop.mjs"
+import { solverWitnesses } from "../../experiments/semiotic-4/scripts/solver-mount-witnesses.mjs"
 import { hasSeriesKey } from "../../experiments/semiotic-4/packages/layout-feed/solver-series.mjs"
 import { frameworkCharts } from "../../experiments/semiotic-4/packages/layout-feed/framework-charts.mjs"
 import { recordCharts, chartFeedRequest } from "../../experiments/semiotic-4/scripts/chart-feed-requests.mjs"
@@ -28,6 +29,7 @@ for (const { kind, fields, rows } of insightTables) {
   for (const { component } of views) insightKinds.set(component, (insightKinds.get(component) ?? new Set()).add(kind))
 }
 const hosts = new Map(frameworkCharts.map(([kind, mount, component]) => [kind, { kind, mount, component }]))
+const solverMounts = new Set(solverWitnesses.map(w => w.mount))
 const records = new Set(recordCharts.map(([, , component]) => component))
 const ordinary = { line: "mountLine", bar: "mountChart", scatter: "mountScatterplot", "connected-scatterplot": "mountConnectedScatterplot" }
 const titles = {
@@ -328,11 +330,11 @@ const rubric = [
     check("displacement", "Landmarks", "Can an author measure movement of the same marks across revisions without providing a separate geometry mapping?", "contracts/temporal-stability.md",
       c => c.mounted ? result(met, "captureLayout and layoutStability compare plot-local reading boxes on the same mount. Reset starts a new generation.") :
         c.network ? result(limited, "networkStability accepts rectangular and circular nodes with stable IDs in the same coordinate system.") : gap),
-    check("motion", "Motion", "Does the mounted chart expose transitions or motion cues for data updates?", "contracts/animation.md", c => yes(c.dual)),
+    check("motion", "Motion", "Does the mounted chart expose transitions or motion cues for data updates?", "contracts/animation.md", c => yes(c.dual || c.transitions)),
     check("frozen", "Frozen direction", "Can the browser chart show the latest step without playback and suppress the cue if it would cover another mark?", "scripts/check-connected-scatterplot.mjs",
       c => ["line", "connected-scatterplot"].includes(c.id) ? result(met, "Opt in with direction. The host checks the final segment against data, labels and the plot edge on Canvas and SVG.") :
         c.id === "table" ? na : result(gap, "Separate, author-supplied motion overlays do not count as a built-in cue.")),
-    check("reduce", "Reduced motion", "Can this moving chart honor a reduced-motion preference?", "scripts/check-animation-hosts.mjs", c => c.dual ? met : na),
+    check("reduce", "Reduced motion", "Can this moving chart honor a reduced-motion preference?", "scripts/check-animation-hosts.mjs", c => c.dual || c.transitions ? met : na),
     check("series", "Series identity", "Can the reader highlight a named series and keep its palette slot through reorder and insertion?", furniture,
       c => c.series ? met : c.id === "histogram" ? result(gap, "The histogram category key is static.") : na)
   ]),
@@ -397,11 +399,16 @@ function profile(entry, chartFrames, studiesByChart) {
     dual: Boolean(ordinaryMount || count || id === "waterfall" || id === "treemap"),
     series: Boolean(host && (authored || hasSeriesKey(host.kind) || ["radar", "bubble", "quadrant", "scatterplot-matrix"].includes(host.kind)))
   }
+  const motionCheck = solverMounts.has(mount) ? "solver" :
+    ["mountGeoFrame", "mountGeoCustomChart", "mountBubble", "mountQuadrant", "mountRadar", "mountCandlestick"].includes(mount) ? "specialized" :
+    ["mountScatterplotMatrix", "mountNetwork", "mountPlot", "mountTree", "mountCirclePack", "mountChord", "mountSankey", "mountProcess", "mountOrbit"].includes(mount) ? "scene" : null
+  features.transitions = Boolean(motionCheck)
   const outcomes = {}
   for (const { checks } of rubric) for (const { id, assess } of checks) {
     const value = assess(features)
     outcomes[id] = typeof value === "string" ? { state: value } : value
   }
+  if (motionCheck) outcomes.reduce.evidence = base + "scripts/check-" + motionCheck + "-motion.mjs"
   if (id === "scatter") outcomes.geometry.evidence = base + fixture
   if (authored) for (const key of ["geometry", "series", "contributors", "increment", "svg"]) outcomes[key].evidence = base + "scripts/check-custom-charts.mjs"
   const title = titles[component] ?? page?.title

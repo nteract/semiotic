@@ -1,3 +1,4 @@
+import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
 import { openGeo, geoColumns } from "./geo-frame.mjs"
 import { customLayout } from "./geo-layout.mjs"
 import { crossesBox } from "./geo-camera.mjs"
@@ -55,7 +56,8 @@ function siteLabels(ctx, items, visible, scene, look) {
   ctx.strokeStyle = look.ink("surface", "#ffffff")
   ctx.fillStyle = look.ink("text", "#173747")
   ctx.lineWidth = 4
-  for (const { mark: { x, y, radius }, index } of sites) {
+  for (const { mark: { x, y, radius }, index, opacity = 1 } of sites) {
+    ctx.globalAlpha = opacity
     const row = visible[index]
     const label = scene.origin ? row.label + " · " + row.value : row.label
     const w = ctx.measureText(label).width + 8
@@ -127,7 +129,7 @@ export async function mountGeography(container, request, options, component, cus
   const [shared, own] = splitFrameRequest(request)
   const { plot: stated, title = component, description, zoomable = false, pointLabels = false, tileURL, tileAttribution,
     animation = false, ...rest } = structuredClone(own)
-  if (animation !== false) throw TypeError("GeoFrame draws immediate updates")
+  const animate = selectAnimation(options.animation, animation)
   if (typeof pointLabels !== "boolean") throw TypeError("Expected a boolean pointLabels setting")
   if (typeof zoomable !== "boolean") throw TypeError("Expected a boolean zoomable setting")
   if (tileURL !== undefined && (typeof tileURL !== "string" || !["{x}", "{y}", "{z}"].every(t => tileURL.includes(t))
@@ -138,11 +140,22 @@ export async function mountGeography(container, request, options, component, cus
   const frame = await openChartFrame("geo-frame", shared, options, { furnished: true, plot })
   const Path = container.ownerDocument.defaultView.Path2D
   const listeners = new Set()
-  let owner, view, members, scene, drawing, images, stop
-  function paint(ctx, item, kind, look) {
+  let owner, view, members, scene, drawing, images, stop, motion, presentedRevision
+  function paint(ctx, item, kind, look, retiring = false) {
     const { mark, index } = item
     const row = drawing.visible[index]
     const style = row && look.style(row.index)
+    if (!retiring) styleItem(item, mark, style, look)
+    paintSolverMark(ctx, item, kind, "sans-serif", look, item.opacity)
+    if (item.arrow) {
+      ctx.save()
+      ctx.fillStyle = ctx.strokeStyle
+      ctx.globalAlpha = (item.opacity ?? 1) * (item.style?.opacity ?? 1)
+      ctx.fill(item.arrow)
+      ctx.restore()
+    }
+  }
+  function styleItem(item, mark, style, look) {
     if (mark.role === "region") {
       item.color = item.region === undefined ? look.ink("neutral", "#d8dedb") : look.heat(item.region, item.plain)
       item.style = { stroke: look.ink("surface", "#fff"), strokeWidth: 1, ...style }
@@ -159,14 +172,6 @@ export async function mountGeography(container, request, options, component, cus
       item.color = look.series(0, "#006e6b")
       item.style = { stroke: look.ink("surface", "#fff"), strokeWidth: 1, ...style }
     }
-    paintSolverMark(ctx, item, kind, "sans-serif", look)
-    if (item.arrow) {
-      ctx.save()
-      ctx.fillStyle = ctx.strokeStyle
-      ctx.globalAlpha = style?.opacity ?? 1
-      ctx.fill(item.arrow)
-      ctx.restore()
-    }
   }
   function emphasize(ctx, index, kind, look) {
     for (const item of drawing.visible[index].items) {
@@ -175,12 +180,15 @@ export async function mountGeography(container, request, options, component, cus
       else {
         ctx.strokeStyle = look.ink(kind === "selected" ? "selection" : "cursor", "#182831")
         ctx.lineWidth = kind === "selected" ? look.selection.strokeWidth : look.sizes.outline
+        ctx.globalAlpha = item.opacity ?? 1
         ctx.stroke(item.path)
+        ctx.globalAlpha = 1
       }
     }
   }
   function draw(ctx, cursor, { look }) {
     for (const tile of drawing.tiles) {
+      ctx.globalAlpha = tile.opacity ?? 1
       const img = images?.get(tile)
       if (img && !look.forced) ctx.drawImage(img, tile.x, tile.y, tile.width, tile.height)
       else {
@@ -193,6 +201,8 @@ export async function mountGeography(container, request, options, component, cus
         ctx.fillText([z, x, y].join("/"), tile.x + 8, tile.y + 17)
       }
     }
+    ctx.globalAlpha = 1
+    for (const item of drawing.exits ?? []) paint(ctx, item, false, look, true)
     for (const item of drawing.items) paint(ctx, item, false, look)
     if (pointLabels) siteLabels(ctx, drawing.items, drawing.visible, scene, look)
     if (cursor >= 0) emphasize(ctx, cursor, "cursor", look)
@@ -203,7 +213,7 @@ export async function mountGeography(container, request, options, component, cus
       ctx.resetTransform()
       for (let i = drawing.items.length - 1; i >= 0; i--) {
         const item = drawing.items[i]
-        if (item.index === undefined) continue
+        if (item.index === undefined || item.opacity === 0) continue
         if (item.mark.shape === "path") {
           ctx.lineWidth = Math.max(6, item.style.strokeWidth)
           if (ctx.isPointInStroke(item.path, x, y) || (item.arrow && ctx.isPointInPath(item.arrow, x, y))) return item.index
@@ -220,11 +230,37 @@ export async function mountGeography(container, request, options, component, cus
     const value = frame.word("value", row.value)
     return [subject, typeof reading === "string" ? row.layer + " · " + value : value]
   }
-  function present() {
+  function sample({ scene, visible, items, exits = [] }) {
+    // One reading can have multiple pieces on either side of a seam.
+    const rows = visible.map(row => ({ ...row, items: [] }))
+    const tiles = [], layers = [], retiring = []
+    for (const item of exits) {
+      if (item.tile) tiles.push({ ...item.mark, opacity: item.opacity })
+      else retiring.push(item)
+    }
+    for (const item of items) {
+      if (item.tile) { tiles.push({ ...item.mark, opacity: item.opacity }); continue }
+      layers.push(item)
+      const row = rows[item.index]
+      if (!row) continue
+      row.items.push(item)
+      if (item.mark.shape === "point" && row.items.length === 1) row.box = item.box
+    }
+    drawing = { ...drawing, scene, visible: rows, tiles, items: layers, exits: retiring }
+    view.sample(rows)
+  }
+  function present(reset = false) {
+    if (motion?.controller.paused && drawing && !reset) return
     drawing = prepare(scene, Path, frame)
+    presentedRevision = scene.sourceRevision
     images?.set(drawing.tiles)
     view.present(drawing.visible, drawing.visible.length + " of " + drawing.table.length + " geographic records in view",
       drawing.furniture, members.source, drawing.table)
+    if (motion) {
+      const tiles = drawing.tiles.map(mark => ({ ...solverGeometry(Path, mark), tile: true }))
+      motion.commit({ scene, geographic: !scene.origin, visible: drawing.visible, rows: [],
+        items: [...tiles, ...drawing.items] }, reset)
+    }
   }
   function update(method, ...args) {
     const previous = scene.view
@@ -233,7 +269,9 @@ export async function mountGeography(container, request, options, component, cus
     scene = next
     if (["push", "replace", "reset"].includes(method)) members.changed(method === "reset")
     if (method === "resize") view.resize(scene.width, scene.height)
-    present()
+    // A direct manipulation must keep up with the pointer. Programmatic
+    // changes of view or projection can transition between complete maps.
+    present(!["push", "replace", "setView", "setProjection"].includes(method))
     if (!["push", "replace", "reset"].includes(method)) frame.observations.geometryChanged()
     const camera = scene.view
     if (camera && (camera.zoom !== previous.zoom || camera.center.some((v, i) => v !== previous.center[i]))) {
@@ -247,6 +285,7 @@ export async function mountGeography(container, request, options, component, cus
   function dispose() {
     listeners.clear()
     stop?.()
+    motion?.dispose()
     images?.dispose()
     view?.dispose()
     owner?.dispose()
@@ -256,23 +295,35 @@ export async function mountGeography(container, request, options, component, cus
     owner = await openGeo({ ...rest, plot, title, ...(tileURL && { tiles: true }) },
       { source: options.source, sizes: size => frame.sizes(size), borrow: true, custom })
     scene = owner.snapshot()
+    if (animate) {
+      const { solverMotion } = await import("./solver-motion.mjs")
+      motion = solverMotion(container, animate, options.animationSource, frame.sizes(plot), sample, () => {
+        if (!drawing) return
+        present(true)
+        frame.observations.geometryChanged()
+      })
+      await motion.controller.ready
+    }
     view = networkCanvasView(container, { name: "geoFrame", title, description, ...plot, frame,
       draw, emphasize, pick, columns: geoColumns, cells: displayCells,
       tip: row => [row.label, row.value == null ? null : frame.word("value", row.value), row.detail].filter(v => v != null).join(" · "),
       semantics: (offset, limit) => readingPage({ component, frameType: "geo", title,
         width: scene.width, height: scene.height, columns: geoColumns }, drawing.visible, offset, limit) })
-    members = chartMembers(frame, view, () => scene.sourceRevision, present)
+    members = chartMembers(frame, view, () => scene.sourceRevision, () => present(true))
     images = tileImages(view.canvas, tileURL, tileAttribution, () => view.refresh())
     present()
     const chart = members.handle({
       contributorFrame: () => members.byId(scene.rows),
       ...owner,
+      get animation() { return motion?.controller },
+      get presentationError() { return motion?.controller.error ?? null },
       push: data => change(component === "GeoFrame" || component === "GeoCustomChart" ? "push" : "replace", data), reset: data => change("reset", data),
       setView: camera => change("setView", camera), setProjection: (value, camera) => change("setProjection", value, camera), fit: () => change("fit"),
       pan: (x, y) => change("pan", x, y), zoomBy: (d, p) => change("zoomBy", d, p),
       resize: plot => change("resize", plot),
       subscribeView(fn) { listeners.add(fn); return () => listeners.delete(fn) },
-      semanticScene: (offset, limit) => owner.semanticScene(offset, limit, members.place, component),
+      semanticScene: (offset, limit) => owner.semanticScene(offset, limit, { ...members.place,
+        presentation: motion && { geometry: "committed-target", presentedRevision, paused: motion.controller.paused } }, component),
       dispose
     })
     if (zoomable && frame.reading) stop = navigatePlot(view.canvas, {

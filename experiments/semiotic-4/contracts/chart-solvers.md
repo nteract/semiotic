@@ -111,6 +111,31 @@ All five geographic mounts also accept a [shared map context](geo-frame.md). In 
 
 `mountWordCloud` measures visible word text in the browser’s sans-serif font. A caller supplying both `width` and `height` selects the word’s layout box explicitly. `mountTileMap` shows the XYZ tile footprints and world copies. Image tiles, a provider and interactive map navigation remain additional work.
 
+### Motion between frames
+
+Enable a transition on the browser mount. Give each series and observation a stable name or ID. Calling `push` with the complete next frame moves the existing marks. Calling `reset` starts a new generation immediately.
+
+```js
+import { mountArea } from "@semiotic-experiment/chart-feeds"
+
+const frame = june => ({
+  series: ["Copies"],
+  rows: [{ id: "May", values: [24] }, { id: "June", values: [june] }, { id: "July", values: [43] }]
+})
+const chart = await mountArea(element, {
+  data: frame(31),
+  animation: { transition: { durationMs: 700, easing: "easeInOut" } }
+})
+await chart.animation.finished()
+chart.push(frame(56))
+await chart.animation.finished()
+chart.dispose()
+```
+
+All 32 chart keys support transitions in the browser. Bubbles and quadrant points move by ID. Radar polygons interpolate along matching spokes. Candle bodies move by their top and bottom edges, so changing direction never folds a candle. Wicks and intervals use the same clock. The scatterplot matrix crossfades its panels together. See [geographic transitions](geo-frame.md#motion-between-frames) for maps and [complete scenes](animation.md#complete-scenes) for authored charts. Static SVG and native requests take the destination data alone.
+
+Use `animation: true` for 300 ms or omit it for an immediate update. A transition accepts `durationMs`, `delayMs`, `easing` and either `"fade"` or `"none"` for `enter` and `exit`. All vertices share the same clock. A boundary whose vertex count or observation order changes fades between drawings. Pointer hits follow the moving marks. Retiring marks cannot be selected. The table, snapshot and semantic scene report the accepted data throughout. A refused frame leaves the last accepted one in place. If the motion engine cannot present a solved frame, the mount shows the destination and reports `presentationError`. See [playback and reduced motion](animation.md#playback-accessibility-and-cost).
+
 ### Tracing a box plot
 
 `prepareBoxPlot` takes a flat table and returns grouped `data` for the solver and a `trace` for the application. A median need not be an order amount. In this example the two middle orders are Web and Store. Adding the refund leaves Web in the middle and makes the refund a second outlier.
@@ -153,7 +178,7 @@ Key rendered marks by the pair `[role, key]`. The key itself is an array so an a
 
 `mountBubble` is the Canvas consumer for `bubble`. It retains the submitted rows, paints each observation, and joins the tooltip and table to the source size. The live table includes both source coordinates, and the category when rows name one. A push sends a new complete frame. The solver still retains no source history. [Initial rows and replacement pushes](chart-updates.md)
 
-Circle pack, tree (including cluster), orbit, chord and forward Sankey have Canvas mounts backed by the retained network owner. [Mounted APIs](chart-updates.md) · [Network scene contracts](network-families.md)
+Circle pack, tree (including cluster), orbit, chord and Sankey have Canvas mounts backed by the retained network owner. [Mounted APIs](chart-updates.md) · [Network scene contracts](network-families.md)
 
 `mountQuadrant` is the Canvas consumer for `quadrant`. It retains the submitted rows, paints the four threshold rectangles and each observation, and joins the tooltip and table to the source coordinates. The live table identifies each point even when positions coincide. Named regions add a Quadrant column and categories add a Category column. A push sends a new complete frame. The solver still retains no source history. [Initial rows and replacement pushes](chart-updates.md)
 

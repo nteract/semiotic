@@ -187,7 +187,8 @@ async function verifyConnectedScatter(page) {
   const demo = page.getByRole("region", { name: "Shop inventory example" })
   const cue = demo.locator('[data-annotation-id="path-direction"]')
   await expect(cue).toHaveAttribute("aria-label", "Latest step from Tuesday to Wednesday")
-  await expect(cue.locator("line")).toHaveCount(2)
+  await expect(cue.locator("path")).toHaveAttribute("fill", "#ffffff")
+  await expect(cue.locator("path")).toHaveAttribute("d", /^M(?:[^L]+L){6}[^Z]+Z$/)
   await demo.getByRole("button", { name: "Hide direction" }).click()
   await expect(cue).toHaveCount(0)
   await demo.getByRole("button", { name: "Reverse order" }).click()
@@ -231,8 +232,8 @@ async function verifyConnectedScatter(page) {
     await mark.hover()
     await expect(tip).toHaveText("Wednesday · Stock on hand: 30 · Orders filled: 26")
     await expect(cue).toHaveAttribute("aria-label", "Latest step from Tuesday to Wednesday")
-    const wings = await cue.boundingBox()
-    assert.ok(wings.width >= 7 && wings.width <= 13, "fixed-size chevron after resize")
+    const arrow = await cue.boundingBox()
+    assert.ok(arrow.width >= 13 && arrow.width <= 17, "filled arrow with stem after resize")
     const [point, box] = await Promise.all([mark.boundingBox(), tip.boundingBox()])
     assert.ok(box.x >= point.x + point.width - 1 || box.x + box.width <= point.x + 1 ||
       box.y >= point.y + point.height - 1 || box.y + box.height <= point.y + 1)
@@ -776,7 +777,7 @@ async function verifyFrames(page) {
   await expect(via("galton-board-chart")).toHaveCount(0)
   await page.getByRole("button", { name: "Clear frames" }).click()
   await page.waitForURL("**/v4/frames")
-  await expect(results.getByRole("link")).toHaveCount(54)
+  await expect(results.getByRole("link")).toHaveCount(55)
   await frames.getByRole("checkbox", { name: "Sequences", exact: true }).click()
   await frames.getByRole("checkbox", { name: "Distributions", exact: true }).click()
   await sameLayer.click()
@@ -972,12 +973,16 @@ try {
   await page.goto("/v4/status")
   assert.match(
     await page.locator(".hb-deck").innerText(),
-    /Of 55 chart types in this handbook, \d+ have a partial v4 implementation/
+    /Of 56 chart types in this handbook, \d+ have a partial v4 implementation/
   )
   await page.goto("/charts/crucible-chart?runtime=javascript")
   await expect(page.getByRole("heading", { name: "Crucible Chart", exact: true })).toBeVisible()
   await expect(page.locator(".hb-legacy")).toHaveCount(0)
-  await expect(page.locator(".rt-single tbody")).toContainText("copper → bronze")
+  await expect(page.locator(".rt-single tbody")).toContainText("bronze")
+  await page.getByRole("button", { name: "Start over", exact: true }).click()
+  await expect(page.locator(".rt-single tbody")).toContainText("copper")
+  await page.getByRole("button", { name: "Show output", exact: true }).click()
+  await expect(page.locator(".rt-single tbody")).toContainText("Lost")
   await page.goto("/catalog/examples")
   const image = page.locator(".hb-gallery-grid img").first()
   await image.scrollIntoViewIfNeeded()

@@ -1,6 +1,3 @@
-import { selfLinking } from './linkAttributes.js';
-
-
 export function getNodeID(node, id) {
     return id(node);
 }
@@ -27,21 +24,4 @@ export function targetDepth(d) {
 
 export function value(d) {
     return d.virtual ? 0 : d.value;
-}
-
-// Return the number of circular links for node, not including self linking links
-export function numberOfNonSelfLinkingCycles(node, id) {
-    var sourceCount = 0;
-    node.sourceLinks.forEach(function (l) {
-        sourceCount =
-            l.circular && !selfLinking(l, id) ? sourceCount + 1 : sourceCount;
-    });
-
-    var targetCount = 0;
-    node.targetLinks.forEach(function (l) {
-        targetCount =
-            l.circular && !selfLinking(l, id) ? targetCount + 1 : targetCount;
-    });
-
-    return sourceCount + targetCount;
 }

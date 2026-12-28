@@ -76,7 +76,7 @@ const chart = await mountScatterplot(element, {
 
 Bar annotations follow the data roles through a change of orientation. On a horizontal bar chart a `y-threshold` marks a value with a vertical line. A `band` covers a value interval, and `category-highlight` spans one horizontal row. A `pointId` targets the signed end of the bar even if its rank changes.
 
-The line, connected scatterplot and bar hosts accept the same notes directly in the request's `annotations` field. On an ordered path with `direction: true`, the browser checks the chevron against the fitted stroke. When the two coincide, the fit remains and the chevron is withheld.
+The line, connected scatterplot and bar hosts accept the same notes directly in the request's `annotations` field. On an ordered path with `direction: true`, the browser checks the direction marker against the fitted stroke. When the two coincide, the fit remains and the direction marker is withheld.
 
 Notes accept separate `title` and `label`, wrapped or unwrapped text, color, description and optional leader. Use `disable: ["connector"]` to suppress a leader, or `connector: {type: "curve", end: "arrow"}` to specify one. A subject-only annotation still has an accessible name. Ordinary notes allow pointer events to reach the underlying chart marks.
 

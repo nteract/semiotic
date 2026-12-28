@@ -441,6 +441,7 @@ export const sankeyDiagram: ChartConfig = {
       orientation: rest.orientation,
       nodeAlign: rest.nodeAlign,
       nodeWidth: rest.nodeWidth,
+      maxFullLinks: rest.maxFullLinks,
       nodePaddingRatio: rest.nodePaddingRatio,
       showLabels: rest.showLabels,
       nodeLabel: rest.nodeLabel,

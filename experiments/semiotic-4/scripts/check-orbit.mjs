@@ -76,6 +76,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       import { mountOrbit } from "@semiotic-experiment/chart-feeds"
       declare const host: HTMLElement
       const chart = await mountOrbit(host, {
+        nodeLabels: true, colorByDepth: true,
         animation: false,
         nodes: [
           { id: "root", label: "All" },

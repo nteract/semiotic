@@ -56,7 +56,7 @@ Changing the list of readable signals models a change of literacy or access. Cha
 
 ## What the experiments found
 
-**Across the catalog.** The [recommender](chart-capabilities.json) contains 48 chart descriptors. Of 2,256 ordered pairs of distinct descriptors, 2,066 share a frame, 485 preserve the first set of frames and 223 preserve it while adding one independent reading. The [handbook census](../fixtures/frames/handbook.json) separately covers 59 configurations, including archived examples. Of 3,422 ordered pairs, 2,844 share a frame, 792 have at least one source layer covered by one target layer and 374 can add a reading in that comparison. Each ordered pair counts once per criterion. A flow brings connections with it and a part brings magnitude. Extra implied readings do not cost another step.
+**Across the catalog.** The [recommender](chart-capabilities.json) contains 48 chart descriptors. Of 2,256 ordered pairs of distinct descriptors, 2,066 share a frame, 485 preserve the first set of frames and 223 preserve it while adding one independent reading. The [handbook census](../fixtures/frames/handbook.json) separately covers 60 configurations, including archived examples. Of 3,540 ordered pairs, 2,924 share a frame, 822 have at least one source layer covered by one target layer and 388 can add a reading in that comparison. Each ordered pair counts once per criterion. A flow brings connections with it and a part brings magnitude. Extra implied readings do not cost another step.
 
 These are search candidates. A display of a single number and a scatterplot can both carry Measurements. The descriptor test would admit 42 charts on that reading alone for correlation, while only nine name correlation in their task rubric. Require paired measurements for association. Nor does preserving one layer preserve a whole chart. See [frame combinations](frame-combinations.md) for further gaps.
 
@@ -100,19 +100,19 @@ More generally, for any positive number of binary attributes with **all panels o
 
 ## Which missing chart would help most?
 
-For each nonempty set of the ten frame readings, include every reading implied by its required facts. Deduplicate. There are 575 closed signatures, 27 represented in the handbook. From a signature S, add one absent reading and close again. Count an edge when both ends exist. We observe 37 such steps. We scored every absent signature by how many additional steps to or from existing signatures it would enable. Of these candidates, 130 add at least one step. Many logically possible combinations may make poor designs. This objective measures coverage at equal cost.
+For each nonempty set of the ten frame readings, include every reading implied by its required facts. Deduplicate. There are 575 closed signatures, 28 represented in the handbook. From a signature S, add one absent reading and close again. Count an edge when both ends exist. We observe 40 such steps. We scored every absent signature by how many additional steps to or from existing signatures it would enable. Of these candidates, 130 add at least one step. Many logically possible combinations may make poor designs. This objective measures coverage at equal cost.
 
 | Missing layer signature | New steps | Steps weighted by existing configurations | Practical candidate |
 | --- | ---: | ---: | --- |
 | Distribution, groups, magnitude and sequence | 4 | 9 | Hour-by-branch frequency heatmap, or small multiples of aligned histograms |
 | Connections and magnitude | 3 | 13 | A weighted tie, such as shared authorship, with no implied movement |
-| Sequence alone | 3 | 14 | Ordered event strip with no fictitious quantitative spacing |
+| Sequence alone | 3 | 15 | Ordered event strip with no fictitious quantitative spacing |
 | Simulation and magnitude | 3 | 10 | A measured state with a rule and step control |
 | Magnitude, parts and sequence | 3 | 12 | Single-series cumulative share over time with an explicit denominator |
 
 **First by variety.** The frequency heatmap can start from a multi-series trend by adding distribution, a grouped distribution by adding order, or time bins by adding groups. Showing each interval's share of a named whole supplies the fourth step. The pilot above uses the existing heatmap with two trailing hourly intervals and two categorical branches. The census keeps this proposed layer separate. Our first opportunity is to register and explain a configuration already expressible.
 
-**First by reach.** Counting each neighboring signature once per handbook configuration carrying it changes the winner. An ordered event strip leads with 14, followed by a weighted connection with 13. These frequencies reflect the examples selected for the handbook. They give no information about product use. For the strip, space events evenly when only their order is known. Encode duration only when the timestamps support it.
+**First by reach.** Counting each neighboring signature once per handbook configuration carrying it changes the winner. An ordered event strip leads with 15, followed by a weighted connection with 13. These frequencies reflect the examples selected for the handbook. They give no information about product use. For the strip, space events evenly when only their order is known. Encode duration only when the timestamps support it.
 
 **First by consequence.** Invest in stable record links across aggregation, a joint-count annotation and a keyboard-accessible record trail. Try exclusive membership rows such as [UpSet](https://doi.org/10.1109/TVCG.2014.2346248) for overlaps, parallel coordinates with traceable records for several measurements and paths that preserve identity across merges for trajectories. These solve a loss that another pairwise panel cannot. Keep aggregate-only alternatives where revealing identities would be inappropriate. A feature that reuses IDs already present in the solver can be more valuable than a new renderer.
 

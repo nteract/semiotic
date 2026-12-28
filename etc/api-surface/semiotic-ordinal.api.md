@@ -505,6 +505,7 @@ interface-member OrdinalLayoutResult::property::restyle = optional restyle: ((no
 interface-member OrdinalScales::property::o = required o: ScaleBand<string>
 interface-member OrdinalScales::property::projection = required projection: "horizontal" | "radial" | "vertical"
 interface-member OrdinalScales::property::r = required r: ScaleLinear<number, number, never>
+interface-member OrdinalScales::property::radar = optional radar: boolean | undefined
 interface-member PieChartProps::property::annotations = optional annotations: Datum[] | undefined
 interface-member PieChartProps::property::categoryAccessor = optional categoryAccessor: ChartAccessor<TDatum, string> | undefined
 interface-member PieChartProps::property::colorBy = optional colorBy: ChartAccessor<TDatum, string> | undefined

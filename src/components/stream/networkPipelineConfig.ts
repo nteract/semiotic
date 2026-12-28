@@ -22,6 +22,7 @@ export type NetworkPipelineConfigSources = Pick<
   | "orientation"
   | "nodeAlign"
   | "nodePaddingRatio"
+  | "maxFullLinks"
   | "nodeWidth"
   | "iterations"
   | "forceStrength"

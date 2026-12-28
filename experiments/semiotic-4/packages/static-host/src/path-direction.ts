@@ -3,7 +3,7 @@ import type { ProjectedAnnotation } from "./annotation-spec.js"
 import type { StaticScene } from "./types.js"
 import { headingLines } from "./motion-questions.js"
 
-// A single chevron answers "which way did the latest step go?" Reversing
+// A single arrow answers "which way did the latest step go?" Reversing
 // that step would otherwise leave the same two dots and undirected stroke.
 // All clearance checks are in CSS pixels, including after a resize.
 export function pathDirection(scene: StaticScene, notes: readonly ProjectedAnnotation[], ink: PathInk,
@@ -27,7 +27,8 @@ export function pathDirection(scene: StaticScene, notes: readonly ProjectedAnnot
   // An 8px deep chevron with 5.2px wings, centered along the edge, fits
   // inside a 9px disk including the stroke. Leave a gutter around dots.
   const margin = 9
-  if (!length || stroke > 6 || stroke <= 0) return
+  const filled = scene.direction?.filled
+  if (!length || (filled ? stroke < 2 : stroke > 6 || stroke <= 0)) return
 
   function blocked(x: number, y: number) {
     if (x < margin || y < margin || x + margin > scene.plotRect.width * sx || y + margin > scene.plotRect.height * sy) return true
@@ -89,7 +90,14 @@ export function pathDirection(scene: StaticScene, notes: readonly ProjectedAnnot
     const x = site.x * sx, y = site.y * sy
     if (blocked(x, y)) continue
     const tip = { x: x + 4 * dx / length, y: y + 4 * dy / length }
-    const shapes = headingLines(tip, { x: dx, y: dy }, 8).map(line => ({
+    const half = Math.min(3.5, stroke * 0.4)
+    const point = (along: number, across: number) =>
+      (x + (dx * along - dy * across) / length) / sx + "," + (y + (dy * along + dx * across) / length) / sy
+    const shapes = filled ? [{
+      kind: "path" as const, stroke: "#334155", strokeWidth: 0.5 / scale, fill: "#ffffff",
+      d: "M" + [point(8, 0), point(-1, 5), point(-1, half), point(-7, half),
+        point(-7, -half), point(-1, -half), point(-1, -5)].join(" L") + " Z"
+    }] : headingLines(tip, { x: dx, y: dy }, 8).map(line => ({
       kind: line.kind, x1: line.x1 / sx, y1: line.y1 / sy, x2: line.x2 / sx, y2: line.y2 / sy,
       strokeWidth: 2.5 / scale
     }))

@@ -97,8 +97,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer, wasmReq
   }), /Unknown quadrant option scale/)
   await assert.rejects(page.evaluate(async () => {
     const { mountQuadrant } = await import("@semiotic-experiment/chart-feeds")
-    await mountQuadrant(document.querySelector("main"), { animation: true })
-  }), /immediate updates only/)
+    await mountQuadrant(document.querySelector("main"), { animation: { transition: { staggerMs: 10 } } })
+  }), /Solver transitions take/)
   assert.equal(await page.evaluate(() => document.querySelector("main canvas") !== null), false)
 
   const result = await page.evaluate(async ({ rows }) => {

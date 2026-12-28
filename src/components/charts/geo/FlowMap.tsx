@@ -644,6 +644,7 @@ export const FlowMap = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__ */ fo
       ? () => null
       : normalizeTooltip(tooltip) || defaultTooltip,
     ...setup.legendBehaviorProps,
+    legendCategorySource: "lines",
     ...buildCustomBehaviorProps({
       linkedHover,
       selection,

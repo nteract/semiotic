@@ -36,6 +36,12 @@ The React, Vue and Angular adapters export `GeoFrame` under their `/charts` entr
 
 Use `createGeoFrame(request, { source })` for a headless owner. Pass the compiled chart-solvers WebAssembly module or its bytes as `source` in a process without a browser URL loader. It accepts the plot, title, source layers and projection settings. The mounted owner adds Canvas, [theme and intent](chart-furniture.md), navigation, an accessible data table, selection and [answer annotations](chart-communication.md).
 
+## Motion between frames
+
+Set `animation: true` or supply `animation: { transition: { durationMs: 500, easing: "easeInOut" } }` on a browser map, GeoFrame or GeoCustomChart. Keep source IDs stable. An application can `await chart.animation.finished()` after a push. A named map takes the complete next layer. GeoFrame and GeoCustomChart take patches, including `remove` for IDs that left the data.
+
+Symbols move and change radius on a shared clock. A large horizontal jump across a wrapped world fades between copies. Changed land boundaries and routes fade as complete pieces so a hole never closes up and a line never cuts across a seam. For a named tile layer, pushing a new viewport changes the camera without adding a data revision. Panning, direct zoom and resizing reproject immediately. Native snapshots display the accepted destination.
+
 ## Geographic inputs
 
 Coordinates are [longitude, latitude] in degrees, longitude from −180 to 180 and latitude from −90 to 90. Use a distinct, nonblank string ID for each record across all layers. Labels default to IDs. Measured values must be finite with absolute value at most one trillion.

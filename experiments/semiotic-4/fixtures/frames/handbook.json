@@ -408,6 +408,14 @@
       ]
     },
     {
+      "path": "/charts/gauntlet-chart",
+      "reading": "Follow compound bodies through successive gates and read their terminal outcome groups.",
+      "layers": [
+        { "id": "bodies", "facts": ["orderedObservations", "simulationRule"] },
+        { "id": "outcomes", "facts": ["categoryMembership"] }
+      ]
+    },
+    {
       "path": "/charts/crucible-chart",
       "reading": "Trace ingredients through successive combinations and compare products, remaining stock and recorded loss.",
       "layers": [

@@ -69,6 +69,8 @@ export interface SankeyDiagramProps<TNode extends Datum = Datum, TEdge extends D
   orientation?: "horizontal" | "vertical"
   nodeAlign?: "justify" | "left" | "right" | "center"
   nodePaddingRatio?: number
+  /** Maximum complete return ribbons, ranked by value. Other returns fade at both ports. */
+  maxFullLinks?: number
   nodeWidth?: number
   nodeLabel?: ChartAccessor<TNode, string>
   showLabels?: boolean
@@ -181,6 +183,7 @@ export const SankeyDiagram = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__
     orientation = "horizontal",
     nodeAlign = "justify",
     nodePaddingRatio = 0.05,
+    maxFullLinks = 4,
     nodeWidth = 15,
     nodeLabel,
     edgeOpacity = 0.5,
@@ -365,6 +368,7 @@ export const SankeyDiagram = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE__
       orientation={orientation}
       nodeAlign={nodeAlign}
       nodePaddingRatio={nodePaddingRatio}
+      maxFullLinks={maxFullLinks}
       nodeWidth={nodeWidth}
       nodeStyle={nodeStyle}
       edgeStyle={edgeStyle}

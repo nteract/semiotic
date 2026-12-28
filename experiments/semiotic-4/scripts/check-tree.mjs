@@ -70,6 +70,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       import { mountTree } from "@semiotic-experiment/chart-feeds"
       declare const host: HTMLElement
       const chart = await mountTree(host, {
+        nodeLabels: true, orientation: "radial", edgeStyle: "curve", branchPlacement: "centered", colorByDepth: true,
         animation: false,
         nodes: [
           { id: "root", label: "All" },
@@ -172,7 +173,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     try { await mountTree(main, { capacity: 4, nodes: hierarchy }) }
     catch (error) { unknown = error.message }
     let placement
-    try { await mountTree(main, { branchPlacement: "centered", nodes: hierarchy }) }
+    try { await mountTree(main, { branchPlacement: "radial", nodes: hierarchy }) }
     catch (error) { placement = error.message }
     const unknownPainted = main.querySelector("canvas") !== null
     const fromData = await mountTree(document.createElement("div"), { data: hierarchy, animation: false })
@@ -213,7 +214,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   }, { hierarchy, added })
 
   assert.equal(result.unknown, "Unknown tree option capacity")
-  assert.equal(result.placement, "Unknown tree option branchPlacement")
+  assert.equal(result.placement, "Invalid tree branchPlacement")
   assert.equal(result.unknownPainted, false)
   assert.equal(result.duplicate, "invalid or duplicate node identity, label or group")
   assert.equal(result.preserved, true)
@@ -328,6 +329,40 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   })
   assert.equal(radial.message, "Expected a tree or cluster layout")
   assert.equal(radial.canvas, false)
+
+  const projected = await page.evaluate(async nodes => {
+    const { mountTree } = await import("@semiotic-experiment/chart-feeds")
+    const host = document.querySelector("aside")
+    const chart = await mountTree(host, { nodes, layout: "cluster", orientation: "radial", edgeStyle: "curve",
+      branchPlacement: "centered", nodeLabels: true, colorByDepth: true, plot: { width: 400, height: 200 } })
+    const read = () => {
+      const report = chart.snapshot()
+      const scene = report.candidates[report.ranking.selected].scene
+      const rows = chart.semanticScene().table.rows
+      const canvas = host.querySelector("canvas")
+      const context = canvas.getContext("2d")
+      const point = rows.find(row => row.id === "A").shape
+      return { rows, policy: scene.branchPlacement.policy, curves: scene.edges.map(edge => edge.path.includes(" C")),
+        pixel: [...context.getImageData(point.x * canvas.width / 400, point.y * canvas.height / 200, 1, 1).data] }
+    }
+    const before = read()
+    chart.push({ id: "C", parent: "root" })
+    const after = read()
+    await chart.reset(nodes)
+    const restored = read()
+    chart.dispose()
+    return { before, after, restored }
+  }, hierarchy)
+  assert.deepEqual(projected.restored, projected.before)
+  for (const current of [projected.before, projected.after]) {
+    assert.equal(current.policy, "centered")
+    assert.deepEqual(current.curves, Array(current.rows.length - 1).fill(true))
+    near(current.pixel, [192, 97, 48, 255], "depth color")
+    for (const { id, shape } of current.rows) {
+      const radius = Math.hypot(shape.x - 200, shape.y - 100)
+      assert.ok(Math.abs(radius - (id === "root" ? 0 : 86)) < 0.001)
+    }
+  }
 
   async function levels(layout, expected) {
     const nodes = [

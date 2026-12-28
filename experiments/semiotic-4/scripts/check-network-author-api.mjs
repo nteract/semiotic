@@ -105,6 +105,44 @@ for (const [kind, branchPlacement] of [["radial", "centered"], ["tree", null], [
   assert.equal(validate(input), false)
   assert.throws(() => solve(input))
 }
+for (const orientation of ["horizontal", "radial"]) {
+  const input = { kind: "cluster", nodes: branchNodes, orientation, edgeStyle: "curve" }
+  assert.ok(validate(input), JSON.stringify(validate.errors))
+  const result = solve(input)
+  assert.deepEqual(result, nativeSolve(input))
+  for (const { scene } of result.candidates) {
+    assert.equal(scene.branchPlacement.coordinateSpace, "vertical-before-projection")
+    assert.ok(scene.edges.every(edge => edge.path.includes(" C")))
+    const root = scene.nodes.find(node => !node.parent)
+    const leaves = scene.nodes.filter(node => !scene.nodes.some(child => child.parent === node.id))
+    if (orientation === "horizontal") {
+      assert.ok(root.x < leaves[0].x)
+      assert.equal(new Set(leaves.map(leaf => leaf.x)).size, 1)
+    } else {
+      assert.deepEqual([root.x, root.y], [300, 200])
+      assert.equal(new Set(leaves.map(leaf => [leaf.x, leaf.y].join())).size, leaves.length)
+      for (const leaf of leaves) assert.ok(Math.abs(Math.hypot(leaf.x - 300, leaf.y - 200) - 172) < 0.001)
+    }
+  }
+}
+const band = { ...examples.find(e => e.input.kind === "chord").input, padAngle: 0.09, groupWidth: 32 }
+assert.ok(validate(band), JSON.stringify(validate.errors))
+const chord = solve(band)
+assert.deepEqual(chord, nativeSolve(band))
+for (const { scene } of chord.candidates) {
+  const arcs = scene.nodes.filter(node => node.shape === "arc")
+  assert.ok(arcs.length > 0)
+  const occupied = arcs.reduce((sum, arc) => sum + arc.endAngle - arc.startAngle, 0)
+  assert.ok(Math.abs(occupied + scene.nodes.length * band.padAngle - 2 * Math.PI) < 1e-8)
+  for (const arc of arcs) assert.match(arc.path, /A133,133 /)
+  for (const ribbon of scene.edges) assert.match(ribbon.path, /A133,133 /)
+}
+assert.throws(() => solve({ ...band, padAngle: 2 * Math.PI / band.nodes.length }))
+for (const input of [{ ...band, groupWidth: 165 }, { ...band, padAngle: -0.1 }, { ...band, orientation: "vertical" },
+  { kind: "tree", nodes: branchNodes, padAngle: 0.1 }, { kind: "tree", nodes: branchNodes, edgeStyle: "bundle" }]) {
+  assert.equal(validate(input), false)
+  assert.throws(() => solve(input))
+}
 const dispatch = JSON.parse(readFileSync("fixtures/frames/port-layout.json"))
 for (const kind of ["sankey", "circular", "sankey-optimal", "circular-optimal"]) {
   const input = kind.endsWith("-optimal")

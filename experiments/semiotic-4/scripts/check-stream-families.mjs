@@ -29,6 +29,12 @@ function sameNative(actual, expected) {
 }
 
 const author = readdirSync("fixtures/network-author").flatMap(file => read("fixtures/network-author/" + file)).map(c => c.input)
+// Exercise non-default projections through fresh, streamed and native owners.
+author.push(
+  { ...author.find(x => x.kind === "tree"), orientation: "horizontal", edgeStyle: "curve", branchPlacement: "centered" },
+  { ...author.find(x => x.kind === "tree"), kind: "cluster", orientation: "radial", edgeStyle: "curve" },
+  { ...author.find(x => x.kind === "chord"), groupWidth: 32, padAngle: 0.08 }
+)
 const optimal = readdirSync("fixtures/network").filter(f => /optimal|^process-arrangement\.json/.test(f)).map(f => read("fixtures/network/" + f))
 for (const kind of ["cluster-optimal", "partition-optimal"]) optimal.push({ ...optimal.find(i => i.kind === "tree-optimal"), kind })
 optimal.push({ ...optimal.find(i => i.kind === "dag-optimal"), kind: "sankey-optimal" })

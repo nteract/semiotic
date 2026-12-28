@@ -1,3 +1,4 @@
+import { checkLabels, depthColors } from "./network-labels.mjs"
 import { readingPage, selectedNetworkScene } from "./readings.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk } from "./chart-frame.mjs"
@@ -19,14 +20,15 @@ function disksOf(report, fit) {
 
 export async function mountCirclePack(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, data, plot: stated, title = "Circle pack", description, animation, ...unknown } = own
+  const { nodes, data, plot: stated, title = "Circle pack", description, animation,
+    nodeLabels = false, colorByDepth = false, ...unknown } = own
+  checkLabels(nodeLabels, colorByDepth)
   if (Object.keys(unknown).length) throw TypeError("Unknown circle pack option " + Object.keys(unknown)[0])
-  if (animation !== undefined && animation !== false) throw TypeError("This mount supports immediate updates only")
   const { plot } = networkPlot(shared, stated)
   const { width, height } = plot
   const network = await openNetwork("circle-pack", { kind: "circlepack" }, { nodes, data }, shared, options, plot)
   const fit = networkFit(layoutSpace, plot, "contain", network.frame.sizes(plot).point)
-  let view
+  let view, depth
   let disks = []
   const parents = () => new Set(disks.map(disk => disk.parent))
   function semantics(offset, limit) {
@@ -40,7 +42,7 @@ export async function mountCirclePack(container, request = {}, options = {}) {
     context.beginPath()
     if (!traceDisk(context, disk.x, disk.y, disk.r)) return
     // A disk that holds others steps back behind the leaves it holds.
-    paintStyled(context, enclosing.has(disk.id) ? look.ink("grid", parentFill) : look.series(0, leafFill), look.style(index))
+    paintStyled(context, depth?.(disk.id, look) ?? (enclosing.has(disk.id) ? look.ink("grid", parentFill) : look.series(0, leafFill)), look.style(index))
     if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
   }
   function draw(context, cursor, { look }) {
@@ -68,6 +70,7 @@ export async function mountCirclePack(container, request = {}, options = {}) {
   const family = parentLinks({ drawn: () => disks, relationships: id => network.place.relationships?.(id) })
   function present(report) {
     disks = disksOf(report, fit)
+    if (colorByDepth) depth = depthColors(disks)
     view.present(disks, disks.length + (disks.length === 1 ? " disk" : " disks"), {
       series: [{ label: title, fill: leafFill }],
       records: ruledRecords(network.frame, () => disks.map(disk => ({ id: disk.id, value: disk.value,
@@ -75,12 +78,13 @@ export async function mountCirclePack(container, request = {}, options = {}) {
     }, network.source)
   }
   try {
-    view = networkCanvasView(container, { name: "circlePack", title, description, width, height, semantics, draw, emphasize,
+    view = networkCanvasView(container, { name: "circlePack", nodeLabels, title, description, width, height, semantics, draw, emphasize,
       frame: network.frame, relations: family.relations, links: { read: family.read, paint(context, link, look, cursor) {
         // The two disks are one inside the other. Outline the one the cursor is not on.
         const other = disks.findIndex(disk => disk.id === (disks[cursor]?.id === link.source ? link.target : link.source))
         if (other >= 0) outline(context, other, look)
       } } })
+    await network.prepareMotion(container, view, animation)
     return network.handle(view, present, input => !(Array.isArray(input) && !input.length), { semanticScene: semantics })
   } catch (error) {
     view?.dispose()

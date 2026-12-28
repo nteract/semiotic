@@ -150,6 +150,19 @@ export function computeDifferenceSegments<TDatum extends Datum>(
   return createDifferenceProjection(getX, getA, getB).read(raw).segmented
 }
 
+/** Use the same vertices and curve endpoints as each fill.
+ * Synthetic crossover knots belong to drawing only, never to hover samples.
+ */
+export function differenceBoundaries(rows: SegmentRow[]): LineRow[] {
+  return rows.flatMap(row => (["A", "B"] as const).map(series => ({
+    __x: row.__x,
+    __y: series === "A" ? row.__valA : row.__valB,
+    __diffSegment: row.__diffSegment + "-line-" + series,
+    __diffWinner: series,
+    __sourceDatum: row.__sourceDatum
+  })))
+}
+
 /** A vertex on one of the two continuous overlay lines. */
 export interface LineRow {
   __x: number

@@ -16,6 +16,20 @@ const chart = id => charts.find(c => c.id === id)
 const ratings = id => chart(id).outcomes
 
 describe("chart report", () => {
+  it("tracks solver transitions independently of a second browser renderer", () => {
+    const moving = charts.filter(c => c.outcomes.reduce.evidence?.endsWith("check-solver-motion.mjs"))
+    expect(moving).toHaveLength(27)
+    for (const c of moving) {
+      expect(c.outcomes.motion.state).toBe("met")
+      expect(c.outcomes.reduce.state).toBe("met")
+    }
+    expect(moving.map(c => c.id)).toContain("area")
+    for (const id of ["choropleth", "geo-frame", "geo-custom-chart", "bubble", "quadrant", "radar", "candlestick", "scatterplot-matrix", "network", "plot", "sankey"]) {
+      expect(ratings(id).motion.state, id).toBe("met")
+      expect(ratings(id).reduce.state, id).toBe("met")
+    }
+  })
+
   it("links packed rendering checks without claiming full language and adapter parity", () => {
     for (const [suite, ids] of [
       ["dashboard", ["line", "bar", "scatter"]],
@@ -30,7 +44,7 @@ describe("chart report", () => {
   it("accounts for each carried-over v3 tool once without crediting a migration path as an adapter", () => {
     const tools = charts.flatMap(c => c.v3Names)
     expect(new Set(tools).size).toBe(tools.length)
-    expect(tools).toHaveLength(60)
+    expect(tools).toHaveLength(61)
     for (const [name, id] of [
       ["RealtimeSwarmChart", "scatter"], ["TemporalHistogram", "histogram"],
       ["RealtimeLineChart", "line"], ["ParallelCoordinatesRecipe", "parallel-coordinates"],
@@ -47,7 +61,7 @@ describe("chart report", () => {
   })
   it("counts browser destinations separately from migration work for each tool", () => {
     expect(report.migration).toEqual({
-      tools: 60, browserTools: 52, browserViews: 45, conversions: 5, requests: 47, prepared: 8, archived: 5
+      tools: 61, browserTools: 52, browserViews: 45, conversions: 5, requests: 47, prepared: 9, archived: 4
     })
     for (const c of charts) {
       expect(c.migrations.map(r => r.name)).toEqual(c.v3Names)

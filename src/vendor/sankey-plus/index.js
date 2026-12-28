@@ -2,7 +2,6 @@ import { find } from "./find.js";
 import { feedbackOrder } from "./feedbackOrder";
 import {
   value,
-  numberOfNonSelfLinkingCycles,
   linkTargetCenter,
   linkSourceCenter,
   nodeCenter,
@@ -37,23 +36,15 @@ function defaultLinks(graph) {
   return graph.links;
 }
 
-function createMap(arr, id) {
-  var m = new Map();
-  var nodeByIDGroup = group(arr, id);
-  nodeByIDGroup.forEach(function (v, key) {
-    m.set(key, v[0]);
-  });
-  return m;
-}
-
 function computeNodeLinks(graph, id) {
-  graph.nodes.forEach(function (node, i) {
-    node.index = i;
-    node.sourceLinks = [];
-    node.targetLinks = [];
-  });
-
-  var nodeByID = createMap(graph.nodes, id);
+  const nodeByID = new Map()
+  graph.nodes.forEach((node, i, nodes) => {
+    node.index = i
+    node.sourceLinks = []
+    node.targetLinks = []
+    const key = id(node, i, nodes)
+    if (!nodeByID.has(key)) nodeByID.set(key, node)
+  })
 
   graph.links.forEach(function (link, i) {
     link.index = i;
@@ -91,25 +82,13 @@ function identifyCircles(graph, sortNodes, id) {
 }
 
 function selectCircularLinkTypes(graph, id) {
-  var numberOfTops = 0;
-  var numberOfBottoms = 0;
+  let balance = 0
 
   graph.links.forEach(function (link) {
     if (link.circular) {
-      if (link.source.circularLinkType || link.target.circularLinkType) {
-        link.circularLinkType = link.source.circularLinkType
-          ? link.source.circularLinkType
-          : link.target.circularLinkType;
-      } else {
-        link.circularLinkType =
-          numberOfTops < numberOfBottoms ? "top" : "bottom";
-      }
-
-      if (link.circularLinkType == "top") {
-        numberOfTops++;
-      } else {
-        numberOfBottoms++;
-      }
+      link.circularLinkType = link.source.circularLinkType || link.target.circularLinkType ||
+        (balance < 0 ? "top" : "bottom")
+      balance += link.circularLinkType === "top" ? 1 : -1
 
       link.source.circularLinkType = link.circularLinkType;
       link.target.circularLinkType = link.circularLinkType;
@@ -118,36 +97,34 @@ function selectCircularLinkTypes(graph, id) {
 
   graph.links.forEach(function (link) {
     if (link.circular) {
-      if (link.source.circularLinkType == link.target.circularLinkType) {
-        link.circularLinkType = link.source.circularLinkType;
-      }
-      if (selfLinking(link, id)) {
+      if (link.source.circularLinkType === link.target.circularLinkType || selfLinking(link, id)) {
         link.circularLinkType = link.source.circularLinkType;
       }
     }
   });
 }
 
-function computeNodeValues(graph) {
+function computeNodeValues(graph, id) {
+  // Topology is constant throughout both relaxation passes. Count each
+  // incident return once here, outside the sort and iteration loops.
+  const returns = new Uint32Array(graph.nodes.length)
   graph.nodes.forEach(function (node) {
     node.partOfCycle = false;
     node.value = Math.max(
       sum(node.sourceLinks, value),
       sum(node.targetLinks, value)
     );
-    node.sourceLinks.forEach(function (link) {
-      if (link.circular) {
-        node.partOfCycle = true;
-        node.circularLinkType = link.circularLinkType;
+    for (const links of [node.sourceLinks, node.targetLinks]) {
+      for (const link of links) {
+        if (link.circular) {
+          if (!selfLinking(link, id)) returns[node.index]++
+          node.partOfCycle = true
+          node.circularLinkType = link.circularLinkType
+        }
       }
-    });
-    node.targetLinks.forEach(function (link) {
-      if (link.circular) {
-        node.partOfCycle = true;
-        node.circularLinkType = link.circularLinkType;
-      }
-    });
-  });
+    }
+  })
+  return returns
 }
 
 function computeNodeDepths(graph, sortNodes, align) {
@@ -200,16 +177,12 @@ function computeNodeDepths(graph, sortNodes, align) {
   });
 }
 
+function orderedColumns(graph) {
+  return groups(graph.nodes, node => node.column).sort((a, b) => a[0] - b[0]).map(d => d[1])
+}
+
 function adjustSankeySize(graph, nodePadding, nodeWidth) {
-  var columns = groups(graph.nodes, function (d) {
-    return d.column;
-  })
-    .sort(function (a, b) {
-      return a[0] - b[0];
-    })
-    .map(function (d) {
-      return d[1];
-    });
+  const columns = orderedColumns(graph)
 
   graph.py = nodePadding;
 
@@ -232,18 +205,10 @@ function adjustSankeySize(graph, nodePadding, nodeWidth) {
     return node.column;
   });
 
-  if (maxColumn > 0) {
-    graph.nodes.forEach(function (node) {
-      node.x0 =
-        graph.x0 +
-        node.column * ((graph.x1 - graph.x0 - nodeWidth) / maxColumn);
-      node.x1 = node.x0 + nodeWidth;
-    });
-  } else {
-    graph.nodes.forEach(function (node) {
-      node.x0 = graph.x0;
-      node.x1 = node.x0 + nodeWidth;
-    });
+  const stride = maxColumn > 0 ? (graph.x1 - graph.x0 - nodeWidth) / maxColumn : 0
+  for (const node of graph.nodes) {
+    node.x0 = graph.x0 + node.column * stride
+    node.x1 = node.x0 + nodeWidth
   }
 }
 
@@ -275,16 +240,8 @@ function barycenter(node) {
   return totalWeight > 0 ? weightedSum / totalWeight : NaN;
 }
 
-function computeNodeBreadths(graph, nodeSort, id) {
-  var columns = groups(graph.nodes, function (d) {
-    return d.column;
-  })
-    .sort(function (a, b) {
-      return a[0] - b[0];
-    })
-    .map(function (d) {
-      return d[1];
-    });
+function computeNodeBreadths(graph, nodeSort, returns) {
+  const columns = orderedColumns(graph)
 
   columns.forEach(function (nodes, columnIndex) {
     var nodesLength = nodes.length;
@@ -299,37 +256,19 @@ function computeNodeBreadths(graph, nodeSort, id) {
       // Barycenter sort: order nodes by the average y of their connections
       // to minimise link crossings. Nodes without connections keep their
       // relative order via a stable index fallback.
-      var baryCache = new Map();
-      nodes.forEach(function (n, idx) {
-        var bc = barycenter(n);
-        baryCache.set(n, { bc: bc, idx: idx });
-      });
-      nodes.sort(function (a, b) {
-        var infoA = baryCache.get(a);
-        var infoB = baryCache.get(b);
-        var bcA = infoA.bc;
-        var bcB = infoB.bc;
-        // Circular-link nodes: keep top-cycle nodes above bottom-cycle nodes
-        if (a.circularLinkType !== b.circularLinkType) {
-          if (a.circularLinkType == "top" && b.circularLinkType == "bottom") return -1;
-          if (a.circularLinkType == "bottom" && b.circularLinkType == "top") return 1;
-          if (a.circularLinkType == "top") return -1;
-          if (b.circularLinkType == "top") return 1;
-          if (a.circularLinkType == "bottom") return 1;
-          if (b.circularLinkType == "bottom") return -1;
-        }
-        if (!isNaN(bcA) && !isNaN(bcB)) return bcA - bcB;
-        if (!isNaN(bcA)) return -1;
-        if (!isNaN(bcB)) return 1;
-        return infoA.idx - infoB.idx;
-      });
+      const rank = node => node.circularLinkType === "top" ? -1 : node.circularLinkType === "bottom" ? 1 : 0
+      const weights = new Map(nodes.map(node => {
+        const center = barycenter(node)
+        return [node, Number.isNaN(center) ? Infinity : center]
+      }))
+      nodes.sort((a, b) => rank(a) - rank(b) || weights.get(a) - weights.get(b))
     } else {
       // First column: use the original circular-link-aware heuristic
       var optimizedSort = function (a, b) {
         if (a.circularLinkType == b.circularLinkType) {
           return (
-            numberOfNonSelfLinkingCycles(b, id) -
-            numberOfNonSelfLinkingCycles(a, id)
+            returns[b.index] -
+            returns[a.index]
           );
         } else if (
           a.circularLinkType == "top" &&
@@ -347,32 +286,17 @@ function computeNodeBreadths(graph, nodeSort, id) {
     }
 
     nodes.forEach(function (node, i) {
-      if (node.depth == columns.length - 1 && nodesLength == 1) {
-        node.y0 = graph.y1 / 2 - node.value * graph.ky;
-        node.y1 = node.y0 + node.value * graph.ky;
-      } else if (node.depth == 0 && nodesLength == 1) {
-        node.y0 = graph.y1 / 2 - node.value * graph.ky;
-        node.y1 = node.y0 + node.value * graph.ky;
+      const height = node.value * graph.ky
+      if (nodesLength === 1 && (node.depth === 0 || node.depth === columns.length - 1)) {
+        node.y0 = graph.y1 / 2 - height
       } else if (node.partOfCycle) {
-        if (numberOfNonSelfLinkingCycles(node, id) == 0) {
-          node.y0 = graph.y1 / 2 + i;
-          node.y1 = node.y0 + node.value * graph.ky;
-        } else if (node.circularLinkType == "top") {
-          node.y0 = graph.y0 + i;
-          node.y1 = node.y0 + node.value * graph.ky;
-        } else {
-          node.y0 = graph.y1 - node.value * graph.ky - i;
-          node.y1 = node.y0 + node.value * graph.ky;
-        }
+        if (returns[node.index] === 0) node.y0 = graph.y1 / 2 + i
+        else node.y0 = node.circularLinkType === "top" ? graph.y0 + i : graph.y1 - height - i
       } else {
-        if (graph.y0 == 0 || graph.y1 == 0) {
-          node.y0 = ((graph.y1 - graph.y0) / nodesLength) * i;
-          node.y1 = node.y0 + node.value * graph.ky;
-        } else {
-          node.y0 = (graph.y1 - graph.y0) / 2 - nodesLength / 2 + i;
-          node.y1 = node.y0 + node.value * graph.ky;
-        }
+        const span = graph.y1 - graph.y0
+        node.y0 = graph.y0 === 0 || graph.y1 === 0 ? span / nodesLength * i : span / 2 - nodesLength / 2 + i
       }
+      node.y1 = node.y0 + height
     });
   });
 }
@@ -380,85 +304,48 @@ function computeNodeBreadths(graph, nodeSort, id) {
 function resolveCollisionsAndRelax(
   graph,
   nodeSort,
-  id,
+  returns,
   nodePadding,
-  minNodePadding,
   iterations
 ) {
-  var columns = groups(graph.nodes, function (d) {
-    return d.column;
-  })
-    .sort(function (a, b) {
-      return a[0] - b[0];
-    })
-    .map(function (d) {
-      return d[1];
-    });
+  const columns = orderedColumns(graph)
 
   resolveCollisions();
 
   for (var alpha = 1, n = iterations; n > 0; --n) {
-    relaxLeftAndRight((alpha *= 0.99), id);
+    relaxLeftAndRight(alpha *= 0.99)
     resolveCollisions();
   }
 
-  function relaxLeftAndRight(alpha, id) {
+  function relaxLeftAndRight(alpha) {
     var columnsLength = columns.length;
 
     columns.forEach(function (nodes) {
       var n = nodes.length;
       var depth = nodes[0].depth;
 
-      nodes.forEach(function (node) {
-        var nodeHeight;
-        if (node.sourceLinks.length || node.targetLinks.length) {
-          if (
-            node.partOfCycle &&
-            numberOfNonSelfLinkingCycles(node, id) > 0
-          ) {
-            // Cycle nodes participate in relaxation but with reduced strength
-            // to prevent destabilization while still centering on connections
-            var avgT = mean(node.sourceLinks, linkTargetCenter);
-            var avgS = mean(node.targetLinks, linkSourceCenter);
-            var avgC = avgT && avgS ? (avgT + avgS) / 2 : (avgT || avgS);
-            if (avgC) {
-              var dyC = (avgC - nodeCenter(node)) * alpha * 0.3;
-              node.y0 += dyC;
-              node.y1 += dyC;
-            }
-          } else if (depth == 0 && n == 1) {
-            nodeHeight = node.y1 - node.y0;
-            node.y0 = graph.y1 / 2 - nodeHeight / 2;
-            node.y1 = graph.y1 / 2 + nodeHeight / 2;
-          } else if (depth == columnsLength - 1 && n == 1) {
-            nodeHeight = node.y1 - node.y0;
-            node.y0 = graph.y1 / 2 - nodeHeight / 2;
-            node.y1 = graph.y1 / 2 + nodeHeight / 2;
-          } else if (
-            node.targetLinks.length == 1 &&
-            node.targetLinks[0].source.sourceLinks.length == 1
-          ) {
-            nodeHeight = node.y1 - node.y0;
-            node.y0 = node.targetLinks[0].source.y0;
-            node.y1 = node.y0 + nodeHeight;
-          } else {
-            var avg = 0;
-            var avgTargetY = mean(node.sourceLinks, linkTargetCenter);
-            var avgSourceY = mean(node.targetLinks, linkSourceCenter);
-
-            if (avgTargetY && avgSourceY) {
-              avg = (avgTargetY + avgSourceY) / 2;
-            } else {
-              avg = avgTargetY || avgSourceY;
-            }
-
-            var dy = (avg - nodeCenter(node)) * alpha;
-            node.y0 += dy;
-            node.y1 += dy;
-          }
+      for (const node of nodes) {
+        if (!node.sourceLinks.length && !node.targetLinks.length) continue
+        const cycle = node.partOfCycle && returns[node.index] > 0
+        const height = node.y1 - node.y0
+        if (!cycle && n === 1 && (depth === 0 || depth === columnsLength - 1)) {
+          node.y0 = graph.y1 / 2 - height / 2
+          node.y1 = graph.y1 / 2 + height / 2
+        } else if (!cycle && node.targetLinks.length === 1 && node.targetLinks[0].source.sourceLinks.length === 1) {
+          node.y0 = node.targetLinks[0].source.y0
+          node.y1 = node.y0 + height
+        } else {
+          const target = mean(node.sourceLinks, linkTargetCenter)
+          const source = mean(node.targetLinks, linkSourceCenter)
+          const center = target && source ? (target + source) / 2 : target || source
+          if (cycle && !center) continue
+          // A smaller step keeps returns stable while adjacent columns settle.
+          const dy = (center - nodeCenter(node)) * alpha * (cycle ? 0.3 : 1)
+          node.y0 += dy
+          node.y1 += dy
         }
-      });
-    });
+      }
+    })
   }
 
   function resolveCollisions() {
@@ -469,11 +356,7 @@ function resolveCollisionsAndRelax(
         n = nodes.length,
         i;
 
-      if (nodeSort) {
-        nodes.sort(nodeSort);
-      } else {
-        nodes.sort(ascendingBreadth);
-      }
+      nodes.sort(nodeSort || ascendingBreadth)
 
       for (i = 0; i < n; ++i) {
         node = nodes[i];
@@ -492,7 +375,7 @@ function resolveCollisionsAndRelax(
 
         for (i = n - 2; i >= 0; --i) {
           node = nodes[i];
-          dy = node.y1 + minNodePadding - y;
+          dy = node.y1 + nodePadding - y;
           if (dy > 0) {
             node.y0 -= dy;
             node.y1 -= dy;
@@ -510,30 +393,22 @@ function computeLinkBreadths(graph) {
     node.targetLinks.sort(ascendingSourceBreadth);
   });
   graph.nodes.forEach(function (node) {
-    var y0 = node.y0;
-    var y1 = y0;
-    var y0cycle = node.y1;
-    var y1cycle = y0cycle;
+    stack(node.sourceLinks, "y0", node)
+    stack(node.targetLinks, "y1", node)
+  })
 
-    node.sourceLinks.forEach(function (link) {
+  function stack(links, key, node) {
+    let top = node.y0, bottom = node.y1
+    for (const link of links) {
       if (link.circular) {
-        link.y0 = y0cycle - link.width / 2;
-        y0cycle = y0cycle - link.width;
+        link[key] = bottom - link.width / 2
+        bottom -= link.width
       } else {
-        link.y0 = y0 + link.width / 2;
-        y0 += link.width;
+        link[key] = top + link.width / 2
+        top += link.width
       }
-    });
-    node.targetLinks.forEach(function (link) {
-      if (link.circular) {
-        link.y1 = y1cycle - link.width / 2;
-        y1cycle = y1cycle - link.width;
-      } else {
-        link.y1 = y1 + link.width / 2;
-        y1 += link.width;
-      }
-    });
-  });
+    }
+  }
 }
 
 function fillHeight(graph) {
@@ -559,15 +434,10 @@ function fillHeight(graph) {
       return node.y1;
     });
 
-    var currentHeight = maxY1 - minY0;
-    var chartHeight = graph.y1 - graph.y0;
-    var ratio = chartHeight / currentHeight;
-
-    function moveScale(val) {
-      return (
-        ((val - minY0) / (maxY1 - minY0)) * (graph.y1 - graph.y0) + graph.y0
-      );
-    }
+    const currentHeight = maxY1 - minY0
+    const chartHeight = graph.y1 - graph.y0
+    const ratio = chartHeight / currentHeight
+    const moveScale = val => ((val - minY0) / currentHeight) * chartHeight + graph.y0
 
     if (ratio < 1) {
       nodes.forEach(function (node) {
@@ -597,6 +467,51 @@ function fillHeight(graph) {
   }
 }
 
+// The frame can apply its complete configuration in one call. Keep the
+// chainable API as a wrapper around exactly the same layout.
+export function layoutSankey(graph, {
+  x0 = 0, y0 = 0, x1, y1, dx, py = 8, pyRatio, id, align, nodeSort, iterations,
+  circularGap = 2, baseRadius = 10, verticalMargin = 8
+}) {
+  graph.x0 = x0;
+  graph.y0 = y0;
+  graph.x1 = x1;
+  graph.y1 = y1;
+  graph.py = 0;
+
+  computeNodeLinks(graph, id);
+  identifyCircles(graph, nodeSort, id);
+  selectCircularLinkTypes(graph, id);
+  const returns = computeNodeValues(graph, id)
+  computeNodeDepths(graph, nodeSort, align);
+
+  var nodePadding = py;
+  if (pyRatio !== null) {
+    const maxNodesInColumn = max(group(graph.nodes, node => node.column).values(), column => column.length)
+    if (maxNodesInColumn > 1) {
+      nodePadding = Math.max(
+        1,
+        ((y1 - y0) * pyRatio) / (maxNodesInColumn - 1)
+      );
+    }
+  }
+
+  adjustSankeySize(graph, nodePadding, dx);
+
+  // A second relaxation starts with the first pass's link positions.
+  for (let pass = 0; pass < 2; pass++) {
+    computeNodeBreadths(graph, nodeSort, returns)
+    resolveCollisionsAndRelax(graph, nodeSort, returns, nodePadding, iterations)
+    computeLinkBreadths(graph)
+  }
+
+  sortSourceLinks(graph)
+  sortTargetLinks(graph)
+  fillHeight(graph);
+
+  addCircularPathData(graph, id, circularGap, baseRadius, verticalMargin);
+}
+
 export function sankeyCircular() {
   var x0 = 0,
     y0 = 0,
@@ -620,75 +535,11 @@ export function sankeyCircular() {
       nodes: getNodes.apply(null, arguments),
       links: getLinks.apply(null, arguments),
     };
-    compute(graph);
+    layoutSankey(graph, {
+      x0, y0, x1, y1, dx, py, pyRatio, id, align, nodeSort, iterations,
+      circularGap, baseRadius, verticalMargin
+    });
     return graph;
-  }
-
-  function compute(graph) {
-    graph.x0 = x0;
-    graph.y0 = y0;
-    graph.x1 = x1;
-    graph.y1 = y1;
-    graph.py = 0;
-
-    computeNodeLinks(graph, id);
-    identifyCircles(graph, nodeSort, id);
-    selectCircularLinkTypes(graph, id);
-    computeNodeValues(graph);
-    computeNodeDepths(graph, nodeSort, align);
-
-    var nodePadding = py;
-    if (pyRatio !== null) {
-      var columns = groups(graph.nodes, function (d) {
-        return d.column;
-      })
-        .sort(function (a, b) {
-          return a[0] - b[0];
-        })
-        .map(function (d) {
-          return d[1];
-        });
-      var maxNodesInColumn = max(columns, function (c) {
-        return c.length;
-      });
-      if (maxNodesInColumn > 1) {
-        nodePadding = Math.max(
-          1,
-          ((y1 - y0) * pyRatio) / (maxNodesInColumn - 1)
-        );
-      }
-    }
-
-    adjustSankeySize(graph, nodePadding, dx);
-
-    computeNodeBreadths(graph, nodeSort, id);
-    resolveCollisionsAndRelax(
-      graph,
-      nodeSort,
-      id,
-      nodePadding,
-      nodePadding,
-      iterations
-    );
-    computeLinkBreadths(graph);
-
-    // Second pass for better positioning
-    computeNodeBreadths(graph, nodeSort, id);
-    resolveCollisionsAndRelax(
-      graph,
-      nodeSort,
-      id,
-      nodePadding,
-      nodePadding,
-      iterations
-    );
-    computeLinkBreadths(graph);
-
-    sortSourceLinks(graph, id);
-    sortTargetLinks(graph, id);
-    fillHeight(graph);
-
-    addCircularPathData(graph, id, circularGap, baseRadius, verticalMargin);
   }
 
   sankey.update = function (graph) {

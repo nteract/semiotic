@@ -120,7 +120,30 @@ describe("Sankey flow magnitudes", () => {
           .slice(1)
           .map((id, i) => ({ source: ids[i], target: id, value: 1 }))
       )
-      const store = layout(edges, { orientation })
+      for (const limit of [undefined, 0, 2]) {
+        const ranked = layout(edges, { orientation, maxFullLinks: limit })
+        const fades = ranked.sceneEdges.filter(e => e.type === "bezier" && e._gradient?.solid)
+        expect(fades.map(e => (e.datum as { value: number }).value)).toEqual([6, 5, 4, 3, 2, 1].slice(limit ?? 4))
+        for (const mark of fades) {
+          if (mark.type !== "bezier") throw Error("Expected a band")
+          expect(mark.pathD.match(/M/g)).toHaveLength(2)
+          expect(mark.pathD).not.toMatch(/[AC]|NaN|Infinity/)
+          expect(mark._gradient?.solid?.every(t => t > 0 && t < 1)).toBe(true)
+          const segments = mark.bezierCache?.segments
+          expect(segments).toHaveLength(2)
+          const [outgoing, incoming] = segments!
+          const axis = orientation === "vertical" ? "y" : "x"
+          const across = orientation === "vertical" ? "x" : "y"
+          const gradient = mark._gradient!
+          expect(outgoing[3][axis]).toBeCloseTo(orientation === "vertical" ? gradient.y1! : gradient.x1)
+          expect(incoming[0][axis]).toBeCloseTo(orientation === "vertical" ? gradient.y0! : gradient.x0)
+          for (const segment of [outgoing, incoming]) {
+            expect(segment[0][axis]).toBeLessThan(segment[3][axis])
+            expect(segment.every(p => p[across] === segment[0][across])).toBe(true)
+          }
+        }
+      }
+      const store = layout(edges, { orientation, maxFullLinks: 6 })
       const circular = [...store.edges.values()].filter((edge) => edge.circular)
       expect(circular).toHaveLength(6)
       expect(store.sceneEdges).toHaveLength(edges.length)

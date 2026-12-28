@@ -62,7 +62,7 @@ export default function ConnectedScatterDemo({ request, next }) {
 
   return (
     <section aria-label="Shop inventory example">
-      <p>Did the shop regain 12 units or 24? Hide the chevron, then reverse the order. The same dots and strokes can tell both stories. Restore the chevron to see which step came last.</p>
+      <p>Did the shop regain 12 units or 24? Hide the arrow, then reverse the order. The same dots and strokes can tell both stories. Restore the arrow to see which step came last.</p>
       <p><RendererReference /></p>
       <div className="v4-quickstart-example">
         <div className="v4-quickstart-controls">
@@ -79,7 +79,7 @@ export default function ConnectedScatterDemo({ request, next }) {
         </div>
       </div>
       <p>Push Thursday and watch Wednesday. Monday drops out, but Wednesday stays put. An <code>extent</code> on each axis gives both snapshots the same frame of reference. A value outside those ranges expands the scale.</p>
-      <p>The chevron shows direction only. Its size stays fixed as the data changes. If the last step is too short or crowded, the chart leaves it off. Hover a point or use the arrow keys to read the values in order.</p>
+      <p>The white arrow shows direction. Its stem fits inside the line. A step narrower than 2 pixels, too short or too crowded has no arrow. Hover a point or use the arrow keys to read the values in order.</p>
     </section>
   )
 }

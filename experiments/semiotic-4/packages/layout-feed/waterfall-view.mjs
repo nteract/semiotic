@@ -47,13 +47,20 @@ export async function mountWaterfall(container, request = {}, options = {}) {
   function visitGaps(records, geometry, line) {
     for (let i = 1; i < records.length; i++) {
       const from = records[i - 1], to = records[i]
-      if (from.cells[3] !== to.cells[2]) continue
+      if (from.after !== to.before) continue
       const a = geometry(from), b = geometry(to)
       if (!a || !b) continue
       const right = a.x + a.width, otherRight = b.x + b.width
       if (right >= b.x && otherRight >= a.x) continue
-      const y = from.value >= 0 ? a.y : a.y + a.height
-      line(right < b.x ? right : a.x, right < b.x ? b.x : otherRight, y)
+      const endAtTop = from.value >= 0, startAtTop = to.value < 0
+      const end = endAtTop ? a.y : a.y + a.height
+      const start = startAtTop ? b.y : b.y + b.height
+      // During a transition each end must actually reach the join.
+      if (Math.abs(end - start) > 1e-7) continue
+      // At a peak or valley put the outer edge of the stroke flush
+      // with both bars. Continuing steps meet on its centerline.
+      const inset = endAtTop === startAtTop ? (endAtTop ? .5 : -.5) : 0
+      line(right < b.x ? right : a.x, right < b.x ? b.x : otherRight, (end + start) / 2 + inset)
     }
   }
   function drawConnectors() {

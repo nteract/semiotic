@@ -2,10 +2,12 @@
 
 A circular Sankey can carry several flows back to earlier stages. An author can draw the busiest flows all the way around the drawing and show the remainder as paired fading ends. Every flow keeps its source, target, ID and value. Parallel flows and self-loops retain their individual identities.
 
+On a Sankey mount or snapshot use `routing: {}` to enable returns. Choose `orientation: "vertical"` for top-to-bottom flow. The router's top and bottom sides then correspond to the left and right edges of the plot. A split return has one table row and either end reveals the same transfer.
+
 | Author control | JSON | Meaning |
 | --- | --- | --- |
 | Return sides | `side` | `both` lets the router choose separately for each flow. `top` or `bottom` keeps the whole return system on that side. The default is `both`. |
-| Show up to this many complete returns | `maxFullLinks` | Draw the largest eligible flows continuously. Enter 0 to show two fading ends for every return. The default leaves room for all 256 admitted links. |
+| Show up to this many complete returns | `maxFullLinks` | Draw the largest eligible flows continuously. Enter 0 to show two fading ends for every return. Sankey mounts and snapshots default to four complete returns. Raw routing and optimization requests consider all 256 possible links unless given a limit. |
 | Smallest value for a complete return | `minValue` | A return with a value below this inclusive cutoff gets two fading ends. Ties at the count limit use ascending link ID. The default admits every positive value. |
 | Space between return tracks | `gap` | Clearance between successive horizontal tracks, in drawing units from 1 to 64. Defaults to the graph's `overflowGap` when supplied and otherwise 12. |
 | Pin a return's side | `sides` | Map a return ID to `"top"` or `"bottom"`. The pin also applies when that return is shown as two fading ends. A conflicting single-side selection produces a diagnostic. |

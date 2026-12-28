@@ -132,7 +132,7 @@ For example, the same stores can suggest two different pictures. To compare visi
 }
 ```
 
-This returns a scatterplot. For a bar chart comparing orders by store, change the intent to `compare-categories` and bind `{"id":"site","category":"site","value":"orders"}`. Use `trend` with numeric x and y for a line. For a connected scatterplot use `change-detection` and add an `order` field that increases strictly in input order. The path may double back along either axis. The chosen path requests a chevron on its latest step. Check `structuredContent.evidence.direction` to see whether it fit. Read `choice.reversal.observed` for the two IDs on the latest step. The same dots and lines in reverse would end with `choice.reversal.reversed`.
+This returns a scatterplot. For a bar chart comparing orders by store, change the intent to `compare-categories` and bind `{"id":"site","category":"site","value":"orders"}`. Use `trend` with numeric x and y for a line. For a connected scatterplot use `change-detection` and add an `order` field that increases strictly in input order. The path may double back along either axis. The chosen path requests a filled white arrow on its latest step. A stroke thinner than 2 pixels leaves the arrow out. Check `structuredContent.evidence.direction` to see whether it fit. Read `choice.reversal.observed` for the two IDs on the latest step. The same dots and lines in reverse would end with `choice.reversal.reversed`.
 
 ### Portable gallery requests
 
@@ -212,7 +212,7 @@ A still connected scatterplot can describe either of two opposite journeys. Requ
 }
 ```
 
-An export reports `shown` with endpoint IDs and plot-local coordinates, `withheld` with the IDs and reason, or `no-step` when the last two rows have no drawable displacement. Only a visible cue adds one to `annotationCount`. The SVG description preserves the step in words even when its chevron cannot fit. For browser and Node exports, pass the same `nativeSource` to the function returned by `loadStaticEvidenceRenderer()`. Supply the rows in display order.
+An export reports `shown` with endpoint IDs and plot-local coordinates, `withheld` with the IDs and reason, or `no-step` when the last two rows have no drawable displacement. Only a visible cue adds one to `annotationCount`. The SVG description preserves the step in words even when its direction marker cannot fit. For browser and Node exports, pass the same `nativeSource` to the function returned by `loadStaticEvidenceRenderer()`. Supply the rows in display order.
 
 The [browser comparison](../scripts/check-chart-answers.mjs) checks the cue on Canvas and SVG against native and WASM output at the same size. The [export comparison](../tooling/check-native-views.mts) decodes actual PNGs with and without the cue. Browser-only annotations and labels can change placement. Native rendering uses the supplied chart request and cannot see a mounted overlay.
 
@@ -230,8 +230,8 @@ For explicit `nativeSource` requests, supply a matching component and omit `nati
 | [32 solver charts](chart-solvers.md) | `semiotic4-static` | Version 1 with the solver key as `chart`, the mount’s `data`, a numeric `plot` and an optional accessible `title`. |
 | `Scatterplot` | `semiotic4-scatter` | Version 3 with `plot`, `capacity`, `idType` and `commands`. |
 | `Histogram`, `Heatmap`, `WaterfallChart` | `semiotic4-static` | A snapshot with matching `source.chart` and `view.chart` set to `histogram`, `heatmap` or `waterfall`. Include `source.data` and `view.plot`. MCP accepts up to 20,000 grid cells and excludes replay pushes. |
-| `TreeDiagram`, `CirclePack`, `OrbitDiagram`, `Treemap` | `semiotic4-network` | `nodes` with unique IDs. Set `kind` to `tree` (also accepts `cluster`), `circlepack`, `orbit` or `treemap`. Omit `parent` on the root and `value` on branches. |
-| `ChordDiagram`, `SankeyDiagram` | `semiotic4-network` | `kind` is `chord` or `sankey`. Supply `nodes` and `edges` with IDs. An edge has a source, a target and a positive integer value. |
+| `TreeDiagram`, `CirclePack`, `OrbitDiagram`, `Treemap` | `semiotic4-network` | `nodes` with unique IDs. Set `kind` to `tree` (also accepts `cluster`), `circlepack`, `orbit` or `treemap`. Omit `parent` on the root and `value` on branches. Enable `nodeLabels` or `colorByDepth` on all four. Trees and clusters also accept `orientation`, `branchPlacement` and `edgeStyle`. |
+| `ChordDiagram`, `SankeyDiagram` | `semiotic4-network` | `kind` is `chord` or `sankey`. Supply `nodes` and `edges` with IDs. An edge has a source, a target and a positive integer value. Use `nodeLabels` on either diagram. Chords accept `padAngle` and `groupWidth`. Sankeys accept `orientation`, `edgeColorBy` and `routing`. |
 | `Network` | `semiotic4-network` | Use `kind` of `arc`, `radial` or `force` with nodes and edges. The first two accept an optional `plot` and preserve the layout proportions. Set `nodeLabels` to `true` to draw names where they fit. See the [arc example](/v4/reference/adapters?sample=arc&runtime=rust). |
 | `ForceDirectedGraph` | `semiotic4-network` | Supply `kind: "force"`, nodes and edges. Uses the solver's dimensions and exposes layout coordinates. |
 | `ProcessSankey` | `semiotic4-network` | Supply `kind: "process"`, nodes and edges. Each edge has integer `startTime` before `endTime`. An optional `plot` sizes the marks with axis labels outside the plot. The SVG draws stock and transfers. The table retains node anchors and adds [inventory levels](network-author.md#following-transfers-through-time) and timed link details. |

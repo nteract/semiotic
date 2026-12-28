@@ -371,22 +371,43 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         if let Some(site) = step.selected() {
             let [u, v] = step.tangent;
             let (x, y) = (site.x + 4.0 * u, site.y + 4.0 * v);
-            // Match the mounted annotation's fallback and resolved theme color.
-            let color = if scene.report.is_some() {
-                theme.colors.annotation.attr(mode)
+            if step.filled {
+                let half = (0.4 * step.stroke).min(3.5);
+                let point = |along: f64, across: f64| {
+                    let x = site.x + u * along - v * across;
+                    let y = site.y + v * along + u * across;
+                    format!("{x},{y}")
+                };
+                write!(
+                    out,
+                    r##"<path data-layer="path-direction" role="img" aria-label="{}" fill="#ffffff" stroke="#334155" stroke-width="0.5" d="M{} L{} L{} L{} L{} L{} L{} Z"/>"##,
+                    xml(&step.description),
+                    point(8., 0.),
+                    point(-1., 5.),
+                    point(-1., half),
+                    point(-7., half),
+                    point(-7., -half),
+                    point(-1., -half),
+                    point(-1., -5.)
+                )?;
             } else {
-                "#182c42".into()
-            };
-            write!(
-                out,
-                r#"<g data-layer="path-direction" role="img" aria-label="{}" stroke="{color}" stroke-width="2.5" fill="none">"#,
-                xml(&step.description)
-            )?;
-            for side in [-0.65, 0.65] {
-                let (a, b) = (x - 8.0 * (u + v * side), y - 8.0 * (v - u * side));
-                write!(out, r#"<line x1="{a}" y1="{b}" x2="{x}" y2="{y}"/>"#)?;
+                // Match the mounted annotation's fallback and resolved theme color.
+                let color = if scene.report.is_some() {
+                    theme.colors.annotation.attr(mode)
+                } else {
+                    "#182c42".into()
+                };
+                write!(
+                    out,
+                    r#"<g data-layer="path-direction" role="img" aria-label="{}" stroke="{color}" stroke-width="2.5" fill="none">"#,
+                    xml(&step.description)
+                )?;
+                for side in [-0.65, 0.65] {
+                    let (a, b) = (x - 8.0 * (u + v * side), y - 8.0 * (v - u * side));
+                    write!(out, r#"<line x1="{a}" y1="{b}" x2="{x}" y2="{y}"/>"#)?;
+                }
+                out.write_str("</g>")?;
             }
-            out.write_str("</g>")?;
         }
     }
     let corner = theme.marks.bar.corner_radius;
