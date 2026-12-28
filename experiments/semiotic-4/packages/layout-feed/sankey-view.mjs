@@ -189,8 +189,13 @@ export async function mountSankey(container, request = {}, options = {}) {
         category: mark.kind, mark: mark.kind === "node" ? "fill" : "line" })))
     }, network.source)
   }
-  network = await openNetwork("sankey", routing === undefined ? { kind: "sankey" } : { kind: "circular", routing }, { nodes, edges, data }, shared, options,
-    stated ? plot : undefined)
+  let layout = { kind: "sankey" }
+  if (routing !== undefined) {
+    if (!routing || typeof routing !== "object" || Array.isArray(routing)) throw TypeError("Expected a Sankey routing object")
+    const { maxFullLinks = 4, ...options } = routing
+    layout = { kind: "circular", routing: { maxFullLinks, ...options } }
+  }
+  network = await openNetwork("sankey", layout, { nodes, edges, data }, shared, options, stated ? plot : undefined)
   try {
     place(sceneOf(network.owner.snapshot()))
     view = networkCanvasView(container, {

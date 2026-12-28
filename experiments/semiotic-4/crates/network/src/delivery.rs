@@ -733,9 +733,13 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         }
     }
     let circular = req.routing.is_some();
-    if let Some(routing) = req.routing {
+    if let Some(mut routing) = req.routing {
         if component != "sankey" {
             return Err("routing requires Sankey".into());
+        }
+        // Match mountSankey. The lower-level solver keeps every eligible return.
+        if let Some(options) = routing.as_object_mut() {
+            options.entry("maxFullLinks").or_insert(json!(4));
         }
         request["kind"] = json!("circular");
         request["routing"] = routing;
@@ -1343,6 +1347,34 @@ mod tests {
             .unwrap()
             .iter()
             .any(|row| row["cells"][0] == "A & B"));
+    }
+
+    #[test]
+    fn sankey_limits_complete_returns_at_the_chart_boundary() {
+        let mut request = json!({"kind":"sankey", "routing":{},
+            "nodes":[{"id":"a","layer":0},{"id":"b","layer":1}],
+            "edges":[{"id":"ab","source":"a","target":"b","value":10},
+              {"id":"one","source":"b","target":"a","value":1},
+              {"id":"two","source":"b","target":"a","value":2},
+              {"id":"three","source":"b","target":"a","value":3},
+              {"id":"four","source":"b","target":"a","value":4},
+              {"id":"five","source":"b","target":"a","value":5}]});
+        for (options, faded) in [
+            (json!({}), 1),
+            (json!({"maxFullLinks":0}), 5),
+            (json!({"maxFullLinks":5}), 0),
+        ] {
+            request["routing"] = options;
+            let result = frame(&request);
+            assert_eq!(
+                result["svg"]
+                    .as_str()
+                    .unwrap()
+                    .matches("<linearGradient")
+                    .count(),
+                faded
+            );
+        }
     }
 
     #[test]

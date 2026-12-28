@@ -80,6 +80,21 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       "consumer.mts"], { cwd: consumer, stdio: "inherit" })
   }
   await page.emulateMedia({ reducedMotion: "reduce" })
+  const counts = await page.evaluate(async () => {
+    const { mountSankey } = await import("@semiotic-experiment/chart-feeds")
+    const nodes = [{ id: "a", layer: 0 }, { id: "b", layer: 1 }]
+    const edges = [{ id: "ab", source: "a", target: "b", value: 10 },
+      ...[1, 2, 3, 4, 5].map(value => ({ id: "back" + value, source: "b", target: "a", value }))]
+    const counts = []
+    for (const routing of [{}, { maxFullLinks: 0 }, { maxFullLinks: 5 }]) {
+      const chart = await mountSankey(document.querySelector("main"), { nodes, edges, routing })
+      const report = chart.snapshot()
+      counts.push(report.candidates[report.ranking.selected].routing.counts)
+      chart.dispose()
+    }
+    return counts
+  })
+  assert.deepEqual(counts, [{ full: 4, faded: 1 }, { full: 0, faded: 5 }, { full: 5, faded: 0 }])
   const result = await page.evaluate(async ({ nodes, edges, depot, combined }) => {
     const { mountSankey } = await import("@semiotic-experiment/chart-feeds")
     const linePath = /^M (-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?) L (-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)$/
