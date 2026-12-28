@@ -94,6 +94,17 @@ export async function checkSpecializedMotion(page, name) {
   await hover()
   await page.keyboard.press("Escape")
   await tip.waitFor({ state: "hidden", timeout: 3000 })
-  await page.evaluate(() => window.map.dispose())
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  try {
+    const reduced = await page.evaluate(data => {
+      const before = document.querySelector("main canvas").toDataURL()
+      window.map.push(data)
+      return [window.map.animation.transitioning, before !== document.querySelector("main canvas").toDataURL()]
+    }, { points: [port(-15)] })
+    assert.deepEqual(reduced, [false, true])
+  } finally {
+    await page.evaluate(() => window.map.dispose())
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+  }
   console.log("Verified specialized charts and geographic transitions on both map APIs")
 }

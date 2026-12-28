@@ -27,6 +27,19 @@ export async function checkSceneMotion(page, name) {
       const end = pixels()
       samples.delete(start)
       samples.delete(end)
+      if (kind === "network" || kind === "scatterplot-matrix") {
+        chart.animation.setPaused(true)
+        if (kind === "network") chart.replace(request.data)
+        else await chart.push(request.data.rows)
+        if (pixels() !== end) throw Error(kind + " changed while paused")
+        chart.animation.setPaused(false)
+        const resumed = pixels()
+        if (resumed === end) throw Error(kind + " did not resume at the latest data")
+        chart.animation.replay()
+        if (pixels() === resumed) throw Error(kind + " replay skipped the entrance")
+        await chart.animation.finished()
+        if (pixels() !== resumed) throw Error(kind + " replay changed the final pixels")
+      }
       chart.dispose()
       return [intro.entrance, moving, start !== end, samples.size > 0]
     }, { name, kind, mount, request, next })

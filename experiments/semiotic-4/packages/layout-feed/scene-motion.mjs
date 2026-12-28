@@ -32,10 +32,14 @@ function blend(canvas, before, t) {
 // the accepted drawing participates in interaction and accessibility.
 export async function sceneMotion(container, spec, source, surfaces, repaint, number) {
   transitionOnly(spec)
-  let previous, layers, serial = 0, from = 0, position = 0, progress = 1
+  let previous, layers, serial = 0, from = 0, position = 0
   let start, end, value
+  function captureLayers(before) {
+    return surfaces().map((canvas, index) => ({
+      canvas, before: before?.[index], after: repaint ? undefined : copy(canvas)
+    }))
+  }
   function paint(t) {
-    progress = t
     value = start === undefined || end === undefined || t === 1 ? end : start * (1 - t) + end * t
     if (repaint) repaint(value)
     else if (layers) for (const { canvas, after } of layers) {
@@ -53,6 +57,8 @@ export async function sceneMotion(container, spec, source, surfaces, repaint, nu
     paint(frame) {
       if (!serial || controller.error) return
       const point = frame.marks[0]
+      // A replay reopens the clock without another data commit.
+      if (!layers && point?.opacity < 1) layers = captureLayers()
       position = point?.x ?? serial
       const t = serial === from ? 1 : (position - from) / (serial - from)
       paint(Math.max(0, Math.min(1, Math.min(t, point?.opacity ?? 1))))
@@ -61,18 +67,16 @@ export async function sceneMotion(container, spec, source, surfaces, repaint, nu
   })
   try { await controller.ready } catch (error) { controller.dispose(); throw error }
   function capture() {
-    if (!number && spec.transition?.exit !== "none") previous = surfaces().map(copy)
+    if (controller.paused || (!number && spec.transition?.exit !== "none")) previous = surfaces().map(copy)
   }
   function commit(reset = false) {
     from = position
     start = reset ? undefined : value
     end = number?.()
-    if (!number || start === undefined || end === undefined) {
-      layers = surfaces().map((canvas, index) => ({ canvas, before: previous?.[index], after: repaint ? undefined : copy(canvas) }))
-    }
+    layers = previous || !number || start === undefined || end === undefined ? captureLayers(previous) : undefined
     previous = undefined
     controller.commit([{ id: "scene", x: ++serial, y: 0 }], { reset })
-    if (controller.paused) paint(progress)
+    if (controller.paused) paint(reset || serial === 1 ? 1 : 0)
   }
   return {
     controller, capture, commit,
