@@ -56,6 +56,7 @@ export function barCanvas(doc: Document) {
     select: painter.select,
     hit: painter.hit,
     box: painter.box,
+    hasTexture: painter.hasTexture,
     resize: painter.resize,
     load(svg: SVGSVGElement, scene: StaticScene) {
       const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!

@@ -139,7 +139,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   const doc = element.ownerDocument
   const view = doc.defaultView!
   const line = useCanvas && frame.scene.chart === "line" ? lineCanvas(doc) : undefined
-  const surface = useCanvas && frame.scene.chart === "bar" ? barCanvas(doc) : line
+  const bars = useCanvas && frame.scene.chart === "bar" ? barCanvas(doc) : undefined
+  const surface = bars ?? line
   let cursor: string | null = null
   // The Canvas plot stays focused when Escape dismisses the reading.
   let keyboardOrigin: string | null = null
@@ -631,7 +632,7 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         const horizontal = scene.orientation === "horizontal"
         return { id: bar.id, ...barShape(scene, bar),
           ...(scene.dataStates && Object.hasOwn(scene.dataStates, bar.id) && { dataState: scene.dataStates[bar.id] }),
-          ...(surface && scene.dataStates?.[bar.id] === "pending" && { textureActive: true }),
+          ...(bars && scene.dataStates?.[bar.id] === "pending" && { textureActive: bars.hasTexture(bar.id) }),
           ...(horizontal ? { baselineX: scene.baseline! } : { baseline: scene.baseline! }),
           value: bar.value, fingerprint: JSON.stringify(rows.get(bar.id)) }
       })

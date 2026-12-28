@@ -194,6 +194,10 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
     setBounds(box: Box) {
       bounds = box
     },
+    hasTexture(id: string) {
+      const mark = indexed.get(id)
+      return !!(mark?.texture || mark?.paint?.tile)
+    },
     setMarks(next: readonly RectMark[]) {
       marks = next
       indexed = new Map(next.map((mark) => [mark.id, mark]))

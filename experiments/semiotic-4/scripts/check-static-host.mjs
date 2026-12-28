@@ -833,6 +833,27 @@ await withPackedBrowser(tarball, async ({ page, wasmRequests }) => {
   // Only the animation exercises load the separate motion module.
   await checkPausedFit(page, daily, "mid", /Date: 2026-03-08.*Revenue: USD 4\.00/)
   await checkPausedFit(page, ranked, "two", /two.*Account: East.*Change: -2/)
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  const clock = await page.locator("#first").evaluate(async (el, { pkg, request }) => {
+    const { mountChart } = await import(pkg)
+    const chart = mountChart(el, { ...request,
+      styleRules: [{ when: { field: "id", eq: "one" }, style: { dataState: "pending" } }]
+    }, { renderer: "canvas" })
+    try {
+      await chart.ready
+      await chart.animation.ready
+      const before = chart.animation.current.texture
+      await chart.update({ theme: { version: 1, dataStates: { pending: { fill: {} } } } })
+      const { texture, nextMs } = chart.animation.current
+      await chart.update({ theme: undefined })
+      return { before, texture, nextMs, restored: chart.animation.current.texture }
+    } finally {
+      chart.dispose()
+    }
+  }, { pkg, request: bar })
+  assert.ok(clock.before != null && clock.restored != null, "Restoring the shaded grid restarts the pulse")
+  assert.equal(clock.texture, null, "A plain pending bar has no pattern to pulse")
+  assert.equal(clock.nextMs, null, "A plain bar should let the clock sleep")
   assert.equal(wasmRequests.length, 2)
   assert.ok(wasmRequests[1].file.endsWith("semiotic_motion.wasm"))
 }, pkg)
