@@ -26,7 +26,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     await writeFile(join(consumer, "consumer.mts"), `
       import { mountProcess } from "${pkg}"
       declare const host: HTMLElement
-      const chart = await mountProcess(host, { nodes: ${JSON.stringify(nodes)}, edges: ${JSON.stringify(edges)}, legend: { interaction: "highlight" } },
+      const chart = await mountProcess(host, { nodes: ${JSON.stringify(nodes)}, edges: ${JSON.stringify(edges)}, animation: true, legend: { interaction: "highlight" } },
         { format: { x: time => new Date(time * 1000).toISOString() } })
       chart.push(${JSON.stringify(more)})
       // @ts-expect-error A transfer needs both of its times.
@@ -39,7 +39,10 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   const first = await page.evaluate(async ({ nodes, edges, pkg }) => {
     const { mountProcess } = await import(pkg)
     const main = document.querySelector("main"), refused = []
-    for (const request of [{ orientation: "vertical" }, { animation: true }, { legend: { interaction: "filter" } }]) {
+    const animated = await mountProcess(main, { nodes, edges, animation: true })
+    const entrance = await animated.animation.finished()
+    animated.dispose()
+    for (const request of [{ orientation: "vertical" }, { animation: { flow: true } }, { legend: { interaction: "filter" } }]) {
       try { await mountProcess(main, { nodes, edges, ...request }) } catch (error) { refused.push(error.message) }
     }
     for (const edge of [{ ...edges[0], endTime: 1006 }, { ...edges[0], startTime: undefined }]) {
@@ -59,7 +62,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const chart = window.chart = await mountProcess(main, { nodes, edges, title: "Orders on the floor",
       axes: { x: { label: "Minute", ticks: [1000, 1005, 1010] } } }, { format: { x: time => "minute " + (time - 1000), value: n => n + " crates" } })
     const page = chart.semanticScene()
-    return { refused, left, nothing, waiting, same: JSON.stringify(filled) === JSON.stringify(page.table), rows: page.table.rows.map(row => [row.id, ...row.cells]),
+    return { entrance, refused, left, nothing, waiting, same: JSON.stringify(filled) === JSON.stringify(page.table), rows: page.table.rows.map(row => [row.id, ...row.cells]),
       relationships: page.table.rows.find(row => row.id === "node:pick").details.relationships.links.map(link => [link.id, link.startTime, link.endTime]),
       evidence: [page.evidence.component, page.evidence.scope, page.evidence.omittedRowCount],
       members: Object.fromEntries(chart.contributorFrame().marks.map(mark => [mark.id, mark.members])),
@@ -68,7 +71,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       legend: [...main.querySelectorAll('[data-layer="legend"] text')].map(node => node.textContent),
       summary: [...main.querySelectorAll("p")].at(-1).textContent }
   }, { nodes, edges, pkg })
-  assert.deepEqual(first.refused.slice(0, 3), ["Unknown process option orientation", "This mount supports immediate updates only", "This chart's legend highlights and does not filter"])
+  assert.deepEqual(first.entrance, { reason: "done", entrance: true })
+  assert.deepEqual(first.refused.slice(0, 3), ["Unknown process option orientation", "Solver animation expects true, false or { transition }", "This chart's legend highlights and does not filter"])
   assert.match(first.refused[3], /startTime < endTime/)
   assert.equal(first.refused.length, 5)
   assert.equal(first.left, false, "a refused request paints nothing")
