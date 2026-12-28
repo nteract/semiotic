@@ -15,6 +15,7 @@ export interface ValueThreshold {
   label?: string
 }
 export interface ValueOptions {
+  animation?: PlotRequest<ValueRow>["animation"]
   /** The number to read. Null or undefined means there is no reading. */
   value: number | null | undefined
   /** What the number measures. It names the chart and heads the plot. */
@@ -89,6 +90,6 @@ export interface ValueView {
 /**
  * One number with its unit, comparison, target and thresholds, as a plot
  * request. When the number changes, build a new view and pass its
- * `request.data` to the mounted chart's `reset`.
+ * `request.data` to the mounted chart's `replace`.
  */
 export function valueView(options: ValueOptions): ValueView

@@ -36,7 +36,7 @@ export async function verifyTables(page) {
   await page.getByRole("button", { name: "Close", exact: true }).click()
   await page.goto("/catalog/charts")
   const directory = page.locator(".hb-chart-list")
-  await expect(directory.locator("tbody .family-glyph")).toHaveCount(55)
+  await expect(directory.locator("tbody .family-glyph")).toHaveCount(56)
   await directory.locator('[data-sort="Family"]').click()
   const families = await directory.locator("tbody td:first-of-type").allTextContents()
   assert.deepEqual(families, [...families].sort((a, b) => a.localeCompare(b)))

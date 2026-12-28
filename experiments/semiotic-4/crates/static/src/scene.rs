@@ -278,6 +278,7 @@ pub struct Site {
 
 #[derive(Serialize)]
 pub struct PathDirection {
+    pub filled: bool,
     pub from: String,
     pub to: String,
     pub description: String,
@@ -288,8 +289,10 @@ pub struct PathDirection {
 
 impl PathDirection {
     pub fn selected(&self) -> Option<&Site> {
-        // An 8px chevron with 5.2px wings and a 2.5px stroke fits a 9px disk.
-        if self.stroke <= 0.0 || self.stroke > 6.0 {
+        // Both the filled arrow and the line chevron fit inside a 9px disk.
+        if (self.filled && self.stroke < 2.0)
+            || (!self.filled && !(self.stroke > 0.0 && self.stroke <= 6.0))
+        {
             return None;
         }
         self.sites.iter().find(|site| site.clearance >= 9.0)
@@ -343,7 +346,7 @@ impl Scene<'_> {
         paint
     }
 
-    fn path_direction(&self) -> Option<PathDirection> {
+    fn path_direction(&self, connected: bool) -> Option<PathDirection> {
         let Rows::Line(rows) = self.rows.as_ref() else {
             return None;
         };
@@ -419,6 +422,7 @@ impl Scene<'_> {
                 .map_or_else(|| p.id.clone(), |state| format!("{} ({state})", p.id))
         };
         Some(PathDirection {
+            filled: connected,
             from: from.id.clone(),
             to: to.id.clone(),
             description: format!("Latest step from {} to {}", describe(from), describe(to)),
@@ -1390,7 +1394,7 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         .filter_map(|a| scene.place_label(a))
         .collect();
     if req.direction {
-        scene.direction = scene.path_direction();
+        scene.direction = scene.path_direction(req.trajectory);
     }
     // The receipt reads the facts the frame report reads, from the scene as drawn.
     scene.intent = req

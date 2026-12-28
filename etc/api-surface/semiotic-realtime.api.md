@@ -845,6 +845,7 @@ interface-member StreamNetworkFrameProps::property::legendLayout = optional lege
 interface-member StreamNetworkFrameProps::property::legendPosition = optional legendPosition: "bottom" | "left" | "right" | "top" | undefined
 interface-member StreamNetworkFrameProps::property::margin = optional margin: undefined | {top?: number; right?: number; bottom?: number; left?: number;}
 interface-member StreamNetworkFrameProps::property::maxDevicePixelRatio = optional maxDevicePixelRatio: number | undefined
+interface-member StreamNetworkFrameProps::property::maxFullLinks = optional maxFullLinks: number | undefined
 interface-member StreamNetworkFrameProps::property::nodeAlign = optional nodeAlign: "center" | "justify" | "left" | "right" | undefined
 interface-member StreamNetworkFrameProps::property::nodeIDAccessor = optional nodeIDAccessor: ((d: T) => string) | string | undefined
 interface-member StreamNetworkFrameProps::property::nodeLabel = optional nodeLabel: ((d: Datum) => string) | string | undefined

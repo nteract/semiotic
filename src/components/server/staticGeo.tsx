@@ -29,7 +29,7 @@ import {
 } from "./staticSVGChrome"
 import { resolveFrameGraphics } from "../stream/frameGraphics"
 import { collectGeoAnnotationAnchors } from "../stream/geoAnnotationAnchors"
-import { DistanceCartogramOverlay } from "../charts/geo/cartogramOverlay"
+import { cartogramRingValues, DistanceCartogramOverlay } from "../charts/geo/cartogramOverlay"
 import { ensureServerFillPatterns } from "./serverFillPattern"
 
 export function renderGeoFrame(props: StreamGeoFrameProps & ThemeAwareProps, sink?: EvidenceSink): string {
@@ -48,6 +48,7 @@ export function renderGeoFrame(props: StreamGeoFrameProps & ThemeAwareProps, sin
       typeof a === "string" || typeof a === "function"
     const colorAccessor = isAccessor(props.colorBy) ? props.colorBy : undefined
     const legendSource: Datum[] = (() => {
+      if (props.legendCategorySource === "lines") return lines
       if (points.length > 0) return points
       if (Array.isArray(areas) && areas.length > 0) {
         if (typeof colorAccessor === "string") {
@@ -159,7 +160,7 @@ export function renderGeoFrame(props: StreamGeoFrameProps & ThemeAwareProps, sin
     ? (
       <DistanceCartogramOverlay
         layout={{ ...store.cartogramLayout, layout: store.cartogramLayout.layout ?? "radial" }}
-        ringValues={cartogramRingValues(store.cartogramLayout.maxCost, cartogramChrome.showRings)}
+        ringValues={cartogramRingValues(store.cartogramLayout.maxCost, cartogramChrome.showRings, store.cartogramLayout.layout)}
         showRings={cartogramChrome.showRings ?? true}
         showNorth={cartogramChrome.showNorth ?? true}
         showRingLabels={cartogramChrome.showRingLabels ?? true}
@@ -232,19 +233,4 @@ export function renderGeoFrame(props: StreamGeoFrameProps & ThemeAwareProps, sin
       idPrefix: props._idPrefix,
     })
   )
-}
-
-function cartogramRingValues(
-  maxCost: number,
-  showRings: boolean | number | number[] | undefined
-): number[] {
-  if (showRings === false || maxCost <= 0) return []
-  if (Array.isArray(showRings)) return showRings.filter((value) => value > 0 && value <= maxCost)
-  const count = typeof showRings === "number"
-    ? showRings
-    : Math.min(5, Math.max(2, Math.ceil(maxCost / 5)))
-  const step = maxCost / count
-  const values: number[] = []
-  for (let i = 1; i <= count; i++) values.push(Math.round(step * i * 10) / 10)
-  return values
 }

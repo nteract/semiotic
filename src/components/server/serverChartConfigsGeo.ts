@@ -145,6 +145,7 @@ export const choroplethMap: ChartConfig = {
           gradient: {
             colorFn: colorModel.colorScale,
             domain: colorModel.domain,
+            format: rest.legendFormat,
             label: typeof rest.valueAccessor === "string" ? rest.valueAccessor : "value",
           } satisfies GradientLegendConfig,
         }
@@ -380,6 +381,8 @@ export const flowMap: ChartConfig = {
     return {
       lines,
       points: projectedNodes,
+      colorBy: edgeColorByIn,
+      legendCategorySource: "lines",
       xAccessor: "x",
       yAccessor: "y",
       lineDataAccessor: "coordinates",

@@ -26,16 +26,19 @@ export function parentLinks({ drawn, relationships }) {
   }
 }
 
-/** Bring one straight branch forward, with the two nodes it joins in front of it. */
-export function paintBranch(context, link, nodes, look, stroke, disk, cursor) {
+/** Bring one branch forward, with the two nodes it joins in front of it. */
+export function paintBranch(context, link, nodes, look, stroke, disk, cursor, path) {
   const ends = [link.source, link.target].map(id => nodes.findIndex(node => node.id === id))
   if (ends.includes(-1)) return
   const [a, b] = ends.map(index => nodes[index])
-  context.beginPath()
-  context.moveTo(a.x, a.y)
-  context.lineTo(b.x, b.y)
+  if (!path) {
+    context.beginPath()
+    context.moveTo(a.x, a.y)
+    context.lineTo(b.x, b.y)
+  }
   context.strokeStyle = look.ink("cursor", stroke)
   context.lineWidth = look.sizes.edge + 2
-  context.stroke()
+  if (path) context.stroke(path)
+  else context.stroke()
   for (const index of ends) disk(context, index, look, index === cursor && "cursor")
 }

@@ -144,6 +144,8 @@ export interface GeoScales {
 // ── Pipeline config ──────────────────────────────────────────────────
 
 export interface GeoPipelineConfig {
+  /** Grow overlay symbols with tiled map magnification. */
+  tileSymbols?: boolean
   projection: ProjectionProp
   projectionExtent?: [[number, number], [number, number]]
   /**
@@ -383,6 +385,8 @@ export interface StreamGeoFrameProps<T = Datum> {
   legendClickBehavior?: (item: LegendItem) => void
   legendHighlightedCategory?: string | null
   legendIsolatedCategories?: Set<string>
+  /** In push mode, read categories from the layer that owns the color. */
+  legendCategorySource?: "points" | "lines"
   /** Accessor used to report the current legend category domain in push mode. */
   legendCategoryAccessor?: string | ((d: T) => string)
   /** Fires when the current legend category domain changes after scene rebuilds. */

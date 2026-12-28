@@ -177,6 +177,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       legendClickBehavior,
       legendHighlightedCategory,
       legendIsolatedCategories,
+      legendCategorySource,
       legendCategoryAccessor,
       onCategoriesChange,
       showAxes,
@@ -259,6 +260,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       () => ({
         projection,
         projectionExtent,
+        tileSymbols: !!tileURL,
         fitPadding,
         xAccessor,
         yAccessor,
@@ -293,6 +295,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       [
         projection,
         projectionExtent,
+        tileURL,
         fitPadding,
         xAccessor,
         yAccessor,
@@ -414,6 +417,7 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     // Hover state
     const hoverRef = useRef<HoverData | null>(null)
     const sceneHasAuthoredCursorRef = useRef(false)
+    const paintedSceneRef = useRef<GeoSceneNode[] | null>(null)
     const hoveredNodeRef = useRef<GeoSceneNode | null>(null)
     /** True when interaction canvas last painted hover content (for idle skip). */
     const interactionHasContentRef = useRef(false)
@@ -428,7 +432,9 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
     // Staleness
     const [isStale, setIsStale] = useState(false)
 
-    const emitLegendCategories = useLegendCategoryEmission(storeRef, legendCategoryAccessor, onCategoriesChange, (store) => store.getPoints())
+    const emitLegendCategories = useLegendCategoryEmission(storeRef, legendCategoryAccessor, onCategoriesChange, (store) =>
+      legendCategorySource === "lines" ? store.getLines() : store.getPoints()
+    )
 
     // scheduleRender comes from useFrame above.
 
@@ -628,12 +634,10 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
 
       // Apply pending drag-rotation (coalesced from pointer events)
       const pendingRot = pendingRotationRef.current
-      let rotationApplied = false
       if (pendingRot) {
         pendingRotationRef.current = null
         const rotLayout = { width: adjustedWidth, height: adjustedHeight }
         store.applyRotation(pendingRot, rotLayout)
-        rotationApplied = true
       }
 
       // Fast-forward reduced motion so target positions apply and transition state clears.
@@ -701,12 +705,15 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       // A custom-layout restyle mutates scene styles in place (no scene
       // recompute, which stays gated on dirtyRef above) and asks for a repaint
       // via this flag — folded into the paint gate only.
+      // Zoom and drag can replace the projected scene between frames
+      // without marking the underlying data dirty.
+      const geometryChanged = computedSceneThisFrame || store.scene !== paintedSceneRef.current
       const stylePaintPending = store.consumeStylePaintPending()
-      if (computedSceneThisFrame || rotationApplied || stylePaintPending) {
+      if (geometryChanged || stylePaintPending) {
         sceneHasAuthoredCursorRef.current = sceneHasAuthoredCursor(store.scene)
         if (!sceneHasAuthoredCursorRef.current) setCanvasMarkCursor(canvas)
       }
-      if (sceneHasAuthoredCursorRef.current && (transitionWasActive || computedSceneThisFrame || rotationApplied || stylePaintPending)) {
+      if (sceneHasAuthoredCursorRef.current && (transitionWasActive || geometryChanged || stylePaintPending)) {
         rehitGeoFrameCursor({
           canvas,
           pointer: pointerStateRef.current,
@@ -715,18 +722,18 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
           width: adjustedWidth,
           height: adjustedHeight,
           hitCanvasRef,
-          geometryMoved: transitionWasActive || computedSceneThisFrame || rotationApplied
+          geometryMoved: transitionWasActive || geometryChanged
         })
       }
       const pulseRefresh = refreshIdlePulse(store, now, computedSceneThisFrame, pulseFramePendingRef)
       // Browser zoom / maxDevicePixelRatio: re-rasterize without scene rebuild.
       const needsResolutionRepaint = resolutionDirtyRef.current
       const needsDataRepaint = needsDataCanvasPaint({
-        dirtyOrRebuilt: computedSceneThisFrame,
+        dirtyOrRebuilt: geometryChanged,
         transitioning: transitionWasActive,
         continuous: particlesWanted,
         liveEncoding: pulseRefresh.changed || patternFrameDue(patternMotionRef.current, now),
-        forced: rotationApplied || stylePaintPending || needsResolutionRepaint
+        forced: stylePaintPending || needsResolutionRepaint
       })
       resolutionDirtyRef.current = false
 
@@ -867,9 +874,10 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
         }
 
         ctx.restore()
+        paintedSceneRef.current = scene
       }
 
-      if (computedSceneThisFrame || (transitionWasActive && !transitionActive)) canvas.setAttribute("aria-label", computeCanvasAriaLabel(store.scene, "Geographic chart"))
+      if (geometryChanged || (transitionWasActive && !transitionActive)) canvas.setAttribute("aria-label", computeCanvasAriaLabel(store.scene, "Geographic chart"))
 
       // ── Interaction canvas (hover highlight) ──
       // Skip clear/draw when idle; force one clear when hover ends so
@@ -927,8 +935,8 @@ const StreamGeoFrame = /* @__PURE__ */ withDisplayName(/* @__PURE__ */ memo(
       // Only trigger SVG overlay re-render when data or hover/annotation state changed
       const annotationsChanged = annotations !== prevAnnotationsRef.current
       if (annotationsChanged) prevAnnotationsRef.current = annotations
-      const wantsAnnotationFrame = computedSceneThisFrame || annotationsChanged || (transitionWasActive && annotations && annotations.length > 0)
-      if (wantsAnnotationFrame && (computedSceneThisFrame || annotationsChanged || (transitionWasActive && !transitionActive) || now - lastAnnotationFrameTimeRef.current >= 33)) {
+      const wantsAnnotationFrame = geometryChanged || annotationsChanged || (transitionWasActive && annotations && annotations.length > 0)
+      if (wantsAnnotationFrame && (geometryChanged || annotationsChanged || (transitionWasActive && !transitionActive) || now - lastAnnotationFrameTimeRef.current >= 33)) {
         setAnnotationFrame((f) => f + 1)
         lastAnnotationFrameTimeRef.current = now
       }

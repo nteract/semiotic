@@ -101,7 +101,7 @@ export function createNetworkChart(request, options = {}) {
 
 const recipes = new Map([
   ...["UnitPileChart", "CollisionSwarmChart", "GaltonBoardChart", "EventDropChart", "PhysicsCustomChart"].map(chart => [chart, ["data"]]),
-  ["CrucibleChart", ["data", "combines"]]
+  ["CrucibleChart", ["data", "combines"]], ["GauntletChart", ["data", "remove"]]
 ])
 
 export function createPhysicsChart(request, options = {}) {

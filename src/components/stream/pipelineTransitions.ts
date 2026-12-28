@@ -508,8 +508,12 @@ export function advanceTransition(
     if (node._targetX === undefined || !prev) continue
     node.x = lerp(prev.x, node._targetX, tn)
     if (node.type === "candlestick") {
-      if (prev.openY !== undefined) node.openY = lerp(prev.openY, node._targetOpenY!, tn)
-      if (prev.closeY !== undefined) node.closeY = lerp(prev.closeY, node._targetCloseY!, tn)
+      if (prev.openY !== undefined && prev.closeY !== undefined) {
+        // Match the physical ends of the body when the open and close exchange ends.
+        const reverse = (prev.openY > prev.closeY) !== (node._targetOpenY! > node._targetCloseY!)
+        node.openY = lerp(reverse ? prev.closeY : prev.openY, node._targetOpenY!, tn)
+        node.closeY = lerp(reverse ? prev.openY : prev.closeY, node._targetCloseY!, tn)
+      }
       if (prev.highY !== undefined) node.highY = lerp(prev.highY, node._targetHighY!, tn)
       if (prev.lowY !== undefined) node.lowY = lerp(prev.lowY, node._targetLowY!, tn)
       continue

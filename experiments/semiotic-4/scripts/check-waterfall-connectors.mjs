@@ -31,8 +31,11 @@ function assertSharedGap(lines, rects, marks, balances) {
     assert.ok(curr.height > 1 && next.height > 1)
     assert.equal(end, start)
     assert.notEqual(end, other)
-    assert.equal(line.y1, end)
-    assert.equal(line.y2, end)
+    const sharedEdge = mark.delta >= 0 && following.delta < 0 ? line.y1 - .5
+      : mark.delta < 0 && following.delta >= 0 ? line.y1 + .5 : line.y1
+    assert.equal(line.y1, line.y2)
+    assert.equal(sharedEdge, end)
+    assert.equal(sharedEdge, start)
     assert.equal(line.x1, curr.x + curr.width)
     assert.equal(line.x2, next.x)
     assert.ok(line.x2 > line.x1)

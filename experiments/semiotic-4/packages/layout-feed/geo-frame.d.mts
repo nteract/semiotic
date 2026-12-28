@@ -1,3 +1,4 @@
+import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { ReadingBindings, ReadingFact } from "@semiotic-experiment/host-core/core/marks.js"
@@ -52,9 +53,9 @@ export interface GeoFrameRequest extends GeoRequest, ChartFrameRequest {
   zoomable?: boolean
   tileURL?: string
   tileAttribution?: string
-  animation?: false
+  animation?: SolverAnimation
 }
-export interface GeoFrameOptions extends ChartFrameOptions { source?: Source }
+export interface GeoFrameOptions extends ChartFrameOptions, TransitionOptionsForMount { source?: Source }
 export interface GeoReading {
   id: string
   label: string
@@ -124,7 +125,7 @@ export interface GeoFrameOwner {
   readingMarks(): { id: string; members: string[]; bindings: ReadingBindings }[]
   dispose(): void
 }
-export type GeoFrameHandle = GeoFrameOwner & ChartFrameHandle<GeoData> & {
+export type GeoFrameHandle = GeoFrameOwner & TransitionHandle & ChartFrameHandle<GeoData> & {
   subscribeView(listener: (view: GeoView) => void): () => void
 }
 export type GeoLayerOptions = Pick<GeoFrameRequest, "view" | "fitPadding" | "projection" | "graticule" | "tiles" |

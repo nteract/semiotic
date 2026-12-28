@@ -414,6 +414,9 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
     }
     roundValueScale(rScale)
     this.scales = { o: oScale, r: rScale, projection }
+    if (this.isRadar) {
+      this.scales.radar = true
+    }
 
     // 3b. Build per-accessor scales for multiAxis mode
     if (this.rAccessors.length > 1 && config.multiAxis) {
@@ -529,6 +532,11 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
 
   // ── Category resolution ──────────────────────────────────────────────
 
+  private get isRadar(): boolean {
+    const { projection, chartType, connectorAccessor } = this.config
+    return projection === "radial" && chartType === "point" && connectorAccessor != null
+  }
+
   private resolveCategories(data: Datum[]): string[] {
     const sort = this.config.oSort
     const isStreaming = this.config.runtimeMode === "streaming" || this._hasStreamingData
@@ -582,7 +590,8 @@ export class OrdinalPipelineStore extends UpdateResultStoreBase {
       return cats
     }
 
-    if (effectiveSort === false) return cats
+    // A changing measurement must not move a spoke to a different bearing.
+    if (effectiveSort === false || (this.isRadar && sort == null)) return cats
 
     if (typeof effectiveSort === "function") {
       return cats.sort(effectiveSort)

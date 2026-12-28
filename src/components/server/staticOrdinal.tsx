@@ -1,5 +1,6 @@
 import { withAudienceNoteDescriptions } from "../charts/shared/annotationAudienceText"
 import { staticTitleText } from "./staticTitle"
+import { RadarAxes } from "../stream/RadarAxes"
 import { renderSvgCenterContent } from "../charts/shared/radialCenterContent"
 import { XHTML_NAMESPACE } from "../shared/svgNamespace"
 import { filterSparseArray } from "../charts/shared/sparseArray"
@@ -71,9 +72,16 @@ export function generateOrdinalAxesSVG(
 ): React.ReactNode {
   const scales = store.scales
   if (!scales) return null
+  const s = themeStyles(theme)
+  if (scales.radar) {
+    const ticks = props.showGrid
+      ? ordinalValueTicks(scales, layout, props.axisExtent, props.rTickValues, props.valueFormat || props.rFormat)
+      : undefined
+    return <RadarAxes scales={scales} format={props.categoryFormat || props.oFormat}
+      showLabels={props.showCategoryTicks} ticks={ticks} color={s.textSecondary} fontSize={s.tickSize} />
+  }
   if (scales.projection === "radial") return null
 
-  const s = themeStyles(theme)
   const isVertical = scales.projection === "vertical"
   const columns = store.columns
 

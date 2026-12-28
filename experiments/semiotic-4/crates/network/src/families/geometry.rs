@@ -1,4 +1,4 @@
-use super::{hierarchy, BranchPolicy, Graph, Kind, Link};
+use super::{hierarchy, BranchPolicy, EdgeStyle, Graph, Kind, Link, Orientation};
 use semiotic_chart_core::frames::branch_placement::Placement;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -176,7 +176,8 @@ impl Geometry {
                     }
                     Shape::Arc(start, end) => {
                         v["shape"] = json!("arc");
-                        v["path"] = json!(ring_path(start, end));
+                        v["path"] =
+                            json!(ring_path(start, end, 165. - g.group_width.unwrap_or(15.)));
                         v["startAngle"] = json!(start);
                         v["endAngle"] = json!(end);
                     }
@@ -199,9 +200,13 @@ impl Geometry {
                     BranchPolicy::ShortestHorizontal => placement.horizontal_travel,
                     BranchPolicy::Centered => placement.reference_travel,
                 };
-                json!({"frame":"hierarchies", "layer":"branches", "unit":"millipixel", "branchCount":g.links.len(),
+                let mut evidence = json!({"frame":"hierarchies", "layer":"branches", "unit":"millipixel", "branchCount":g.links.len(),
                     "policy":g.branch_policy, "horizontalTravel":travel, "lowerBound":placement.lower_bound,
-                    "midpointTravel":placement.reference_travel, "anchors":anchors})
+                    "midpointTravel":placement.reference_travel, "anchors":anchors});
+                if g.orientation != Orientation::Vertical {
+                    evidence["coordinateSpace"] = json!("vertical-before-projection");
+                }
+                evidence
             }),
         }
     }
@@ -210,7 +215,11 @@ impl Geometry {
         for e in &g.links {
             let a = self.marks[e.a].p;
             let b = self.marks[e.b].p;
-            let path = if e.a == e.b {
+            let controls =
+                (g.edge_style == EdgeStyle::Curve).then(|| branch_controls(a, b, g.orientation));
+            let path = if let Some((u, v)) = controls {
+                format!("M{} C{} {} {}", a.pair(), u.pair(), v.pair(), b.pair())
+            } else if e.a == e.b {
                 format!("M{}c-24,-27 24,-27 0,0", a.pair())
             } else if arcs {
                 let c = Point::new((a.x + b.x) / 2., a.y - (b.x - a.x).abs() * 0.55);
@@ -219,7 +228,11 @@ impl Geometry {
                 format!("M{} L{}", a.pair(), b.pair())
             };
             let mut mark = edge(g, &e.id, e.a, e.b, &[e], "line", path);
-            if e.a == e.b {
+            if let Some((u, v)) = controls {
+                crate::motion_routes::attach(&mut mark, Some("cubic"), || {
+                    [[a.x, a.y], [u.x, u.y], [v.x, v.y], [b.x, b.y]]
+                });
+            } else if e.a == e.b {
                 crate::motion_routes::attach(&mut mark, Some("cubic"), || {
                     [
                         [a.x, a.y],
@@ -326,7 +339,9 @@ impl Geometry {
             *values.entry((e.a, e.b)).or_default() += u64::from(e.value);
         }
         let sum: u64 = totals.iter().map(|node| node.outgoing).sum();
-        let gap = 0.025;
+        let gap = g.pad_angle;
+        let inner = 165. - g.group_width.unwrap_or(15.);
+        let middle = g.group_width.map_or(157., |width| 165. - width / 2.);
         let available = TAU - gap * self.order.len() as f64;
         let step = if sum == 0 { 0. } else { available / sum as f64 };
         let mut intervals = BTreeMap::new();
@@ -347,10 +362,10 @@ impl Geometry {
                 }
             }
             self.marks[i] = if totals[i].outgoing == 0 {
-                Mark::dot(CENTER.polar(157., start), 3.)
+                Mark::dot(CENTER.polar(middle, start), 3.)
             } else {
                 Mark {
-                    p: CENTER.polar(157., (start + cursor) / 2.),
+                    p: CENTER.polar(middle, (start + cursor) / 2.),
                     shape: Shape::Arc(start, cursor),
                 }
             };
@@ -367,17 +382,17 @@ impl Geometry {
                 .unwrap_or((group_start[b], group_start[b]));
             let mut path = format!(
                 "M{} {} Q{} {}",
-                CENTER.polar(150., a0).arc_point(),
-                arc(150., a0, a1, true),
+                CENTER.polar(inner, a0).arc_point(),
+                arc(inner, a0, a1, true),
                 CENTER.pair(),
-                CENTER.polar(150., b0).arc_point()
+                CENTER.polar(inner, b0).arc_point()
             );
             if a != b {
                 path.push_str(&format!(
                     " {} Q{} {}",
-                    arc(150., b0, b1, true),
+                    arc(inner, b0, b1, true),
                     CENTER.pair(),
-                    CENTER.polar(150., a0).arc_point()
+                    CENTER.polar(inner, a0).arc_point()
                 ));
             }
             path.push_str(" Z");
@@ -393,8 +408,8 @@ impl Geometry {
                 } else {
                     ((a0 + a1) / 2., (b0 + b1) / 2.)
                 };
-                let start = CENTER.polar(150., start_angle);
-                let end = CENTER.polar(150., end_angle);
+                let start = CENTER.polar(inner, start_angle);
+                let end = CENTER.polar(inner, end_angle);
                 let mut points = [[start.x, start.y], [CENTER.x, CENTER.y], [end.x, end.y]];
                 if reverse {
                     points.reverse();
@@ -448,6 +463,23 @@ fn bundles<'g>(g: &'g Graph<'_>) -> BTreeMap<(usize, usize), Vec<&'g Link>> {
     }
     groups
 }
+fn branch_controls(a: Point, b: Point, orientation: Orientation) -> (Point, Point) {
+    let mid = Point::new((a.x + b.x) / 2., (a.y + b.y) / 2.);
+    match orientation {
+        Orientation::Vertical => (Point::new(a.x, mid.y), Point::new(b.x, mid.y)),
+        Orientation::Horizontal => (Point::new(mid.x, a.y), Point::new(mid.x, b.y)),
+        Orientation::Radial => {
+            // Both tangents follow spokes. At the root use the child's spoke.
+            let radius = (CENTER.distance(a) + CENTER.distance(b)) / 2.;
+            let control = |p: Point| CENTER.polar(radius, (p.y - CENTER.y).atan2(p.x - CENTER.x));
+            (
+                control(if CENTER.distance(a) == 0. { b } else { a }),
+                control(b),
+            )
+        }
+    }
+}
+
 fn arc(r: f64, a: f64, b: f64, clockwise: bool) -> String {
     let large = u8::from((b - a).abs() > std::f64::consts::PI);
     format!(
@@ -456,13 +488,13 @@ fn arc(r: f64, a: f64, b: f64, clockwise: bool) -> String {
         CENTER.polar(r, b).arc_point()
     )
 }
-fn ring_path(a: f64, b: f64) -> String {
+fn ring_path(a: f64, b: f64, inner: f64) -> String {
     format!(
         "M{} {} L{} {} Z",
         CENTER.polar(165., a).arc_point(),
         arc(165., a, b, true),
-        CENTER.polar(150., b).arc_point(),
-        arc(150., b, a, false)
+        CENTER.polar(inner, b).arc_point(),
+        arc(inner, b, a, false)
     )
 }
 pub(super) fn positions(order: &[usize]) -> Vec<usize> {

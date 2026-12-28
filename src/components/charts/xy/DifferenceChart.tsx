@@ -36,7 +36,7 @@ import {
 import { useChartSetup } from "../shared/useChartSetup"
 import { resolveXYFramePropsAxisChrome } from "../../legendLayout"
 import type { HoverData } from "../../realtime/types"
-import { buildOverlayLineRows, createDifferenceProjection, differenceFrameAccessors } from "./differenceSegments"
+import { differenceBoundaries, buildOverlayLineRows, createDifferenceProjection, differenceFrameAccessors } from "./differenceSegments"
 import { RingBuffer } from "../../realtime/RingBuffer"
 import { toIdSet } from "../../stream/pipelineIdentityOps"
 import { reserveChartRows } from "../shared/reserveChartRows"
@@ -264,13 +264,14 @@ export const DifferenceChart = /* @__PURE__ */ withChartErrorBoundary(/* @__PURE
     [xAccessor, seriesAAccessor, seriesBAccessor, data, updates.epoch])
   const { segmented, areaGroups, points } = useMemo(() => projection.read(safeData), [projection, safeData])
   const getLineRows = useCallback(() => buildOverlayLineRows(points), [points])
+  const continuous = curve === "linear"
   const multiHoverScene = useMemo(() =>
-    differenceHoverScene(showLines, getLineRows, seriesAColor, seriesBColor, curve),
-    [showLines, getLineRows, seriesAColor, seriesBColor, curve])
+    differenceHoverScene(showLines && continuous, getLineRows, seriesAColor, seriesBColor, curve),
+    [showLines, continuous, getLineRows, seriesAColor, seriesBColor, curve])
 
   // The mixed scene paints each segment as an area and the two source series as lines.
-  const combined = useMemo(() => showLines ? [...segmented, ...getLineRows()] : segmented,
-    [segmented, showLines, getLineRows])
+  const combined = useMemo(() => showLines ? [...segmented, ...(continuous ? getLineRows() : differenceBoundaries(segmented))] : segmented,
+    [segmented, showLines, continuous, getLineRows])
 
   useImperativeHandle(ref, () => {
     const matches = (id: string | string[]) => {

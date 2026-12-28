@@ -8,6 +8,24 @@ fn scene(chart: &str, data: Value) -> Value {
     serde_json::to_value(solve(&request(chart, data)).unwrap()).unwrap()
 }
 #[test]
+fn sparse_box_whiskers_never_turn_inside_the_box() {
+    for sign in [-1, 1] {
+        let samples: Vec<_> = [20, 26, 28, 80]
+            .into_iter()
+            .map(|v| json!({"id":v.to_string(),"value":v * sign}))
+            .collect();
+        let result = scene("box", json!({"groups":[{"id":"A","samples":samples}]}));
+        let marks = &result["marks"];
+        let top = marks[1]["y"].as_f64().unwrap();
+        let bottom = top + marks[1]["height"].as_f64().unwrap();
+        let low = marks[2]["points"][0][1].as_f64().unwrap();
+        let high = marks[3]["points"][0][1].as_f64().unwrap();
+        assert!(high <= top + 1e-9 && low >= bottom - 1e-9);
+        assert_eq!(marks[5]["role"], "outlier");
+    }
+}
+
+#[test]
 fn box_padding_moves_the_scale_and_marks_together() {
     let samples: Vec<_> = [-10, 0, 1, 2, 3, 4, 80]
         .into_iter()

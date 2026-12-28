@@ -154,6 +154,7 @@ const sankeyDiagramProps = [
   { name: "edgeColorBy", type: '"source" | "target" | "gradient" | function', required: false, default: '"source"', description: 'Edge color strategy: "source", "target", "gradient", or a custom function.' },
   { name: "orientation", type: '"horizontal" | "vertical"', required: false, default: '"horizontal"', description: "Layout orientation. Horizontal flows left to right; vertical flows top to bottom." },
   { name: "nodeAlign", type: '"justify" | "left" | "right" | "center"', required: false, default: '"justify"', description: "Node alignment strategy within the Sankey layout." },
+  { name: "maxFullLinks", type: "number", required: false, default: "4", description: "How many of the largest returns to draw as full ribbons. Zero fades all returns at both ports." },
   { name: "nodePaddingRatio", type: "number", required: false, default: "0.05", description: "Padding between nodes as a ratio of node height." },
   { name: "nodeWidth", type: "number", required: false, default: "15", description: "Fixed width of each node in pixels." },
   { name: "nodeLabel", type: "string | function", required: false, default: "(uses nodeIdAccessor)", description: "Label accessor for nodes." },
@@ -533,8 +534,7 @@ export default function SankeyDiagramPage() {
 
       <p>
         With many cycles, the layout shows the top 4 by value as full ribbons
-        and renders the rest as subtle stubs. This prevents visual clutter
-        while still indicating all cyclic connections.
+        and fades the remaining returns at the two ports. Set <code>maxFullLinks</code> to change the limit.
       </p>
 
       <LiveExample

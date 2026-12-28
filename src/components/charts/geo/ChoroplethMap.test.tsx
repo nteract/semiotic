@@ -85,6 +85,14 @@ describe("ChoroplethMap", () => {
   // ── areaOpacity prop ──────────────────────────────────────────────────
 
   describe("areaOpacity", () => {
+    it("passes numeric legend values to the author without changing the color domain", () => {
+      const legendFormat = (value: number) => "$" + value.toFixed(2)
+      render(<Wrapper><ChoroplethMap areas={sampleAreas} valueAccessor="gdp" showLegend legendFormat={legendFormat} /></Wrapper>)
+      const legend = lastGeoFrameProps.legend as unknown as { gradient: { format: typeof legendFormat; domain: number[] } }
+      expect(legend.gradient.format(125)).toBe("$125.00")
+      expect(legend.gradient.domain).toEqual([50, 200])
+    })
+
     it("defaults fillOpacity to 1", () => {
       render(
         <Wrapper>

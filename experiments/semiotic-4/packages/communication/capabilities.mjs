@@ -54,6 +54,7 @@ const profiles = [
   ["event-drop-chart", "EventDropChart", "physics"],
   ["unit-pile-chart", "UnitPileChart", "physics"],
   ["collision-swarm-chart", "CollisionSwarmChart", "physics"],
+  ["gauntlet-chart", "GauntletChart", "physics"],
   ["crucible-chart", "CrucibleChart", "physics"],
   ["physics-custom-chart", "PhysicsCustomChart", "physics"],
 ]

@@ -1,3 +1,5 @@
+import { formatValue } from "./value-format.mjs"
+import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
 import { plotLayers } from "./plot-layers.mjs"
 import { fields, rows } from "@semiotic-experiment/host-core/core/author-data.js"
 import { drawingCompiler } from "@semiotic-experiment/host-core/core/author-geometry.js"
@@ -117,8 +119,9 @@ async function open(net, request, options, container) {
   for (const key of ["mark", "nodeMark", "edgeMark", "background", "foreground"]) {
     if (own[key] !== undefined && typeof own[key] !== "function") throw TypeError("Expected a function for " + key)
   }
-  if (!["canvas", "svg"].includes(options.renderer ?? "canvas") || (options.animation ?? own.animation ?? false) !== false)
-    throw TypeError("Expected an SVG or Canvas renderer with immediate updates")
+  const animate = selectAnimation(options.animation, own.animation)
+  if (!["canvas", "svg"].includes(options.renderer ?? "canvas") || (animate && (!container || options.renderer === "svg")))
+    throw TypeError("Animation requires a mounted Canvas renderer")
   const initial = structuredClone(network ? net.graph(data) : rows(data === undefined ? [] : data, "data"))
   const plot = framePlot(shared, own.plot, { width: 600, height: 400 })
   const owner = network ? net.placement(own, options.source) : plotPlacement(own, readAxes(shared.axes))
@@ -129,7 +132,7 @@ async function open(net, request, options, container) {
   const [frame, placement] = await openTogether(openChartFrame(chart, shared, options,
     { furnished: !network || own.colorBy !== undefined, plot, interaction: legendInteraction, extents: !network }), owner)
   let laid, solved, camera = home, stop, hold, layers
-  let current, view, members, disposed = false, revision = 0, busy = false
+  let current, view, motion, members, disposed = false, revision = 0, busy = false
   const Path = container?.ownerDocument.defaultView.Path2D
   function active() { if (disposed) throw Error("Chart is disposed") }
   function dispose() {
@@ -137,6 +140,7 @@ async function open(net, request, options, container) {
     disposed = true
     stop?.()
     hold?.dispose()
+    motion?.dispose()
     layers?.dispose()
     view?.dispose()
     placement.dispose()
@@ -171,9 +175,11 @@ async function open(net, request, options, container) {
     active()
     return svg(current, place(current), title, description, text)
   }
-  function present() {
+  function present(reset = true) {
+    if (!reset) motion?.capture()
     view.present(current.rows, current.rows.length + " readings", around(current, frame), members.source)
     layers?.update(current.plot, camera)
+    motion?.commit(reset)
   }
   /** Lay the data out, or draw the last layout again when only the pins changed. */
   function stage(data, plot, held = pins, seen = tilted, layout = placement.place(structuredClone(data), Object.freeze(plot), frame.sizes(plot))) {
@@ -308,7 +314,7 @@ async function open(net, request, options, container) {
       if (operation === "resize") plot = framePlot(shared, input, plot)
       else {
         const batch = structuredClone(network ? net.graph(input) : rows(input, "data"))
-        if (operation === "reset") data = batch
+        if (operation === "reset" || operation === "replace") data = batch
         else if (network) {
           if (!batch.nodes.length && !batch.edges.length) return snapshot()
           data = net.graph({ nodes: data.nodes.concat(batch.nodes), edges: data.edges.concat(batch.edges) })
@@ -328,7 +334,7 @@ async function open(net, request, options, container) {
         revision++
         members.changed(operation === "reset")
       }
-      present()
+      present(operation === "reset" || operation === "resize")
       if (operation === "resize") members.resized()
       return snapshot()
     } finally { busy = false }
@@ -357,12 +363,28 @@ async function open(net, request, options, container) {
       replace(index(current, look), look)
       present()
     })
-    present()
+    if (animate) {
+      const { sceneMotion } = await import("./scene-motion.mjs")
+      const format = own.mark?.[formatValue]
+      const number = format && (() => current.data.find(row => row.id === "value")?.value)
+      motion = await sceneMotion(container, animate, options.animationSource, () => [view.canvas], value => {
+        const text = format && current.rows.find(row => row.id === "value")?.parts[0]?.text
+        if (!text || value === undefined || value === number()) return view.repaint()
+        const accepted = text.text
+        try {
+          text.text = format(Number.isInteger(number()) ? Math.round(value) : value)
+          view.repaint()
+        } finally { text.text = accepted }
+      }, number)
+    }
+    present(false)
     // A plot's request has neither option, so only a network reaches these.
     if (draggable && frame.reading) hold = net.moveNodes(view.canvas, nodes, () => current.plot, zoomable ? "grab" : "")
     if (zoomable && frame.reading) stop = net.navigatePlot(view.canvas, navigation, () => current.plot, "nodes", hold?.holds)
     const handle = members.handle({
       snapshot, semanticScene, dispose, toSVG: render,
+      get animation() { return motion?.controller },
+      get presentationError() { return motion?.controller.error ?? null },
       layer(side = "foreground") {
         active()
         if (!layers) {
@@ -376,6 +398,7 @@ async function open(net, request, options, container) {
         return { sourceRevision: revision, marks: current.rows.map(({ id, members }) => ({ id, members: [...members] })) }
       },
       push: input => update(input, "push"),
+      replace: input => update(input, "replace"),
       reset: input => update(input, "reset"),
       resize: plot => update(plot, "resize"),
       relayout: () => update(current.plot, "resize")

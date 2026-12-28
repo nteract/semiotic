@@ -1,3 +1,4 @@
+import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, ObservedMark, TitleRequest } from "./chart-frame.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { Accessor, AxisValue, Channels, Extent, Key, Plot, Position, Scale } from "@semiotic-experiment/host-core/core/author-data.js"
@@ -30,7 +31,7 @@ interface View<D> extends ChartFrameRequest, Channels<D> {
   description?: string
   /** `{ interaction: "highlight" }` turns the key of groups into controls that dim the others. */
   legend?: boolean | { interaction?: "highlight"; draw?: boolean }
-  animation?: false
+  animation?: SolverAnimation
 }
 
 export type PlotRow<D> = Observation<D> & Position & { xValue: AxisValue; yValue: AxisValue }
@@ -140,7 +141,7 @@ export interface DrawingSnapshot<Data> {
   plot: Plot
   marks: { id: string; box: Bounds; cells: (AxisValue | null)[] }[]
 }
-export interface DrawingHandle<Data> extends ChartFrameHandle<Data> {
+export interface DrawingHandle<Data> extends ChartFrameHandle<Data>, TransitionHandle {
   contributorFrame(): { sourceRevision: number; marks: { id: string; members: Key[] }[] }
   snapshot(): DrawingSnapshot<Data>
   semanticScene(offset?: number, limit?: number): SemanticScene<string>
@@ -148,6 +149,8 @@ export interface DrawingHandle<Data> extends ChartFrameHandle<Data> {
   /** Run layout and marks again with the same data, camera and source revision. */
   relayout(): DrawingSnapshot<Data>
   push(input: Data): DrawingSnapshot<Data>
+  /** Present a new complete dataset in the current generation. */
+  replace(input: Data): DrawingSnapshot<Data>
   reset(input: Data): DrawingSnapshot<Data>
   /** A retained, clipped DOM container in plot coordinates, removed on dispose. */
   layer(side?: "foreground" | "background"): HTMLDivElement
@@ -159,7 +162,7 @@ interface StaticDrawing<Data> {
   scene: SemanticScene<string>
   snapshot: DrawingSnapshot<Data>
 }
-interface DrawingOptions extends ChartFrameOptions {
+interface DrawingOptions extends ChartFrameOptions, TransitionOptionsForMount {
   /** The enclosing application supplies the summary and accessible table. Keyboard and live readings stay active. */
   embedded?: boolean
   /** The activated reading, or null on a blank click. Programmatic selection never activates. */

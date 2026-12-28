@@ -6,12 +6,12 @@ Ten frames give an author 45 ways to ask two questions about the same marks. All
 
 Pick one configuration, identify its marks and ask both questions of those marks. A chord diagram's ribbons carry transfers and its outgoing arcs divide a total. This gives the *chart* both readings. To find them on the *same layer*, look for ribbons whose amounts divide an identified total. The distinction matters to an author deciding whether a shared operation, such as computing shares, applies to the selected marks. [Try “Together on one layer” in the frame explorer](/v4/frames?frame=flows&frame=parts&scope=layer) · [Frame rules](semantic-frames.md)
 
-The census runs the Rust classifier over the layer descriptions for 59 configurations across 54 chart types. They include v3 examples. The descriptions identify 69 layers with at least one matching frame. The ordinary histogram has separate configurations for value bins and time bins. Only the time bins establish Sequences. The census evaluates each configuration independently. Each selection appears once in the first three coverage columns. “Exact on a layer” counts selections for which at least one layer has precisely those readings. A richer layer still answers every subset of its questions. [Handbook configurations](../fixtures/frames/handbook.json)
+The census runs the Rust classifier over the layer descriptions for 60 configurations across 55 chart types. They include v3 examples. The descriptions identify 71 layers with at least one matching frame. The ordinary histogram has separate configurations for value bins and time bins. Only the time bins establish Sequences. The census evaluates each configuration independently. Each selection appears once in the first three coverage columns. “Exact on a layer” counts selections for which at least one layer has precisely those readings. A richer layer still answers every subset of its questions. [Handbook configurations](../fixtures/frames/handbook.json)
 
 | Frames selected | Possible selections | On one layer | Split across layers only | Absent even across layers | Exact on a layer |
 | --- | --- | --- | --- | --- | --- |
 | 2 | 45 | 26 | 4 | 15 | 9 |
-| 3 | 120 | 22 | 6 | 92 | 8 |
+| 3 | 120 | 22 | 7 | 91 | 8 |
 | 4 | 210 | 8 | 1 | 201 | 4 |
 
 Two implications explain why requiring an *exact* example for every pair would give authors a misleading target. Flows requires identifiable connected endpoints. Parts of a whole requires an encoded magnitude. For example, any layer answering both “where does it happen?” and “how much moves?” also answers “what is connected?” Only 30 of the 45 pairs can stand alone under today's rules. All 45 can be sought on richer layers. [Machine-readable requirements](frame-vocabulary.json)

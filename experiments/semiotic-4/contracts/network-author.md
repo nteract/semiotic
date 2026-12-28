@@ -2,7 +2,9 @@
 
 An author describes what a reader needs to do. A Rust solver compares drawings of the same data, reports what each goal costs, and returns the best drawing it evaluated for the chosen weights. The same request runs in a browser, in the native process, and in the offline review. These are Semiotic 4 experiment inputs. [Try the examples](../examples/network-author/README.md) · [Machine-readable input schema](network-author.schema.json)
 
-`mountSankey` paints the selected forward scene on Canvas. Each node is a rectangle and each forward link is a straight stroke whose width follows its value. The plot is one tab stop; arrow keys and the pointer inspect nodes and links. Circular returns, orientation, alignment and flow particles remain outside this mount. [Initial nodes and pushes](chart-updates.md)
+On browser mounts and native snapshots, set `nodeLabels: true` to name tree, orbit, packed circle, treemap, chord and Sankey marks. Packed circles and treemaps label leaves. Names that cannot fit remain available in the table. Use `colorByDepth: true` on hierarchies to give each level a palette color. Explicit fill rules take precedence. These display options belong on the view.
+
+`mountSankey` draws horizontal or vertical flows, with optional circular returns. Arrow keys and the pointer inspect nodes and links. [Initial nodes and pushes](chart-updates.md)
 
 ## Opening a network before its rows arrive
 

@@ -570,8 +570,11 @@ pub fn samples(chart: &str, plot: Plot, mut data: Samples, s: &mut Scene) -> Res
                     .iter()
                     .filter(|r| r.value >= q1 - fence && r.value <= q3 + fence)
                     .collect();
-                let low = y.at(inliers.first().unwrap().value);
-                let high = y.at(inliers.last().unwrap().value);
+                // An interpolated hinge can lie beyond the last observed
+                // inlier in a small sample. Collapse that whisker at the
+                // hinge without changing the observations or outlier test.
+                let low = y.at(inliers.first().unwrap().value.min(q1));
+                let high = y.at(inliers.last().unwrap().value.max(q3));
                 s.path("whisker", &[&g.id], vec![[cx, low], [cx, high]], false)?;
                 s.rect(
                     "quartiles",

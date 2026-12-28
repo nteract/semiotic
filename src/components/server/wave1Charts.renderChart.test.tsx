@@ -39,6 +39,8 @@ describe("Wave 1 renderChart registry", () => {
     expect(svg).toContain("<svg")
     expect(svg).toContain("<circle")
     expect(svg).toMatch(/<(line|polygon)/)
+    expect(svg).toContain('class="radar-axes"')
+    for (const category of ["speed", "power", "range"]) expect(svg).toContain(">" + category + "</text>")
     expect(evidence.empty).toBe(false)
     expect(evidence.markCount).toBeGreaterThan(0)
     expect(evidence.markCountByType.point).toBe(6)
@@ -135,6 +137,17 @@ describe("Wave 1 renderChart registry", () => {
     expect(evidence.markCount).toBeGreaterThan(0)
     expect(svg).toContain("Temp")
     expect(svg).toContain("Humidity")
+  })
+
+  it("labels the same rounded distance guides as the browser for a 7.5 hour extent", () => {
+    const { svg } = renderChartWithEvidence("DistanceCartogram", {
+      points: cartogramPoints, center: "London", costAccessor: "flightHours",
+      costLabel: "hours", width: 640, height: 480
+    })
+    expect(svg).toContain(">2 hours<")
+    expect(svg).toContain(">4 hours<")
+    expect(svg).toContain(">6 hours<")
+    expect(svg).not.toContain(">3.8 hours<")
   })
 
   it("renders DistanceCartogram projected points", () => {

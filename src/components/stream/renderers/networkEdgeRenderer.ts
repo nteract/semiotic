@@ -110,6 +110,7 @@ function fillEdge(
     const rawColor = typeof edge.style.fill === "string" ? edge.style.fill : "#999"
     const color = resolveCSSColor(ctx, rawColor) || rawColor
     gradient.addColorStop(0, grad.from === 1 ? color : "transparent")
+    for (const offset of grad.solid ?? []) gradient.addColorStop(offset, color)
     gradient.addColorStop(1, grad.to === 1 ? color : "transparent")
     ctx.fillStyle = gradient
   } else {

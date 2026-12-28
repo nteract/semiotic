@@ -153,10 +153,19 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
     const host = document.createElement("div")
     host.style.width = "840px"
     document.body.append(host)
-    const read = root => Array.from(root?.querySelectorAll("line") ?? [], line => [
+    const read = root => {
+      const arrow = root?.matches("path") ? root : root?.querySelector("path")
+      if (arrow) {
+        const points = arrow.getAttribute("d").match(/[-+.\de]+/g).map(Number)
+        if (points.length !== 14 || arrow.getAttribute("fill") !== "#ffffff" || !arrow.getAttribute("d").endsWith("Z"))
+          throw Error("Expected a closed white arrow with a stem")
+        return [[arrow.getAttribute("stroke"), ...points]]
+      }
+      return Array.from(root?.querySelectorAll("line") ?? [], line => [
       line.closest("[stroke]").getAttribute("stroke"),
       ...["x1", "y1", "x2", "y2", "stroke-width"].map(k => Number(line.closest("[" + k + "]").getAttribute(k)))
     ])
+    }
     // Fractional theme metrics round to the browser's layout grid. Bound
     // the resulting screen-space difference to a hundredth of a CSS pixel.
     const matches = (a, b) => a.length === b.length && a.every(([color, ...values], i) =>
@@ -167,7 +176,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
         const intrinsic = new DOMParser().parseFromString(native.svg, "image/svg+xml")
         const cue = intrinsic.querySelector('[data-layer="path-direction"]')
         const expected = read(cue)
-        if (expected.length !== (status === "shown" ? 2 : 0)) throw Error(name + " native wings")
+        if (expected.length !== (status === "shown" ? (chart === "line" ? 2 : 1) : 0)) throw Error(name + " native wings")
         const wasm = render(input)
         if (wasm.svg !== native.svg || JSON.stringify(wasm.semanticScene) !== JSON.stringify(native.semanticScene) ||
             JSON.stringify(wasm.evidence) !== JSON.stringify(native.evidence))

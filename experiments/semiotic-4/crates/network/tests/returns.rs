@@ -123,8 +123,9 @@ fn bounds(req: &Value, plan: &Value) {
 #[test]
 fn routes_both_sides_shares_disjoint_tracks_and_honors_pins_via_cli() {
     let mut req = request();
-    req["routing"] =
-        json!({"sides":{"high":"top","later":"top","wide":"bottom"},"gap":6,"nodeFlowHeight":48});
+    req["routing"] = json!({});
+    assert_eq!(cli(&req)["counts"], json!({"full":4,"faded":2}));
+    req["routing"] = json!({"maxFullLinks":6,"sides":{"high":"top","later":"top","wide":"bottom"},"gap":6,"nodeFlowHeight":48});
     let plan = cli(&req);
     let m = marks(&plan);
     assert_eq!(plan["counts"], json!({"full":6,"faded":0}));
@@ -146,7 +147,7 @@ fn routes_both_sides_shares_disjoint_tracks_and_honors_pins_via_cli() {
     let reversed = cli(&req);
     assert_eq!(m, marks(&reversed));
     assert_eq!(plan["witnesses"], reversed["witnesses"]);
-    req["routing"] = json!({"side":"top"});
+    req["routing"] = json!({"side":"top","maxFullLinks":6});
     let fixed = route(&req);
     let m = marks(&fixed);
     assert_eq!(m["high"]["track"], m["same"]["track"]);

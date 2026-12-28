@@ -288,6 +288,10 @@ impl LayoutKernel for Input {
             goals: Goals::default(),
             intent: None,
             branch_placement: None,
+            orientation: None,
+            edge_style: None,
+            pad_angle: None,
+            group_width: None,
             tiling: None,
         };
         let g = Graph::from_input(&tree)?;

@@ -147,6 +147,19 @@ describe("GeoPipelineStore", () => {
     expect(route.datum).toBe(routes[0])
   })
 
+  it.each([true, false])("changes symbol area with tile magnification only (tiles %s)", tileSymbols => {
+    const store = new GeoPipelineStore(makeConfig({ tileSymbols }))
+    const size = { width: 600, height: 400 }
+    store.setPoints(cities)
+    store.computeScene(size)
+    const radius = () => store.scene.find(isPoint)!.r
+    const start = radius()
+    for (const zoom of [2, 4, 4, 1]) {
+      store.applyZoomScale(zoom, size)
+      expect(radius()).toBeCloseTo(start * (tileSymbols ? Math.sqrt(zoom) : 1))
+    }
+  })
+
   it("produces scales with projection functions", () => {
     const store = new GeoPipelineStore(makeConfig())
     store.setPoints(cities)

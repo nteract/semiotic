@@ -222,7 +222,7 @@ export interface NetworkBezierEdge extends NetworkEdgeMetadata {
   style: Style
   datum: SceneDatum
   /** Internal gradient used by circular sankey stub bands. */
-  _gradient?: { x0: number; x1: number; y0?: number; y1?: number; from: number; to: number }
+  _gradient?: { x0: number; x1: number; y0?: number; y1?: number; from: number; to: number; solid?: [number, number] }
   _pulseIntensity?: number
   _pulseColor?: string
   /** Lazily-built Path2D for hit testing; invalidated when pathD changes. */

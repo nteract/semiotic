@@ -471,6 +471,12 @@ export class GeoPipelineStore extends UpdateResultStoreBase {
     if (transform && !this.cartogramLayout && !this.config.customLayout) {
       this.scene = this.buildSceneNodes(layout, { ...this.config, projectionTransform: undefined })
     }
+    if (this.config.tileSymbols && !this.config.customLayout && this.currentZoom !== 1) {
+      // Scale area with magnification. Retain a usable target at low
+      // zoom and keep the largest cities from obscuring the whole map.
+      const scale = Math.max(0.5, Math.min(4, Math.sqrt(this.currentZoom)))
+      for (const point of this.scenePoints()) point.r *= scale
+    }
     this.pointIndex.invalidate()
     return true
   }

@@ -65,6 +65,7 @@ export const NETWORK_CHART_SPECS: Record<string, ChartSpec> = {
       orientation: { type: "string", enum: ORIENTATION_ENUM, default: "horizontal" },
       nodeAlign: { type: "string", enum: ["justify", "left", "right", "center"] as const, default: "justify" },
       nodePaddingRatio: { type: "number", default: 0.05 },
+      maxFullLinks: { type: "number", default: 4 },
       nodeWidth: { type: "number", default: 15 },
       nodeLabel: { type: ["string", "function"], description: "Key for node labels" },
       showLabels: { type: "boolean", default: true },

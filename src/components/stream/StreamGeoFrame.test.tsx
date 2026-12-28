@@ -174,6 +174,31 @@ describe("StreamGeoFrame — legend category emission", () => {
     getContextSpy?.mockRestore()
   })
 
+  it("reports streaming route categories independently of the airport points", async () => {
+    const ref = React.createRef<StreamGeoFrameHandle>()
+    const onCategoriesChange = vi.fn()
+    render(<StreamGeoFrame ref={ref} size={[320, 200]} projection="mercator"
+      points={[{ id: "JFK", lon: 0, lat: 0 }]} xAccessor="lon" yAccessor="lat"
+      legendCategorySource="lines" legendCategoryAccessor="source" onCategoriesChange={onCategoriesChange} />)
+    const coordinates = [{ lon: 0, lat: 0 }, { lon: 10, lat: 10 }]
+    act(() => ref.current!.pushManyLines([{ source: "A", coordinates }, { source: "B", coordinates }]))
+    await waitFor(() => expect(onCategoriesChange).toHaveBeenLastCalledWith(["A", "B"]))
+  })
+
+  it("paints the newly projected points after zoom even without particle animation", async () => {
+    const arc = vi.fn<CanvasRenderingContext2D["arc"]>()
+    const ctx = { ...createMockCanvasContext(), arc }
+    getContextSpy!.mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+    const { getByRole } = render(<StreamGeoFrame projection="mercator" size={[320, 200]}
+      points={[{ lon: -20, lat: -20 }, { lon: 20, lat: 20 }]} xAccessor="lon" yAccessor="lat" zoomable />)
+    await waitFor(() => expect(ctx.arc).toHaveBeenCalled())
+    const x = arc.mock.calls.at(-1)![0]
+    arc.mockClear()
+    fireEvent.click(getByRole("button", { name: "Zoom in" }))
+    await waitFor(() => expect(ctx.arc).toHaveBeenCalled())
+    expect(arc.mock.calls.at(-1)![0]).not.toEqual(x)
+  })
+
   it("emits legend category domain changes after push, remove, and clear", async () => {
     const ref = React.createRef<StreamGeoFrameHandle>()
     const onCategoriesChange = vi.fn()

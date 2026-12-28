@@ -1,3 +1,4 @@
+import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
 import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
 import { createNetworkChart } from "./index.mjs"
 import { chartMembers, openChartFrame, openTogether } from "./chart-frame.mjs"
@@ -19,7 +20,7 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
   const create = data => createNetworkChart({ ...config, ...data, ...(intent !== undefined && { intent }) },
     { source: options.source })
   let [frame, owner] = await openTogether(openChartFrame(chart, look, options, { plot, furnished, interaction }), create(given))
-  let members, revision = 0, disposed = false
+  let members, motion, revision = 0, disposed = false
   let indexedRevision = -1, relationships
   // A hierarchy represents its leaves in the source namespace. Build only
   // on demand, from one admitted scene, without relying on traversal order.
@@ -67,14 +68,24 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
      * report and draws it; `commits(input)` says whether a push changed the
      * chart; `extra` holds the members only this chart has.
      */
+    async prepareMotion(container, view, animation) {
+      const spec = selectAnimation(options.animation, animation)
+      if (!spec) return
+      const { sceneMotion } = await import("./scene-motion.mjs")
+      motion = await sceneMotion(container, spec, options.animationSource, () => [view.canvas], view.repaint)
+    },
     handle(view, present, commits, extra = {}) {
       members = chartMembers(frame, view, () => revision, () => {
         active()
         present(owner.snapshot())
+        motion?.commit(true)
       })
       // The first frame is drawn before the handle is made: a brush a request asked for runs along the axes that frame draws.
       present(owner.snapshot())
+      motion?.commit()
       return members.handle({
+        get animation() { return motion?.controller },
+        get presentationError() { return motion?.controller.error ?? null },
         ...extra,
         ...(["tree", "circle-pack", "orbit"].includes(chart) && { contributorFrame }),
         /** What the layout did with the request's intent, when it had one. */
@@ -84,7 +95,9 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
           if (!commits(input)) return report
           revision++
           members.changed()
+          motion?.capture()
           present(report)
+          motion?.commit()
           return report
         },
         /**
@@ -106,12 +119,14 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
           members.changed(true)
           const report = owner.snapshot()
           present(report)
+          motion?.commit(true)
           return report
         },
         snapshot() { return owner.snapshot() },
         dispose() {
           if (disposed) return
           disposed = true
+          motion?.dispose()
           view.dispose()
           owner.dispose()
           frame.dispose()
@@ -121,6 +136,7 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
     /** Release the frame and the owner when the view could not be built. */
     dispose() {
       disposed = true
+      motion?.dispose()
       owner.dispose()
       frame.dispose()
     }

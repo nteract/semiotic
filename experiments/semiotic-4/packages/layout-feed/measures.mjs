@@ -19,6 +19,7 @@ const recipes = {
   EventDropChart: [["time", "Event time", "projected events"], ["window", "Window index", "projected events"]],
   CollisionSwarmChart: [["x", "Measured x", "swarm observations"]],
   UnitPileChart: [["amount", "Amount in this unit", "projected unit bodies"]],
+  GauntletChart: [["viability", "Computed viability", "projected gauntlet items"]],
   CrucibleChart: [["amount", "Remaining amount", "projected crucible items"]]
 }
 const groupField = {

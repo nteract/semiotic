@@ -1,3 +1,4 @@
+import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { TreemapNode } from "./treemap-view.mjs"
 import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
@@ -9,13 +10,16 @@ export interface CirclePackRequest extends ChartFrameRequest {
    * scaled by one factor to fit the plot and centred, so a circle stays round.
    */
   plot?: { width: number; height: number }
+  /** Draw names where they fit. All names remain in the accessible table. */
+  nodeLabels?: boolean
+  colorByDepth?: boolean
   nodes?: TreemapNode[]
   data?: TreemapNode | TreemapNode[]
   title?: TitleRequest
   description?: string
-  animation?: false
+  animation?: SolverAnimation
 }
-export function mountCirclePack(container: HTMLElement, request?: CirclePackRequest, options?: ChartFrameOptions & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<CirclePackRequest["data"]>>, "reset"> & {
+export function mountCirclePack(container: HTMLElement, request?: CirclePackRequest, options?: ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<CirclePackRequest["data"]>>, "reset"> & TransitionHandle & {
   /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
   reset(data?: NonNullable<CirclePackRequest["data"]>): Promise<Record<string, unknown> | null>
   push(nodes: TreemapNode | TreemapNode[]): Record<string, unknown> | null

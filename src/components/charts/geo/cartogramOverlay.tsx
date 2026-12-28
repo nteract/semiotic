@@ -1,4 +1,19 @@
 import * as React from "react"
+import { ticks } from "d3-array"
+
+export function cartogramRingValues(
+  maxCost: number,
+  showRings: boolean | number | number[] = true,
+  layout: "radial" | "strip" = "radial"
+): number[] {
+  if (!showRings || !Number.isFinite(maxCost) || maxCost <= 0) return []
+  if (Array.isArray(showRings)) {
+    return [...new Set(showRings.filter(v => v > 0 && v <= maxCost))].sort((a, b) => a - b)
+  }
+  const count = typeof showRings === "number" ? showRings : layout === "strip" ? 3 : 5
+  if (!Number.isFinite(count) || count < 1) return []
+  return ticks(0, maxCost, Math.min(100, count)).filter(v => v > 0)
+}
 
 export interface DistanceCartogramOverlayLayout {
   cx: number
@@ -48,6 +63,21 @@ export function DistanceCartogramOverlay({
     ...ringStyle
   }
 
+  // Keep the requested guides even when only some of their labels fit.
+  const labels = new Map<number, number>()
+  const until = new Map<number, number>()
+  for (const [index, cost] of ringValues.entries()) {
+    const r = cost / maxCost * availableRadius
+    const width = (String(cost).length + (costLabel ? costLabel.length + 1 : 0)) * style.labelSize * 0.65 + 6
+    for (const side of isStrip ? [1] : index % 2 ? [1, -1] : [-1, 1]) {
+      const start = r - width / 2
+      if (start < (until.get(side) ?? 0)) continue
+      labels.set(cost, side)
+      until.set(side, start + width)
+      break
+    }
+  }
+
   // cx/cy are plot-relative. The owning GeoSVGOverlay applies frame margins.
   if (isStrip) {
     return (
@@ -86,7 +116,7 @@ export function DistanceCartogramOverlay({
                   strokeWidth={0.9}
                   opacity={0.65}
                 />
-                {showRingLabels && (
+                {showRingLabels && labels.has(cost) && (
                   <text
                     x={x}
                     y={cy + Math.min(10, (bottomMargin ?? 2) + 8)}
@@ -122,9 +152,10 @@ export function DistanceCartogramOverlay({
               strokeDasharray={style.strokeDasharray}
               opacity={0.5}
             />
-            {showRingLabels && (
+            {showRingLabels && labels.has(cost) && (
               <text
-                x={cx + radius + 3}
+                x={cx + radius * (labels.get(cost) ?? 1)}
+                textAnchor="middle"
                 y={cy - 2}
                 fontSize={style.labelSize}
                 fill={style.labelColor}

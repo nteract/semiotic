@@ -52,9 +52,22 @@ export function AtlasReaderDemo({
   const reading = edition
     ? readCircuitEdition(edition, modeled ? "modeled-scenario" : "observed-replay", time)
     : null
+  const chartContainer = React.useRef<HTMLDivElement>(null)
+  const [available, setAvailable] = useState<number>()
+  React.useEffect(() => {
+    const node = chartContainer.current
+    if (!node || !braid || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.floor(entry.contentRect.width)
+      if (width > 0) setAvailable(width)
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [braid])
   const chartId = `atlas-reference-${id}`
   const props = {
     ...story.props,
+    ...(braid && available && { width: Math.min(available, story.props.width) }),
     ...(supplier && { forest: supplier.projection }),
     ...(edition && { edition, reading, reducedMotion: true }),
     ...(selected &&
@@ -180,10 +193,11 @@ export function AtlasReaderDemo({
       <ThemeProvider theme={theme}>
         <LinkedCharts>
           <div
+            ref={chartContainer}
             className="atlas-reader-demo__chart"
             tabIndex={0}
             role="region"
-            aria-label="Atlas chart; scroll to inspect all steps"
+            aria-label={braid ? "Atlas chart" : "Atlas chart, scroll to inspect all steps"}
           >
             {children(props)}
           </div>

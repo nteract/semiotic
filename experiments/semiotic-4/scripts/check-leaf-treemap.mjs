@@ -26,6 +26,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       // @ts-expect-error Only direct family requests take a nested viewport.
       await mountTreemap(host, { tiling: { mode: "adaptive", viewport: { width: 1, height: 1 } } })
       const chart = await mountTreemap(host, {
+        nodeLabels: true, colorByDepth: true,
         animation: false,
         tiling: { mode: "adaptive", order: "strips", searchBudget: 0 },
         nodes: [
@@ -56,6 +57,22 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       empty.push({ id: "first", value: 2 })
       if (empty.semanticScene().table.rows[0].id !== "first") throw Error("First leaf missing")
       empty.dispose()
+    }
+    // The outer edge of the stroke is hoverable, but it is not extra space for a name.
+    const host = document.querySelector("aside")
+    for (const width of [44, 48]) {
+      const request = { nodes: [{ id: "Drama", value: 1 }], animation: false, plot: { width, height: 64 },
+        styleRules: [{ when: { field: "id", eq: "Drama" }, style: { stroke: "#ffffff", strokeWidth: 4 } }] }
+      const plain = await api.mountTreemap(host, request)
+      const blank = host.querySelector("canvas").toDataURL()
+      plain.dispose()
+      const named = await api.mountTreemap(host, { ...request, nodeLabels: true })
+      const visible = host.querySelector("canvas").toDataURL() !== blank
+      named.dispose()
+      const svg = await mountTreemap(host, { ...request, nodeLabels: true })
+      const text = host.querySelector('[data-layer="values"] text')?.textContent
+      if (visible !== (width === 48) || visible !== (text === "Drama")) throw Error("Treemap label fit differs at " + width)
+      svg.dispose()
     }
     const attrs = ["x", "y", "width", "height"]
     function sceneOf(report) {

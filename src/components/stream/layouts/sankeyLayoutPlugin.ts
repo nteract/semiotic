@@ -1,5 +1,5 @@
 import {
-  sankeyCircular,
+  layoutSankey,
   sankeyLeft,
   sankeyRight,
   sankeyCenter,
@@ -7,6 +7,7 @@ import {
 } from "../../../vendor/sankey-plus/index.js"
 
 import { schemeCategory10 } from "../../charts/shared/colorPalettes"
+import { returnEnds } from "../networkBezier"
 import { areaLink, circularAreaLink } from "../../geometry/sankeyLinks"
 import { wrapWithDataHint } from "../devDataAccessWarning"
 import { resolveLabelFn, resolveNodeRefId } from "../accessorUtils"
@@ -22,7 +23,6 @@ import type {
   RealtimeEdge
 } from "../networkTypes"
 import type { Style } from "../types"
-import type { Datum } from "../../charts/shared/datumTypes"
 import type { CircularPathData } from "../networkTypes"
 
 const sankeyOrientHash = {
@@ -44,7 +44,7 @@ interface SankeyComputedEdge {
   circularPathData?: CircularPathData
   _circularWidth?: number
   _circularStub?: boolean
-  _edgeKey?: string
+  index?: number
   path?: string
   circularLinkType?: string
 }
@@ -88,47 +88,29 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
       node.sourceLinks = []
       node.targetLinks = []
     }
-    const nodeIds = new Set(nodes.map((node) => node.id))
+    const nodeMap = new Map(nodes.map(node => [node.id, node]))
     const activeIds = new Set<string>()
-    const sankeyEdges = edges.filter((edge) => {
+    const activeEdges: RealtimeEdge[] = []
+    const sankeyEdges = []
+    for (const edge of edges) {
       const source = resolveNodeRefId(edge.source)
       const target = resolveNodeRefId(edge.target)
       if (!Number.isFinite(edge.value) || edge.value <= 0 ||
-          !nodeIds.has(source) || !nodeIds.has(target)) return false
+          !nodeMap.has(source) || !nodeMap.has(target)) continue
       activeIds.add(source)
       activeIds.add(target)
-      return true
-    }).map((edge) => ({
-      ...edge,
-      source: resolveNodeRefId(edge.source),
-      target: resolveNodeRefId(edge.target)
-    }))
+      activeEdges.push(edge)
+      sankeyEdges.push({ ...edge, source, target })
+    }
     if (sankeyEdges.length === 0) return
     // The engine mutates nodes and edges, so retain authored rows on clones.
     const sankeyNodes = nodes.filter((node) => activeIds.has(node.id)).map((node) => ({ ...node }))
 
-    let frameExtent: [[number, number], [number, number]]
-    if (direction === "down") {
-      frameExtent = [[0, 0], [size[1], size[0]]]
-    } else {
-      frameExtent = [[0, 0], [size[0], size[1]]]
-    }
-
-    const sankey = sankeyCircular()
-      .extent(frameExtent)
-      .links(sankeyEdges)
-      .nodes(sankeyNodes)
-      .nodeAlign(sankeyOrientHash[orient] || sankeyJustify)
-      .nodeId((d: Datum) => d.id)
-      .nodeWidth(nodeWidth)
-      .iterations(iterations)
-
-    if (sankey.nodePaddingRatio) {
-      sankey.nodePaddingRatio(nodePaddingRatio)
-    }
-
-    // Execute layout
-    sankey()
+    const [targetW, targetH] = direction === "down" ? [size[1], size[0]] : size
+    layoutSankey({ nodes: sankeyNodes, links: sankeyEdges }, {
+      x1: targetW, y1: targetH, dx: nodeWidth, pyRatio: nodePaddingRatio,
+      align: sankeyOrientHash[orient] || sankeyJustify, id: node => node.id, iterations
+    })
 
     // ── Scale-to-fit ──────────────────────────────────────────────────
     // The layout may produce nodes and circular paths that extend beyond
@@ -158,8 +140,6 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
 
       const bboxW = maxX - minX
       const bboxH = maxY - minY
-      const targetW = frameExtent[1][0]
-      const targetH = frameExtent[1][1]
 
       if (bboxW > 0 && bboxH > 0 && (minX < 0 || minY < 0 || maxX > targetW || maxY > targetH)) {
         const scaleX = targetW / bboxW
@@ -185,36 +165,19 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
             se._circularWidth *= scale
           }
 
-          // Scale circular path data
           if (se.circular && se.circularPathData) {
-            const cpd = se.circularPathData
-            cpd.sourceX = cpd.sourceX * scale + offsetX
-            cpd.targetX = cpd.targetX * scale + offsetX
-            cpd.sourceY = cpd.sourceY * scale + offsetY
-            cpd.targetY = cpd.targetY * scale + offsetY
-            cpd.rightFullExtent = cpd.rightFullExtent * scale + offsetX
-            cpd.leftFullExtent = cpd.leftFullExtent * scale + offsetX
-            cpd.verticalFullExtent = cpd.verticalFullExtent * scale + offsetY
-            cpd.rightInnerExtent = cpd.rightInnerExtent * scale + offsetX
-            cpd.leftInnerExtent = cpd.leftInnerExtent * scale + offsetX
-            cpd.verticalRightInnerExtent = cpd.verticalRightInnerExtent * scale + offsetY
-            cpd.verticalLeftInnerExtent = cpd.verticalLeftInnerExtent * scale + offsetY
-            cpd.rightSmallArcRadius *= scale
-            cpd.rightLargeArcRadius *= scale
-            cpd.leftSmallArcRadius *= scale
-            cpd.leftLargeArcRadius *= scale
-            cpd.sourceWidth *= scale
-            cpd.rightNodeBuffer *= scale
-            cpd.leftNodeBuffer *= scale
-            cpd.arcRadius *= scale
+            const path = se.circularPathData
+            for (const key of ["sourceX", "targetX", "rightFullExtent", "leftFullExtent", "rightInnerExtent", "leftInnerExtent"] as const)
+              path[key] = path[key] * scale + offsetX
+            for (const key of ["sourceY", "targetY", "verticalFullExtent", "verticalRightInnerExtent", "verticalLeftInnerExtent"] as const)
+              path[key] = path[key] * scale + offsetY
+            for (const key of ["rightSmallArcRadius", "rightLargeArcRadius", "leftSmallArcRadius", "leftLargeArcRadius",
+              "sourceWidth", "rightNodeBuffer", "leftNodeBuffer", "arcRadius"] as const)
+              path[key] *= scale
           }
         }
       }
     }
-
-    // Build node lookup map
-    const nodeMap = new Map<string, RealtimeNode>()
-    for (const n of nodes) nodeMap.set(n.id, n)
 
     // Write computed positions back to original nodes
     for (const sn of sankeyNodes) {
@@ -236,47 +199,27 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
       }
     }
 
-    // Build edge lookup map — use _edgeKey for parallel edge support,
-    // fall back to source\0target for streaming edges without _edgeKey
-    const edgeMap = new Map<string, RealtimeEdge>()
-    for (const e of edges) {
-      if (e._edgeKey) {
-        edgeMap.set(e._edgeKey, e)
-      } else {
-        const eSrc = resolveNodeRefId(e.source)
-        const eTgt = resolveNodeRefId(e.target)
-        edgeMap.set(`${eSrc}\0${eTgt}`, e)
-      }
-    }
-
-    // Write computed positions back to original edges
+    // The engine records the input index before sorting ports. It also
+    // disambiguates parallel edges that have no authored identity.
     for (const se of sankeyEdges as SankeyComputedEdge[]) {
-      const sourceId = resolveNodeRefId(se.source)
-      const targetId = resolveNodeRefId(se.target)
-
-      const original = se._edgeKey
-        ? edgeMap.get(se._edgeKey)
-        : edgeMap.get(`${sourceId}\0${targetId}`)
-
-      if (original) {
-        original.y0 = se.y0
-        original.y1 = se.y1
-        original.sankeyWidth = se.width ?? 0
-        original.circular = !!se.circular
-        original.circularPathData = se.circularPathData
-        original._circularWidth = se._circularWidth
-        original._circularStub = se._circularStub
-        ;(original as RealtimeEdge & { path?: string; circularLinkType?: string }).path = se.path
-        ;(original as RealtimeEdge & { path?: string; circularLinkType?: string }).circularLinkType = se.circularLinkType
-        original.direction = direction
-
-        // Resolve source/target to node references
-        const srcNode = nodeMap.get(sourceId)
-        const tgtNode = nodeMap.get(targetId)
-        if (srcNode) original.source = srcNode
-        if (tgtNode) original.target = tgtNode
-      }
+      const original = activeEdges[se.index!]
+      original.y0 = se.y0
+      original.y1 = se.y1
+      original.sankeyWidth = se.width ?? 0
+      original.circular = !!se.circular
+      original.circularPathData = se.circularPathData
+      original._circularWidth = se._circularWidth
+      original._circularStub = false
+      Object.assign(original, { path: se.path, circularLinkType: se.circularLinkType })
+      original.direction = direction
+      original.source = nodeMap.get(resolveNodeRefId(se.source))!
+      original.target = nodeMap.get(resolveNodeRefId(se.target))!
     }
+
+    const limit = Number.isFinite(config.maxFullLinks) ? Math.max(0, Math.floor(config.maxFullLinks!)) : 4
+    const returns = edges.filter(e => e.circular && e.circularPathData && e.value > 0)
+      .sort((a, b) => b.value - a.value)
+    for (const edge of returns.slice(limit)) edge._circularStub = true
 
   },
 
@@ -305,11 +248,6 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
       : (config.themeCategorical && config.themeCategorical.length > 0
           ? config.themeCategorical
           : (schemeCategory10 as readonly string[]))
-    const nodeColorMap = new Map<string, string>()
-    nodes.forEach((n, i) => {
-      nodeColorMap.set(n.id, palette[i % palette.length])
-    })
-
     const sceneNodes: NetworkRectNode[] = []
     const sceneEdges: NetworkBezierEdge[] = []
     const labels: NetworkLabel[] = []
@@ -319,51 +257,32 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
     // Build rect nodes
     // For vertical (direction="down"), d3-sankey computed layout with swapped extent
     // so x = depth (vertical) and y = breadth (horizontal). Swap back for rendering.
-    for (const node of nodes) {
+    for (const [index, node] of nodes.entries()) {
       const w = node.x1 - node.x0
       const h = node.y1 - node.y0
       if (node.value <= 0 || w <= 0 || h <= 0) continue
 
+      const baseFill = palette[index % palette.length] || "#4d430c"
       const userStyle = nodeStyleFn ? nodeStyleFn(wrapWithDataHint(node, "nodeStyle")) : {}
       const style: Style = {
         ...userStyle,
-        fill: userStyle.fill || nodeColorMap.get(node.id) || "#4d430c",
+        fill: userStyle.fill || baseFill,
         stroke: userStyle.stroke,
       }
 
       // Track the resolved fill per node so edges can inherit the actual rendered color
-      resolvedNodeFills.set(node.id, (typeof style.fill === "string" ? style.fill : null) || nodeColorMap.get(node.id) || "#4d430c")
+      resolvedNodeFills.set(node.id, (typeof style.fill === "string" ? style.fill : null) || baseFill)
 
       // Keep computed totals without exposing geometry or replacing authored values.
       const accessibleDatum = { ...node.data, value: node.data?.value ?? node.value }
 
-      if (direction === "down") {
-        sceneNodes.push({
-          type: "rect",
-          x: node.y0,
-          y: node.x0,
-          w: h,
-          h: w,
-          style,
-          accessibleDatum,
-          datum: node,
-          id: node.id,
-          label: node.id
-        })
-      } else {
-        sceneNodes.push({
-          type: "rect",
-          x: node.x0,
-          y: node.y0,
-          w,
-          h,
-          style,
-          accessibleDatum,
-          datum: node,
-          id: node.id,
-          label: node.id
-        })
-      }
+      const down = direction === "down"
+      sceneNodes.push({
+        type: "rect",
+        x: down ? node.y0 : node.x0, y: down ? node.x0 : node.y0,
+        w: down ? h : w, h: down ? w : h,
+        style, accessibleDatum, datum: node, id: node.id, label: node.id
+      })
     }
 
     // Build bezier edge bands
@@ -388,21 +307,28 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
       let fill = config.themeSemantic?.border || config.themeSemantic?.secondary || "#999"
       if (typeof edgeColorBy === "function") {
         fill = edgeColorBy(edge) || fill
-      } else if (edgeColorBy === "target") {
-        fill = resolvedNodeFills.get(targetNode.id) || nodeColorMap.get(targetNode.id) || fill
       } else {
-        // "source" (default) or any other value
-        fill = resolvedNodeFills.get(sourceNode.id) || nodeColorMap.get(sourceNode.id) || fill
+        fill = resolvedNodeFills.get(edgeColorBy === "target" ? targetNode.id : sourceNode.id) || fill
       }
 
       const userStyle = edgeStyleFn ? edgeStyleFn(wrapWithDataHint(edge, "edgeStyle")) : {}
 
-      // Normal or full circular edge
-      let pathD: string
-      if (edge.circular && edge.circularPathData) {
-        pathD = circularAreaLink(edge) as string
+      let pathD: string | null
+      let gradient: NetworkBezierEdge["_gradient"]
+      if (edge._circularStub && edge.circularPathData) {
+        const { left, right, sourceX, targetX, sourceY, targetY } = returnEnds(edge.circularPathData)
+        const half = edge.sankeyWidth / 2
+        const down = direction === "down"
+        const point = (x: number, y: number) => down ? [y, x] : [x, y]
+        const end = (x: number, y: number, tip: number) =>
+          `M${point(x, y - half)}L${point(tip, y - half)}L${point(tip, y + half)}L${point(x, y + half)}Z`
+        const [x0, y0] = point(left, 0)
+        const [x1, y1] = point(right, 0)
+        pathD = end(sourceX, sourceY, right) + end(targetX, targetY, left)
+        gradient = { from: 0, to: 0, x0, y0, x1, y1,
+          solid: [(targetX - left) / (right - left), (sourceX - left) / (right - left)] }
       } else {
-        pathD = areaLink(edge) as string
+        pathD = edge.circular && edge.circularPathData ? circularAreaLink(edge) : areaLink(edge)
       }
       if (!pathD) continue
 
@@ -410,13 +336,14 @@ export const sankeyLayoutPlugin: NetworkLayoutPlugin = {
         ...userStyle,
         fill: userStyle.fill || fill,
         fillOpacity: userStyle.fillOpacity ?? edgeOpacity,
-        stroke: userStyle.stroke || "none",
+        stroke: gradient ? "none" : userStyle.stroke || "none",
       }
 
       sceneEdges.push({
         type: "bezier",
         pathD,
         bezierCache: edge.bezier,
+        _gradient: gradient,
         style,
         accessibleDatum: edge.data,
         datum: edge

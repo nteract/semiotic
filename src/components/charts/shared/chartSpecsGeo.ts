@@ -25,6 +25,7 @@ export const GEO_CHART_SPECS: Record<string, ChartSpec> = {
     propBags: ["common"],
     ownProps: {
       styleRules: STYLE_RULES_PROP_SPEC,
+      legendFormat: { type: "function", omitFromSchema: true },
       areas: { type: ["array", "string"], description: "GeoJSON features or reference geography name" },
       valueAccessor: { type: ["string", "function"] },
       colorScheme: { type: ["string", "array"] },

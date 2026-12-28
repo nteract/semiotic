@@ -171,6 +171,7 @@ function networkSceneEdgeToSVGMark(edge: NetworkSceneEdge, i: number, idPrefix: 
         <linearGradient id={paintId} gradientUnits="userSpaceOnUse"
           x1={gradient.x0} x2={gradient.x1} y1={gradient.y0 ?? 0} y2={gradient.y1 ?? 0}>
           <stop offset="0" stopColor={color} stopOpacity={gradient.from} />
+          {gradient.solid?.map((at, j) => <stop key={j} offset={at} stopColor={color} />)}
           <stop offset="1" stopColor={color} stopOpacity={gradient.to} />
         </linearGradient>
       ) : isHatchFill(e.style.fill) ? hatchPatternDef(e.style.fill, paintId) : undefined

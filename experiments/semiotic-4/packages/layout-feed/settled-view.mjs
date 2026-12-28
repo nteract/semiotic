@@ -65,10 +65,18 @@ function units(rows, { column, columns, extent, step, xLabel, yLabel, parcel, be
     : undefined
   // Integer counts show the first n arrivals. Only the next mark can be
   // in flight. Its displacement under constant acceleration is t squared.
+  // The falling unit hits the current stack, then makes a smaller
+  // parabolic rebound before resting. Its resting height never changes.
+  function travel(t) {
+    if (!parcel) return t * t
+    if (t <= .72) return (t / .72) ** 2
+    const u = (t - .72) / .28
+    return 1 - .15 * u * (1 - u)
+  }
   function frame(count) {
     if (!Number.isFinite(count) || count < 0 || count > rows.length) throw RangeError("Expected a count between 0 and " + rows.length)
     const arrived = Math.floor(count), result = rows.slice(0, arrived).map(row => ({ ...row }))
-    if (arrived < count) result.push({ ...rows[arrived], fall: (count - arrived) ** 2 })
+    if (arrived < count) result.push({ ...rows[arrived], fall: travel(count - arrived) })
     return result
   }
   return { mount: "mountPlot", kind: "plot", frame, request: {
@@ -95,9 +103,15 @@ function units(rows, { column, columns, extent, step, xLabel, yLabel, parcel, be
       const gap = height > 4 ? 1 : 0
       const box = { shape: "rect", x: left, y: y + gap / 2, width: slot, height: height - gap }
       if (!parcel || slot < 8 || height < 8) return box
-      const tape = Math.min(slot * .24, height * .48)
-      return { drawing: [box, { shape: "rect", x: x - tape / 2, y: box.y, width: tape, height: box.height * .4, fill: "#ffffff" },
-        { shape: "rect", x: left + slot * .08, y: box.y + box.height * .65, width: slot * .25, height: box.height * .18, fill: "#ffffff" }], hitArea: box }
+      const width = Math.min(slot, scales.y(0) - scales.y(parcel))
+      const unit = { ...box, x: x - width / 2, width }
+      const label = Math.min(14, height * .58, width / String(amount).length)
+      return { drawing: [
+        { ...unit, fill: "#946331" },
+        { ...unit, height: unit.height * .86, fill: "#d79850" },
+        { ...unit, width: width * .18, x: x - width * .09, height: unit.height * .3, fill: "#f9e1ab" },
+        ...(label >= 9 ? [{ shape: "text", x, y: y + height * .6, text: String(amount), fontSize: label, fill: "#352417" }] : [])
+      ], hitArea: unit }
     },
     ...request
   } }
@@ -129,7 +143,7 @@ const views = {
     const rows = data.flatMap(({ id, category, value }) => Array.from({ length: Math.ceil(value / unitValue) }, (_, i) =>
       ({ id: id + "-" + i, label: id, source: id, category, amount: Math.min(unitValue, value - i * unitValue) })))
     return units(rows, { column: row => row.category, columns, x: "category", members: row => [row.source],
-      parcel: true, title: "Units by category", yLabel: "Amount, " + unitValue + " to a unit" })
+      parcel: unitValue, title: "Units by category", yLabel: "Amount, " + unitValue + " to a unit" })
   },
 
   GaltonBoardChart({ data, extent, bins }) {
@@ -154,6 +168,27 @@ const views = {
     })
     return units(rows, { column: row => row.window * width, extent: [low, high], step: width, x: "time", colorBy: "status",
       title: "Events by window", xLabel: "Event time", yLabel: "Events" })
+  },
+
+  GauntletChart({ data, remove }) {
+    const gates = list(remove, "remove"), columns = []
+    const rows = identified(data).flatMap(({ id, negatives }) => {
+      // One removal takes one matching attachment, the last of them.
+      const removed = new Set()
+      for (const name of gates) {
+        const at = list(negatives, "negatives").findLastIndex((held, i) => held === name && !removed.has(i))
+        if (at >= 0) removed.add(at)
+      }
+      const viability = Math.max(0, 75 - 8 * (negatives.length - removed.size))
+      const column = id + " (" + viability + ")"
+      columns.push(column)
+      return negatives.map((name, i) => ({ id: id + "-" + i, label: name + (removed.has(i) ? ", removed" : ", remains"), source: id, column,
+        status: removed.has(i) ? "Removed" : "Remains", viability, amount: 1 }))
+    })
+    // What remains sits on the axis, so its height is the load still carried.
+    rows.sort((a, b) => (a.status === "Removed") - (b.status === "Removed"))
+    return units(rows, { column: row => row.column, columns, x: "column", colorBy: "status", members: row => [row.source],
+      title: "Attachments after removal", xLabel: "Project (viability)", yLabel: "Attachments" })
   },
 
   CollisionSwarmChart({ data, extent }) {

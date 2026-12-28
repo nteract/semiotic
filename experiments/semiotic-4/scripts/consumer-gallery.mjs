@@ -132,6 +132,14 @@ async function checkDirections(page, experiment) {
           visible?.getAttribute("aria-label") !== expected?.getAttribute("aria-label") ||
           root.querySelector('[data-layer="path-direction"]')) throw Error(name + " stale or missing direction")
       if (!visible) continue
+      if (expected.matches("path")) {
+        const arrow = visible.querySelector("path")
+        const coordinates = path => path.getAttribute("d").match(/[-+.\de]+/g).map(Number)
+        if (!arrow || arrow.getAttribute("fill") !== "#ffffff" || coordinates(arrow).length !== 14 ||
+          coordinates(expected).some((x, i) => !(Math.abs(coordinates(arrow)[i] - x) < 0.01)))
+          throw Error(name + " incomplete or displaced filled arrow")
+        continue
+      }
       const wings = visible.querySelectorAll("line")
       const native = expected.querySelectorAll("line")
       if (wings.length !== 2 || native.length !== 2) throw Error(name + " incomplete arrow")

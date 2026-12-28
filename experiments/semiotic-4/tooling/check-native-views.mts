@@ -30,16 +30,27 @@ export async function checkNativeViews(bin: string) {
   try {
     const sharp = require("sharp")
     const reviewed = reviewCases.map(({ component, input }) => [component, input] as const)
-    // A theme selects a palette. Only the styled fixtures request the pink override.
+    const labeled = [
+      ["TreeDiagram", { ...networkCharts.TreeDiagram, kind: "cluster", orientation: "radial", edgeStyle: "curve",
+        branchPlacement: "centered", nodeLabels: true, colorByDepth: true }],
+      ["OrbitDiagram", { ...networkCharts.OrbitDiagram, nodeLabels: true, colorByDepth: true }],
+      ["Treemap", { ...networkCharts.Treemap, nodeLabels: true, colorByDepth: true }],
+      ["CirclePack", { ...networkCharts.CirclePack, nodeLabels: true, colorByDepth: true }],
+      ["ChordDiagram", { ...networkCharts.ChordDiagram, nodeLabels: true, groupWidth: 30, padAngle: 0.07 }],
+      ["SankeyDiagram", { ...networkCharts.SankeyDiagram, nodeLabels: true, theme: "light", orientation: "vertical", edgeColorBy: "target" }]
+    ] as const
+    // Only the styled fixtures request the pink override.
     const highlighted = new Set(styledNativeCharts.map(([, input]) => input))
     const crucible = reviewCases.find(({ name }) => name === "Review crucible")?.input
     assert.ok(crucible, "Crucible has a native review case")
-    for (const [component, nativeSource] of [...Object.entries(fixtures), ...styledNativeCharts, ...reviewed]) {
+    for (const [component, nativeSource] of [...Object.entries(fixtures), ...styledNativeCharts, ...reviewed, ...labeled]) {
       const kind = "kind" in nativeSource && nativeSource.kind
       const binary = kind ? networkBinary : component === "Scatterplot" ? scatterBinary : staticBinary
       const command = (...args: string[]) => execFileSync(binary, args, { input: JSON.stringify(nativeSource), encoding: "utf8" }).trim()
       const frame = JSON.parse(command("evidence"))
-      assert.equal(frame.evidence.component, kind || component)
+      assert.equal(frame.evidence.component, kind === "cluster" ? "tree" : kind || component)
+      if (labeled.some(([, request]) => request === nativeSource))
+        assert.match(frame.svg, /<text [^>]*>[^<]+<\/text>/, component + " should include direct labels")
       assert.deepEqual(frame.evidence, frame.semanticScene.evidence)
       assert(frame.evidence.markCount > 0)
       if (highlighted.has(nativeSource))
@@ -162,24 +173,37 @@ export async function checkNativeViews(bin: string) {
       assert.equal(plain.evidence.markCount, cue.evidence.markCount)
       assert.equal(annotationCount, status === "shown" ? 1 : 0, name)
       assert.equal(plain.pixels.length, cue.pixels.length)
-      let changed = 0, upper = 0, lower = 0
+      const horizontal = / (forward|reverse)$/.test(name)
+      const filled = component === "ConnectedScatterplot"
+      let changed = 0, upper = 0, lower = 0, stem = 0, head = 0
       for (let i = 0; i < cue.pixels.length; i++) {
         if (plain.pixels[i] === cue.pixels[i]) continue
         changed++
         const dx = i % cue.width + 0.5 - plot.x - direction.x
         const dy = Math.floor(i / cue.width) + 0.5 - plot.y - direction.y
         assert(Math.hypot(dx, dy) <= 10, name + " unexpected change outside the cue")
-        // The wings of a horizontal chevron must trail its tip on both sides.
-        if (/ (forward|reverse)$/.test(name) && Math.abs(dy) >= 3) {
-          // Average over antialiased boundary pixels on either side of the axis.
-          const behind = name.endsWith("reverse") ? dx : -dx
-          if (dy > 0) lower += behind
-          else upper += behind
+        if (!horizontal) continue
+        const along = name.endsWith("reverse") ? -dx : dx
+        if (filled) {
+          // The arrowhead widens just behind the midpoint. Its long, thin
+          // shaft trails the broad white fill on the side facing the tip.
+          if (Math.abs(dy) >= 3 && along >= -2 && along < 4) {
+            if (dy > 0) lower++
+            else upper++
+          }
+          if (Math.abs(dy) <= 1 && along < -3 && along > -7) stem++
+          if (along > 2 && along < 5 && Math.abs(dy) <= 1 && cue.pixels[i] === 0xffffffff) head++
+          if (along < -3 && Math.abs(dy) >= 2) assert.fail(name + " arrowhead points backwards")
+        } else if (Math.abs(dy) >= 3) {
+          // Both wings of a line chevron trail its center on average.
+          if (dy > 0) lower -= along
+          else upper -= along
         }
       }
       if (status === "shown") assert(changed >= 12, name + " missing rasterized wings")
       else assert.equal(changed, 0, name)
-      if (/ (forward|reverse)$/.test(name)) assert(upper > 0 && lower > 0, name + " reversed or absent wings")
+      if (horizontal) assert(upper > 0 && lower > 0, name + " reversed or absent wings")
+      if (horizontal && filled) assert(stem > 0 && head > 0, name + " missing stem or white arrowhead")
     }
     console.log("Compared " + directionCases.length + " decoded path images to their unannotated controls.")
 
@@ -275,7 +299,7 @@ export async function checkNativeViews(bin: string) {
       const result = await render(bad)
       assert(result.isError && !result.structuredContent?.evidence, JSON.stringify(bad))
     }
-    console.log("Verified " + Object.keys(fixtures).length + " default and " + styledNativeCharts.length + " styled and " + reviewed.length + " review MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
+    console.log("Verified " + Object.keys(fixtures).length + " default and " + styledNativeCharts.length + " styled and " + reviewed.length + " review and " + labeled.length + " labeled MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
   } finally {
     await client.close()
   }

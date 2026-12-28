@@ -90,20 +90,15 @@ export function buildTreeScene(
 
   const orientation = config.treeOrientation || "vertical"
   const isRadial = orientation === "radial"
-  const cx = size[0] / 2
-  const cy = size[1] / 2
+  const cx = isRadial ? size[0] / 2 : 0
+  const cy = isRadial ? size[1] / 2 : 0
   const { nodeSize } = config
   const defaultNodeSize = typeof nodeSize === "number" ? nodeSize : 5
 
   // Build circle nodes
   for (const node of nodes) {
-    let nx = node.x
-    let ny = node.y
-
-    if (isRadial) {
-      nx += cx
-      ny += cy
-    }
+    const nx = node.x + cx
+    const ny = node.y + cy
 
     const userStyle = nodeStyleFn(wrapWithDataHint(node, "nodeStyle"))
     const style = hierarchyStyle(node, config, userStyle)
@@ -130,19 +125,14 @@ export function buildTreeScene(
     const targetNode = typeof edge.target === "object" ? edge.target : null
     if (!sourceNode || !targetNode) continue
 
-    let sx = sourceNode.x
-    let sy = sourceNode.y
-    let tx = targetNode.x
-    let ty = targetNode.y
+    const sx = sourceNode.x + cx
+    const sy = sourceNode.y + cy
+    const tx = targetNode.x + cx
+    const ty = targetNode.y + cy
 
-    if (isRadial) {
-      sx += cx
-      sy += cy
-      tx += cx
-      ty += cy
-    }
-
-    const pathD = generateTreeEdgePath(sx, sy, tx, ty, orientation)
+    const pathD = config.edgeType === "line"
+      ? `M ${sx},${sy} L ${tx},${ty}`
+      : generateTreeEdgePath(sx, sy, tx, ty, orientation, cx, cy)
 
     const userStyle = edgeStyleFn(wrapWithDataHint(edge, "edgeStyle"))
     const style: Style = {
@@ -170,22 +160,17 @@ export function buildTreeScene(
       const text = labelFn ? labelFn(node) : node.id
       if (!text) continue
 
-      let nx = node.x
-      let ny = node.y
-
-      if (isRadial) {
-        nx += cx
-        ny += cy
-      }
+      const nx = node.x + cx
+      const ny = node.y + cy
+      const textWidth = String(text).length * 11 * 0.6
 
       let x: number
       let y: number
       let anchor: "start" | "middle" | "end"
 
       if (isRadial) {
-        const dx = nx - cx
-        const dy = ny - cy
-        const dist = Math.sqrt(dx * dx + dy * dy)
+        const { x: dx, y: dy } = node
+        const dist = Math.hypot(dx, dy)
         if (dist > 0) {
           x = nx + (dx / dist) * 10
           y = ny + (dy / dist) * 10
@@ -199,18 +184,12 @@ export function buildTreeScene(
         const isLeaf = isHierarchyLeaf(node)
         // Keep boundary labels inside the plot instead of reserving a fixed
         // 80px gutter on both sides, including when labels are disabled.
-        const labelWidth = String(text).length * 11 * 0.6
         const labelGap = defaultNodeSize + 6
         const faceRight = isLeaf
-          ? nx + labelGap + labelWidth <= size[0]
-          : nx - labelGap - labelWidth < 0
-        if (faceRight) {
-          x = nx + defaultNodeSize + 6
-          anchor = "start"
-        } else {
-          x = nx - defaultNodeSize - 6
-          anchor = "end"
-        }
+          ? nx + labelGap + textWidth <= size[0]
+          : nx - labelGap - textWidth < 0
+        x = nx + (faceRight ? labelGap : -labelGap)
+        anchor = faceRight ? "start" : "end"
         y = ny
       } else {
         x = nx
@@ -221,7 +200,6 @@ export function buildTreeScene(
 
       // Vertical and radial trees can also place a long label near a side.
       // Re-anchor it into the plot without squeezing the layout for all nodes.
-      const textWidth = String(text).length * 11 * 0.6
       const left = x - (anchor === "end" ? textWidth : anchor === "middle" ? textWidth / 2 : 0)
       if (left < 0) anchor = "start"
       else if (left + textWidth > size[0]) anchor = "end"
@@ -442,14 +420,23 @@ export function generateTreeEdgePath(
   sy: number,
   tx: number,
   ty: number,
-  orientation: string
+  orientation: string,
+  cx = 0,
+  cy = 0
 ): string {
   const midX = (sx + tx) / 2
   const midY = (sy + ty) / 2
   if (orientation === "horizontal") {
     return `M ${sx},${sy} C ${midX},${sy} ${midX},${ty} ${tx},${ty}`
   } else if (orientation === "radial") {
-    return `M ${sx},${sy} Q ${midX},${sy} ${midX},${midY} T ${tx},${ty}`
+    // Each control lies on the intermediate ring, along its node's radius.
+    const rs = Math.hypot(sx - cx, sy - cy)
+    const rt = Math.hypot(tx - cx, ty - cy)
+    const radius = (rs + rt) / 2
+    const control = (x: number, y: number, r: number) => r
+      ? [cx + (x - cx) * radius / r, cy + (y - cy) * radius / r]
+      : [cx, cy + radius]
+    return `M ${sx},${sy} C ${control(sx, sy, rs)} ${control(tx, ty, rt)} ${tx},${ty}`
   } else {
     return `M ${sx},${sy} C ${sx},${midY} ${tx},${midY} ${tx},${ty}`
   }

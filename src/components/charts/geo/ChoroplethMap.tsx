@@ -87,6 +87,8 @@ export interface ChoroplethMapProps<
   tooltip?: TooltipProp
   /** Enable hover interaction. Defaults by chart mode. */
   enableHover?: boolean
+  /** Format numeric labels on the gradient legend. */
+  legendFormat?: (value: number) => string
   /** Show legend @default true */
   showLegend?: boolean
   /** Legend interaction mode */
@@ -239,6 +241,7 @@ export const ChoroplethMap = /* @__PURE__ */ withChartErrorBoundary(function Cho
     areaOpacity = 1,
     annotations,
     legendInteraction,
+    legendFormat,
     legendPosition: legendPositionProp,
     margin: userMargin,
     className,
@@ -440,10 +443,11 @@ export const ChoroplethMap = /* @__PURE__ */ withChartErrorBoundary(function Cho
     const config: GradientLegendConfig = {
       colorFn: (value: number) => colorScale(value),
       domain: valueDomain,
+      format: legendFormat,
       label: typeof valueAccessor === "string" ? valueAccessor : "value"
     }
     return { gradient: config }
-  }, [colorScale, resolved.showLegend, valueAccessor, valueDomain])
+  }, [colorScale, resolved.showLegend, valueAccessor, valueDomain, legendFormat])
   const { legend, margin, legendPosition, legendMarginReserved } =
     useChartLegendAndMargin({
       data: [],

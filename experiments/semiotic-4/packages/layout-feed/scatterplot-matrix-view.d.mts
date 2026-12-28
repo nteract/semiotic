@@ -1,3 +1,4 @@
+import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { Intent, IntentReceipt } from "@semiotic-experiment/host-core/core/intent.js"
 import type { AxisRequest } from "@semiotic-experiment/host-core/core/furniture-request.js"
@@ -41,7 +42,7 @@ export interface ScatterplotMatrixRequest {
   plot?: { width: number; height: number }
   title?: TitleRequest
   description?: string
-  animation?: false
+  animation?: SolverAnimation
   /**
    * Lets a reader brush every panel, and says how the brushes combine.
    * "crossfilter" shows in each panel the rows inside every other panel's
@@ -66,7 +67,7 @@ export interface ScatterplotMatrixRequest {
   intent?: Intent
 }
 
-export interface ScatterplotMatrixOptions {
+export interface ScatterplotMatrixOptions extends TransitionOptionsForMount {
   /** The counting engine behind the histograms, when it is not fetched from this package. */
   source?: WasmSource
   /** The drawing module, when it is not fetched from this package. */
@@ -127,7 +128,7 @@ export interface ScatterplotMatrixSnapshot {
 type Plot = Awaited<ReturnType<typeof mountPlot<ScatterplotMatrixRow & { id: string }>>>
 type Histogram = Awaited<ReturnType<typeof mountCountChart>>
 
-export interface ScatterplotMatrixHandle {
+export interface ScatterplotMatrixHandle extends TransitionHandle {
   /** The chart drawn for a pair of fields. With one field, or the same field twice, it is that field's histogram. */
   cell(x: string, y?: string): Plot | Histogram
   /** What the reader chose across the panels, and what the legend holds out. The record is frozen. */

@@ -5,7 +5,6 @@ export const archiveCharts = new Map([
   ["ProcessFlowChart", "/charts/process-flow-chart"],
   ["FlowCircuitChart", "/charts/flow-circuit-chart"],
   ["ChainReactionChart", "/charts/chain-reaction-chart"],
-  ["GauntletChart", "/charts/gauntlet-chart"]
 ])
 
 export const archiveOnly = new Set([

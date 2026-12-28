@@ -65,7 +65,7 @@ pub(crate) struct Routing {
 
 impl Routing {
     fn dimensions(&self, overflow_gap: Option<u32>) -> Result<(usize, u32, u32), String> {
-        let limit = self.max_full_links.unwrap_or(MAX_EDGES);
+        let limit = self.max_full_links.unwrap_or(4);
         let gap = self.gap.or(overflow_gap).unwrap_or(12);
         let height = self.node_flow_height.unwrap_or(32);
         if limit > MAX_EDGES

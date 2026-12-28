@@ -59,6 +59,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       import { mountCirclePack } from "@semiotic-experiment/chart-feeds"
       declare const host: HTMLElement
       const chart = await mountCirclePack(host, {
+        nodeLabels: true, colorByDepth: true,
         animation: false,
         nodes: [
           { id: "root" },

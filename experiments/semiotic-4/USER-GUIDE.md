@@ -24,7 +24,7 @@ Use the **Chart sample** menu to stay in one tab. The links in this guide are al
 
 ## A first pass
 
-You can do the whole pass in one browser without installing another framework. For a short pass, try the delivery routes, the two views of shift waits and the calendar. Those give you a layout change, a data correction and a missing value. The full set has 18 samples. The first 12 have two editions. The last six explore physics charts.
+You can do the whole pass in one browser without installing another framework. For a short pass, try the delivery routes, the two views of shift waits and the calendar. Those give you a layout change, a data correction and a missing value. The full set has 19 samples. The first 12 have two editions. The last seven explore physics charts.
 
 ### Follow a delivery
 
@@ -61,9 +61,10 @@ The examples open with the final measurements. Try to answer the question from t
 | Sample | Try to answer from the picture first |
 | --- | --- |
 | [Collision swarm](http://127.0.0.1:4185/v4/reference/adapters?sample=swarm) | How many measurements share a value? Does their separation suggest different values? |
-| [Crucible](http://127.0.0.1:4185/v4/reference/adapters?sample=crucible) | How much went into the bronze? Can you account for the difference between input and output? |
-| [Unit pile](http://127.0.0.1:4185/v4/reference/adapters?sample=pile) | What does a partial unit mean for Shipping? |
-| [Galton board](http://127.0.0.1:4185/v4/reference/adapters?sample=galton) | Where does a yield of exactly 100 land? |
+| [Gauntlet](http://127.0.0.1:4185/v4/reference/adapters?sample=gauntlet) | Which risks remain after review? Did removing a risk clear the whole item? |
+| [Crucible](http://127.0.0.1:4185/v4/reference/adapters?sample=crucible) | Choose **Replay batch**. How much went into the bronze? Can you account for the difference between input and output? |
+| [Unit pile](http://127.0.0.1:4185/v4/reference/adapters?sample=pile) | Replay the drops. How many items are in the last Shipping parcel? |
+| [Galton board](http://127.0.0.1:4185/v4/reference/adapters?sample=galton) | Where does a yield of exactly 100 land? Switch to **Simulate peg turns**. What sets the bin now? |
 | [Event drop](http://127.0.0.1:4185/v4/reference/adapters?sample=events) | Can you distinguish when a reading happened from when it arrived? |
 | [Custom drops](http://127.0.0.1:4185/v4/reference/adapters?sample=custom) | Which slot stayed empty? How many books did the largest bag contain? |
 
@@ -81,11 +82,17 @@ All twelve comparisons and the unit pile, swarm and crucible stills have ten tab
 
 Use **Chart sample** to switch from **Review samples** to **Chart library**.
 
-- In [ChordDiagram](http://127.0.0.1:4185/v4/reference/adapters?sample=/charts/chord-diagram), hover a ribbon and compare the two directions. In [SankeyDiagram](http://127.0.0.1:4185/v4/reference/adapters?sample=/charts/sankey-diagram), trace the lower return, press **Show update** and find its two dashed ends.
+- In [TreeDiagram](http://127.0.0.1:4185/charts/tree-diagram?runtime=javascript), follow Library to Drama, then press **Show update**. Where does Arts end up in the radial cluster? Switch to Python and compare the branches. In [OrbitDiagram](http://127.0.0.1:4185/charts/orbit-diagram?runtime=vue), follow the same path with **L** and **N**.
+- Compare the donation in [Treemap](http://127.0.0.1:4185/charts/treemap?runtime=react) and [CirclePack](http://127.0.0.1:4185/charts/circle-pack?runtime=react). Which section grew? Check **Chart data** for names too long to fit.
+- In [ChordDiagram](http://127.0.0.1:4185/charts/chord-diagram?runtime=svelte), hover a ribbon. Widen the groups with **Show update** and check that the two amounts still agree.
+- In [SankeyDiagram](http://127.0.0.1:4185/charts/sankey-diagram?runtime=angular), follow both returns. Press **Show update** to turn the flow vertical and color links by destination. Can you trace the fading return from Ship back to Intake? Compare the same flow in Rust.
 - In [FunnelChart](http://127.0.0.1:4185/v4/reference/adapters?sample=/charts/funnel-chart), compare successive steps. Press **Show vertical**. Does the hatched loss agree with the change in bar length?
 - Try [FlowMap](http://127.0.0.1:4185/v4/reference/adapters?sample=/charts/flow-map), then compare the same coast in GeoFrame, ProportionalSymbolMap and ChoroplethMap. Which view answers a question about ferry passengers? Which one shows service reliability?
 - Compare a [violin](http://127.0.0.1:4185/v4/reference/adapters?sample=/charts/violin-plot) with the box and ridgeline examples above. Switch environments and check the middle half of the observations.
-- Open AreaChart, press **Show update** and check the new peak. Try the WordCloud in Web Components and Python. Do you rank the words in the same order?
+- In the adapter gallery, switch between the original and updated candles. Watch Thursday change direction and check that the wick stays inside the body’s width. In the big number example, compare the changing number with the table’s accepted total.
+- On the choropleth, flow map and symbol map pages, choose a browser tab and press **Show update**. Follow a region, route or port. Compare its final value with a native tab. Boundaries and routes fade intact while symbols resize.
+- Open AreaChart, press **Show update** and check the new peak. Try **Restore original** while the area is moving. In GroupedBarChart, follow the April leader. In GaugeChart, watch the needle move. Try a different browser framework and repeat with reduced motion enabled. The native tabs show the final values of each edition.
+- Try the WordCloud in Web Components and Python. Do you rank the words in the same order?
 
 **For authors**, choose an environment and open **Code and data**. Find the smallest change you would need to use your own data. Which part would you have to look up? A few things to try in a local example are listed below. Editing a downloaded file leaves the handbook unchanged.
 

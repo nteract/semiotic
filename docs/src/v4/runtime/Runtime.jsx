@@ -33,7 +33,7 @@ export function useRuntime(browser = true, snapshot = true) {
   return { runtime, options, select, isLive: Object.hasOwn(live, runtime) }
 }
 
-export function RuntimeTabs({ choice }) {
+export function RuntimeTabs({ choice, compact = false }) {
   const { runtime, options, select, isLive } = choice
   return <>
     <div className="rt-tabs" role="group" aria-label="Rendering environment">
@@ -42,9 +42,11 @@ export function RuntimeTabs({ choice }) {
           data-runtime={key} onClick={() => select(key)}>{name}</button>
       ))}
     </div>
-    <p className="rt-caption">{isLive
-      ? <><strong>Live · {options[runtime]}</strong> The chart hosts run in your browser.</>
-      : <><strong>Build-time render · {options[runtime]}</strong> {explanations[runtime]} The handbook checks all four native outputs for agreement.</>}</p>
+    <p className="rt-caption">
+      <strong>{isLive ? "Live" : "Build-time render"} · {options[runtime]}</strong>
+      {!compact && (isLive ? " The chart hosts run in your browser."
+        : " " + explanations[runtime] + " The handbook checks all four native outputs for agreement.")}
+    </p>
   </>
 }
 

@@ -152,6 +152,26 @@ export async function verifyRuntime(page) {
   await expect(example.locator("[data-runtime=rust]")).toHaveAttribute("aria-pressed", "true")
   await example.locator("[data-runtime=elements]").click()
   await expect(example.locator("semiotic-histogram canvas")).toHaveCount(1)
+  await page.goto("/charts/heatmap?runtime=javascript")
+  for (const width of [original.width, 390]) {
+    await page.setViewportSize({ width, height: original.height })
+    let reference
+    for (const runtime of ["javascript", "react", "vue", "python", "rust", "node", "mcp"]) {
+      await example.locator("[data-runtime=" + runtime + "]").click()
+      const chart = example.locator(["javascript", "react", "vue"].includes(runtime)
+        ? '.rt-single[aria-busy="false"] canvas' : ".rt-native img")
+      await expect(chart).toBeVisible()
+      const frame = await chart.evaluate(el => {
+        const box = el.getBoundingClientRect()
+        const panel = el.closest(".rt-compare").getBoundingClientRect()
+        return [box.left - panel.left, box.top - panel.top, box.width, box.height]
+      })
+      reference ??= frame
+      assert.ok(frame.every((value, i) => Math.abs(value - reference[i]) < 1),
+        runtime + " moved the heatmap at width " + width + " from " + reference + " to " + frame)
+    }
+  }
+  await page.setViewportSize(original)
   await page.evaluate(() => sessionStorage.removeItem("handbook-runtime"))
 }
 

@@ -8,6 +8,7 @@ export interface SettledSpecs {
   UnitPileChart: { data: (Measured & { category: string; value: number })[]; unitValue: number }
   GaltonBoardChart: { data: (Measured & { value: number })[]; extent: [number, number]; bins: number }
   EventDropChart: { data: (Measured & { time: number; watermarkAtArrival: number })[]; width: number }
+  GauntletChart: { data: (Measured & { negatives: string[] })[]; remove: string[] }
   CollisionSwarmChart: { data: (Measured & { x: number; group: string })[]; extent: [number, number] }
   CrucibleChart: { data: (Measured & { amount: number })[]; combines: { product: string; sources: string[]; loss: number }[] }
 }
@@ -25,6 +26,7 @@ export interface DropSpec {
 }
 export function dropView(spec: DropSpec): PlotView
 export interface SettledViews {
+  GauntletChart: PlotView
   UnitPileChart: PlotView
   GaltonBoardChart: PlotView
   EventDropChart: PlotView

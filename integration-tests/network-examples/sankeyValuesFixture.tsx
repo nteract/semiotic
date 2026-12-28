@@ -59,8 +59,14 @@ export function SankeyValuesFixture() {
             const source = edge.source
             const target = edge.target
             if (typeof source === "object" && typeof target === "object") {
-              capture(
-                `${source.id}-${target.id}`,
+              const key = `${source.id}-${target.id}`
+              const segments = edge.bezier?.segments
+              if (edge._circularStub && segments) {
+                // Aim at painted ink on both ends, in oriented canvas coordinates.
+                window.sankeyTargets[key] = segments[0][1]
+                window.sankeyTargets[key + "-in"] = segments[1][2]
+              } else capture(
+                key,
                 path
                   ? (path.leftInnerExtent + path.rightInnerExtent) / 2
                   : (source.x1 + target.x0) / 2,

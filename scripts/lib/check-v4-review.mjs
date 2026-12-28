@@ -69,7 +69,8 @@ export async function verifyReview(page) {
   await notes.locator("textarea").fill("First reading")
   await button("Show update").click()
   await expect(surface.locator("tbody")).toContainText("Bind → Depot")
-  await notes.locator("summary").click()
+  await expect(notes.locator("textarea")).toBeVisible()
+  await expect(notes.locator("textarea")).toHaveValue("")
   await notes.locator("textarea").fill("Second reading")
   await tab("python").click()
   await expect(gallery.locator(".rt-readings tbody")).toContainText("booksBindDepot6")
@@ -96,7 +97,7 @@ export async function verifyReview(page) {
     shares: /North.*Bike.*8/, survey: /Hours.*Disagree.*4/,
     value: /Orders shipped.*870.*87%/, calendar: /2026-02-17.*0$/,
     pile: /parcel.*Shipping.*4/, swarm: /North.*sample n1.*35/, galton: /lot-a.*38/,
-    events: /pulse-a.*12/, custom: /Bag 1.*Lobby.*2/, crucible: /copper → bronze.*9/
+    gauntlet: /risk, remains.*Transit.*67/, events: /pulse-a.*12/, custom: /Bag 1.*Lobby.*2/, crucible: /bronze.*Product.*1/
   }
   assert.deepEqual(["arc", ...Object.keys(targets)].sort(), reviewSamples.map(s => s.id).sort())
   for (const [id, match] of Object.entries(targets)) {
@@ -109,6 +110,31 @@ export async function verifyReview(page) {
     }
     await page.setViewportSize(original)
   }
+
+  await choose("gauntlet")
+  await mounted("javascript")
+  await button("Before review").click()
+  await expect(surface).toContainText("59")
+  await button("Apply review gate").click()
+  await expect(surface).toContainText("67")
+  await choose("crucible")
+  await mounted("javascript")
+  await button("Start over").click()
+  for (const stage of ["Charge", "Mix", "Combine", "Pour"]) {
+    await button("Step").click()
+    await expect(gallery.getByRole("group", { name: "Batch phases" })).toContainText(stage)
+  }
+  await hoverCanvasReading(surface, targets.crucible)
+  await dismiss()
+  await choose("galton")
+  await mounted("javascript")
+  await button("Simulate peg turns").click()
+  await expect(gallery).toContainText("32 of 32")
+  await button("Start over").click()
+  await button("Step").click()
+  await expect(gallery).toContainText(/1 of 32.*[LR]( [LR]){5} · [0-6] right turns/)
+  await button("Measured yields").click()
+  await expect(gallery).toContainText("Each value fixes its bin")
 
   // Check the changes between the endpoints while motion is enabled.
   await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -141,9 +167,10 @@ export async function verifyReview(page) {
   await button("Step").click()
   await expect(arrivals).toContainText("Bag 1 · Lobby · 2")
   await button("Show all").click()
-  for (const id of ["arc", "force", "sessions", "intervals", "value", "/charts/area-chart"]) {
+  for (const id of ["arc", "force", "sessions", "intervals", "value", "/charts/area-chart", "/charts/grouped-bar-chart", "/charts/gauge-chart"]) {
     await choose(id)
     await mounted("javascript")
+    const originalCanvas = await canvas.elementHandle()
     const originalInk = await canvas.evaluate(c => c.toDataURL())
     await button("Show update").click()
     await expect(button("Restore original")).toBeVisible()
@@ -158,6 +185,8 @@ export async function verifyReview(page) {
       return frames.size
     })
     assert.ok(moving >= 2, id + " has an intermediate drawing")
+    assert.equal(await canvas.evaluate((c, old) => c === old, originalCanvas), true, id)
+    await originalCanvas.dispose()
     await mounted("javascript")
     assert.notEqual(await canvas.evaluate(c => c.toDataURL()), originalInk, id + " reaches a different endpoint")
   }
@@ -176,6 +205,18 @@ export async function verifyReview(page) {
   await expect(bike).toHaveAttribute("aria-pressed", "true")
   await bike.press("Escape")
   await expect(bike).toHaveAttribute("aria-pressed", "false")
+  for (const [chart, label] of [["tree-diagram", /Library/], ["orbit-diagram", /Library/],
+    ["circle-pack", /Mars/], ["treemap", /Space/]]) {
+    await choose("/charts/" + chart)
+    await mounted("elements")
+    const before = await canvas.evaluate(c => c.toDataURL())
+    await button("Show update").click()
+    await expect(button("Restore original")).toBeVisible()
+    await mounted("elements")
+    assert.notEqual(await canvas.evaluate(c => c.toDataURL()), before, chart + " changed its drawing")
+    await hoverCanvasReading(surface, label)
+    await dismiss()
+  }
   await choose("/charts/chord-diagram")
   await mounted("elements")
   for (const width of [original.width, 390]) {
@@ -204,21 +245,28 @@ export async function verifyReview(page) {
   await page.setViewportSize(original)
   await choose("/charts/sankey-diagram")
   await mounted("elements")
-  async function returnLink(overflow) {
+  async function returnLink(u, v, reading) {
     await canvas.scrollIntoViewIfNeeded()
     const box = await canvas.boundingBox()
-    const x = box.x + box.width * (overflow ? .91 : .348)
-    const y = box.y + box.height * (overflow ? .58 : .41)
-    await page.mouse.move(x,y)
-    await expect(tip).toHaveText(overflow ? /Ship → Intake.*overflow.*4/ : /Review → Press.*return.*8/)
+    const x = box.x + box.width * u, y = box.y + box.height * v
+    await page.mouse.move(x, y)
+    await expect(tip).toHaveText(reading)
+    const bounds = await tip.boundingBox()
+    assert.ok(Math.hypot(Math.max(0, bounds.x - x, x - bounds.x - bounds.width),
+      Math.max(0, bounds.y - y, y - bounds.y - bounds.height)) < 36)
     await dismiss()
     await expect(surface.locator("tbody tr")).toHaveCount(9)
   }
-  await returnLink(false)
+  await returnLink(.348, .41, /Review → Press.*return.*8/)
   await button("Show update").click()
   await expect(button("Restore original")).toBeVisible()
   await mounted("elements")
-  await returnLink(true)
+  // The two fading ends of the vertical overflow share a single reading.
+  for (const width of [original.width, 390]) {
+    await page.setViewportSize({ width, height: original.height })
+    for (const v of [.916, .084]) await returnLink(.591, v, /Ship → Intake.*overflow.*4/)
+  }
+  await page.setViewportSize(original)
   await choose("/charts/funnel-chart")
   await mounted("elements")
   await button("Show vertical").click()

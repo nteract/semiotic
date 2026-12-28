@@ -82,7 +82,7 @@ const supportExports = new Set([
   "createLineReplay",
   // Turns a physics recipe into another mount's request. That mount owns the readings.
   "calendarView",
-  "dropView",
+  "dropView", "crucibleView", "galtonView",
   "settledView",
   "valueView",
   "rangeView",

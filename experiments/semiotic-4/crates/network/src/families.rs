@@ -73,6 +73,14 @@ struct Input {
     #[serde(default, rename = "branchPlacement", deserialize_with = "present")]
     branch_placement: Option<BranchPolicy>,
     #[serde(default, deserialize_with = "present")]
+    orientation: Option<Orientation>,
+    #[serde(default, rename = "edgeStyle", deserialize_with = "present")]
+    edge_style: Option<EdgeStyle>,
+    #[serde(default, rename = "padAngle", deserialize_with = "present")]
+    pad_angle: Option<f64>,
+    #[serde(default, rename = "groupWidth", deserialize_with = "present")]
+    group_width: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
     intent: Option<Intent>,
     #[serde(default, deserialize_with = "present")]
     tiling: Option<Object<treemap_adaptive::Config>>,
@@ -120,6 +128,23 @@ struct Link {
     value: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Orientation {
+    #[default]
+    Vertical,
+    Horizontal,
+    Radial,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum EdgeStyle {
+    #[default]
+    Line,
+    Curve,
+}
+
 struct Graph<'a> {
     nodes: &'a [Node],
     links: Vec<Link>,
@@ -127,6 +152,10 @@ struct Graph<'a> {
     children: Vec<Vec<usize>>,
     root: Option<usize>,
     branch_policy: BranchPolicy,
+    orientation: Orientation,
+    edge_style: EdgeStyle,
+    pad_angle: f64,
+    group_width: Option<f64>,
     values: Vec<u64>,
 }
 
@@ -140,7 +169,24 @@ impl<'a> Graph<'a> {
         if input.branch_placement.is_some() && !matches!(input.kind, Kind::Tree | Kind::Cluster) {
             return Err("branchPlacement applies only to tree and cluster".into());
         }
+        if (input.orientation.is_some() || input.edge_style.is_some())
+            && !matches!(input.kind, Kind::Tree | Kind::Cluster)
+        {
+            return Err("orientation and edgeStyle apply only to tree and cluster".into());
+        }
+        if (input.pad_angle.is_some() || input.group_width.is_some()) && input.kind != Kind::Chord {
+            return Err("padAngle and groupWidth apply only to chord".into());
+        }
         let n = input.nodes.len();
+        let pad_angle = input.pad_angle.unwrap_or(0.025);
+        if pad_angle <= 0. || pad_angle * n.max(1) as f64 >= std::f64::consts::TAU {
+            return Err("padAngle must be positive and leave room for the groups".into());
+        }
+        if input.group_width.is_some_and(|w| w <= 0. || w >= 165.) {
+            return Err(
+                "groupWidth must be positive and smaller than the outer radius (165)".into(),
+            );
+        }
         const LIMITS: &str = "use 1..64 nodes and at most 256 edges";
         if n > MAX_FAMILY_NODES || input.edges.len() > crate::MAX_EDGES {
             return Err(LIMITS.into());
@@ -168,6 +214,10 @@ impl<'a> Graph<'a> {
             children: vec![vec![]; n],
             root: None,
             branch_policy: input.branch_placement.unwrap_or_default(),
+            orientation: input.orientation.unwrap_or_default(),
+            edge_style: input.edge_style.unwrap_or_default(),
+            pad_angle,
+            group_width: input.group_width,
             links: vec![],
             chord_totals: (input.kind == Kind::Chord).then(|| vec![TransferTotals::default(); n]),
             values: input

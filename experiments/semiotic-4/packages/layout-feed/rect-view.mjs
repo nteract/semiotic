@@ -355,7 +355,7 @@ export function createRectView(container, options) {
     ctx.lineJoin = "round"
     ctx.lineWidth = 3
     for (const id of order) {
-      const mark = committed.get(id), box = bitmap.visible(id), text = String(mark.value)
+      const mark = committed.get(id), box = bitmap.visible(id, false), text = String(mark.directLabel ?? mark.value)
       if (box && box.width >= text.length * 7 + 8 && box.height >= 20) {
         const ink = labelInk(mark.fill, motionColor)
         const x = box.x + box.width / 2, y = box.y + box.height / 2
@@ -373,7 +373,7 @@ export function createRectView(container, options) {
   const dirty = new Set()
   let labelLayer, showValues = options.showValues === true, refreshLabels = false
   function valueLabel(entry, mark) {
-    const text = String(mark.value)
+    const text = String(mark.directLabel ?? mark.value)
     if (!showValues || mark.width < text.length * 7 + 8 || mark.height < 20) {
       entry.label?.remove()
       entry.label = undefined

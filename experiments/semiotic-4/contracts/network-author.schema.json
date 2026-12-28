@@ -354,6 +354,24 @@
             }
           }
         },
+        "orientation": {
+          "enum": ["vertical", "horizontal", "radial"],
+          "default": "vertical"
+        },
+        "edgeStyle": {
+          "enum": ["line", "curve"],
+          "default": "line"
+        },
+        "padAngle": {
+          "description": "Gap per group in radians. Together the gaps must occupy less than one turn.",
+          "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 6.283185307179586,
+          "default": 0.025
+        },
+        "groupWidth": {
+          "description": "Ring thickness in layout units.",
+          "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 165,
+          "default": 15
+        },
         "branchPlacement": {
           "enum": [
             "shortest-horizontal",
@@ -671,11 +689,11 @@
           "then": { "properties": { "kind": { "const": "treemap" } } }
         },
         {
-          "if": {
-            "required": [
-              "branchPlacement"
-            ]
-          },
+          "if": { "anyOf": [{ "required": ["padAngle"] }, { "required": ["groupWidth"] }] },
+          "then": { "properties": { "kind": { "const": "chord" } } }
+        },
+        {
+          "if": { "anyOf": [{ "required": ["branchPlacement"] }, { "required": ["orientation"] }, { "required": ["edgeStyle"] }] },
           "then": {
             "properties": {
               "kind": {

@@ -289,6 +289,7 @@ export function renderNetworkFrame(props: StreamNetworkFrameProps & ThemeAwarePr
     hierarchySum: props.hierarchySum,
     orientation: props.orientation,
     nodeAlign: props.nodeAlign,
+    maxFullLinks: props.maxFullLinks,
     nodePaddingRatio: props.nodePaddingRatio,
     nodeWidth: props.nodeWidth,
     iterations: props.iterations,

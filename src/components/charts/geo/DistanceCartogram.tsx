@@ -24,6 +24,7 @@ import { useChartSetup } from "../shared/useChartSetup"
 import { buildCustomBehaviorProps } from "../shared/streamPropsHelpers"
 import { useFrameImperativeHandle } from "../shared/useFrameImperativeHandle"
 import {
+  cartogramRingValues,
   DistanceCartogramOverlay,
   type DistanceCartogramOverlayLayout,
   type DistanceCartogramRingStyle
@@ -430,24 +431,8 @@ export const DistanceCartogram = /* @__PURE__ */ withChartErrorBoundary(/* @__PU
 
   // ── Compute ring / tick values ──────────────────────────────────
   const ringValues = useMemo(() => {
-    if (!showRings || !cartogramLayout) return []
-    const { maxCost } = cartogramLayout
-    if (maxCost <= 0) return []
-
-    if (Array.isArray(showRings)) return showRings.filter(v => v > 0 && v <= maxCost)
-
-    // Auto or explicit count — fewer ticks on the strip so sparkline stays quiet.
-    const defaultCount = cartogramLayout.layout === "strip" ? 3 : 5
-    const count =
-      typeof showRings === "number"
-        ? showRings
-        : Math.min(defaultCount, Math.max(2, Math.ceil(maxCost / 5)))
-    const step = maxCost / count
-    const values: number[] = []
-    for (let i = 1; i <= count; i++) {
-      values.push(Math.round(step * i * 10) / 10)
-    }
-    return values
+    if (!cartogramLayout) return []
+    return cartogramRingValues(cartogramLayout.maxCost, showRings, cartogramLayout.layout)
   }, [showRings, cartogramLayout])
 
   // ── Foreground SVG overlay ──────────────────────────────────────

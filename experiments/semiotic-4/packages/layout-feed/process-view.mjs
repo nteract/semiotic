@@ -84,7 +84,6 @@ export async function mountProcess(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
   const { nodes, edges, data, plot: given, title = "Process", description, animation, ...unknown } = own
   if (Object.keys(unknown).length) throw TypeError("Unknown process option " + Object.keys(unknown)[0])
-  if (animation !== undefined && animation !== false) throw TypeError("This mount supports immediate updates only")
   const legendInteraction = legendInteractionOf(shared)
   const { plot, stated } = networkPlot(shared, given)
   const { Path2D } = container.ownerDocument.defaultView
@@ -205,6 +204,7 @@ export async function mountProcess(container, request = {}, options = {}) {
       name: "process", title, description, width, height, semantics, draw, emphasize, pick, columns, cells, tip, legendInteraction,
       frame: network.frame, relations: id => network.place.relationships?.(id)
     })
+    await network.prepareMotion(container, view, animation)
     return network.handle(view, present, commits, {
       semanticScene: semantics, contributorFrame: () => network.transferFrame(drawn)
     })

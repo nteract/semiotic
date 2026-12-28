@@ -8,6 +8,7 @@ import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createPhysicsChart } from "../packages/layout-feed/index.mjs"
+import { crucibleView, galtonView } from "../packages/layout-feed/physics-replay.mjs"
 import { settledView, dropView } from "../packages/layout-feed/settled-view.mjs"
 import { auditMountedChart, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
@@ -22,10 +23,43 @@ async function projected(source) {
   try { return owner.snapshot().projection.semantics } finally { owner.dispose?.() }
 }
 
-const names = ["UnitPileChart", "GaltonBoardChart", "EventDropChart", "CollisionSwarmChart", "CrucibleChart"]
+const names = ["UnitPileChart", "GaltonBoardChart", "EventDropChart", "CollisionSwarmChart", "CrucibleChart", "GauntletChart"]
 const fixtures = JSON.parse(await readFile(here("fixtures/physics/review.json"), "utf8"))
   .map(({ source }) => source).filter(({ recipe }) => names.includes(recipe.chart))
 assert.deepEqual([...new Set(fixtures.map(source => source.recipe.chart))].sort(), [...names].sort(), "every view has a reviewed recipe")
+const batch = fixtures.find(row => row.recipe.chart === "CrucibleChart").recipe
+const vessel = crucibleView(batch)
+const { sources, loss } = batch.spec.combines[0]
+const charge = batch.spec.data.reduce((n, row) => n + (sources.includes(row.id) ? row.amount : 0), 0)
+const units = vessel.frame(0)
+for (const phase of [0, .5, 1, 1.4, 2, 2.6, 3, 3.75, 4]) {
+  const frame = vessel.frame(phase)
+  assert.deepEqual(frame.map(r => r.id), units.map(r => r.id))
+  assert.ok(frame.every(r => r.amount === 1 && r.cx > 0 && r.cx < 600 && r.cy > 0 && r.cy < 330))
+  assert.deepEqual(frame.filter(r => r.state === "Unchanged"), units.filter(r => r.state === "Unchanged"))
+}
+assert.equal(vessel.frame(4).filter(r => r.state === "Product").length, charge - loss)
+assert.equal(vessel.frame(4).filter(r => r.state === "Lost").length, loss)
+assert.notDeepEqual(vessel.frame(1), vessel.frame(1.5))
+assert.notDeepEqual(vessel.frame(1), vessel.frame(2))
+assert.ok(vessel.frame(4).every(r => !("source" in r)))
+const full = crucibleView({ spec: { data: [{ id: "a", amount: 32 }, { id: "b", amount: 32 }],
+  combines: [{ product: "alloy", sources: ["a", "b"], loss: 0 }] } })
+assert.ok(full.frame(4).every(({ cx, cy }) => cx > 448 && cx < 592 && cy > 89 && cy < 159))
+assert.deepEqual(vessel.frame(4), vessel.request.data)
+const turns = { bins: 3, pegRows: 2, balls: [
+  { id: "a", bin: 1, turns: [false, true] }, { id: "b", bin: 1, turns: [true, false] }
+] }
+const board = galtonView(turns)
+assert.ok(board.frame(1/3)[0].cx < board.frame(1 + 1/3)[1].cx)
+assert.equal(board.frame(2)[0].cx, board.frame(2)[1].cx)
+assert.ok(board.frame(2)[0].cy > board.frame(2)[1].cy)
+assert.throws(() => galtonView({ ...turns, balls: [{ ...turns.balls[0], bin: 0 }] }), /Inconsistent/)
+const parcels = settledView({ chart: "UnitPileChart", spec: { unitValue: 4, data: [{ id: "a", category: "A", value: 5 }] } })
+assert.equal(parcels.frame(.72)[0].fall, 1)
+assert.ok(parcels.frame(.86)[0].fall < 1)
+assert.deepEqual(parcels.frame(2).map(r => r.amount), [4, 1])
+
 // Boundaries where two implementations are most likely to part.
 const edges = [
   recipe("UnitPileChart", { unitValue: 3, data: [{ id: "even", category: "A", value: 9 }, { id: "over", category: "B", value: 10 },
@@ -36,6 +70,8 @@ const edges = [
   // A watermark exactly at a window's end closes it. One before does not.
   recipe("EventDropChart", { width: 10, data: [{ id: "shut", time: 9, watermarkAtArrival: 10 }, { id: "open", time: 9, watermarkAtArrival: 9 },
     { id: "edge", time: 10, watermarkAtArrival: 19 }, { id: "gone", time: 10, watermarkAtArrival: 20 }] }),
+  recipe("GauntletChart", { remove: ["a", "a", "c", "z"], data: [{ id: "P", negatives: ["a", "b", "a", "a"] }, { id: "Q", negatives: ["c", "c"] },
+    { id: "R", negatives: [] }, { id: "S", negatives: Array(10).fill("b") }] }),
   recipe("CrucibleChart", { data: [{ id: "a", amount: 5 }, { id: "b", amount: 7 }, { id: "c", amount: 2 }],
     combines: [{ product: "ab", sources: ["a", "b"], loss: 2 }, { product: "abc", sources: ["ab", "c"], loss: 3 }] }),
 ]
@@ -65,6 +101,14 @@ const compare = {
       assert.equal(Math.floor((marks[id].x - plot.x) / (plot.width / count)) + first, window, id + " is in window " + window)
     }
     assert.equal(rows.length, spec.data.length)
+  },
+  GauntletChart({ spec, semantics, rows, ticks }) {
+    assert.deepEqual(ticks.x, semantics.map(({ id, viability }) => id + " (" + viability + ")"))
+    for (const { id, viability, remaining } of semantics) {
+      const own = rows.filter(([, column]) => column === id + " (" + viability + ")").map(([label]) => label)
+      assert.deepEqual(own.filter(label => label.endsWith(", remains")).map(label => label.replace(", remains", "")), remaining, id)
+      assert.equal(own.length, spec.data.find(project => project.id === id).negatives.length, id + " keeps what was removed in view")
+    }
   },
   CollisionSwarmChart({ semantics, rows }) {
     assert.deepEqual(rows.map(([label, x]) => [label, Number(x)]).sort(), semantics.map(({ group, id, x }) => [group + " · sample " + id, x]).sort())
@@ -258,7 +302,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const held = window.chart.semanticScene().table.totalRows
     const status = []
     for (const [chart, spec] of [["UnitPileChart", { unitValue: 1, data: [] }], ["GaltonBoardChart", { extent: [0, 1], bins: 3, data: [] }],
-      ["EventDropChart", { width: 5, data: [] }], ["CollisionSwarmChart", { extent: [0, 1], data: [] }],
+      ["EventDropChart", { width: 5, data: [] }], ["GauntletChart", { data: [], remove: [] }], ["CollisionSwarmChart", { extent: [0, 1], data: [] }],
       ["CrucibleChart", { data: [], combines: [] }]]) {
       await window.show({ chart, spec })
       status.push([chart, window.chart.semanticScene().evidence.status])

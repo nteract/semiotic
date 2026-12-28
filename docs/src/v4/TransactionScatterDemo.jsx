@@ -20,6 +20,7 @@ function BoxReadout({ boxes, owner, selected, pinned }) {
   return (
     <div className="v4-box-readout">
       <strong role="status">{comparison(trace.groups)}</strong>
+      <p>Whiskers extend to observations within 1.5 box lengths of the quartiles. With few orders, a quartile can fall beyond the last inlier. That whisker ends at the box edge.</p>
       <div className="v4-box-groups">
         {trace.groups.map(group => (
           <div key={group.category} style={{ "--region-ink": colors[group.category] }}>

@@ -109,6 +109,7 @@ export async function openGeo(request = {}, options = {}) {
   if (typeof tiles !== "boolean") throw TypeError("Expected a boolean tiles setting")
   const initial = mergeGeo(null, data)
   const engine = await loadChartSolvers(options.source)
+  let initialZoom = view?.zoom
   let state, disposed = false, awaitingData = !view && !origin
   const active = () => { if (disposed) throw Error("GeoFrame is disposed") }
   function build(next, plot, view, revision, solved, previousFit, map = current) {
@@ -127,7 +128,9 @@ export async function openGeo(request = {}, options = {}) {
       if (tiles && view.zoom < 0) throw RangeError("Tile zoom starts at zero")
       lens = camera(size, map, view)
       const repeat = tiles || lens.scale >= size.width
-      let marks = placeWorld(solved.world, lens, size, solved.readings, sizes, repeat)
+      const scale = tiles ? Math.max(.5, Math.min(4, 2 ** ((view.zoom - (initialZoom ?? view.zoom)) / 2))) : 1
+      let marks = placeWorld(solved.world, lens, size, solved.readings,
+        scale === 1 ? sizes : { ...sizes, point: sizes.point * scale, symbol: sizes.symbol * scale }, repeat)
       if (options.custom) marks = layoutGeo(options.custom, next, marks, size, view, lens)
       marks = [...graticule(size, map, lens, lines, repeat), ...marks]
       drawing = { marks, rows: readingRows(solved.readings, marks, size), scales: [],
@@ -168,7 +171,7 @@ export async function openGeo(request = {}, options = {}) {
     return structuredClone(readingPage({ component, frameType: "geo", title, basis: "render", columns: geoColumns,
       width, height, ...place, scope: "geographic records", revision: sourceRevision }, table, offset, limit))
   }
-  try { state = build(initial, plot, view, 0) } catch (error) { engine.dispose(); throw error }
+  try { state = build(initial, plot, view, 0); initialZoom ??= state.scene.view?.zoom } catch (error) { engine.dispose(); throw error }
   if (state.scene.rows.length) awaitingData = false
   const handle = {
     snapshot, semanticScene,

@@ -72,19 +72,24 @@ test("dense cyclic Sankey paints 132 flows and exposes circular-edge tooltips", 
 }) => {
   await page.goto("/network-examples/?sankey-values&dense")
   await expect
-    .poll(() => page.evaluate(() => Object.keys(window.sankeyTargets).length))
+    .poll(() => page.evaluate(() => Object.keys(window.sankeyTargets).filter(key => !key.endsWith("-in")).length))
     .toBe(144)
+  await expect.poll(() => page.evaluate(() =>
+    Object.keys(window.sankeyTargets).filter(key => key.endsWith("-in")).length
+  )).toBe(62)
   const frame = page.locator(".stream-network-frame")
   const tooltip = frame.locator(".stream-network-tooltip")
   for (const resized of [false, true]) {
     if (resized)
       await page.getByRole("button", { name: "Resize Sankey" }).click()
-    const target = await page.evaluate(() => window.sankeyTargets["N9-N0"])
-    await frame.hover({ position: { x: target.x + 20, y: target.y + 20 } })
-    await expect(tooltip).toContainText("Value: 1")
-    await expect(tooltip).toContainText("N9")
-    await expect(tooltip).toContainText("N0")
-    await page.mouse.move(0, 0)
-    await expect(tooltip).toHaveCount(0)
+    for (const key of ["N9-N0", "N9-N0-in"]) {
+      const target = await page.evaluate(key => window.sankeyTargets[key], key)
+      await frame.hover({ position: { x: target.x + 20, y: target.y + 20 } })
+      await expect(tooltip).toContainText("Value: 1")
+      await expect(tooltip).toContainText("N9")
+      await expect(tooltip).toContainText("N0")
+      await page.mouse.move(0, 0)
+      await expect(tooltip).toHaveCount(0)
+    }
   }
 })

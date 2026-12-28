@@ -2,8 +2,9 @@
 
 Use motion to explain how an observation joined a group, how a late event changed a window, or where an ingredient went. Start with the question you want a reader to answer while the chart is at rest.
 
-- Choose [Crucible](/v4/reference/adapters?sample=crucible) to account for ingredients, products and loss. In the bronze example, nine units of copper plus four of tin produce twelve units of bronze and one unit of loss. The three units of stock remain separate.
-- Use [Unit Pile](/v4/reference/adapters?sample=pile) to show full and partial units. Use [Galton Board](/v4/reference/adapters?sample=galton) to stack measured observations in equal bins. An observation on the upper endpoint goes into the final bin. These arrivals replay data. Simulated turns belong to the separate seeded sampler.
+- Use [Gauntlet](/charts/gauntlet-chart) to see how each gate removes one matching attachment from each project. Repeated risks need repeated gates. Viability starts at 75 and drops eight points per remaining attachment, to a minimum of zero.
+- Choose [Crucible](/v4/reference/adapters?sample=crucible) to account for ingredients, products and loss. In the bronze example, nine units of copper plus four of tin produce twelve units of bronze and one unit of loss. The three units of stock remain separate. Pass the same recipe to `crucibleView` to replay one combine of up to six positive ingredient lots and 64 units with `mountPlot`. Use `frame(0)` for the initial charge and `frame(1)` through `frame(4)` for the vessel phases. Product and loss come from the supplied ledger. A bead is one unit, with no attribution of lost material to a specific input.
+- Use [Unit Pile](/v4/reference/adapters?sample=pile) to show full and partial units. Use [Galton Board](/v4/reference/adapters?sample=galton) to stack measured observations in equal bins. An observation on the upper endpoint goes into the final bin. These arrivals replay data. Choose **Simulate peg turns** for a separate seeded sample. `galtonView` replays the turns from Rust’s `galton-sample` with one fewer peg row than bins. This simulates independent decisions at the pegs, without modeling contact forces.
 - Use [Event Drop](/v4/reference/adapters?sample=events) when event time and arrival order differ. The fourth reading occurred at tick 9. Its window covers ticks 0 through 9. At arrival the watermark had reached 10, so the window was already closed. The replay counts that late reading in its original window. The motion model can separate late arrivals into a holding area. Both preserve the event ID, its window and its late status.
 - Choose [Collision Swarm](/v4/reference/adapters?sample=swarm) to separate coincident measurements while keeping their measured x positions. Vertical separation in a group has no quantitative meaning.
 - Use [custom drops](#custom-drops) when a row has a destination you can name. Use [constrained placement](#constrained-placement) when the admissible positions depend on the observation.
@@ -32,7 +33,7 @@ chart.reset(view.frame(3))   // The final table and drawing agree.
 
 Give each observation a unique string `id`, a `column` from the ordered list and optionally a `label`. Amounts are nonnegative safe integers and default to one. A measured zero draws a line. Each column total must also be a safe integer. You can supply up to 4,096 rows and 4,096 distinct column names. For your own symbols, use the [Plot mark callback](custom-charts.md#plot) on the request. Keep the hit area aligned with the drawing.
 
-`frame(n)` works on custom drops and on the unit pile, binned observations and event windows returned by `settledView`. An integer reveals the first n items in order. A fractional step moves only the next item. Its vertical travel follows the square of elapsed time under constant acceleration. The scales use the full batch. The moving item already has a table row and counts toward its destination. Call `reset` with another frame to seek, and `dispose` when finished. The chart opens complete. The gallery offers a scrubber and a step button and skips falling motion when reduced motion is requested.
+`frame(n)` works on custom drops and on the unit pile, binned observations and event windows returned by `settledView`. An integer reveals the first n items in order. A fractional step moves only the next item. Drops travel under constant acceleration. Parcels rebound once on landing. The scales use the full batch. The moving item already has a table row and counts toward its destination. Call `reset` with another frame to seek, and `dispose` when finished. The chart opens complete. The gallery offers a scrubber and a step button and skips falling motion when reduced motion is requested.
 
 ## Constrained placement
 
@@ -98,6 +99,7 @@ In React, Vue or Angular, `view.kind` names the component to use. Add a `plot`, 
 | `GaltonBoardChart` | Plot | Observations by bin, one unit each |
 | `EventDropChart` | Plot | Events in the window they belong to. Late ones are colored and named. |
 | `CollisionSwarmChart` | Swarm, or a dot plot | Every reading at its measured position |
+| `GauntletChart` | Plot | Attachments that remain or were removed, with each viability on the axis |
 | `CrucibleChart` | Sankey | Amounts through each combine, to what remains and what was lost |
 
 A view takes up to 4,096 records and has no limit of 64 bodies or eight columns. It can be empty, and columns with nothing in them yet keep their axis. It is made for the data it is given, so build a new one when the data changes. The scales of a stack do not grow with a push. A measured value outside a Galton board's `extent` is refused, where the simulation would stop it at the wall.

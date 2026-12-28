@@ -116,6 +116,7 @@ interface-member ChoroplethMapProps::property::enableHover = optional enableHove
 interface-member ChoroplethMapProps::property::fitPadding = optional fitPadding: null | number | undefined
 interface-member ChoroplethMapProps::property::frameProps = optional frameProps: Partial<Omit<StreamGeoFrameProps<Datum>, "areas" | "projection">> | undefined
 interface-member ChoroplethMapProps::property::graticule = optional graticule: boolean | import("../../semiotic-geo").GraticuleConfig | undefined
+interface-member ChoroplethMapProps::property::legendFormat = optional legendFormat: ((value: number) => string) | undefined
 interface-member ChoroplethMapProps::property::legendInteraction = optional legendInteraction: LegendInteractionMode | undefined
 interface-member ChoroplethMapProps::property::legendPosition = optional legendPosition: LegendPosition | undefined
 interface-member ChoroplethMapProps::property::onZoom = optional onZoom: ((state: {projection: import("d3-geo").GeoProjection; zoom: number;}) => void) | undefined
@@ -373,6 +374,7 @@ interface-member GeoPipelineConfig::property::themeCategorical = optional themeC
 interface-member GeoPipelineConfig::property::themeDiverging = optional themeDiverging: string | undefined
 interface-member GeoPipelineConfig::property::themeSemantic = optional themeSemantic: ThemeSemanticColors | undefined
 interface-member GeoPipelineConfig::property::themeSequential = optional themeSequential: string | undefined
+interface-member GeoPipelineConfig::property::tileSymbols = optional tileSymbols: boolean | undefined
 interface-member GeoPipelineConfig::property::transition = optional transition: TransitionConfig | undefined
 interface-member GeoPipelineConfig::property::windowSize = optional windowSize: number | undefined
 interface-member GeoPipelineConfig::property::xAccessor = optional xAccessor: ((d: Datum) => number) | string | undefined
@@ -617,6 +619,7 @@ interface-member StreamGeoFrameProps::property::layoutConfig = optional layoutCo
 interface-member StreamGeoFrameProps::property::layoutSelection = optional layoutSelection: CustomLayoutSelection | null | undefined
 interface-member StreamGeoFrameProps::property::legend = optional legend: LegendValue
 interface-member StreamGeoFrameProps::property::legendCategoryAccessor = optional legendCategoryAccessor: ((d: T) => string) | string | undefined
+interface-member StreamGeoFrameProps::property::legendCategorySource = optional legendCategorySource: "lines" | "points" | undefined
 interface-member StreamGeoFrameProps::property::legendClickBehavior = optional legendClickBehavior: ((item: LegendItem) => void) | undefined
 interface-member StreamGeoFrameProps::property::legendHighlightedCategory = optional legendHighlightedCategory: null | string | undefined
 interface-member StreamGeoFrameProps::property::legendHoverBehavior = optional legendHoverBehavior: ((item: LegendItem | null) => void) | undefined

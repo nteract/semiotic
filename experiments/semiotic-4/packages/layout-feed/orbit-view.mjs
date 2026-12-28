@@ -1,3 +1,4 @@
+import { checkLabels, depthColors } from "./network-labels.mjs"
 import { readingPage, selectedNetworkScene } from "./readings.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk } from "./chart-frame.mjs"
@@ -39,15 +40,16 @@ function ringsOf(report, fit) {
 
 export async function mountOrbit(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, data, plot: stated, title = "Orbit", description, animation, ...unknown } = own
+  const { nodes, data, plot: stated, title = "Orbit", description, animation,
+    nodeLabels = false, colorByDepth = false, ...unknown } = own
+  checkLabels(nodeLabels, colorByDepth)
   if (Object.keys(unknown).length) throw TypeError("Unknown orbit option " + Object.keys(unknown)[0])
-  if (animation !== undefined && animation !== false) throw TypeError("This mount supports immediate updates only")
   const { plot } = networkPlot(shared, stated)
   const { width, height } = plot
   const network = await openNetwork("orbit", { kind: "orbit" }, { nodes, data }, shared, options, plot)
   // Orbits are circles, so the layout keeps its shape and is centred.
   const fit = networkFit(layoutSpace, plot, "contain", network.frame.sizes(plot).point)
-  let view
+  let view, depth
   let nodesDrawn = []
   let edges = []
   let rings = []
@@ -61,7 +63,7 @@ export async function mountOrbit(container, request = {}, options = {}) {
     const node = nodesDrawn[index], style = look.style(index)
     context.beginPath()
     if (!traceDisk(context, node.x, node.y, style?.radius ?? node.r)) return
-    paintStyled(context, look.series(0, nodeFill), style)
+    paintStyled(context, depth?.(node.id, look) ?? look.series(0, nodeFill), style)
     if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
   }
   function draw(context, cursor, { look }) {
@@ -85,6 +87,7 @@ export async function mountOrbit(container, request = {}, options = {}) {
     nodesDrawn = nodesOf(report, fit)
     edges = edgesOf(report, fit)
     rings = ringsOf(report, fit)
+    if (colorByDepth) depth = depthColors(nodesDrawn)
     view.present(nodesDrawn, nodesDrawn.length + (nodesDrawn.length === 1 ? " node" : " nodes"), {
       series: [{ label: title, fill: nodeFill }],
       records: ruledRecords(network.frame, () => nodesDrawn.map(node => ({ id: node.id, value: node.value,
@@ -92,9 +95,10 @@ export async function mountOrbit(container, request = {}, options = {}) {
     }, network.source)
   }
   try {
-    view = networkCanvasView(container, { name: "orbit", title, description, width, height, semantics, draw, emphasize,
+    view = networkCanvasView(container, { name: "orbit", nodeLabels, title, description, width, height, semantics, draw, emphasize,
       frame: network.frame, relations: family.relations, links: { read: family.read,
         paint: (context, link, look, cursor) => paintBranch(context, link, nodesDrawn, look, cursorStroke, disk, cursor) } })
+    await network.prepareMotion(container, view, animation)
     return network.handle(view, present, input => !(Array.isArray(input) && !input.length), { semanticScene: semantics })
   } catch (error) {
     view?.dispose()

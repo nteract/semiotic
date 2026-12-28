@@ -86,14 +86,18 @@ export const comparisons = [
 
 // The historical replay corpus is larger than the public gallery.
 const examples = {
+  gauntlet: "The review gate removes one risk per project. Which project still carries a risk, and how does that affect its score?",
   crucible: "How much bronze remains after mixing the copper and tin? Check the recorded loss.",
-  pile: "Each parcel holds four items. Which category ends with a partial parcel?",
+  pile: "Each parcel holds four items. Which categories end with a partial parcel?",
   swarm: "Which group has readings at the same value? Follow their horizontal position.",
   galton: "Step through the measured yields. Which bin includes exactly 100?",
   events: "Step through the sensor readings in arrival order. Which readings arrived after their windows closed?"
 }
 export const stills = Object.entries(examples).map(([id, question]) => {
   const recipe = structuredClone(recipes.find(row => row.id === id).source.recipe)
+  if (id === "pile") recipe.spec.data = [
+    ["parcel", "Shipping", 37], ["tray", "Assembly", 24], ["case", "Returns", 14], ["sample", "Quality", 28]
+  ].map(([id, category, value]) => ({ id, category, value }))
   if (id === "galton") {
     recipe.spec.bins = 5
     recipe.spec.data.push(...[10, 36, 20, 41, 47, 59, 62, 72, 85, 49, 44, 21, 55, 51, 63].map((value, i) =>
@@ -108,11 +112,11 @@ export const stills = Object.entries(examples).map(([id, question]) => {
   const { kind, request } = settledView(recipe)
   let native
   if (id === "pile") native = { component: recipe.chart, source: { version: 1, chart: "unit-pile", title: "Parcels · four to a unit",
-    plot: { width: 400, height: 260 }, data: { unitValue: recipe.spec.unitValue, rows: recipe.spec.data.map(row => ({ id: row.category, value: row.value })) } } }
+    plot: { width: 520, height: 360 }, data: { unitValue: recipe.spec.unitValue, rows: recipe.spec.data.map(row => ({ id: row.category, value: row.value })) } } }
   if (kind === "swarm") native = { component: "SwarmPlot", source: { version: 1, chart: kind, ...request } }
   if (kind === "sankey") native = { component: "SankeyDiagram", source: { kind, ...request } }
-  return { id, label: recipe.chart + (kind === "plot" ? " · arrivals" : " · still"), component: recipe.chart, question,
-    prepare: "settledView", input: recipe, ...native }
+  return { id, label: recipe.chart + (id === "crucible" ? " · phases" : id === "gauntlet" ? " · review gate" : kind === "plot" ? " · arrivals" : " · still"), component: recipe.chart, question,
+    prepare: id === "crucible" ? "crucibleView" : "settledView", input: recipe, ...native }
 })
 stills.push({
   id: "custom", component: "PhysicsCustomChart", label: "Custom drops · library returns",

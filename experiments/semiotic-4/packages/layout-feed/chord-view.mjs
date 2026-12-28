@@ -1,3 +1,4 @@
+import { checkLabels } from "./network-labels.mjs"
 import { linkLabel, readingPage, selectedNetworkScene } from "./readings.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
 import { paintStyled, ruledRecords, splitFrameRequest, strokeEmphasis, traceDisk } from "./chart-frame.mjs"
@@ -9,7 +10,7 @@ const cursorStroke = "#16323d"
 // How strongly a theme's category tints the ribbons that leave its group.
 const ribbonTint = 0.4
 
-function groupsOf(report, Path, fit) {
+function groupsOf(report, Path, fit, groupWidth) {
   const nodes = selectedNetworkScene(report)?.nodes
   if (!Array.isArray(nodes)) return []
   const groups = []
@@ -18,7 +19,7 @@ function groupsOf(report, Path, fit) {
     if (node.shape === "circle" && Number.isFinite(node.x) && Number.isFinite(node.y) && Number.isFinite(node.r))
       groups.push({ ...base, shape: "circle", x: fit.x(node.x), y: fit.y(node.y), r: fit.length(node.r), path: null })
     else if (node.shape === "arc" && typeof node.path === "string" && Number.isFinite(node.x) && Number.isFinite(node.y))
-      groups.push({ ...base, shape: "arc", x: fit.x(node.x), y: fit.y(node.y), r: fit.marker(7.5), path: fit.path(Path, node.path),
+      groups.push({ ...base, shape: "arc", x: fit.x(node.x), y: fit.y(node.y), r: groupWidth === undefined ? fit.marker(7.5) : fit.length(groupWidth / 2), path: fit.path(Path, node.path),
         startAngle: node.startAngle, endAngle: node.endAngle })
   }
   return groups
@@ -51,12 +52,18 @@ function commits(input) {
 
 export async function mountChord(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, edges, data, plot: stated, title = "Chord", description, animation, ...unknown } = own
+  const { nodes, edges, data, plot: stated, title = "Chord", description, animation,
+    nodeLabels = false, padAngle, groupWidth, ...unknown } = own
+  checkLabels(nodeLabels)
   if (Object.keys(unknown).length) throw TypeError("Unknown chord option " + Object.keys(unknown)[0])
-  if (animation !== undefined && animation !== false) throw TypeError("This mount supports immediate updates only")
+  if (padAngle !== undefined && !(Number.isFinite(padAngle) && padAngle > 0 && padAngle < 2 * Math.PI))
+    throw TypeError("Invalid chord padAngle")
+  if (groupWidth !== undefined && !(Number.isFinite(groupWidth) && groupWidth > 0 && groupWidth < 165))
+    throw TypeError("Invalid chord groupWidth")
   const { plot } = networkPlot(shared, stated)
   const { width, height } = plot
-  const network = await openNetwork("chord", { kind: "chord" }, { nodes, edges, data }, shared, options, plot)
+  const network = await openNetwork("chord", { kind: "chord", ...(padAngle !== undefined && { padAngle }),
+    ...(groupWidth !== undefined && { groupWidth }) }, { nodes, edges, data }, shared, options, plot)
   // A chord is a circle, so the layout keeps its shape and is centred.
   const fit = networkFit(layoutSpace, plot, "contain", network.frame.sizes(plot).point)
   let view
@@ -135,7 +142,7 @@ export async function mountChord(container, request = {}, options = {}) {
     }
   }
   function present(report) {
-    groups = groupsOf(report, container.ownerDocument.defaultView.Path2D, fit)
+    groups = groupsOf(report, container.ownerDocument.defaultView.Path2D, fit, groupWidth)
     ribbons = ribbonsOf(report, container.ownerDocument.defaultView.Path2D, fit)
     view.present(groups, groups.length + (groups.length === 1 ? " node" : " nodes"), {
       series: groups.map(group => ({ label: String(group.label), fill: nodeFill })),
@@ -144,8 +151,9 @@ export async function mountChord(container, request = {}, options = {}) {
     }, network.source)
   }
   try {
-    view = networkCanvasView(container, { name: "chord", title, description, width, height, semantics, draw, emphasize,
+    view = networkCanvasView(container, { name: "chord", nodeLabels, title, description, width, height, semantics, draw, emphasize,
       contains, frame: network.frame, relations: id => network.place.relationships?.(id), links })
+    await network.prepareMotion(container, view, animation)
     return network.handle(view, present, commits, {
       semanticScene: semantics, contributorFrame: () => network.transferFrame(groups),
       relations(id) { return network.owner.relations(id) }

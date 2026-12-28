@@ -61,6 +61,8 @@ export type OrdinalChartType =
 // ── Scales ─────────────────────────────────────────────────────────────
 
 export interface OrdinalScales {
+  /** Connected radial points share one fixed spoke per category. */
+  radar?: boolean
   o: ScaleBand<string>
   r: ScaleLinear<number, number>
   projection: "vertical" | "horizontal" | "radial"

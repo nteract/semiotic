@@ -44,19 +44,19 @@ Most browser mounts draw data marks on Canvas. The five [record views](record-vi
 | Line via `mountLine` or a framework Line | Canvas by default, SVG with `renderer: "svg"` | Transitions and shared Canvas motion cues | Plot cursor on Canvas, keyed table |
 | Bar and connected scatterplot | Canvas by default, optional SVG | Shared motion frames and cues | Plot cursor and keyed table |
 | Histogram, heatmap and waterfall | Canvas by default, optional SVG | Rectangle transitions and shared cues | Plot cursor and keyed table |
-| Circle pack | Retained disks on Canvas | Immediate updates | Plot cursor and keyed data table |
+| Circle pack | Retained disks on Canvas | Optional crossfade between complete layouts | Plot cursor and keyed data table |
 | Treemap | Retained leaf rectangles on Canvas, optional SVG | Rectangle transitions and shared cues | Plot cursor and keyed table |
-| Tree | Retained nodes and straight branches on Canvas | Immediate updates | Plot cursor and keyed data table |
-| Orbit | Retained rings, links and nodes on Canvas | Immediate updates | Plot cursor and keyed data table |
-| Chord | Retained arcs and ribbons on Canvas | Immediate updates | Plot cursor and keyed data table |
-| Forward Sankey | Retained nodes and weighted links on Canvas | Immediate updates | Plot cursor and keyed data table |
-| Bubble | Disks sized by the submitted measurement on Canvas | Complete-frame replacement | Plot cursor and keyed data table |
-| Quadrant | Threshold regions and observation points on Canvas | Complete-frame replacement | Plot cursor and keyed data table |
-| Candlestick | High–low wicks and open–close bodies on Canvas | Complete-frame replacement | Plot cursor and keyed data table |
-| Scatterplot matrix | A plot for each pair of fields and a histogram for each field, each on its own Canvas and linked | Rows replaced in every panel, immediately | A plot cursor in each panel and one keyed data table |
-| Radar | Spokes and source polygons on Canvas | Complete-frame replacement | Plot cursor and keyed data table |
+| Tree | Straight or curved branches in vertical, horizontal or radial trees on Canvas | Optional crossfade between complete layouts | Plot cursor and keyed data table |
+| Orbit | Retained rings, links and nodes on Canvas | Optional crossfade between complete layouts | Plot cursor and keyed data table |
+| Chord | Retained arcs and ribbons on Canvas | Optional crossfade between complete layouts | Plot cursor and keyed data table |
+| Sankey | Horizontal or vertical weighted flows and optional circular returns on Canvas | Optional crossfade between complete layouts | Plot cursor and keyed data table |
+| Bubble | Disks sized by the submitted measurement on Canvas | Keyed transitions between complete frames | Plot cursor and keyed data table |
+| Quadrant | Threshold regions and observation points on Canvas | Keyed transitions between complete frames | Plot cursor and keyed data table |
+| Candlestick | High–low wicks and open–close bodies on Canvas | Keyed transitions between complete frames | Plot cursor and keyed data table |
+| Scatterplot matrix | A plot for each pair of fields and a histogram for each field, each on its own Canvas and linked | One crossfade across the lattice | A plot cursor in each panel and one keyed data table |
+| Radar | Spokes and source polygons on Canvas | Keyed transitions between complete frames | Plot cursor and keyed data table |
 | Record views | Responsive SVG | No Canvas motion | Roving mark focus and keyed data table |
-| Other chart solvers (27 mounts) | Native paths, rectangles, points, sectors, polygons with holes and measured text on Canvas | Complete-frame replacement | Pointer, keyboard cursor and keyed table. [Mounts and input](chart-solvers.md#browser-mounts) |
+| Other chart solvers (27 mounts) | Native paths, rectangles, points, sectors, polygons with holes and measured text on Canvas | [Keyed transitions](chart-solvers.md#motion-between-frames) with fades for changed map boundaries | Pointer, keyboard cursor and keyed table. [Mounts and input](chart-solvers.md#browser-mounts) |
 | Other network layouts | Retained scenes drawn by the application | The engine returns motion frames | Left to the application |
 | Physics layouts | Headless owner. Interactive reviews paint the returned disks on Canvas | None, as for network layouts | Left to the application |
 

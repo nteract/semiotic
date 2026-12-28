@@ -15,9 +15,10 @@ export function guides(context, { scene, data, items }, look, family) {
   context.textAlign = "center"
   context.textBaseline = "middle"
   context.fillStyle = context.strokeStyle = text
-  const dial = items.find(item => item.mark.role === "reading")?.mark
+  const dial = items.find(item => item.mark.role === "reading")
   if (dial) {
-    const { center: [x, y], end, outer } = dial
+    const { center: [x, y], end, outer } = dial.mark
+    context.globalAlpha = dial.opacity ?? 1
     const length = outer * .88
     context.lineWidth = 3
     context.beginPath()
@@ -33,14 +34,15 @@ export function guides(context, { scene, data, items }, look, family) {
     context.fillText(String(data.rows[0].value), x, y - .24 * outer, .3 * outer)
   } else if (data.orientation) {
     const vertical = data.orientation === "vertical"
-    items.forEach(({ box: { left, top, width: w, height: h } }, i) => {
+    items.forEach(({ box: { left, top, width: w, height: h }, opacity = 1 }, i) => {
+      context.globalAlpha = opacity
       const previous = items[i - 1]?.box
       if (previous && vertical && top > previous.top) {
         context.save()
         context.beginPath()
         context.rect(left, previous.top, w, top - previous.top)
         context.clip()
-        context.globalAlpha = .32
+        context.globalAlpha *= .32
         context.beginPath()
         for (let x = left - top + previous.top; x < left + w; x += 6) {
           context.moveTo(x, top)
@@ -54,9 +56,9 @@ export function guides(context, { scene, data, items }, look, family) {
         context.lineTo(previous.left + previous.width, previous.top + previous.height)
         context.lineTo(left + w, top)
         context.lineTo(left, top)
-        context.globalAlpha = .22
+        context.globalAlpha *= .22
         context.fill()
-        context.globalAlpha = 1
+        context.globalAlpha = opacity
       }
       const span = vertical ? w : Math.min(110, width * .25)
       context.fillText(data.rows[i].id, vertical ? left + w / 2 : span / 2, vertical ? top + h + 12 : top + h / 2, Math.max(1, span - 4))

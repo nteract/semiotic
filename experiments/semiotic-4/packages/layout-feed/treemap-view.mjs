@@ -1,3 +1,4 @@
+import { checkLabels, depthColors } from "./network-labels.mjs"
 import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
 import { measurePage, treemapLeafMeasure } from "./measures.mjs"
 import { createNetworkChart } from "./index.mjs"
@@ -30,7 +31,9 @@ function ruled(style) {
  */
 export async function mountTreemap(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, data, tiling, goals, plot: stated, title = "Treemap", description, animation, ...unknown } = own
+  const { nodes, data, tiling, goals, plot: stated, title = "Treemap", description, animation,
+    nodeLabels = false, colorByDepth = false, ...unknown } = own
+  checkLabels(nodeLabels, colorByDepth)
   if (Object.keys(unknown).length) throw TypeError("Unknown treemap option " + Object.keys(unknown)[0])
   const { intent, ...appearance } = shared
   const { plot } = networkPlot(shared, stated)
@@ -74,6 +77,7 @@ export async function mountTreemap(container, request = {}, options = {}) {
   }
   function present(report, flags = {}) {
     const drawn = leaves(report)
+    const depth = colorByDepth && depthColors(selectedNetworkScene(report)?.nodes ?? [])
     const fit = fitOf(report)
     const relationships = relationshipReader(selectedNetworkScene(report), "treemap")
     const ids = drawn.map(node => node.id)
@@ -98,7 +102,8 @@ export async function mountTreemap(container, request = {}, options = {}) {
         const paint = ruled(style)
         const box = fit.box({ left: node.left, top: node.top, width: node.width, height: node.height })
         return { id: node.id, relationships, ...(indices && { sourceIndex: indices.get(node.id) }), x: box.left, y: box.top, width: box.width, height: box.height,
-          fill: style?.fill ?? look.series(0, leafFill), ...(paint && { paint }), value: node.value,
+          fill: style?.fill ?? (depth ? depth(node.id, look) : look.series(0, leafFill)),
+          ...(nodeLabels && { directLabel: node.label ?? node.id }), ...(paint && { paint }), value: node.value,
           cells: [node.label ?? node.id, node.value], label: (node.label ?? node.id) + " · " + node.value }
       }),
       summary: drawn.length + (drawn.length === 1 ? " leaf" : " leaves"),
@@ -107,7 +112,7 @@ export async function mountTreemap(container, request = {}, options = {}) {
   function active() { if (disposed) throw Error("Chart is disposed") }
   try {
     await loadRectAnimation(policy ? false : { animation, ...options }.animation)
-    view = createRectView(container, { title, description, animation, ...options,
+    view = createRectView(container, { title, description, animation, ...options, showValues: nodeLabels,
       ...(policy && { animation: false, partition: { right: plot.width * 582 / 600, bottom: plot.height * 382 / 400 } }), inline: frame.inline, reading: frame.reading,
       observations: frame.observations, contributors: contributorFrame,
       linkRow(mark) {

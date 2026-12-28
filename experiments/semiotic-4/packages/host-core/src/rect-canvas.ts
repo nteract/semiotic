@@ -67,13 +67,13 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
   // The reader's own ink, while the system forces its colors on the page.
   let system: { highlight: string } | undefined
 
-  function visible(id: string) {
+  function visible(id: string, includeStroke = true) {
     const mark = indexed.get(id)
     if (!mark) return
     const sample = samples.get(id)
     const box = sample ?? mark
     if (box.width <= 0 || box.height <= 0 || (sample?.opacity ?? 1) * (motion?.opacity ?? 1) <= 0) return
-    const stroke = mark.paint?.stroke
+    const stroke = includeStroke && mark.paint?.stroke
     const edge =
       stroke && stroke !== "none" && mark.paint?.strokeOpacity !== 0
         ? (mark.paint?.strokeWidth ?? 1) / 2

@@ -203,6 +203,7 @@ export interface RealtimeNetworkFrameProps {
   orientation?: "horizontal" | "vertical"
   nodeAlign?: "justify" | "left" | "right" | "center"
   nodePaddingRatio?: number
+  maxFullLinks?: number
   nodeWidth?: number
   tensionConfig?: Partial<TensionConfig>
   showParticles?: boolean
@@ -366,6 +367,7 @@ export interface NetworkPipelineConfig {
   orientation?: "horizontal" | "vertical"
   nodeAlign?: "justify" | "left" | "right" | "center"
   nodePaddingRatio?: number
+  maxFullLinks?: number
   nodeWidth?: number
   edgeSort?: NetworkDatumComparator
 
@@ -514,6 +516,7 @@ export interface StreamNetworkFrameProps<T = Datum>
   orientation?: "horizontal" | "vertical"
   nodeAlign?: "justify" | "left" | "right" | "center"
   nodePaddingRatio?: number
+  maxFullLinks?: number
   nodeWidth?: number
   iterations?: number
   forceStrength?: number

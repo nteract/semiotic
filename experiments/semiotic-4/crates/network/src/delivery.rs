@@ -10,6 +10,149 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fmt::Write;
 
+mod labels {
+    //! Place direct labels after all marks. Mirror network-labels.mjs so crowded
+    //! charts omit the same labels without removing any semantic observations.
+    use super::{ir, xml, Appearance, Index, Plot};
+    use semiotic_chart_core::theme::Color;
+    use std::fmt::Write;
+
+    #[derive(Clone, Copy)]
+    struct Bounds {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+    }
+
+    pub(super) fn leaf(svg: &mut String, shape: ir::Shape, name: &str, fill: &str) {
+        let ir::Shape::Rect {
+            x,
+            y,
+            width,
+            height,
+        } = shape
+        else {
+            return;
+        };
+        if width < (name.encode_utf16().count() * 7 + 8) as f64 || height < 20. {
+            return;
+        }
+        let ink = if Color::parse(fill).is_some_and(|c| !c.is_dark()) {
+            "#000000"
+        } else {
+            "#ffffff"
+        };
+        write!(svg, r#"<text aria-hidden="true" pointer-events="none" text-anchor="middle" dominant-baseline="middle" x="{}" y="{}" font-family="sans-serif" font-size="12" fill="{ink}">{}</text>"#, x + width / 2., y + height / 2., xml(name)).unwrap();
+    }
+
+    pub(super) fn draw(
+        svg: &mut String,
+        rows: &[ir::Observation<String>],
+        component: &str,
+        plot: &Plot,
+        index: &Index,
+        look: &Appearance,
+    ) {
+        let nodes = rows
+            .iter()
+            .filter_map(|row| {
+                if component == "sankey" && row.id.starts_with("link:") {
+                    return None;
+                }
+                let bounds = match row.shape? {
+                    ir::Shape::Rect {
+                        x,
+                        y,
+                        width,
+                        height,
+                    } => Bounds {
+                        x: x + width / 2.,
+                        y: y + height / 2.,
+                        w: width / 2.,
+                        h: height / 2.,
+                    },
+                    ir::Shape::Point { x, y, radius } => Bounds {
+                        x,
+                        y,
+                        w: radius,
+                        h: radius,
+                    },
+                };
+                Some((row, bounds))
+            })
+            .collect::<Vec<_>>();
+        let inside = component == "circlepack";
+        let mut occupied: Vec<Bounds> = if inside {
+            vec![]
+        } else {
+            nodes.iter().map(|n| n.1).collect()
+        };
+        let (ink, halo) = look
+            .theme
+            .as_ref()
+            .map(|t| (t.colors.text.attr(t.paint), t.colors.surface.attr(t.paint)))
+            .unwrap_or_else(|| ("#182831".into(), "#ffffff".into()));
+        for (row, Bounds { x, y, w, h }) in nodes {
+            let name = row.cells[0].as_str().unwrap_or(&row.id);
+            let half = name.chars().count() as f64 * 4.;
+            if component == "circlepack"
+                && (index.children.contains_key(row.id.as_str()) || (half + 3.).hypot(9.) > w)
+            {
+                continue;
+            }
+            let dx = (half + w + 5.) * if x > plot.width / 2. { -1. } else { 1. };
+            let dy = (h + 12.) * if y < plot.height / 2. { 1. } else { -1. };
+            let sides = [(x + dx, y), (x - dx, y)];
+            let ends = [(x, y + dy), (x, y - dy)];
+            let candidates = if w > h || component == "tree" {
+                [ends, sides]
+            } else {
+                [sides, ends]
+            };
+            let preferred = match component {
+                "circlepack" => Some((x, y)),
+                "chord" => {
+                    let a = (y - plot.height / 2.).atan2(x - plot.width / 2.);
+                    let outer = 165. * (plot.width / 600.).min(plot.height / 400.);
+                    Some((
+                        plot.width / 2. + (outer + half + 6.) * a.cos(),
+                        plot.height / 2. + (outer + 18.) * a.sin(),
+                    ))
+                }
+                _ => None,
+            };
+            let choices =
+                preferred
+                    .into_iter()
+                    .chain(
+                        candidates
+                            .into_iter()
+                            .flatten()
+                            .take(if inside { 0 } else { 4 }),
+                    );
+            for (u, v) in choices {
+                if u < half + 2. || u + half + 2. > plot.width || v < 9. || v + 9. > plot.height {
+                    continue;
+                }
+                if occupied
+                    .iter()
+                    .any(|b| (u - b.x).abs() < half + b.w + 3. && (v - b.y).abs() < 10. + b.h)
+                {
+                    continue;
+                }
+                occupied.push(Bounds {
+                    x: u,
+                    y: v,
+                    w: half,
+                    h: 7.,
+                });
+                write!(svg, r#"<text aria-hidden="true" pointer-events="none" text-anchor="middle" dominant-baseline="middle" x="{u}" y="{v}" font-family="sans-serif" font-size="12" paint-order="stroke" stroke-linejoin="round" stroke-width="3" stroke="{halo}" fill="{ink}">{}</text>"#,xml(name)).unwrap();
+                break;
+            }
+        }
+    }
+}
 mod process;
 
 #[derive(Clone, Copy)]
@@ -31,6 +174,20 @@ struct Source {
     kind: String,
     #[serde(default, rename = "nodeLabels")]
     node_labels: bool,
+    #[serde(default, rename = "colorByDepth")]
+    color_by_depth: bool,
+    #[serde(default, deserialize_with = "specified")]
+    orientation: Option<Value>,
+    #[serde(default, rename = "branchPlacement", deserialize_with = "specified")]
+    branch_placement: Option<Value>,
+    #[serde(default, rename = "edgeStyle", deserialize_with = "specified")]
+    edge_style: Option<Value>,
+    #[serde(default, rename = "edgeColorBy", deserialize_with = "specified")]
+    edge_color_by: Option<Value>,
+    #[serde(default, rename = "padAngle", deserialize_with = "specified")]
+    pad_angle: Option<Value>,
+    #[serde(default, rename = "groupWidth", deserialize_with = "specified")]
+    group_width: Option<Value>,
     #[serde(default)]
     directed: bool,
     #[serde(default, deserialize_with = "specified")]
@@ -341,6 +498,8 @@ fn paint_edges(
     fit: &Fit,
     edges: &[Value],
     look: &Appearance,
+    vertical: bool,
+    edge_color_by: &str,
 ) -> Result<(), String> {
     let mut stubs = HashMap::new();
     for edge in edges.iter().filter(|e| e["part"] == "in") {
@@ -358,7 +517,8 @@ fn paint_edges(
                     .filter_map(|s| s.parse::<f64>().ok())
                     .collect::<Vec<_>>()
             };
-            let (route, x, y, kind, extra) = match coords(path).as_slice() {
+            let mut fade = None;
+            let (route, x, y, kind) = match coords(path).as_slice() {
                 &[a, b, c, d] => {
                     let (x1, y1, x2, y2) = (fit.x(a), fit.y(b), fit.x(c), fit.y(d));
                     let x = (x1 + x2) / 2.;
@@ -366,7 +526,6 @@ fn paint_edges(
                         format!("M{x1} {y1} C{x} {y1} {x} {y2} {x2} {y2}"),
                         x,
                         (y1 + y2) / 2.,
-                        "",
                         "",
                     )
                 }
@@ -378,7 +537,6 @@ fn paint_edges(
                         (x1 + x2) / 2.,
                         y,
                         " (return)",
-                        "",
                     )
                 }
                 &[a, b, _, _, c, d] if edge["part"] == "out" => {
@@ -397,15 +555,25 @@ fn paint_edges(
                         ))
                     };
                     let other = stubs.get(id).ok_or("missing return")?;
+                    let incoming = coords(other);
+                    let &[port, _, _, _, tip, _] = incoming.as_slice() else {
+                        return Err("invalid return".into());
+                    };
+                    fade = Some((fit.x(tip), fit.x(port), fit.x(a), fit.x(c)));
                     (
                         format!("{} {}", stub(coords(path))?, stub(coords(other))?),
                         fit.x((a + c) / 2.),
                         fit.y((b + d) / 2.),
                         " (overflow)",
-                        r#" stroke-dasharray="5 3""#,
                     )
                 }
                 _ => return Err("invalid flow path".into()),
+            };
+            let (x, y) = if vertical { (y, x) } else { (x, y) };
+            let transform = if vertical {
+                r#" transform="matrix(0 1 1 0 0 0)""#
+            } else {
+                ""
             };
             let width = number(edge, "width")? * fit.sy;
             let shape = ir::Shape::Rect {
@@ -436,9 +604,18 @@ fn paint_edges(
                 MarkKind::Line,
                 0.,
             );
-            let color = rule
-                .stroke
-                .unwrap_or(look.series(text(edge, "source")?, true, "#829da1"));
+            let color =
+                rule.stroke
+                    .unwrap_or(look.series(text(edge, edge_color_by)?, true, "#829da1"));
+            let mut ink = color.to_string();
+            if let (Some((left, start, end, right)), Some(svg)) = (fade, &mut drawing.svg) {
+                // Both halves belong to the same path and keyboard stop.
+                let gradient = format!("return-{}", drawing.rows.len());
+                let fade_in = (start - left) / (right - left);
+                let fade_out = (end - left) / (right - left);
+                write!(svg, r#"<defs><linearGradient id="{gradient}" gradientUnits="userSpaceOnUse" x1="{left}" x2="{right}" y1="0" y2="0"><stop stop-color="{color}" stop-opacity="0"/><stop offset="{fade_in}" stop-color="{color}"/><stop offset="{fade_out}" stop-color="{color}"/><stop offset="1" stop-color="{color}" stop-opacity="0"/></linearGradient></defs>"#).unwrap();
+                ink = format!("url(#{gradient})");
+            }
             let opacity = rule.opacity.unwrap_or(1.)
                 * rule
                     .stroke_opacity
@@ -448,7 +625,7 @@ fn paint_edges(
                 [json!(label),edge["value"].clone()],
                 shape,
                 json!({"kind":"link","link":relation(edge)}),
-                || format!(r##"path d="{route}" stroke-linejoin="round"{extra} fill="none" stroke="{color}" stroke-opacity="{opacity}" stroke-width="{width}""##)
+                || format!(r##"path d="{route}"{transform} stroke-linejoin="round" fill="none" stroke="{ink}" stroke-opacity="{opacity}" stroke-width="{width}""##)
             );
         } else if let Some(svg) = &mut drawing.svg {
             let transform = edge["transform"]
@@ -505,8 +682,11 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     if req.directed && !matches!(component, "force" | "arc" | "radial") {
         return Err("directed requires a force, radial or arc network".into());
     }
-    if req.node_labels && !matches!(component, "force" | "arc" | "radial") {
-        return Err("nodeLabels requires a force, radial or arc network".into());
+    if req.node_labels && component == "process" {
+        return Err("process already labels stages".into());
+    }
+    if req.color_by_depth && !hierarchy {
+        return Err("colorByDepth requires a hierarchy".into());
     }
     if component == "force" && req.plot.is_some() {
         return Err("layout coordinates use the solver's own dimensions".into());
@@ -521,6 +701,37 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         return Err("invalid title".into());
     }
     let mut request = json!({"kind":req.kind});
+    let vertical =
+        component == "sankey" && req.orientation.as_ref().is_some_and(|v| v == "vertical");
+    let radial_tree =
+        component == "tree" && req.orientation.as_ref().is_some_and(|v| v == "radial");
+    let edge_color_by = match &req.edge_color_by {
+        None => "source",
+        Some(v) if component == "sankey" && v == "target" => "target",
+        Some(v) if component == "sankey" && v == "source" => "source",
+        _ => return Err("edgeColorBy requires sankey and source or target".into()),
+    };
+    if let Some(orientation) = req.orientation {
+        match component {
+            "sankey" if vertical || orientation == "horizontal" => (),
+            "tree" => request["orientation"] = orientation,
+            _ => return Err("invalid orientation".into()),
+        }
+    }
+    let group_width = req.group_width.as_ref().and_then(Value::as_f64);
+    for (name, kind, value) in [
+        ("branchPlacement", "tree", req.branch_placement),
+        ("edgeStyle", "tree", req.edge_style),
+        ("padAngle", "chord", req.pad_angle),
+        ("groupWidth", "chord", req.group_width),
+    ] {
+        if let Some(value) = value {
+            if component != kind {
+                return Err(format!("{name} requires {kind}"));
+            }
+            request[name] = value;
+        }
+    }
     let circular = req.routing.is_some();
     if let Some(routing) = req.routing {
         if component != "sankey" {
@@ -574,9 +785,16 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     let look = Appearance::new(req.theme, req.rules, nodes)?;
     let index = Index::new(nodes, if hierarchy { &[] } else { edges })?;
     let (w, h) = (number(scene, "width")?, number(scene, "height")?);
-    let plot = req.plot.unwrap_or(Plot {
-        width: w,
-        height: h,
+    let plot = req.plot.unwrap_or(if vertical {
+        Plot {
+            width: h,
+            height: w,
+        }
+    } else {
+        Plot {
+            width: w,
+            height: h,
+        }
     });
     let (width, height) = (plot.width, plot.height);
     if !(1.0..=8192.).contains(&width)
@@ -585,14 +803,19 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     {
         return Err("invalid plot size".into());
     }
+    let swapped = Plot {
+        width: height,
+        height: width,
+    };
     let mut fit = Fit::new(
         w,
         h,
-        &plot,
-        matches!(
-            component,
-            "circlepack" | "orbit" | "chord" | "arc" | "radial"
-        ),
+        if vertical { &swapped } else { &plot },
+        radial_tree
+            || matches!(
+                component,
+                "circlepack" | "orbit" | "chord" | "arc" | "radial"
+            ),
     );
     if req.directed && component == "force" && nodes.len() > 1 {
         let (mut left, mut top, mut right, mut bottom) = (
@@ -685,7 +908,15 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                 directed::draw(svg, component, nodes, edges, &fit, height, &look)?;
             }
         } else {
-            paint_edges(&mut drawing, component, &fit, edges, &look)?;
+            paint_edges(
+                &mut drawing,
+                component,
+                &fit,
+                edges,
+                &look,
+                vertical,
+                edge_color_by,
+            )?;
         }
         nodes.as_slice()
     };
@@ -702,6 +933,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
             id.to_owned()
         };
         let (x, y) = (fit.x(number(node, "x")?), fit.y(number(node, "y")?));
+        let (x, y) = if vertical { (y, x) } else { (x, y) };
         let cells = if headless {
             [json!(x), json!(y)]
         } else {
@@ -735,7 +967,14 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
             fit.marker(node["r"].as_f64().unwrap_or(0.)),
         );
         rule.fill.get_or_insert_with(|| {
-            if component == "circlepack" && parent {
+            if req.color_by_depth {
+                let depth = details["ancestors"].as_array().map_or(0, Vec::len);
+                let fallback = ["#267582", "#c06130", "#7655a6", "#317747"];
+                look.theme
+                    .as_ref()
+                    .map(|t| t.category(depth).attr(t.paint))
+                    .unwrap_or_else(|| fallback[depth % fallback.len()].into())
+            } else if component == "circlepack" && parent {
                 look.theme
                     .as_ref()
                     .map(|t| t.colors.grid.attr(t.paint))
@@ -748,7 +987,20 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         rule.attrs(&mut attrs).unwrap();
         match text(node, "shape")? {
             "rect" => {
-                let rect = fit.rect(node)?;
+                let rect = match fit.rect(node)? {
+                    ir::Shape::Rect {
+                        x,
+                        y,
+                        width,
+                        height,
+                    } if vertical => ir::Shape::Rect {
+                        x: y,
+                        y: x,
+                        width: height,
+                        height: width,
+                    },
+                    shape => shape,
+                };
                 if let (Some(t), ir::Shape::Rect { width, height, .. }) = (&look.theme, rect) {
                     let radius = t.marks.bar.corner_radius.min(width / 2.).min(height / 2.);
                     if radius > 0. {
@@ -762,6 +1014,16 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                     details,
                     || rect_element(rect, &attrs),
                 );
+                if component == "treemap" && req.node_labels {
+                    if let Some(svg) = &mut drawing.svg {
+                        labels::leaf(
+                            svg,
+                            rect,
+                            node["label"].as_str().unwrap_or(id),
+                            rule.fill.as_deref().unwrap_or(""),
+                        );
+                    }
+                }
             }
             "arc" => {
                 let path = text(node, "path")?;
@@ -771,7 +1033,8 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                     ir::Shape::Point {
                         x,
                         y,
-                        radius: fit.marker(7.5),
+                        radius: group_width
+                            .map_or_else(|| fit.marker(7.5), |width| width / 2. * fit.sx),
                     },
                     details,
                     || {
@@ -791,7 +1054,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                     fit.marker(r)
                 };
                 let drawn = rule.radius.unwrap_or(radius);
-                if req.node_labels {
+                if req.node_labels && headless {
                     if let Some(svg) = &mut drawing.svg {
                         let name = node["label"].as_str().unwrap_or(id);
                         let half = name.chars().count() as f64 * 4.;
@@ -834,6 +1097,9 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         }
     }
     if let Some(svg) = &mut drawing.svg {
+        if req.node_labels && !headless && component != "treemap" {
+            labels::draw(svg, &drawing.rows, component, &plot, &index, &look);
+        }
         svg.push_str("</svg>");
     }
     if matches!(output, Output::Svg) {
@@ -1051,6 +1317,91 @@ mod tests {
         assert_eq!(frame["svg"], String::from_utf8(svg).unwrap());
         assert_eq!(frame["evidence"], frame["semanticScene"]["evidence"]);
         frame
+    }
+
+    #[test]
+    fn labels_preserve_names_and_style_rules_win_over_depth() {
+        let mut source = json!({"kind":"tree","nodeLabels":true,"colorByDepth":true,
+            "nodes":[{"id":"root"},{"id":"a","parent":"root","label":"A & B"},{"id":"b","parent":"root"}],
+            "styleRules":[{"when":{"field":"id","eq":"b"},"style":{"fill":"#e83571"}}]});
+        for kind in ["tree", "orbit", "circlepack", "treemap"] {
+            source["kind"] = json!(kind);
+            let result = frame(&source);
+            let svg = result["svg"].as_str().unwrap();
+            assert!(svg.contains(">A &amp; B</text>"), "{kind}");
+            assert!(svg.contains("#e83571") && svg.contains("#c06130"), "{kind}");
+            assert_eq!(
+                svg.contains(">root</text>"),
+                matches!(kind, "tree" | "orbit")
+            );
+        }
+        source["plot"] = json!({"width":24,"height":20});
+        let tiny = frame(&source);
+        assert!(!tiny["svg"].as_str().unwrap().contains("<text "));
+        assert!(tiny["semanticScene"]["table"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["cells"][0] == "A & B"));
+    }
+
+    #[test]
+    fn vertical_flows_transpose_semantic_boxes_and_both_return_halves() {
+        let mut request = json!({"kind":"sankey","nodeLabels":true,"theme":"light",
+            "plot":{"width":480,"height":300},"routing":{"maxFullLinks":1},
+            "nodes":[{"id":"a","layer":0},{"id":"b","layer":1},{"id":"c","layer":2}],
+            "edges":[{"id":"ab","source":"a","target":"b","value":10},
+              {"id":"bc","source":"b","target":"c","value":8},
+              {"id":"ca","source":"c","target":"a","value":3},
+              {"id":"ba","source":"b","target":"a","value":1}]});
+        let horizontal = frame(&request);
+        request["orientation"] = json!("vertical");
+        request["edgeColorBy"] = json!("target");
+        request["plot"] = json!({"width":300,"height":480});
+        let vertical = frame(&request);
+        let svg = vertical["svg"].as_str().unwrap();
+        assert_eq!(svg.matches(r#"transform="matrix(0 1 1 0 0 0)""#).count(), 4);
+        assert_eq!(svg.matches("<linearGradient").count(), 1);
+        assert_eq!(svg.matches(r#"data-source-id="link:ba""#).count(), 1);
+        assert!(svg.contains(r##"stroke="#ff7f0e""##));
+        let rows = vertical["semanticScene"]["table"]["rows"]
+            .as_array()
+            .unwrap();
+        assert_eq!(rows.len(), 7);
+        for (i, after) in rows.iter().enumerate() {
+            let before = &horizontal["semanticScene"]["table"]["rows"][i];
+            assert_eq!(before["id"], after["id"]);
+            for (a, b) in [
+                ("x", "y"),
+                ("y", "x"),
+                ("width", "height"),
+                ("height", "width"),
+            ] {
+                assert!(before["shape"][a].is_number());
+                assert_eq!(before["shape"][a], after["shape"][b]);
+            }
+        }
+    }
+
+    #[test]
+    fn refuse_unsupported_network_options_before_rendering() {
+        for (kind, name, option) in [
+            ("tree", "groupWidth", json!(15)),
+            ("chord", "edgeStyle", json!("curve")),
+            ("tree", "orientation", json!("diagonal")),
+            ("orbit", "branchPlacement", json!("centered")),
+            ("sankey", "orientation", json!("radial")),
+            ("sankey", "edgeColorBy", json!("gradient")),
+            ("chord", "colorByDepth", json!(true)),
+            ("circlepack", "nodeLabels", json!("yes")),
+        ] {
+            let mut req = json!({"kind":kind,"nodes":[{"id":"root"}]});
+            req[name] = option;
+            assert!(
+                render(req.to_string().as_bytes(), Output::Svg).is_err(),
+                "{kind} {name}"
+            );
+        }
     }
 
     #[test]

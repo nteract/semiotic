@@ -1925,6 +1925,7 @@ interface-member OrdinalCategoryPosition::property::index = required index: numb
 interface-member OrdinalScales::property::o = required o: ScaleBand<string>
 interface-member OrdinalScales::property::projection = required projection: "horizontal" | "radial" | "vertical"
 interface-member OrdinalScales::property::r = required r: ScaleLinear<number, number, never>
+interface-member OrdinalScales::property::radar = optional radar: boolean | undefined
 interface-member PieChartProps::property::annotations = optional annotations: Datum[] | undefined
 interface-member PieChartProps::property::categoryAccessor = optional categoryAccessor: ChartAccessor<TDatum, string> | undefined
 interface-member PieChartProps::property::colorBy = optional colorBy: ChartAccessor<TDatum, string> | undefined
@@ -2501,6 +2502,7 @@ interface-member SankeyDiagramProps::property::enableHover = optional enableHove
 interface-member SankeyDiagramProps::property::frameProps = optional frameProps: Partial<Omit<StreamNetworkFrameProps<Datum>, "edges" | "size">> | undefined
 interface-member SankeyDiagramProps::property::legendInteraction = optional legendInteraction: LegendInteractionMode | undefined
 interface-member SankeyDiagramProps::property::legendPosition = optional legendPosition: LegendPosition | undefined
+interface-member SankeyDiagramProps::property::maxFullLinks = optional maxFullLinks: number | undefined
 interface-member SankeyDiagramProps::property::nodeAlign = optional nodeAlign: "center" | "justify" | "left" | "right" | undefined
 interface-member SankeyDiagramProps::property::nodeIdAccessor = optional nodeIdAccessor: ChartAccessor<TNode, string> | undefined
 interface-member SankeyDiagramProps::property::nodeLabel = optional nodeLabel: ChartAccessor<TNode, string> | undefined
@@ -2770,6 +2772,7 @@ interface-member StreamNetworkFrameProps::property::legendLayout = optional lege
 interface-member StreamNetworkFrameProps::property::legendPosition = optional legendPosition: "bottom" | "left" | "right" | "top" | undefined
 interface-member StreamNetworkFrameProps::property::margin = optional margin: undefined | {top?: number; right?: number; bottom?: number; left?: number;}
 interface-member StreamNetworkFrameProps::property::maxDevicePixelRatio = optional maxDevicePixelRatio: number | undefined
+interface-member StreamNetworkFrameProps::property::maxFullLinks = optional maxFullLinks: number | undefined
 interface-member StreamNetworkFrameProps::property::nodeAlign = optional nodeAlign: "center" | "justify" | "left" | "right" | undefined
 interface-member StreamNetworkFrameProps::property::nodeIDAccessor = optional nodeIDAccessor: ((d: T) => string) | string | undefined
 interface-member StreamNetworkFrameProps::property::nodeLabel = optional nodeLabel: ((d: Datum) => string) | string | undefined

@@ -9,6 +9,7 @@ import { solverObservations } from "./solver-observations.mjs"
 import { canFitWidth, readingFormat, hiddenNote, legendFilter, regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
 import { hasSeriesKey } from "./solver-series.mjs"
 import { chartMembers, framePlot, legendInteractionOf, openChartFrame, openTogether, ruledRecords, splitFrameRequest, usualSizes } from "./chart-frame.mjs"
+import { selectAnimation } from "@semiotic-experiment/host-core/animation-spec.js"
 import { settleHidden } from "@semiotic-experiment/host-core/core/series.js"
 
 const plainFamily = "sans-serif"
@@ -125,7 +126,7 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
     item.end = rows.length
   }
   const series = Array.from(groups.keys(), (label, index) => ({ label: String(label), fill: chart === "likert" ? likertColor(index, data.series.length) : seriesColor(index) }))
-  return { data, scene, items, rows, read: indexedReadings(semantics), series }
+  return { data, scene, geographic: chart === "flow-map" || chart === "proportional-symbol-map", items, rows, read: indexedReadings(semantics), series }
 }
 
 /** Give every mark the color the look asks for, and the style a rule gave any of its readings. */
@@ -201,7 +202,8 @@ function mount(chart, component, frameType) {
     // Its two series are one comparison. Either alone leaves nothing to compare.
     if (filtering && chart === "difference") throw TypeError("A difference chart needs both of its series")
     if (Object.keys(rest).length) throw TypeError("Unknown " + chart + " option " + Object.keys(rest)[0])
-    if (animation !== false) throw TypeError("This mount supports immediate updates only")
+    const animate = selectAnimation(options.animation, animation)
+    const moving = animate && await import("./solver-motion.mjs")
     const plot = framePlot(shared, stated, { width: 240, height: 160 })
     let width = plot.width
     const { height } = plot
@@ -213,7 +215,9 @@ function mount(chart, component, frameType) {
       { furnished: solverFurnished(chart), normalize: stack ? initial?.normalize : undefined, plot, interaction: legendInteraction }), loadChartSolvers(options.source))
     const fitted = frame.sizes(plot)
     const sizes = { corner: frame.theme?.marks.bar.cornerRadius, point: fitted.point, stroke: fitted.stroke, scale: sizeScale(chart, plot, fitted) }
-    let current, view, members, revision = 0, disposed = false
+    // A source update commits once. Only the geometry used to draw and pick
+    // changes as the presentation clock runs between the two solved frames.
+    let current, displayed, motion, presentedRevision, view, members, revision = 0, disposed = false
     // Nothing hidden: every frame of a chart whose legend does not filter.
     const none = new Set()
     let family = plainFamily
@@ -275,7 +279,8 @@ function mount(chart, component, frameType) {
     function semanticScene(offset, limit) {
       active()
       return structuredClone(current.read({ component, frameType, title, basis: "render", columns, width, height,
-        ...members.place, scope: "solver mark readings" + (hidden().size ? ", " + hiding() + " in the legend" : ""), revision }, offset, limit))
+        ...members.place, presentation: motion && { geometry: "committed-target", presentedRevision, paused: motion.controller.paused },
+        scope: "solver mark readings" + (hidden().size ? ", " + hiding() + " in the legend" : ""), revision }, offset, limit))
     }
     function dot(context, row, emphasis, look) {
       const style = row.style ?? {}
@@ -287,36 +292,45 @@ function mount(chart, component, frameType) {
       context.fill()
     }
     function draw(context, cursor, { look, highlighted }) {
-      dress(current, look)
-      const opacity = item => !highlighted || highlighted.has(item.series) ? 1 : look.selection.opacity
-      for (const item of current.items) paintSolverMark(context, item, false, family, look, opacity(item))
-      if (chart === "gauge" || chart === "funnel") guides(context, current, look, family)
-      for (const row of current.rows) if (row.point && row.style && row.style.fill !== "none") {
+      dress(displayed, look)
+      const opacity = item => (item.opacity ?? 1) * (!highlighted || highlighted.has(item.series) ? 1 : look.selection.opacity)
+      for (const item of displayed.exits ?? []) paintSolverMark(context, item, false, family, look, item.opacity)
+      for (const item of displayed.items) paintSolverMark(context, item, false, family, look, opacity(item))
+      if (chart === "gauge" || chart === "funnel") guides(context, displayed, look, family)
+      for (const row of displayed.rows) if (row.point && row.style && row.style.fill !== "none") {
         context.globalAlpha = opacity(row.item) * (row.style.opacity ?? 1) * (row.style.fillOpacity ?? 1)
         dot(context, row, false, look)
         context.globalAlpha = 1
       }
-      if (current.rows[cursor]) emphasize(context, cursor, "cursor", look)
+      if (displayed.rows[cursor]) emphasize(context, cursor, "cursor", look)
     }
     function emphasize(context, index, kind, look) {
-      const row = current.rows[index]
-      paintSolverMark(context, row.item, kind, family, look)
-      if (row.point) dot(context, row, kind, look)
+      const row = displayed.rows[index]
+      paintSolverMark(context, row.item, kind, family, look, row.item.opacity)
+      if (row.point) {
+        context.globalAlpha = row.item.opacity ?? 1
+        dot(context, row, kind, look)
+        context.globalAlpha = 1
+      }
     }
     function pick(context, x, y) {
       context.save()
       try {
         context.resetTransform()
         context.lineWidth = 5
-        for (let i = current.items.length - 1; i >= 0; i--) {
-          const item = current.items[i]
-          if (item.end > item.first && inside(context, item, x, y))
-            return item.end === item.first + 1 ? item.first : nearest(current.rows, item, x)
+        for (let i = displayed.items.length - 1; i >= 0; i--) {
+          const item = displayed.items[i]
+          if (item.opacity !== 0 && item.end > item.first && inside(context, item, x, y))
+            return item.end === item.first + 1 ? item.first : nearest(displayed.rows, item, x)
         }
         return -1
       } finally { context.restore() }
     }
-    function present() {
+    function present(reset = false) {
+      if (motion?.controller.paused && displayed) {
+        motion.controller.noteActivity()
+        return
+      }
       if (fitWidth && available > 0) {
         // Measure the actual tick text, including the host formatter. A toolbar
         // wraps outside the plot and needs no reservation in the SVG.
@@ -328,13 +342,17 @@ function mount(chart, component, frameType) {
         if (next !== width) {
           current = shown(current.data, next)
           width = next
+          reset = true
           view.resize(width, height)
         }
       }
       const furniture = solverFurniture(chart, current.scene, current.data, current.series)
       furniture.records = ruledRecords(frame, () => records(current, sizes))
+      displayed = current
+      presentedRevision = revision
       view.present(current.rows, current.items.length + " marks · " + current.rows.length + " readings" + (hidden().size ? " · " + hiding() : ""),
         furniture, members.source)
+      motion?.commit(current, reset)
     }
     /** Solve again in the look now in force. A word cloud is measured in the theme's font. */
     function refresh() {
@@ -344,19 +362,30 @@ function mount(chart, component, frameType) {
         family = next
         current = shown(current.data)
       }
-      present()
+      present(true)
     }
     function replace(input, whole) {
       active()
       current = shown(structuredClone(input))
       revision++
       members.changed(whole)
-      present()
+      present(whole)
       return snapshot()
     }
     try {
       family = frame.theme?.typography.fontFamily ?? plainFamily
       current = shown(initial)
+      if (moving) {
+        motion = moving.solverMotion(container, animate, options.animationSource, sizes, drawn => {
+          displayed = drawn
+          view.sample(drawn.rows)
+        }, () => {
+          if (!displayed) return
+          present(true)
+          frame.observations.geometryChanged()
+        })
+        await motion.controller.ready
+      }
       view = networkCanvasView(container, { name: chart.replace(/-([a-z])/g, (_, c) => c.toUpperCase()),
         title, description, width, height, draw, emphasize, pick, palette, legendInteraction, semantics: semanticScene, columns, frame,
         cells: displayCells, tip: tooltip, filter: filter?.view })
@@ -372,7 +401,7 @@ function mount(chart, component, frameType) {
               pendingFit = undefined
               if (!disposed && available > 0) {
                 const before = width
-                present()
+                present(true)
                 if (width !== before) members.resized()
               }
             })
@@ -382,6 +411,7 @@ function mount(chart, component, frameType) {
       present()
     } catch (error) {
       observer?.disconnect()
+      motion?.dispose()
       view?.dispose()
       engine.dispose()
       frame.dispose()
@@ -389,6 +419,8 @@ function mount(chart, component, frameType) {
     }
     const mounted = {
       snapshot, semanticScene,
+      get animation() { return motion?.controller },
+      get presentationError() { return motion?.controller.error ?? null },
       get contributorFrame() {
         if (disposed) return undefined
         const { rows, data: { barTraces, groups } } = current
@@ -422,10 +454,11 @@ function mount(chart, component, frameType) {
         disposed = true
         observer?.disconnect()
         if (pendingFit !== undefined) win.cancelAnimationFrame(pendingFit)
+        motion?.dispose()
         view.dispose()
         engine.dispose()
         frame.dispose()
-        current = undefined
+        current = displayed = undefined
       }
     }
     if (filter) Object.defineProperties(mounted, filter.members)

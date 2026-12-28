@@ -1,11 +1,12 @@
 // One number is read with its unit, what it is compared with and how far it
 // is from its goal. Which direction is better is the author's to say: a
 // change is colored only when the request states it.
+import { formatValue } from "./value-format.mjs"
 import { spanFraction } from "@semiotic-experiment/host-core/core/span.js"
 
 /** The most threshold zones one value is read against. */
 const MAX_THRESHOLDS = 32
-const known = ["value", "label", "caption", "format", "locale", "currency", "precision", "prefix", "suffix", "unit",
+const known = ["animation", "value", "label", "caption", "format", "locale", "currency", "precision", "prefix", "suffix", "unit",
   "comparison", "delta", "deltaFormat", "showDeltaPercent", "direction", "target", "meter", "thresholds", "align", "description"]
 const formats = ["number", "currency", "percent", "compact", "duration"]
 const directions = ["higher-is-better", "lower-is-better", "neutral"]
@@ -162,7 +163,13 @@ export function valueView(options) {
     span = { min, max }
   }
   const heading = { label, caption, align }
-  const request = rows => ({
+  function request(rows) {
+    const result = makePlot(rows)
+    result.mark[formatValue] = n => shown(n, write)
+    return result
+  }
+  const makePlot = rows => ({
+    ...(options.animation !== undefined && { animation: options.animation }),
     title: label ?? "Value",
     ...(description && { description }),
     plot: { width: usual, height: Math.max(72, Math.ceil(stack(rows, { width: usual, height: 1e4 }, heading).tall) + 32) },

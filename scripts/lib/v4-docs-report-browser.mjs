@@ -17,7 +17,7 @@ export async function verifyReportCard(page) {
   await expect(report.getByRole("heading", { level: 1 })).toHaveText("Chart report card")
   const guide = report.locator("details.cr-migrations")
   const notes = report.getByRole("region", { name: "Moving from v3" })
-  await expect(guide.locator("summary")).toContainText("52 of 60 tools map to 45 browser views")
+  await expect(guide.locator("summary")).toContainText("52 of 61 tools map to 45 browser views")
   await guide.locator("summary").press("Enter")
   await expect(guide.locator("dd a")).toHaveCount(snapshot.migration.tools)
   for (const [name, expected] of [

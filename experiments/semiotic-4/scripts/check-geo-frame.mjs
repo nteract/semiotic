@@ -118,6 +118,12 @@ const grid = await createGeoFrame({ view: { center: [180, 0], zoom: 2 }, tiles: 
 const tile = grid.snapshot().tiles.find(t => t.key.join("/") === "2/0/2/1")
 close(tile.x, grid.project([180, 0])[0])
 close(tile.y, grid.project([180, 0])[1])
+const symbolRadius = () => grid.snapshot().marks.find(m => m.role === "symbol").radius
+const originalRadius = symbolRadius()
+grid.zoomBy(1)
+close(symbolRadius(), originalRadius * Math.SQRT2)
+grid.zoomBy(-1)
+close(symbolRadius(), originalRadius)
 grid.dispose()
 
 // The single-world maps. d3 places every point independently.

@@ -107,6 +107,7 @@ export const NETWORK_CONFIG_PATCH_DEPENDENCIES: Readonly<
 
   orientation: /* @__PURE__ */ dependency("preserve", LAYOUT),
   nodeAlign: /* @__PURE__ */ dependency("preserve", LAYOUT),
+  maxFullLinks: /* @__PURE__ */ dependency("preserve", LAYOUT),
   nodePaddingRatio: /* @__PURE__ */ dependency("preserve", LAYOUT),
   nodeWidth: /* @__PURE__ */ dependency("preserve", LAYOUT),
   edgeSort: /* @__PURE__ */ dependency("preserve", LAYOUT),
