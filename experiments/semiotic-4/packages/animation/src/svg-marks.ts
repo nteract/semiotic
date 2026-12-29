@@ -1,7 +1,7 @@
 import { paintAnimationOverlay, type AnimationFrame, type AnimationMark, type AnimationSpec } from "./animation.js"
 
 const namespace = "http://www.w3.org/2000/svg"
-type Geometry = Pick<AnimationMark, "id" | "x" | "y" | "width" | "height">
+type Geometry = Pick<AnimationMark, "id" | "x" | "y" | "width" | "height" | "fillRgb">
 type MarkPaint = AnimationFrame["marks"][number]
 export type LineCurve = "linear" | "step" | "stepBefore" | "stepAfter" | "basis" | "monotoneX" | "monotoneY" | "cardinal" | "catmullRom"
 export type LinePoint = {
@@ -154,6 +154,10 @@ export function animatedSvg(layer: SVGElement, targets: AnimationMark[], spec: A
       node.setAttribute("width", String(position.width ?? 0))
       node.setAttribute("height", String(position.height ?? 0))
     }
+    // Keep the authored fill attribute (including pattern references) intact.
+    const rgb = position.fillRgb
+    if (rgb) node.style.fill = "rgb(" + rgb.join(" ") + ")"
+    else if (previous.get(position.id)?.fillRgb) node.style.removeProperty("fill")
     if (opacity === 1) node.removeAttribute("opacity")
     else node.setAttribute("opacity", String(opacity))
     node.style.clipPath = reveal < 1 ? `inset(0 ${(1 - reveal) * 100}% 0 0) fill-box` : ""

@@ -600,7 +600,7 @@ pub(crate) enum Time {
 }
 
 impl Time {
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         match self {
             Self::Utc {} => true,
             Self::Local {
@@ -631,6 +631,14 @@ pub(crate) struct Currency {
     pub minimum_fraction_digits: Option<u8>,
 }
 
+impl Currency {
+    pub(crate) fn valid(&self) -> bool {
+        self.currency.len() == 3
+            && self.currency.bytes().all(|b| b.is_ascii_uppercase())
+            && self.minimum_fraction_digits.unwrap_or(2) <= 6
+    }
+}
+
 impl Units {
     fn valid(&self, chart: Chart) -> bool {
         let money = match chart {
@@ -645,11 +653,7 @@ impl Units {
             }
             _ => return false,
         };
-        money.as_ref().is_none_or(|Object(m)| {
-            m.currency.len() == 3
-                && m.currency.bytes().all(|b| b.is_ascii_uppercase())
-                && m.minimum_fraction_digits.unwrap_or(2) <= 6
-        })
+        money.as_ref().is_none_or(|Object(m)| m.valid())
     }
 }
 

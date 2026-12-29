@@ -216,7 +216,8 @@ export async function verifyReview(page) {
   await button("Step").click()
   await expect(arrivals).toContainText("Bag 1 · Lobby · 2")
   await button("Show all").click()
-  for (const id of ["arc", "force", "sessions", "intervals", "value", "/charts/area-chart", "/charts/grouped-bar-chart", "/charts/gauge-chart"]) {
+  for (const id of ["arc", "force", "sessions", "intervals", "value", "/charts/area-chart", "/charts/grouped-bar-chart", "/charts/gauge-chart",
+    "/charts/histogram", "/charts/heatmap", "/charts/waterfall-chart"]) {
     await choose(id)
     await mounted("javascript")
     const originalCanvas = await canvas.elementHandle()

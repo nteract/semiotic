@@ -41,11 +41,16 @@ export async function checkNativeViews(bin: string) {
         orientation: "vertical", edgeColorBy: "target", edgeStyleBy: { projected: "source" },
         styleRules: [{ when: { field: "id", eq: "node:South" }, style: { dataState: "projected" } }] }]
     ] as const
+    const formatted = [
+      ["Histogram", { ...fixtures.Histogram, view: { ...fixtures.Histogram.view, units: { x: { currency: "CAD" } } } }],
+      ["Heatmap", { ...fixtures.Heatmap, view: { ...fixtures.Heatmap.view, units: { x: { time: "utc" } } } }],
+      ["WaterfallChart", { ...fixtures.WaterfallChart, view: { ...fixtures.WaterfallChart.view, units: { value: { currency: "EUR" } } } }]
+    ] as const
     // Only the styled fixtures request the pink override.
     const highlighted = new Set(styledNativeCharts.map(([, input]) => input))
     const crucible = reviewCases.find(({ name }) => name === "Review crucible")?.input
     assert.ok(crucible, "Crucible has a native review case")
-    for (const [component, nativeSource] of [...Object.entries(fixtures), ...styledNativeCharts, ...reviewed, ...labeled]) {
+    for (const [component, nativeSource] of [...Object.entries(fixtures), ...styledNativeCharts, ...reviewed, ...labeled, ...formatted]) {
       const kind = "kind" in nativeSource && nativeSource.kind
       const binary = kind ? networkBinary : component === "Scatterplot" ? scatterBinary : staticBinary
       const command = (...args: string[]) => execFileSync(binary, args, { input: JSON.stringify(nativeSource), encoding: "utf8" }).trim()
@@ -53,6 +58,14 @@ export async function checkNativeViews(bin: string) {
       assert.equal(frame.evidence.component, kind === "cluster" ? "tree" : kind || component)
       if (labeled.some(([, request]) => request === nativeSource))
         assert.match(frame.svg, /<text [^>]*>[^<]+<\/text>/, component + " should include direct labels")
+      if (formatted.some(([, request]) => request === nativeSource)) {
+        const label = component === "Histogram" ? "CAD 0.00" : component === "Heatmap" ? "1970-01-01" : "EUR -2.00"
+        assert.ok(frame.svg.includes(label))
+        const original = JSON.parse(execFileSync(binary, ["evidence"], {
+          input: JSON.stringify(fixtures[component]), encoding: "utf8"
+        }))
+        assert.deepEqual(frame.semanticScene.table.rows, original.semanticScene.table.rows)
+      }
       assert.deepEqual(frame.evidence, frame.semanticScene.evidence)
       assert(frame.evidence.markCount > 0)
       if (highlighted.has(nativeSource))
@@ -307,7 +320,7 @@ export async function checkNativeViews(bin: string) {
       const result = await render(bad)
       assert(result.isError && !result.structuredContent?.evidence, JSON.stringify(bad))
     }
-    console.log("Verified " + Object.keys(fixtures).length + " default and " + styledNativeCharts.length + " styled and " + reviewed.length + " review and " + labeled.length + " labeled MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
+    console.log("Verified " + Object.keys(fixtures).length + " default and " + styledNativeCharts.length + " styled and " + reviewed.length + " review and " + labeled.length + " labeled and " + formatted.length + " formatted MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
   } finally {
     await client.close()
   }

@@ -125,7 +125,14 @@ export async function buildRuntimeRenders(root, experiment, output) {
         assert.deepEqual([result.svg, result.semanticScene.table.rows], [rust.svg, rows], component + " differs in " + target)
       }
       assert.deepEqual(JSON.parse(notebook[index]), [rust.svg, rows], component + " differs in Python")
-      if (reviewImages.has(image)) {
+      if (nativeSource.view?.units) {
+        // Display cells carry the same localized intervals and balances as
+        // the live table. The semantic rows above retain their numeric values.
+        const packet = JSON.parse(execFileSync(engine("static"), ["rect", "scene"], { input }))
+        const marks = new Map(packet.upsert.map(mark => [mark.id, mark]))
+        assert.equal(marks.size, rows.length)
+        image.table = { columns: packet.columns, rows: rows.map(row => marks.get(row.id).cells) }
+      } else if (reviewImages.has(image)) {
         // Readers on image tabs need access to the same facts. A graph's
         // table gives layout positions. Its links carry the actual measures.
         if (["arc", "radial", "force"].includes(nativeSource.kind)) {

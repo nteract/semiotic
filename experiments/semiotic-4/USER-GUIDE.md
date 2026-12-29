@@ -15,6 +15,14 @@ npm run docs:v4:preview
 
 Leave Terminal open. The links here use port 4185. If you already have a preview running, use it. If an older build opens without **Review samples**, stop it with **Control+C**, run `npm run docs:v4:build`, then start preview again. [First build and troubleshooting](README.md#first-visit-or-missing-build)
 
+## Follow a bookshop’s sales
+
+Start on JavaScript. Try **Show update**, then switch to a native tab and open **Read the values**. Switch back and use **Restore original**. Capture a note in the gallery if the chart, tooltip or table tells you something different.
+
+1. [Order amounts](http://127.0.0.1:4185/v4/reference/adapters?sample=%2Fcharts%2Fhistogram&runtime=javascript). Which five-dollar interval is most common? Can you tell which axis counts orders?
+2. [Daily sales](http://127.0.0.1:4185/v4/reference/adapters?sample=%2Fcharts%2Fheatmap&runtime=javascript). Which shop has the best single day, and when? Compare the cell with the highest value on the legend. Can you explain the difference?
+3. [Shop balance](http://127.0.0.1:4185/v4/reference/adapters?sample=%2Fcharts%2Fwaterfall-chart&runtime=javascript). What is left after the last credit? After the update, which two changes explain the new closing balance?
+
 ## Compare four depots
 
 Open [small multiples](http://127.0.0.1:4185/features/small-multiples). Use the live example above the Semiotic 3 archive.

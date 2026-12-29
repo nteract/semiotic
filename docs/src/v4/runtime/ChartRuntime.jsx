@@ -29,9 +29,10 @@ function TransitionPreview({ runtime, live }) {
       if (live !== current.current) {
         if (JSON.stringify(live.request.styleRules) !== JSON.stringify(current.current.request.styleRules))
           await chart.update({ styleRules: request.styleRules ?? [] })
-        if (chart.replace) chart.replace(request.data)
-        else await chart.push(request.data)
         current.current = live
+        if (["histogram", "heatmap", "waterfall"].includes(live.kind)) await chart.reset(request.data)
+        else if (chart.replace) chart.replace(request.data)
+        else await chart.push(request.data)
       }
       await chart.animation.finished()
       if (chart.presentationError) throw chart.presentationError

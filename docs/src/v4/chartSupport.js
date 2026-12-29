@@ -83,13 +83,13 @@ export const chartSupport = {
   ),
   "/charts/heatmap": partial(
     chartUpdates,
-    "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell. With idField, binTrace reports each cell’s source IDs, values and omitted inputs. A selected cell follows both intervals as a trailing grid moves. The chart draws both axes, and a theme sets the color ramp. With legend: true it lists five stops of that scale above the plot. On numeric bins, brush: true on both axes marks whole cells." + shared,
-    "Cell values can be shown with showValues. A continuous ramp legend, tick formats and the other archived label options stay in v3.",
+    "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell. With idField, binTrace reports each cell’s source IDs, values and omitted inputs. A selected cell follows both intervals as a trailing grid moves. The chart draws both axes, and a theme sets the color ramp. With legend: true it lists all five stops above the plot, wrapping when needed. Use units for dates or currency on numeric bins and currency on summed or averaged values. On numeric bins, brush: true on both axes marks whole cells." + shared,
+    "Cell values can be shown with showValues. A continuous ramp legend, arbitrary tick callbacks and the other archived label options stay in v3.",
   ),
   "/charts/waterfall-chart": partial(
     chartUpdates,
-    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors on the mount or view.connectors in a native request to join adjacent bars at their shared balance. The chart draws both axes. Set axes.y.brush to brush the running total, and axes.x.brush when the steps are times." + shared,
-    "Custom connector color and width, time-axis orientations and tick formats of the archived examples use v3.",
+    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors on the mount or view.connectors in a native request to join adjacent bars at their shared balance. Set units.value for a common currency on changes and balances and units.x for UTC or local times on timed steps. Set axes.y.brush to brush the running total, and axes.x.brush when the steps are times." + shared,
+    "Custom connector color and width, time-axis orientations and custom tick callbacks of the archived examples use v3.",
   ),
   "/charts/scatterplot-matrix": partial(
     chartUpdates,
@@ -127,8 +127,8 @@ export const chartSupport = {
     "computes grouped quartiles, a median and Tukey whiskers with configurable outliers. Use prepareBoxPlot to trace each reading. The solver accepts horizontal or radial orientation and fixed value limits"),
   "/charts/histogram": partial(
     chartUpdates,
-    "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin. With idField, binTrace links each bar to its contributing rows and reports omissions. On a moving grid, selection follows the same interval and group until it leaves the chart. The chart draws both axes and a legend for its categories. Set axes.x.brush to brush along the bins, with the ends on their edges." + shared,
-    "Faceting, relative-frequency axes, tick formats and different bin widths along one time axis (xZones) remain available in v3.",
+    "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin. With idField, binTrace links each bar to its contributing rows and reports omissions. On a moving grid, selection follows the same interval and group until it leaves the chart. The chart draws both axes and a legend for its categories. Set units.x to show dates or currency on bins, or units.value for summed or averaged amounts. Set axes.x.brush to brush along the bins, with the ends on their edges." + shared,
+    "Faceting, relative-frequency axes, custom tick callbacks and different bin widths along one time axis (xZones) remain available in v3.",
   ),
   "/charts/violin-plot": solverMount("mountViolin",
     "computes a mirrored Gaussian density in each category with optional quartile and median overlays, fixed value limits and horizontal or radial orientation"),

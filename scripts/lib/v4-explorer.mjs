@@ -66,17 +66,34 @@ function catalogBranches(kind) {
   return { kind, nodes, nodeLabels: true, colorByDepth: true, plot: { width: 520, height: 392 }, title: "Library catalog" }
 }
 
-function counts(chart) {
-  const heat = chart === "heatmap"
-  const axes = heat ? { x: { start: 0, step: 1, bins: 10 }, y: { start: 0, step: 1, bins: 7 }, aggregation: "count" }
-    : { x: { start: 0, step: 5, bins: 14 } }
-  const data = []
-  for (let i = 0; i < axes.x.bins; i++) for (let j = 0; j < (axes.y?.bins ?? 1); j++) {
-    const n = heat ? 1 + Math.round(20 * Math.exp(-((i - j - 2) ** 2 + (j - 3) ** 2) / 7))
-      : [1, 3, 8, 14, 23, 29, 25, 18, 14, 12, 7, 3, 3, 1][i]
-    for (let k = 0; k < n; k++) data.push(heat ? { x: i, y: j } : { x: i * 5 + k % 5 })
-  }
-  return { source: { chart, ...axes, data }, view: { chart, plot, ...axes } }
+const dollars = { currency: "USD" }
+
+function baskets(updated) {
+  const x = { start: 0, step: 5, bins: 14 }
+  const counts = updated ? [1, 2, 4, 7, 12, 15, 16, 24, 29, 21, 13, 9, 5, 3]
+    : [1, 3, 8, 14, 23, 29, 25, 18, 14, 12, 7, 3, 3, 1]
+  const data = counts.flatMap((count, i) => Array.from({ length: count }, (_, j) => ({ paid: i * 5 + j % 5 })))
+  const bins = { chart: "histogram", xField: "paid", x }
+  return { source: { ...bins, data }, view: { ...bins, plot, title: "Bookshop orders", units: { x: dollars } } }
+}
+
+function sales(updated) {
+  const x = { start: Date.UTC(2026, 11, 14), step: 86400000, bins: 7 }
+  const y = { categories: ["East", "West", "North", "South", "Central"] }
+  const data = y.categories.flatMap((shop, row) => Array.from({ length: x.bins }, (_, i) => ({
+    day: x.start + i * x.step, shop,
+    paid: 25 + Math.round(900 * Math.exp(-((i - row - 1) ** 2 + (row - (updated ? 3 : 1)) ** 2) / 4))
+  })))
+  const bins = { chart: "heatmap", x, y, xField: "day", yField: "shop", valueField: "paid", aggregation: "sum" }
+  return { source: { ...bins, data }, legend: true, view: { ...bins, plot, title: "Daily sales by shop",
+    units: { x: { time: "utc" }, value: dollars } } }
+}
+
+function balance(base, updated) {
+  const steps = [["Start", 115], ["Sales", updated ? 96 : 62], ["Returns", updated ? -12 : -19],
+    ["Rent", -32], ["Wages", -44], ["Fees", -11], ["Credit", 27]]
+  return { source: { ...base.source, plot, gap: 13, data: measured(steps).map((row, time) => ({ ...row, time })) },
+    view: { ...base.view, plot, title: "Shop balance", units: { value: dollars }, connectors: true } }
 }
 
 function samples(component, base) {
@@ -174,11 +191,10 @@ function samples(component, base) {
       return [frame({}), "Trace both returns. Update to read top to bottom, color by destination and follow the fading ends of the second return.",
         { ...frame({ maxFullLinks: 1 }), orientation: "vertical", edgeColorBy: "target" }]
     }
-    case "Histogram": return [counts("histogram"), "How many trips last at least 35 minutes? Each bin spans five minutes."]
-    case "Heatmap": return [counts("heatmap"), "Darker cells contain more observations. How does the peak shift across rows?"]
-    case "WaterfallChart": return [{ source: { ...base.source, plot, gap: 13, data: measured([["Start", 115], ["Sales", 62], ["Returns", -19],
-      ["Rent", -32], ["Wages", -44], ["Fees", -11], ["Credit", 27]]).map((row, time) => ({ ...row, time })) }, view: { ...base.view, plot, connectors: true } },
-      "Start with the opening balance and follow each credit or expense to the closing balance."]
+    case "Histogram": return [baskets(false), "Which five-dollar range has the most orders? Update to compare the next week.", baskets(true)]
+    case "Heatmap": return [sales(false), "Which shop has the strongest day? Update to see how the peak changes after a correction.", sales(true)]
+    case "WaterfallChart": return [balance(base, false),
+      "Follow each credit or expense to the closing balance. Update to see the effect of revised sales and returns.", balance(base, true)]
     case "LineChart": return [{ ...base, plot, rows: [13, 17, 15, 23, 24, 21, 30, 37, 32, 46, 51].map((y, i) => ({ id: String(2015+i), x: 2015+i, y })) }, "Annual circulation in thousands, 2015–2025."]
     case "ConnectedScatterplot": return [{ ...base, plot, direction: true, rows: [[12,8],[17,16],[23,18],[26,13],[21,10],[16,12],[18,21],[24,24],[32,18]]
       .map(([x,y], i) => ({ id: String(2017+i), x, y })) }, "Follow supply (x) and demand (y) from the thin purple start to the thick yellow end."]
@@ -203,10 +219,11 @@ export function explorer(component, base, live, enqueue) {
       else if (source.rows) request = { data: source.rows, plot: source.plot, ...(source.direction && { direction: true }) }
       else {
         const { chart, ...settings } = { ...source.source, ...source.view }
-        request = settings
+        request = source.legend === undefined ? settings : { ...settings, legend: source.legend }
       }
     }
     const transition = Boolean(live && update && ["AreaChart", "GroupedBarChart", "GaugeChart", "CandlestickChart",
+      "Histogram", "Heatmap", "WaterfallChart",
       "QuadrantChart", "ChoroplethMap", "GeoFrame", "FlowMap", "ProportionalSymbolMap"].includes(component))
     if (transition) request = { ...request, animation: { transition: { durationMs: 700, easing: "easeInOut" } } }
     return { component, transition, live: live && { ...live, request }, source, image: source && enqueue(component, source) }

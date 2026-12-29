@@ -1313,3 +1313,25 @@ fn host_texture_clock_does_not_invent_readings_or_keep_settled_frames_awake() {
     assert!(still["texture"].is_null());
     assert!(still["nextMs"].is_null());
 }
+
+#[test]
+fn a_stationary_cell_retargets_from_its_visible_color() {
+    let marks = |color: Value| json!([{"id":"cell","kind":"rect","x":0,"y":0,"width":80,"height":40,"fillRgb":color}]);
+    let mut m = open(
+        json!({"transition":{"durationMs":100,"easing":"linear","enter":"none"}}),
+        marks(json!([10, 20, 30])),
+    );
+    edit(&mut m, 100., marks(json!([90, 60, 10])));
+    let halfway = sample(&mut m, 150.);
+    assert_eq!(halfway["marks"][0]["fillRgb"], json!([50, 40, 20]));
+    let changed = edit(&mut m, 150., marks(json!([70, 0, 120])));
+    assert_eq!(
+        changed["marks"][0]["fillRgb"],
+        halfway["marks"][0]["fillRgb"]
+    );
+    assert_eq!(
+        sample(&mut m, 200.)["marks"][0]["fillRgb"],
+        json!([60, 20, 70])
+    );
+    assert_eq!(sample(&mut m, 250.)["marks"], json!([]));
+}

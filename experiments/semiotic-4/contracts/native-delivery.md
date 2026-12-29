@@ -177,7 +177,7 @@ Open a chart in the [report card](/v4/report-card) and expand **Try the native s
 
 ### Carry a style into a snapshot
 
-Send the same `theme` and `styleRules` as the mount. For histogram, heatmap and waterfall put these settings in `view`. To connect waterfall bars, set `view.connectors` to `true` and give `source.gap` a positive width in pixels. Each line spans the gap at the shared balance. The SVG includes these lines while the evidence and data table count only the bars. For scatter use `theme` and `points` with the version 3 command list. Static sources carry JSON values. Choose a concrete color if the image will travel without the page’s CSS.
+Send the same `theme` and `styleRules` as the mount. For histogram, heatmap and waterfall put these settings in `view`. Set [`view.units`](chart-updates.md#dates-and-currency-on-bins-and-balances) to use the same dates and currency as the browser. A heatmap takes `legend: true` beside `view`. To connect waterfall bars, set `view.connectors` to `true` and give `source.gap` a positive width in pixels. Each line spans the gap at the shared balance. The SVG includes these lines while the evidence and data table count only the bars. For scatter use `theme` and `points` with the version 3 command list. Static sources carry JSON values. Choose a concrete color if the image will travel without the page’s CSS.
 
 A useful test is to switch a weighted matrix to a network. Changing just `chart` to `"weighted-network"` keeps the same pair highlighted, even though the matrix repeats its cell and the network draws one edge.
 

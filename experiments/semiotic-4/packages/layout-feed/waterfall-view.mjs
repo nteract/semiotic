@@ -10,7 +10,7 @@ const given = fields => Object.fromEntries(Object.entries(fields).filter(([, val
 export async function mountWaterfall(container, request = {}, options = {}) {
   const { data, x = "step", plot: stated, title: named,
     description, animation, capacity = 50000, initialValue, positiveColor, negativeColor, gap,
-    connectors = false, idField, xField, valueField, theme, styleRules, intent, axes, legend, mode, inline, ...unknown } = request
+    connectors = false, idField, xField, valueField, units, theme, styleRules, intent, axes, legend, mode, inline, ...unknown } = request
   if (idField !== undefined && (typeof idField !== "string" || !idField.trim())) throw TypeError("Expected a nonempty idField")
   if (typeof connectors !== "boolean") throw TypeError("Expected a boolean connectors option")
   const title = readTitle(named).text
@@ -105,7 +105,8 @@ export async function mountWaterfall(container, request = {}, options = {}) {
     await Promise.all([loadBrushes(asked.brushes), loadRectAnimation({ animation, ...options }.animation)])
     presentation = await loadRectPresentation(options.viewSource)
     const initial = owner.snapshot()
-    presentation.open(given({ chart: "waterfall", plot, title, description, x, positiveColor, negativeColor, theme, styleRules, intent }),
+    presentation.open(given({ chart: "waterfall", plot, title, description, x, positiveColor, negativeColor, theme, styleRules, intent,
+      units: units === undefined ? undefined : plainJson(units) }),
       initial, furniture)
     const first = presentation.present()
     const receipt = first.intent

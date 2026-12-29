@@ -136,7 +136,7 @@ const entries = {
   "/features/axes": {
     ...partial(
       "On chart-feeds mounts such as bubble and grouped bar, axes.y.ticks accepts an explicit list or a count of round numeric ticks. Rust fits the formatted labels to the plot. An explicit list keeps as many labels as fit, with endpoints breaking ties. A count selects a whole grid. Band axes keep their category labels.",
-      "Histogram, heatmap and waterfall use their built-in ticks. The line, bar, connected scatterplot and scatterplot mounts accept axis visibility settings only. For rotations, landmarks or contextual formats in v4, use the measured axis adapter on a host-drawn axis.",
+      "Histogram, heatmap and waterfall use built-in tick positions and accept units for dates and currency. The line, bar, connected scatterplot and scatterplot mounts accept axis visibility settings only. For rotations, landmarks or contextual formats in v4, use the measured axis adapter on a host-drawn axis.",
       furniture,
     ),
     related: furnitureGuide,

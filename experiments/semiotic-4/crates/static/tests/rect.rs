@@ -1109,3 +1109,161 @@ fn a_hidden_change_breaks_the_waterfall_connector_after_a_push() {
     );
     assert!(layer.contains(r#"<line x1="144" x2="156" y1="60" y2="60""#));
 }
+
+#[test]
+fn money_and_time_are_display_units_not_bin_identity() {
+    let (mut source, mut view) = heatmap();
+    let day = 86_400_000;
+    let x = json!({"start":0,"step":day,"bins":2});
+    source["x"] = x.clone();
+    view["x"] = x;
+    view["plot"] = json!({"width":240,"height":140});
+    source["data"][1]["x"] = json!(day);
+    source["data"][2]["x"] = json!(day);
+    let mut job = json!({"source":source,"view":view,"legend":true});
+    let scene = |job: &Value| read(&render(&bytes(job), Output::Scene).unwrap());
+    let plain = scene(&job);
+    job["view"]["units"] = json!({"x":{"time":"utc"},"y":{"currency":"EUR","minimumFractionDigits":0},"value":{"currency":"USD"}});
+    let packet = scene(&job);
+    let chrome = packet["chrome"].as_str().unwrap();
+    assert!(packet["summary"]
+        .as_str()
+        .unwrap()
+        .contains("from USD 0.00 to USD 4.00"));
+    assert_eq!(
+        legend(chrome),
+        ["USD 0.00", "USD 1.00", "USD 2.00", "USD 3.00", "USD 4.00"]
+    );
+    assert!(
+        packet["viewport"]["plot"]["y"].as_f64().unwrap()
+            > plain["viewport"]["plot"]["y"].as_f64().unwrap()
+    );
+    assert!(chrome.contains(">1970-01-01<") && chrome.contains(">EUR 0<"));
+    assert_eq!(
+        packet["upsert"][0]["cells"],
+        json!([
+            "[1970-01-01, 1970-01-02)",
+            "[EUR 0, EUR 1)",
+            "1",
+            "USD 4.00"
+        ])
+    );
+    assert_eq!(
+        packet["upsert"][2]["cells"],
+        json!(["≥ 1970-01-02", "≥ EUR 1", "1", "USD 0.00"])
+    );
+    for (i, mark) in packet["upsert"].as_array().unwrap().iter().enumerate() {
+        for key in ["id", "fingerprint", "value", "x", "y", "width", "height"] {
+            assert_eq!(mark[key], plain["upsert"][i][key]);
+        }
+    }
+    let evidence = read(&render(&bytes(&job), Output::Evidence).unwrap());
+    let svg = evidence["svg"].as_str().unwrap();
+    assert!(
+        svg.contains("X [1970-01-01, 1970-01-02), Y [EUR 0, EUR 1), Count 1, Sum of v USD 4.00")
+    );
+    let row = &evidence["semanticScene"]["table"]["rows"][0];
+    assert_eq!(row["cells"][0], "[0, 86400000) · [0, 1)");
+    assert_eq!(row["cells"][1].as_f64(), Some(4.));
+    assert_eq!(
+        row["details"]["bin"]["dimensions"][0]["label"],
+        "[0, 86400000)"
+    );
+}
+
+#[test]
+fn an_automatic_histogram_keeps_its_keys_on_rebin_with_currency() {
+    let job = |formatted: bool| {
+        let mut view = json!({"chart":"histogram","x":{"bins":3}});
+        if formatted {
+            view["units"] = json!({"x":{"currency":"GBP"}});
+        }
+        let source =
+            json!({"chart":"histogram","x":{"bins":3},"capacity":6,"data":[{"x":0},{"x":3}]});
+        let mut owner = Owner::open(&source).unwrap();
+        let mut host = open(&view, &owner.snapshot());
+        let initial = read(&host.present());
+        let receipt = owner.push(&json!([{"x":15}])).unwrap();
+        host.apply(&bytes(&receipt)).unwrap();
+        let next = read(&host.present());
+        [initial, next]
+    };
+    for (plain, formatted) in job(false).into_iter().zip(job(true)) {
+        assert_eq!(plain["order"], formatted["order"]);
+        assert_eq!(plain["remove"], formatted["remove"]);
+        assert!(formatted["chrome"].as_str().unwrap().contains("GBP "));
+        for (i, mark) in formatted["upsert"].as_array().unwrap().iter().enumerate() {
+            assert_eq!(mark["id"], plain["upsert"][i]["id"]);
+            assert!(mark["cells"][0].as_str().unwrap().contains("GBP "));
+        }
+    }
+}
+
+#[test]
+fn a_timed_waterfall_preserves_offsets_changes_and_the_opening_balance() {
+    let (mut source, mut view) = changes();
+    source["data"] = json!([{"id":"first","time":19800000,"value":0.125},{"id":"second","time":23400000,"value":-1.5}]);
+    view["x"] = json!("time");
+    view["units"] = json!({"x":{"time":"local","start":0,"end":30000000,"offsetMinutes":-240,"transitions":[[21600000,-300]]},"value":{"currency":"USD"}});
+    let job = bytes(&json!({"source":source,"view":view}));
+    let packet = read(&render(&job, Output::Scene).unwrap());
+    assert_eq!(
+        packet["upsert"][0]["cells"],
+        json!([
+            "1970-01-01T01:30-04:00",
+            "USD 0.125",
+            "USD 10.00",
+            "USD 10.125"
+        ])
+    );
+    assert_eq!(
+        packet["upsert"][1]["cells"],
+        json!([
+            "1970-01-01T01:30-05:00",
+            "USD -1.50",
+            "USD 10.125",
+            "USD 8.625"
+        ])
+    );
+    assert!(packet["summary"]
+        .as_str()
+        .unwrap()
+        .contains("Starting balance USD 10.00"));
+    let evidence = read(&render(&job, Output::Evidence).unwrap());
+    let row = &evidence["semanticScene"]["table"]["rows"][1];
+    assert_eq!(row["cells"][0].as_f64(), Some(23400000.));
+    assert_eq!(row["cells"][1].as_f64(), Some(-1.5));
+    assert_eq!(row["details"]["change"]["before"], 10.125);
+    assert!(packet["viewport"]["plot"]["x"].as_f64().unwrap() > 48.);
+}
+
+#[test]
+fn units_cannot_relabel_frequencies_categories_or_steps() {
+    let refuses = |(source, mut view): (Value, Value), units: Value| {
+        view["units"] = units;
+        let result = render(&bytes(&json!({"source":source,"view":view})), Output::Scene);
+        assert_eq!(result.unwrap_err().error, "invalidUnits");
+    };
+    for unit in [
+        json!(null),
+        json!({}),
+        json!({"x":null}),
+        json!({"x":{"currency":"Usd"}}),
+        json!({"x":{"currency":"JPY","minimumFractionDigits":7}}),
+        json!({"x":{"time":"utc","currency":"GBP"}}),
+        json!({"y":{"time":"utc"}}),
+        json!({"value":{"currency":"USD"}}),
+        json!({"x":["USD"]}),
+    ] {
+        refuses(histogram(), unit);
+    }
+    refuses(changes(), json!({"x":{"time":"utc"}}));
+    let (mut source, mut view) = histogram();
+    source["x"] = json!({"categories":["one","two"]});
+    source["data"] = json!([{"x":"one"}]);
+    view["x"] = source["x"].clone();
+    refuses((source, view), json!({"x":{"currency":"USD"}}));
+    let (source, mut view) = histogram();
+    view["aggregation"] = json!("sum");
+    refuses((source, view), json!({"value":{"currency":"USD"}}));
+}

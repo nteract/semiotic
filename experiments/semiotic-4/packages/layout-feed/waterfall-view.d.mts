@@ -1,4 +1,4 @@
-import type { CountViewOptions, RectFurniture, RectHandle, RectIntent, RectLook, TitleRequest } from "./count-view.mjs"
+import type { CurrencyUnit, TimeUnit, CountViewOptions, RectFurniture, RectHandle, RectIntent, RectLook, TitleRequest } from "./count-view.mjs"
 import type { IntentReceipt } from "@semiotic-experiment/host-core/core/intent.js"
 import type { AnimationSpec, AnimationController } from "./index.mjs"
 import type { TimeScene } from "./time.mjs"
@@ -7,6 +7,8 @@ import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic
 export interface WaterfallRow { id?: string; step?: string | number; time?: number | Date; value?: number | null; category?: string; [field: string]: unknown }
 export interface WaterfallRequest extends RectLook, RectIntent, RectFurniture {
   x?: "time" | "step"
+  /** Time when x is "time", and currency shared by changes and balances. */
+  units?: { x?: TimeUnit; value?: CurrencyUnit }
   /** Declare the stable source ID for each change to link it automatically. */
   idField?: string
   xField?: string

@@ -342,7 +342,9 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const later = texts()
     keyed.dispose()
     const small = await mountHeatmap(host, { ...request, legend: true, mode: "sparkline" })
-    const sparkline = texts()
+    const entries = Array.from(host.querySelectorAll('[data-layer="legend"] text'))
+    const sparkline = { labels: texts(), swatches: swatches().length,
+      rows: new Set(entries.map(label => label.getAttribute("y"))).size }
     small.dispose()
     return { without, first, later, sparkline }
   }, pkg)
@@ -353,8 +355,10 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   assert.ok(key.first[2] > key.without[1], "the key takes its row above the plot")
   assert.equal(key.first[3], 2)
   assert.deepEqual(key.later, ["-8", "-4", "0", "2", "4"])
-  // A request's own legend wins over its mode. A plot 120 pixels wide has room for two stops, and counts the rest.
-  assert.deepEqual(key.sparkline, ["0", "1", "+3 more"])
+  // An explicit key wins over sparkline mode. Even at 120 pixels its high end remains visible.
+  assert.deepEqual(key.sparkline.labels, ["0", "1", "2", "3", "4"])
+  assert.equal(key.sparkline.swatches, 5)
+  assert.ok(key.sparkline.rows > 1)
   assert.equal(await page.locator("#keep").count(), 1)
   assert.equal(await page.locator("main svg").count(), 0)
   console.log(browserEngine + " heatmap cells read 2 and 1, then 1 and 2, then 3 after eviction")
