@@ -227,11 +227,31 @@ Runcrate. See the [API documentation](https://runcrate.ai/docs) for
 authentication and models. This registers an evaluation provider; it does not
 claim results for any chart-generation or grounding benchmark.
 
+The `martllm` provider uses [MartLLM](https://martllm.com/?ref=agent:semiotic)'s
+Responses endpoint (`https://api.martllm.com/v1/responses`) with
+`MARTLLM_API_KEY` and maker-prefixed model IDs such as
+`deepseek/deepseek-v4-flash` (`GET https://api.martllm.com/v1/models` lists the
+chat models; each row's `endpoints` includes `/v1/responses`). Start with the
+strict JSON-schema credential check:
+
+```sh
+node scripts/run-openai-ai-evals.mjs --provider=martllm \
+  --models=deepseek/deepseek-v4-flash --validate-only
+```
+
+To run a queue, replace `--validate-only` with `--suites=first-try`,
+`--output-dir=evals/reports/martllm/trial-a`, and `--confirm-spend`. Pricing is
+unknown to this runner (`null` USD); it cannot enforce a USD spend ceiling for
+MartLLM. A per-key spending limit can be set in the MartLLM dashboard. See the
+[Responses API guide](https://martllm.com/docs/responses?ref=agent:semiotic) for
+authentication and request fields. This registers an evaluation provider; it
+does not claim results for any chart-generation or grounding benchmark.
+
 Add `--dry-run` to any runner command to print its request counts and cost
 figures without reading a credential or sending a request.
 Use `--validate-only` first for one minimal request. The live runner always
 requires `--confirm-spend`. Providers with a locked price table also require a
-positive `--max-usd`; the `orcarouter`, `cheaperinference`, `apiroute`, and `runcrate` gateways have no
+positive `--max-usd`; the `orcarouter`, `cheaperinference`, `apiroute`, `runcrate`, and `martllm` gateways have no
 price table, so no spend ceiling is enforced and `--max-usd` is optional. The runner never writes the
 credential, project ID, raw prompts, or raw API response bodies to its reports.
 Scoring inputs necessarily retain parsed chart proposals and grounding answer

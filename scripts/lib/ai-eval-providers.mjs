@@ -29,6 +29,11 @@
  * the same terms as the other gateways: `/v1/responses`, lab-prefixed model ids,
  * no price table (cost is `null`), and no `reasoning` field.
  *
+ * `martllm` is an OpenAI-compatible model API on the same terms: `/v1/responses`
+ * with strict JSON-schema output, maker-prefixed model ids (`GET /v1/models`
+ * lists them), no price table (cost is `null`), and no `reasoning` field,
+ * because one key serves models from several makers.
+ *
  * `anthropic` is the one provider that is not Responses-compatible. Its
  * `api: "anthropic-messages"` field selects the wire adapter in
  * `scripts/lib/ai-eval-anthropic-messages.mjs`, which translates the same
@@ -194,6 +199,22 @@ export const AI_EVAL_PROVIDERS = {
     // can spend hidden reasoning tokens before the credential-check JSON.
     credentialCheckMaxTokens: 256,
     pricesPerMillion: null
+  },
+  martllm: {
+    id: "martllm",
+    label: "MartLLM",
+    apiUrl: "https://api.martllm.com/v1/responses",
+    apiKeyEnv: "MARTLLM_API_KEY",
+    projectEnv: null,
+    keychainService: "semiotic-martllm-evals",
+    clientVersion: "semiotic-martllm-eval/1",
+    defaultModels: ["deepseek/deepseek-v4-flash"],
+    hasPriceTable: false,
+    priceRevision: null,
+    reportPrefix: "martllm",
+    requestReasoning: false,
+    credentialCheckMaxTokens: 64,
+    pricesPerMillion: null,
   },
   runcrate: {
     id: "runcrate",
