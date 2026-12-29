@@ -503,9 +503,9 @@ export const registry = [
         refuses: ["frameLimit"]
       },
       {
-        what: "Legend rows above the plot",
+        what: "Series legend rows above the plot",
         sources: [{ file: "crates/static/src/scene/frame.rs", name: "LEGEND_ROWS" }],
-        past: "Counted: the legend lists the entries that fit and ends with how many it left out. Every series keeps its color."
+        past: "Counted: the legend lists the entries that fit and ends with how many it left out. Every series keeps its color. Heatmap color scales wrap to as many rows as there are stops."
       },
       {
         what: "Labels a mount places itself, such as the spokes of a radar",

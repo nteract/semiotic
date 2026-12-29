@@ -152,8 +152,7 @@ The layout solvers are exact where exactness is affordable and say so where it i
 | Points across the plots of a scatterplot matrix: its rows times its ordered pairs of fields | 30,000 | Refused: `Scatterplot matrix point limit exceeded`. Six fields take 1,000 rows, five take 1,500 and four take 2,500. | [`layout-feed/scatterplot-matrix-view.mjs`](../packages/layout-feed/scatterplot-matrix-view.mjs) |
 | Characters of a failure's reason in a chart placeholder | 240 | The reason is cut and ends with an ellipsis. The error that was thrown is unchanged. | [`layout-feed/placeholder.mjs`](../packages/layout-feed/placeholder.mjs) |
 | Series a chart colors, whether or not its legend lists them | 256 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
-| Color scale rows above a heatmap | 5 | Five stops wrap when they need more space. | [`static/src/semantic/rect.rs`](../crates/static/src/semantic/rect.rs) |
-| Series legend rows above the plot | 3 | Counted: the legend lists the entries that fit and ends with how many it left out. Every series keeps its color. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
+| Series legend rows above the plot | 3 | Counted: the legend lists the entries that fit and ends with how many it left out. Every series keeps its color. Heatmap color scales wrap to as many rows as there are stops. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
 | Labels a mount places itself, such as the spokes of a radar | 256 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
 | Records tested against style rules, and values colored along a ramp | 65,536 | Refused: `frameLimit`. | [`static/src/scene/frame.rs`](../crates/static/src/scene/frame.rs) |
 
