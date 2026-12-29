@@ -157,9 +157,11 @@ export async function verifyRuntime(page) {
     await page.setViewportSize({ width, height: original.height })
     let reference
     for (const runtime of ["javascript", "react", "vue", "python", "rust", "node", "mcp"]) {
-      await example.locator("[data-runtime=" + runtime + "]").click()
+      const tab = example.locator("[data-runtime=" + runtime + "]")
+      await tab.click()
+      await expect(tab).toHaveAttribute("aria-pressed", "true")
       const chart = example.locator(["javascript", "react", "vue"].includes(runtime)
-        ? '.rt-single[aria-busy="false"] canvas' : ".rt-native img")
+        ? `.rt-single[data-target="${runtime}"][aria-busy="false"] canvas` : ".rt-native img")
       await expect(chart).toBeVisible()
       const frame = await chart.evaluate(el => {
         const box = el.getBoundingClientRect()
