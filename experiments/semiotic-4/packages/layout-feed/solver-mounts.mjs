@@ -207,6 +207,7 @@ function fittedData(chart, data, sizes) {
   if (data === null || typeof data !== "object" || Array.isArray(data)) return data
   if ((chart === "dot" || chart === "swarm") && data.radius === undefined && sizes.point !== usualSizes.point)
     return { ...data, radius: sizes.point }
+  if (chart === "gauge" && data.showNeedle == null) return { ...data, showNeedle: true }
   if (chart === "donut" && data.innerRatio === undefined && sizes.innerRatio !== usualSizes.innerRatio)
     return { ...data, innerRatio: sizes.innerRatio }
   return data

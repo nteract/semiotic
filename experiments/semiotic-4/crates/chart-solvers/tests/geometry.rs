@@ -8,6 +8,21 @@ fn scene(chart: &str, data: Value) -> Value {
     serde_json::to_value(solve(&request(chart, data)).unwrap()).unwrap()
 }
 #[test]
+fn a_plain_gauge_leaves_the_full_semicircle_to_the_geometry_caller() {
+    let mut data = json!({"rows":[{"id":"level","value":2.5}],"domain":[-5,5]});
+    let bare = scene("gauge", data.clone());
+    assert!(bare.get("gauge").is_none());
+    assert_eq!(bare["marks"][0]["center"], json!([120., 160.]));
+    assert_eq!(bare["marks"][0]["outer"], 120.);
+    assert_eq!(bare["marks"][1]["end"], std::f64::consts::PI * 1.75);
+    data["showNeedle"] = json!(true);
+    let dial = scene("gauge", data);
+    assert!(dial["gauge"]["needle"].as_f64().unwrap() > 0.);
+    assert!(dial["gauge"]["valueY"].as_f64().unwrap() < 160.);
+    assert_eq!(bare["marks"][1]["end"], dial["marks"][1]["end"]);
+}
+
+#[test]
 fn gauge_uses_one_scale_for_readings_ticks_and_reference_needles() {
     for sweep in [180., 240., 360.] {
         for value in [-40., 0., 40.] {

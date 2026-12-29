@@ -253,6 +253,9 @@ fn solve(source: &mut Source, sizes: &Sizes) -> Result<Scene> {
             data["zoom"] = zoom.into();
         }
     }
+    if source.chart == "gauge" && data.is_object() && data["showNeedle"].is_null() {
+        data["showNeedle"] = true.into();
+    }
     // Fit the same defaults as chart-frame.mjs before solving. Explicit
     // dimensions always win, including the author's measured word boxes.
     let size = |role| sizes.used.iter().find(|(id, _)| *id == role).unwrap().1;

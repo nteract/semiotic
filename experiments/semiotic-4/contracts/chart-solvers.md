@@ -91,6 +91,8 @@ Use the same `data` in a native `gauge` request. The default domain is 0–100. 
 
 Set `showNeedle: false` for a fill-only reading. `needleColor` overrides the theme text color. Each annotation has a value on the same scale and a label. The default `type: "tick"` marks the band. Use `"needle"` for a dashed reference from the pivot. Colors use six-digit hex. The gauge accepts up to 32 annotations. Reference marks stay out of the measurement table.
 
+The low-level solver keeps the full semicircle when given only rows and a domain. Its pivot sits on the bottom edge of the plot. Pass `showNeedle: true` to request a fitted dial and readout, as the browser and native renderers do by default.
+
 ### Publishing grouped and stacked bars
 
 Use the [adapter](v3-react-profile.md#publishing-a-filtered-total) or supply `data.barTraces` on `grouped-bar` and `stacked-bar`. Provide one object per cell, in row order and then series order, even when the reading is zero. The Rust solver checks the whole snapshot before accepting a frame.

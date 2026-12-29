@@ -855,6 +855,37 @@ pub mod gauge {
             lo < hi && (lo..=hi).contains(&row.value),
             "gauge reading outside domain",
         )?;
+        let mut sectors = |center, inner, outer, start, finish, at| -> Result<()> {
+            for (role, end) in [("track", finish), ("reading", at)] {
+                scene.add(
+                    role,
+                    &[&row.id],
+                    Shape::Sector {
+                        center,
+                        inner,
+                        outer,
+                        start,
+                        end,
+                    },
+                )?;
+            }
+            Ok(())
+        };
+        // A geometry-only caller owns the full semicircle, including its
+        // center on the bottom edge. Hosts request dial space explicitly.
+        if data.show_needle.is_none()
+            && data.needle_color.is_none()
+            && data.center_label.is_none()
+            && data.annotations.is_empty()
+            && data.sweep.is_none()
+            && data.arc_width.is_none()
+            && data.corner_radius == 0.
+        {
+            let center = [plot.width / 2., plot.height];
+            let outer = center[0].min(plot.height);
+            let at = PI * (1. + (row.value - lo) / (hi - lo));
+            return sectors(center, outer * 0.7, outer, PI, TAU, at);
+        }
         let sweep = data.sweep.unwrap_or(180.);
         let width = data.arc_width.unwrap_or(0.3);
         check(
@@ -959,19 +990,7 @@ pub mod gauge {
             }
             guide.size = (guide.size * outer).min(13.);
         }
-        for (role, end) in [("track", start + sweep), ("reading", angle(row.value))] {
-            scene.add(
-                role,
-                &[&row.id],
-                Shape::Sector {
-                    center,
-                    inner,
-                    outer,
-                    start,
-                    end,
-                },
-            )?;
-        }
+        sectors(center, inner, outer, start, start + sweep, angle(row.value))?;
         let caption_size = data.center_label.as_ref().map_or(0., |text| {
             (outer * 0.10)
                 .min(14.)
