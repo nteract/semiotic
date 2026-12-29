@@ -417,7 +417,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
             const ids = Array.from(plot.querySelectorAll("[data-source-id]"), el => el.getAttribute("data-source-id"))
             const mounted = element.querySelector("canvas")
             const { width, height } = mounted
-            const raster = async (node, w, h, readOften = node !== plot) => {
+            const raster = async (node, w, h) => {
               const snapshot = document.createElement("canvas")
               snapshot.width = w
               snapshot.height = h
@@ -428,7 +428,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
               // Read both frames on the same raster path. Linux WebKit can
               // switch backends between SVG draws and round edge coverage
               // differently. Compare the plot on the mounted Canvas path.
-              const context = snapshot.getContext("2d", { willReadFrequently: readOften })
+              const context = snapshot.getContext("2d", { willReadFrequently: node !== plot })
               context.drawImage(image, 0, 0, w, h)
               return context.getImageData(0, 0, w, h).data
             }
@@ -480,32 +480,7 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
               overlap += Math.min(a, b) * (1 - delta / 255)
               union += Math.max(a, b)
             }
-            const similarity = overlap / union
-            if (similarity < .95 && component === "AreaChart") {
-              const software = await raster(plot, width, height, true)
-              const describe = pixels => {
-                const stripes = []
-                for (let col = 0; col < 11; col++) {
-                  const start = Math.round(col * width / 11), end = Math.round((col + 1) * width / 11)
-                  let alpha = 0, delta = 0, colors = new Map()
-                  for (let y = 0; y < height; y++) for (let x = start; x < end; x++) {
-                    const i = (y * width + x) * 4
-                    alpha += pixels[i + 3]
-                    delta += Math.abs(pixels[i + 3] - expected[i + 3])
-                    if (pixels[i + 3]) {
-                      const value = pixels.slice(i, i + 4).join(",")
-                      colors.set(value, (colors.get(value) ?? 0) + 1)
-                    }
-                  }
-                  stripes.push([Math.round(alpha/255), Math.round(delta/255), [...colors].sort((a,b) => b[1]-a[1])[0]?.[0]])
-                }
-                const samples = [40, 180, 300, 380].map(x => Array.from({length: 8}, (_, row) =>
-                  Array.from({length: 8}, (_, col) => pixels[((height - 40 + row) * width + x + col)*4+3])))
-                return { stripes, samples }
-              }
-              return { page, ids, similarity, diagnostic: { width, height, title:source.title, svg:describe(actual), canvas:describe(expected), software: describe(software) } }
-            }
-            return { page, ids, similarity }
+            return { page, ids, similarity: overlap / union }
           }
           const marks = [...scene.querySelectorAll("[data-source-id]")]
           const checked = new Set()
@@ -585,8 +560,8 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
         } else {
           // The antimeridian fixture has two fragments less than half a pixel wide.
           const minimum = component === "ChoroplethMap" ? 0.8 : 0.95
-          if (result.diagnostic) console.log("Area samples", JSON.stringify(result.diagnostic))
-          assert(result.similarity >= minimum, component + " native and Canvas ink agreement " + result.similarity)
+          const fixture = [browserEngine, component, source.title, JSON.stringify(source.plot)].filter(Boolean).join(" ")
+          assert(result.similarity >= minimum, fixture + " native and Canvas ink agreement " + result.similarity)
         }
         continue
       }

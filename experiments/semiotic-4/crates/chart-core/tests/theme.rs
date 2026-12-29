@@ -647,6 +647,34 @@ fn texture(input: Value, area: Area) -> String {
 }
 
 #[test]
+fn repeating_squares_preserve_their_pixel_area_on_an_integer_grid() {
+    let tile = |style: Value| {
+        let theme = default_theme();
+        let compiled =
+            StyleRules::compile(&json!([{ "when": true, "style": style }]), theme, &[]).unwrap();
+        let patch = compiled.style(&Datum::default());
+        let painted = Painted::resolve(MarkKind::Fill, patch.as_ref(), theme, 3.0);
+        let tile = painted.texture.unwrap().tile(None);
+        let packet = serde_json::to_value(&tile).unwrap();
+        let mut svg = String::new();
+        tile.svg(&mut svg, "#267582");
+        let path = packet["path"].as_str().unwrap();
+        assert!(svg.contains(&format!(r#"d="{path}""#)));
+        path.to_owned()
+    };
+    for state in ["pending", "projected"] {
+        assert_eq!(tile(json!({"dataState":state})), "M0 0H3V3H0Z");
+    }
+    let grid = |cell, pitch, size| {
+        tile(json!({"pattern":{"type":"grid","cell":cell,"pitch":pitch,"size":size}}))
+    };
+    assert_eq!(grid("square", 7., 4.), "M1 1H5V5H1Z");
+    assert_eq!(grid("square", 4., 2.5), "M0.75 0.75H3.25V3.25H0.75Z");
+    assert_eq!(grid("square", 4.5, 3.), "M0.75 0.75H3.75V3.75H0.75Z");
+    assert_eq!(grid("diamond", 4., 3.), "M2 0.5L3.5 2L2 3.5L0.5 2Z");
+}
+
+#[test]
 fn a_texture_is_clipped_geometry_with_no_paint_server() {
     let hatch = texture(
         json!({ "pattern": { "type": "hatch", "background": "#ffffff", "stroke": "#b2433f", "spacing": 4, "angle": 90 } }),

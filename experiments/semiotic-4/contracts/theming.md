@@ -254,6 +254,8 @@ const theme = {
 
 A supplied entry replaces the entire look for that state and mark kind. Omit `projected.point` to keep its default. Set it to `{}` to use normal point styling while retaining the projected reading. An optional `settled` entry applies to unflagged records as well. Use `fill: "none"` for an open mark and `stroke: "mark"` to outline it in its own color. A theme point radius multiplies the base size. An explicit rule radius sets pixels.
 
+Repeating square cells with whole-pixel size and pitch start on whole pixels in the pattern. For example, a 3 px square on a 4 px grid leaves a 1 px gap on the right and bottom. Fractional sizes, fractional pitches and other shapes keep their centered placement.
+
 A polygon uses 3 to 16 vertices in a unit square. The top left is `[0, 0]` and the bottom right is `[1, 1]`. The engine closes it automatically. This supports custom cells in JSON, including server renders. `shade.top` and `shade.bottom` are opacity multipliers between zero and one. The tint and stroke keep their own opacity. For a visual exception on a single mark, put the property on the matching style rule.
 
 State is never carried by appearance alone. The mark has `data-state`, its accessible name ends in the state (`sat, projected`), and the chart description counts the records in each state. Line and bar frames also report provisional records by source ID in `scene.dataStates`. The mounted cursor and data table, including the static fallback table, read that same state.
