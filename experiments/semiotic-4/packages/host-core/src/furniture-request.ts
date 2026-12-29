@@ -5,6 +5,21 @@
 import type { BrushDimension, BrushGround, BrushPlan, Brushed, ChartBrushes } from "./brush.js"
 import { readBrush, type BrushSetting } from "./brush-setting.js"
 
+/** Display a three-letter uppercase currency code and pad short amounts. */
+export interface CurrencyUnit {
+  currency: string
+  /** 0–6, default 2. Extra decimal places are preserved. */
+  minimumFractionDigits?: number
+}
+
+export type TimeUnit = { time: "utc" } | {
+  time: "local"
+  start: number
+  end: number
+  offsetMinutes: number
+  transitions: [epoch: number, offsetMinutes: number][]
+}
+
 /** A title, as its text or as an object that can name the chart without being drawn. */
 export type TitleRequest = string | {
   text?: string

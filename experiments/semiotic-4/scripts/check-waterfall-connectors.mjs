@@ -440,5 +440,19 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   })
   assert.equal(disposed.sync, "Chart is disposed")
   assert.equal(disposed.svg, false)
+  await page.evaluate(async () => {
+    const { mountWaterfall } = await import("@semiotic-experiment/chart-feeds")
+    window.chart = await mountWaterfall(document.querySelector("main"), {
+      data: [{ id: "first", step: "Open", value: 30 }, { id: "next", step: "Cost", value: -6 }],
+      units: { value: { currency: "EUR" } }, connectors: true, plot: { width: 580, height: 240 }
+    }, { animation: false, renderer: "svg" })
+  })
+  const cost = page.locator('main rect[data-source-id="next"]')
+  await cost.hover()
+  assert.equal(await tip.innerText(), "next · Cost · change EUR -6.00, EUR 30.00 to EUR 24.00")
+  await assertBesideTooltip(cost, tip)
+  await page.keyboard.press("Escape")
+  assert.equal(await tip.count(), 0)
+  await page.evaluate(() => window.chart.dispose())
   console.log(browserEngine + " drew the retained waterfall connector at balance 23, kept bars when connectors were off, and checked rejection, hover, resize, focus and disposal.")
 }, "@semiotic-experiment/chart-feeds")

@@ -4,7 +4,16 @@ import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic
 import type { Intent, IntentReceipt } from "@semiotic-experiment/host-core/core/intent.js"
 import type { AxisRequest, ChartFit, ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
+import type { CurrencyUnit, TimeUnit } from "@semiotic-experiment/host-core/core/furniture-request.js"
+export type { CurrencyUnit, TimeUnit } from "@semiotic-experiment/host-core/core/furniture-request.js"
 export type * from "./chart-frame.mjs"
+
+/** Time or currency on a numeric bin axis, currency on a sum or mean. */
+export interface BinUnits {
+  x?: TimeUnit | CurrencyUnit
+  y?: TimeUnit | CurrencyUnit
+  value?: CurrencyUnit
+}
 
 export type * from "@semiotic-experiment/host-core/core/intent.js"
 
@@ -75,7 +84,7 @@ export interface CountViewOptions extends Pick<AnimatedEngineOptions<CountFrame>
   description?: string
 }
 export function mountCountChart(container: HTMLElement,
-  request: CountRequest & RectLook & RectIntent & RectFurniture & { categoryLayout?: "stacked" | "grouped" }, options?: CountViewOptions):
+  request: CountRequest & RectLook & RectIntent & RectFurniture & { units?: BinUnits; categoryLayout?: "stacked" | "grouped" }, options?: CountViewOptions):
   Promise<Awaited<ReturnType<typeof createCountChart>> & RectIntentReport & RectHandle & {
     semanticScene(offset?: number, limit?: number): SemanticScene<string>
   }>

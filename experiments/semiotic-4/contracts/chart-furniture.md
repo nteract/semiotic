@@ -38,7 +38,7 @@ The 45 furnished mounts of `@semiotic-experiment/chart-feeds` share these member
 | --- | --- |
 | `title` | The chart's name, drawn above the plot. `{ text, draw: false }` names the chart without drawing the title. |
 | `axes` | `false` draws no axis. `{ x: false }` or `{ y: false }` leaves one out. Each of `x`, `y` and `y2`, the right-hand axis of a chart that has two, is `false`, `true` or [one object](#one-object-for-each-axis) holding everything said about that axis: its `label`, its `ticks`, its `extent` and its `brush`. A chart with no axes of its own ignores it. |
-| `legend` | `false` draws no legend. `{ interaction: "highlight" }` gives [16 categorical charts](#follow-a-series) a button per entry. `{ interaction: "filter" }` gives 14 of them buttons that [take a series out of the drawing](#take-a-series-out). `draw: false` beside an `interaction` keeps the interaction and draws no legend. `true` on a heatmap lists its color scale above the plot: both ends, zero and the values halfway between, each in the color a cell of that value has. A plot too narrow for all five counts the ones left out, as any legend does. A heatmap has no legend otherwise. |
+| `legend` | `false` draws no legend. `{ interaction: "highlight" }` gives [16 categorical charts](#follow-a-series) a button per entry. `{ interaction: "filter" }` gives 14 of them buttons that [take a series out of the drawing](#take-a-series-out). `draw: false` beside an `interaction` keeps the interaction and draws no legend. `true` on a heatmap lists its color scale above the plot: both ends, zero and the values halfway between, each in the color a cell of that value has. On a narrow plot, the scale wraps to keep all five swatches visible. A heatmap has no legend otherwise. |
 | `theme` | A theme object or the name of a preset. A refused theme rejects the mount with a `ThemeError` carrying `code`, `path` and `detail`. Without a theme a chart keeps its built-in look. [Themes](theming.md) |
 | `styleRules` | Rules that test one record for each reading in the data table: its `id` and `index`, and `value`, `category`, `x` and `y` where the chart has them. [Style rules](theming.md#style-rules) |
 | `intent` | What the chart is for and which readings matter most. The handle's `intent` holds the receipt. A malformed intent rejects the mount. [Intent](intent.md) |
@@ -49,7 +49,7 @@ The 45 furnished mounts of `@semiotic-experiment/chart-feeds` share these member
 
 | Axis member | Meaning |
 | --- | --- |
-| `label` | The axis title. A histogram, heatmap or waterfall refuses one. On the other charts a title for an axis that is not drawn is left out. |
+| `label` | The axis title. Hiding an axis hides its title too. |
 | `ticks` | [The ticks the axis asks for](#ticks-a-request-asks-for): the values it names, or a count of round ones. |
 | `extent` | The two ends of a numeric axis, where the chart lets its request choose them. A band axis takes every category in the order to draw them. |
 | `brush` | `true` lets the reader [brush along the axis](interaction.md#brushing-a-chart). `{ step, largeStep, snap, minSpan, extent }` sets the arrow-key steps, whether an edge settles on a step, the least span and the range brushed at first. A brush on both `x` and `y` is one rectangle. The brush is named by the axis's label and words its values with the mount's `format`. A chart whose axis is not a straight numeric one refuses it. |
@@ -101,7 +101,7 @@ A click, Enter or Space selects the mark under the cursor, and the same gesture 
 | bubble, quadrant | x | y | categories, when rows name one |
 | candlestick | x | y | none |
 | histogram | bin edges | count or value | categories, when the request names a category field |
-| heatmap | x bins | y bins | none |
+| heatmap | x bins | y bins | five color stops with `legend: true` |
 | waterfall | step labels | running total | none |
 | pie, donut, funnel | none | none | parts |
 | radar | spoke names beside the spokes | none | rows |
@@ -109,7 +109,7 @@ A click, Enter or Space selects the mark under the cursor, and the same gesture 
 | choropleth | none | none | value ramp |
 | gauge, proportional symbol, flow map, tile map, distance cartogram, word cloud, the four atlas charts, tree, chord, sankey, circle pack, orbit, treemap | none | none | none |
 
-A numeric axis is worded at its minimum, a settled midpoint and its maximum, unless its request asks for ticks. Labels along a band axis are centered on the marks of their band and are thinned when they would collide. A static legend takes up to three rows above the plot. When its entries do not fit, it lists the ones that do and ends with how many it left out. Every series keeps its color. On a histogram, heatmap or waterfall the legend takes one row. [Limits](limits.md#chart-furniture)
+A numeric axis is worded at its minimum, a settled midpoint and its maximum, unless its request asks for ticks. Labels along a band axis are centered on the marks of their band and are thinned when they would collide. A static series legend takes up to three rows above the plot. When its entries do not fit, it lists the ones that do and ends with how many it left out. Every series keeps its color. A histogram reserves one row for categories. A heatmap wraps its five color stops as needed. [Limits](limits.md#chart-furniture)
 
 The Canvas is exactly the plot rectangle. Axes, titles and the static legend are an SVG drawn under it, hidden from assistive technology because the data table carries the same words. `semanticScene().evidence.plot` gives the plot's place inside the whole drawing, so a shape in a reading can be placed on the page. The tooltip stays inside the frame of the plot and its furniture.
 
@@ -204,7 +204,7 @@ Each label is measured in the theme's tick font as it will be drawn, with the wo
 
 The mount throws a `RangeError` above either limit and a `TypeError` for an empty or sparse list, a nonfinite value or an invalid count. At the Rust boundary the corresponding errors are `frameLimit` and `invalidAxis`. An in-domain filter that removes every value leaves the axis with no tick labels. A count on a degenerate domain or outside the supported step range falls back to the default endpoint and midpoint candidates.
 
-Band axes always use their category labels. Histogram, heatmap and waterfall use their built-in ticks and reject a tick request. The scatter, line, bar and connected scatterplot hosts place their own ticks and refuse a tick request too. For landmark labels, rotation or a formatter that depends on which ticks survive, use the [measured axis adapter](axis-labels.md#integrating-a-measured-axis).
+Band axes always use their category labels. Histogram, heatmap and waterfall use their built-in tick positions and reject a tick request. Use [units](chart-updates.md#dates-and-currency-on-bins-and-balances) to show dates and currency on their numeric scales. The scatter, line, bar and connected scatterplot hosts place their own ticks and refuse a tick request too. For landmark labels, rotation or a formatter that depends on which ticks survive, use the [measured axis adapter](axis-labels.md#integrating-a-measured-axis).
 
 ## Theme and intent
 

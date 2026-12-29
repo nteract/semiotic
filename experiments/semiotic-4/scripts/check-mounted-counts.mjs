@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { checkResizeWrites, withPackedBrowser } from "./packed-browser-consumer.mjs"
+import { assertBesideTooltip, checkResizeWrites, withPackedBrowser } from "./packed-browser-consumer.mjs"
 
 // Window properties shared between the page.evaluate callbacks.
 /* global chart, mountHeatmap, mountHistogram, original, originalRow, focused, intervalId, intervalRow */
@@ -322,6 +322,42 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.match(await tip.innerText(), /Count 2, Sum of value -4/)
   await page.evaluate(() => chart.dispose())
 
+  // One portable format for the scale, the hovered cell and its table row.
+  // The same mark still links by its exact time bounds and numeric amount.
+  await page.evaluate(async () => {
+    window.chart = await mountHeatmap(document.querySelector("main"), {
+      x: { start: 0, step: 86400000, bins: 4 }, y: { categories: ["Day", "Night"] },
+      plot: { width: 480, height: 225 }, valueField: "paid", aggregation: "sum",
+      units: { x: { time: "utc" }, value: { currency: "USD" } },
+      legend: true, showValues: true, data: [{ x: 1, y: "Day", paid: 120 }]
+    }, { animation: false })
+  })
+  const paid = rect("bin:0")
+  assert.deepEqual(await page.locator('[data-layer="legend"] text').allTextContents(),
+    ["USD 0.00", "USD 32.00", "USD 64.00", "USD 96.00", "USD 128.00"])
+  assert.equal(await page.locator('[data-layer="values"] text').textContent(), "USD 120.00")
+  assert.match(await page.locator('tr[data-source-id="bin:0"]').textContent(), /1970-01-01.*USD 120\.00/)
+  const units = await page.evaluate(() => ({
+    page: chart.semanticScene().table.rows[0].cells,
+    link: Array.from(chart.highlightSurface().readMarks().rows)[0].cells
+  }))
+  assert.deepEqual(units.page, ["[0, 86400000) · Day", 120])
+  assert.deepEqual(units.link, units.page)
+  await paid.hover()
+  assert.match(await tip.innerText(), /1970-01-01.*USD 120\.00/s)
+  await assertBesideTooltip(paid, tip)
+  await page.evaluate(() => chart.push({ x: 1, y: "Day", paid: -4.5 }))
+  assert.match(await tip.innerText(), /USD 115\.50/)
+  await page.locator("main").evaluate(el => { el.style.width = "390px" })
+  await paid.hover()
+  await assertBesideTooltip(paid, tip)
+  await page.keyboard.press("Escape")
+  assert.equal(await tip.count(), 0)
+  await page.evaluate(() => {
+    chart.dispose()
+    document.querySelector("main").style.removeProperty("width")
+  })
+
   await page.evaluate(async () => {
     window.chart = await mountHistogram(document.querySelector("main"))
     chart.push([{ value: 10 }, { x: null, value: 4 }, { x: 11 }])
@@ -481,5 +517,50 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   assert.equal(await rect("bin:1").getAttribute("height"), "120")
   await readCounts()
   await page.evaluate(() => chart.dispose())
+  // Changing the reading in a fixed cell moves no corner. Its fill still
+  // transitions and a second push starts from the currently painted color.
+  for (const renderer of ["canvas", "svg"]) {
+    await page.evaluate(async ({ pkg, renderer }) => {
+      const { mountHeatmap } = await import(pkg)
+      window.chart = await mountHeatmap(document.querySelector("main"), {
+        plot: { width: 320, height: 140 }, showValues: true,
+        x: { start: 0, step: 1, bins: 2 }, y: { start: 0, step: 1, bins: 1 },
+        valueField: "v", units: { value: { currency: "USD" } },
+        data: [{ x: 0, y: 0, v: 0 }, { x: 1, y: 0, v: 8 }],
+        animation: { transition: { durationMs: 400, easing: "linear", enter: "none" } }
+      }, { renderer })
+    }, { pkg, renderer })
+    const color = () => page.evaluate(() => {
+      const canvas = document.querySelector("main canvas")
+      if (!canvas) return getComputedStyle(document.querySelector('main rect[data-source-id="bin:0"]')).fill.match(/\d+/g).map(Number)
+      const { evidence } = chart.semanticScene()
+      const x = (evidence.plot.x + 24) * canvas.width / evidence.width
+      const y = (evidence.plot.y + 24) * canvas.height / evidence.height
+      return Array.from(canvas.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3))
+    })
+    await page.clock.runFor(480)
+    const light = await color()
+    assert.deepEqual(light, [227, 237, 237])
+    await page.evaluate(() => chart.push({ x: 0, y: 0, v: 8 }))
+    await page.clock.runFor(192)
+    const middle = await color()
+    assert.ok(middle[0] > 100 && middle[0] < 145, renderer + " interpolates all the way to the dark stop")
+    await page.evaluate(() => chart.push({ x: 0, y: 0, v: -8 }))
+    // The new command samples at 192 ms, between displayed animation frames.
+    const atRestart = light.map((start, i) => Math.round(start + ([10, 84, 102][i] - start) * 192 / 400))
+    assert.deepEqual(await color(), atRestart)
+    await page.clock.runFor(480)
+    assert.deepEqual(await color(), light)
+    await page.evaluate(() => chart.push({ x: 0, y: 0, v: 8 }))
+    await page.clock.runFor(480)
+    assert.deepEqual(await color(), [10, 84, 102])
+    if (renderer === "svg") {
+      const label = page.locator('[data-layer="values"] text').first()
+      assert.equal(await label.getAttribute("fill"), "#ffffff")
+      assert.equal(await label.textContent(), "USD 8.00")
+      assert.equal(await rect("bin:0").evaluate(el => el.style.fill), "")
+    }
+    await page.evaluate(() => chart.dispose())
+  }
   console.log(browserEngine + " verified mounted histogram and heatmap bins, stable sparse pushes, aggregate values, interaction, and motion.")
 }, pkg)

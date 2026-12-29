@@ -21,13 +21,25 @@ const unseen = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;ove
 const paintAttributes = [["stroke", "stroke"], ["stroke-width", "strokeWidth"], ["stroke-opacity", "strokeOpacity"],
   ["fill-opacity", "fillOpacity"], ["stroke-dasharray", "dash"], ["data-state", "state"]]
 
+// A heatmap's last cell is the displayed measure, including any units.
+function directText(mark) {
+  return String(mark.directLabel ?? (mark.bin === undefined ? mark.value : mark.cells.at(-1)))
+}
+
 // Rust emits opaque sRGB triplets for heat ramps, and hex colors for themes.
-function labelInk(fill, fallback) {
+function rgb(fill) {
   fill = canvasInk(fill, "#267582")
-  if (fill === "none") return fallback
-  const channels = fill.startsWith("#")
-    ? fill.slice(1).match(/../g).map(pair => parseInt(pair, 16))
-    : fill.match(/[0-9.]+/g).map(Number)
+  if (fill === "none") return
+  if (/^#[0-9a-f]{6}$/i.test(fill)) return fill.slice(1).match(/../g).map(pair => parseInt(pair, 16))
+  if (fill.startsWith("rgb(")) {
+    const channels = fill.match(/[0-9.]+/g)?.map(Number)
+    if (channels?.length === 3 && channels.every(n => Number.isInteger(n) && n <= 255)) return channels
+  }
+}
+
+function labelInk(fill, fallback) {
+  const channels = rgb(fill)
+  if (!channels) return fallback
   const [r, g, b] = channels.map(byte => {
     const c = byte / 255
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
@@ -358,9 +370,9 @@ export function createRectView(container, options) {
     ctx.lineJoin = "round"
     ctx.lineWidth = 3
     for (const id of order) {
-      const mark = committed.get(id), box = bitmap.visible(id, false), text = String(mark.directLabel ?? mark.value)
+      const mark = committed.get(id), box = bitmap.visible(id, false), text = directText(mark)
       if (box && box.width >= text.length * 7 + 8 && box.height >= 20) {
-        const ink = labelInk(mark.fill, motionColor)
+        const ink = labelInk(bitmap.visibleFill(mark), motionColor)
         const x = box.x + box.width / 2, y = box.y + box.height / 2
         if ((undimmedId !== null && id !== undimmedId) || needsOutline(mark)) {
           ctx.strokeStyle = labelInk(ink, "#ffffff")
@@ -376,7 +388,7 @@ export function createRectView(container, options) {
   const dirty = new Set()
   let labelLayer, showValues = options.showValues === true, refreshLabels = false
   function valueLabel(entry, mark) {
-    const text = String(mark.directLabel ?? mark.value)
+    const text = directText(mark)
     if (!showValues || mark.width < text.length * 7 + 8 || mark.height < 20) {
       entry.label?.remove()
       entry.label = undefined
@@ -393,8 +405,8 @@ export function createRectView(container, options) {
     }
     entry.label.setAttribute("x", String(mark.x + mark.width / 2))
     entry.label.setAttribute("y", String(mark.y + mark.height / 2))
-    const ink = labelInk(mark.fill, motionColor)
-    entry.label.setAttribute("fill", ink)
+    const ink = labelInk(entry.rect.style.fill || mark.fill, motionColor)
+    if (entry.label.getAttribute("fill") !== ink) entry.label.setAttribute("fill", ink)
     if (needsOutline(mark)) {
       entry.label.setAttribute("stroke", labelInk(ink, "#ffffff"))
       entry.label.setAttribute("stroke-width", "3")
@@ -675,6 +687,7 @@ export function createRectView(container, options) {
   function motionMark(mark) {
     const { id, x, y, width, height, value, baseline, group, fingerprint } = mark
     return { id, kind: "rect", x, y, width, height, value, baseline, group, fingerprint,
+      ...(options.heatmap && !mark.paint?.tile && { fillRgb: rgb(mark.fill) }),
       ...(mark.paint?.state && { dataState: mark.paint.state }),
       ...(bitmap && mark.paint?.state === "pending" && { textureActive: Boolean(mark.paint.tile) }) }
   }
@@ -808,7 +821,16 @@ export function createRectView(container, options) {
     paint(frame) {
       if (bitmap) bitmap.sample(frame, ctx => player.paintAnimationOverlay(ctx, frame, spec, motionColor),
         frame.texture == null ? 1 : 1 - (spec.texture?.amount ?? .25) + frame.texture)
-      else painter.paint(frame)
+      else {
+        painter.paint(frame)
+        if (options.heatmap && showValues && labelLayer) {
+          for (const { label, rect, mark } of nodes.values()) {
+            if (!label || needsOutline(mark)) continue
+            const ink = labelInk(rect.style.fill || mark.fill, motionColor)
+            if (label.getAttribute("fill") !== ink) label.setAttribute("fill", ink)
+          }
+        }
+      }
       const content = player.animationStatus(frame, spec)
       if (status.textContent !== content) status.textContent = content
       if (bitmap) readPointer()

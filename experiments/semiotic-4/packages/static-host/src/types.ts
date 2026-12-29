@@ -7,8 +7,8 @@ export type * from "@semiotic-experiment/host-core/core/semantic.js"
 export type * from "@semiotic-experiment/host-core/core/theme.js"
 export type * from "@semiotic-experiment/host-core/core/intent.js"
 import type { ResolvedTheme, StyleRule, Theme, ThemeDiagnostic } from "@semiotic-experiment/host-core/core/theme.js"
-import type { AxisRequest, TitleRequest } from "@semiotic-experiment/host-core/core/furniture-request.js"
-export type { AxisRequest, BrushRequest, TitleRequest } from "@semiotic-experiment/host-core/core/furniture-request.js"
+import type { AxisRequest, CurrencyUnit, TimeUnit, TitleRequest } from "@semiotic-experiment/host-core/core/furniture-request.js"
+export type { AxisRequest, BrushRequest, CurrencyUnit, TimeUnit, TitleRequest } from "@semiotic-experiment/host-core/core/furniture-request.js"
 import type { Intent, IntentReceipt } from "@semiotic-experiment/host-core/core/intent.js"
 import type { ChartState } from "@semiotic-experiment/host-core/core/observations.js"
 
@@ -99,21 +99,6 @@ export interface FixedLabel {
 type ById = { pointId: string; x?: never; y?: never; category?: never; value?: never }
 export type StaticLineLabel = FixedLabel & (ById | { x: number; y: number; pointId?: never })
 export type StaticBarLabel = FixedLabel & (ById | { category: string; value: number; pointId?: never })
-
-/** Display a three-letter uppercase currency code and pad short amounts. */
-export interface CurrencyUnit {
-  currency: string
-  /** 0–6, default 2. Extra decimal places are preserved. */
-  minimumFractionDigits?: number
-}
-
-export type TimeUnit = { time: "utc" } | {
-  time: "local"
-  start: number
-  end: number
-  offsetMinutes: number
-  transitions: [epoch: number, offsetMinutes: number][]
-}
 
 type BaseRequest = StaticOptions & (
   | (LineIngestionOptions & {

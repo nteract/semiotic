@@ -15,7 +15,7 @@ const given = fields => Object.fromEntries(Object.entries(fields).filter(([, val
 export async function mountCountChart(container, request, options = {}) {
   // The view chooses a layout when the request states none, from the intent
   // or by its own default. The count owner takes neither member.
-  const { categoryLayout, theme, styleRules, intent, legend, axes, mode, inline, ...source } = request
+  const { categoryLayout, units, theme, styleRules, intent, legend, axes, mode, inline, ...source } = request
   if (categoryLayout !== undefined && !["stacked", "grouped"].includes(categoryLayout)) throw new TypeError("Unknown categoryLayout")
   const setting = rectSetting({ mode, inline, axes, legend }, options)
   const { furniture, asked } = rectFurniture({ axes: setting.axes, legend: setting.legend }, request.chart === "heatmap")
@@ -33,7 +33,7 @@ export async function mountCountChart(container, request, options = {}) {
     await Promise.all([loadBrushes(asked.brushes), loadRectAnimation(animation)])
     presentation = await loadRectPresentation(options.viewSource)
     presentation.open(given({ chart, plot, title, description, theme, styleRules, categoryLayout, categoryField,
-      xField, yField, valueField, aggregation, x, y, intent }), frame, furniture)
+      xField, yField, valueField, aggregation, x, y, intent, units: units === undefined ? undefined : plainJson(units) }), frame, furniture)
     frame = undefined
     const first = presentation.present()
     const operation = aggregation ?? (valueField === undefined ? "count" : "sum")
@@ -42,12 +42,12 @@ export async function mountCountChart(container, request, options = {}) {
     revision = first.revision
     view = createRectView(container, { ...options, inline: setting.inline, reading: setting.reading, observations,
       title: first.title, description: first.description,
-      columns: first.columns, viewport: first.viewport,
+      heatmap: chart === "heatmap", columns: first.columns, viewport: first.viewport,
       compareMarks: (a, b) => a.bin - b.bin || compareCategory(a.category, b.category),
       semantics: (offset, limit) => presentation.semantics(offset, limit),
       contributors: source.idField ? owner.contributorFrame : undefined,
       linkRow(mark) {
-        const labels = mark.cells.slice(0, fields.length)
+        const labels = mark.rawDimensions ?? mark.cells.slice(0, fields.length)
         const dimensions = fields.map((field, i) => ({ field, label: labels[i] }))
         return { cells: [labels.join(" · "), mark.value],
           details: { bin: { dimensions, count: mark.count, aggregation: operation } } }

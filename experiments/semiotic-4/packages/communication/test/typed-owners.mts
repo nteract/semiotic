@@ -138,9 +138,9 @@ export async function inspectMountedCharts(element: HTMLElement, snapshot: Snaps
   await log.apply({ stream: log.stream, offset: 1, op: "flush" })
   const connected = mountConnectedScatterplot(element)
   const bars = mountChart(element, { version: 4, chart: "bar", plot: { width: 240, height: 80 }, rows: [] })
-  const histogram = await mountHistogram(element, { idField: "ticket" })
-  const heatmap = await mountHeatmap(element, { idField: "ticket" })
-  const waterfall = await mountWaterfall(element)
+  const histogram = await mountHistogram(element, { idField: "ticket", units: { x: { time: "utc" } } })
+  const heatmap = await mountHeatmap(element, { idField: "ticket", valueField: "paid", units: { value: { currency: "USD" } } })
+  const waterfall = await mountWaterfall(element, { units: { value: { currency: "JPY", minimumFractionDigits: 0 } } })
   for (const owner of [scatter, worker, line, connected, bars]) {
     const annotated = await annotateChartAnswer(owner, request)
     const placed = await owner.annotationScene()

@@ -3,7 +3,7 @@
 //! A host draws and animates the rectangles itself. Everything around them
 //! (the axis line, tick labels and, under a theme, the backdrop, grid and
 //! zero line) arrives as one group that is swapped whole when it changes.
-use crate::scene::frame::{fit, place_legend, Key, Metrics};
+use crate::scene::frame::{fit, Key, Metrics};
 use crate::scene::rect::{Look, Margin, Mark, Scene, Size, Ticks};
 use crate::svg::frame::label;
 use semiotic_chart_core::semantic::js_number;
@@ -57,9 +57,7 @@ fn swatch(fill: &str) -> String {
     hex().or_else(rgb).unwrap_or_else(|| fill.to_owned())
 }
 
-/// One row of `(label, fill)` legend entries above the plot, as the last
-/// layer of the chrome. Entries that do not fit are counted, not dropped
-/// in silence.
+/// The legend shares its row placement with the chart margins.
 #[inline]
 fn legend(out: &mut String, frame: &Frame) {
     if frame.legend.is_empty() {
@@ -67,13 +65,6 @@ fn legend(out: &mut String, frame: &Frame) {
     }
     let theme = frame.look.theme();
     let metrics = Metrics::of(theme);
-    let entries: Vec<(&str, &str)> = frame
-        .legend
-        .iter()
-        .map(|(label, fill)| (label.as_str(), fill.as_str()))
-        .collect();
-    let (keys, _) = place_legend(&entries, &metrics, frame.plot.width, 1);
-    let y = -frame.margin.top + 1.0 + metrics.row_height() / 2.0;
     write!(
         out,
         r#"<g data-layer="legend" font-size="{}""#,
@@ -98,9 +89,10 @@ fn legend(out: &mut String, frame: &Frame) {
         x,
         label: text,
         fill,
-        ..
-    } in &keys
+        row,
+    } in frame.legend
     {
+        let y = -frame.margin.top + 1.0 + metrics.row_height() * (*row as f64 + 0.5);
         // Widths are estimates; a hundredth of a pixel is all a place needs.
         let mut at = (*x * 100.0).round() / 100.0;
         if let Some(fill) = fill {
@@ -136,9 +128,8 @@ pub struct Frame<'a> {
     pub ticks: &'a Ticks,
     /// Whether value grid lines suit this chart. A heatmap's cells are its grid.
     pub grid: bool,
-    /// A categorical histogram's `(label, fill)` entries, in palette order.
-    /// The margin's top already holds their row.
-    pub legend: &'a [(String, String)],
+    /// Histogram categories or heatmap stops in their reserved rows.
+    pub legend: &'a [Key],
     /// Whether the bottom and the left axis are drawn.
     pub axes: (bool, bool),
     /// The bottom and the left axis's title, each with the room its tick

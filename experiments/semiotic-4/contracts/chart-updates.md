@@ -476,6 +476,37 @@ In the scatterplot example, the heatmap receives only drawn points. The pending 
 
 The [regional bar trace](v3-react-profile.md#tracing-a-correction) uses the same input and group fields for following IDs. Its revision belongs to the supplied ledger. For a lighter list of IDs without weights or omission reasons, use [contributorFrame()](continuity.md).
 
+## Dates and currency on bins and balances
+
+Use `units` on a histogram, heatmap or waterfall request. For a native job, put the same object in `view.units`. Use numbers for all inputs, including epoch milliseconds for dates.
+
+```js
+const day = 86_400_000
+const start = Date.UTC(2026, 11, 14)
+const dollars = { currency: "USD" }
+const chart = await mountHeatmap(element, {
+  x: { start, step: day, bins: 7 },
+  y: { categories: ["East", "West"] },
+  valueField: "paid",
+  aggregation: "sum",
+  units: { x: { time: "utc" }, value: dollars },
+  legend: true,
+  data: [{ x: start, y: "East", paid: 24.5 }]
+})
+chart.push({ x: start + day, y: "West", paid: 42 })
+```
+
+| Reading | Unit |
+| --- | --- |
+| Numeric histogram bins | `x` accepts a currency or time unit. Use it for order amounts or dates. |
+| Numeric heatmap bins | `x` and `y` each accept a currency or time unit. Leave category names alone. |
+| Histogram bar height or heatmap color | `value` accepts currency for a sum or mean. Counts stay counts. |
+| Waterfall | `value` gives changes and both balances one currency. Set `x: "time"` to use a time unit on `units.x`. |
+
+[Currency and time settings](static-chart.md#dates-and-currency) are shared with lines and bars. A local time unit includes offsets to distinguish repeated hours. The currency code uses three uppercase letters. `minimumFractionDigits` pads short amounts without dropping extra decimals. An empty unit object or a unit that conflicts with the column is refused.
+
+Ticks, scale labels, tables, chart descriptions of a change and default tooltips use the display units. On a [heatmap update](animation.md#heatmap-color-changes), color can change while the cells stay in place. A live heatmap with `showValues` only writes a formatted amount inside a cell when it fits. Its five legend stops wrap so the highest amount stays visible. Changing units leaves scale positions, counts, record membership, arithmetic and bin identities intact. `semanticScene()` and linked records keep exact interval strings and numeric measures. Brush extents stay in data coordinates.
+
 ## Rectangle presentation
 
 A mounted histogram, heatmap or waterfall is drawn from two Rust modules. The chart owner (`count-feed.wasm` or `time-plot.wasm`) retains the observations and counts or accumulates them. The view module (`rect-view.wasm`) reads the owner's snapshot and each later receipt and decides everything a reader sees: rectangle geometry, tick positions and labels, fills, accessible labels, table cells, the summary sentence and the semantic pages. The host applies the result to the DOM. Its tooltip, keys, single tab stop and paged data table are the ones every chart has. [Shared host behaviour](host-core.md)
@@ -515,7 +546,7 @@ Applying every packet in order gives the same rectangles, axes, table and semant
 
 A histogram with a category field draws its categories stacked or side by side. `categoryLayout` sets that, and `stacked` is the default. With an `intent` and no `categoryLayout`, the first stated aim that a layout serves chooses it: `parts` gives `stacked` and `groups` gives `grouped`. Rust makes the choice, so every push, removal and replacement keeps the layout the intent chose. The packet carries what the view did with the intent as `intent` whenever it carries the theme: the first packet and after a restyle. The handle returned by `mountCountChart` and `mountWaterfall` exposes the report under the same name. A heatmap and a waterfall have no setting an aim chooses. They report each aim as shown or absent and draw what they drew. A malformed intent rejects the mount with `error: "invalidIntent"` and the `code` and `path` of the member at fault. [Reader intent](intent.md#histogram-heatmap-and-waterfall)
 
-Tick labels are thinned by the same label solver the line and bar axes use, so neighboring labels never overlap. A tick label and the ends of a heatmap's color scale are written at twelve significant digits, so the rounding noise of a computed bin edge reads as `0.3`. Digits left of the decimal point are never rounded away, so a thirteen-digit timestamp in milliseconds keeps every digit. The interval label of a bin, such as `[0.2, 0.30000000000000004)`, states its edges exactly.
+Without [display units](#dates-and-currency-on-bins-and-balances), the following defaults apply. Tick labels are thinned by the same label solver the line and bar axes use, so neighboring labels never overlap. A tick label and the ends of a heatmap's color scale are written at twelve significant digits, so the rounding noise of a computed bin edge reads as `0.3`. Digits left of the decimal point are never rounded away, so a thirteen-digit timestamp in milliseconds keeps every digit. The interval label of a bin, such as `[0.2, 0.30000000000000004)`, states its edges exactly.
 
 The view module exports `view_abi()`, `view_input(len)`, `view_open(handle)`, `view_apply(handle)`, `view_present(handle)`, `view_semantics(handle, offset, limit)`, `view_restyle(handle)`, `view_close(handle)`, `view_output_ptr()` and `view_output_len()`, and `view_abi()` is 2. One instance of the module serves every chart on the page. A `handle` is a whole number the host chooses for one chart and passes on each of its calls, and `view_close` gives the handle back when the chart is disposed. The furniture presentation is in the same module, as `frame_open`, `frame_present`, `frame_sizes`, `frame_restyle` and `frame_close`, each with a handle of its own numbering. A host writes JSON into the input buffer and reads JSON from the output. `view_open` takes `{ "view", "snapshot" }`, `view_apply` takes the owner's receipt, and `view_restyle` takes `{ "theme", "styleRules" }` and repaints every rectangle on the next presentation without reopening the owner. A call returns 0, or 1 with a refusal in the output. `loadRectPresentation(source?)` wraps these calls. A mount accepts `viewSource` beside `source` in its options when the application serves the module itself or has compiled it already. The React, Vue and Angular components take it as the `viewSource` prop or input.
 

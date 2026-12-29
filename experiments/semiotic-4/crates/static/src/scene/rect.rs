@@ -6,14 +6,15 @@
 //! received. Geometry, labels and color are decided here, once, for every
 //! host and for the native writer.
 //!
-//! Every function here is `#[inline]` and no type derives `Deserialize`, so
-//! all of this is compiled into the module that uses it (the rect view or
-//! the native writer) and none of it into the count and waterfall owners,
-//! whose bytes stay exactly as they were.
+//! Formatting belongs to the view. The count and waterfall owners supply
+//! raw measures, which also determine identity and semantic readings.
+use super::Unit;
+use crate::input::{Currency, Time};
 use crate::Error;
 use semiotic_chart_core::axis_labels::{solve, AxisLabelRequest, LabelInterval, LabelPlan};
 use semiotic_chart_core::frames::{describe_layers, Layer, Origin};
 use semiotic_chart_core::intent::{self, Aim, Entry, Intent, Status};
+use semiotic_chart_core::object::Object;
 use semiotic_chart_core::semantic::{decimal_label, js_number};
 use semiotic_chart_core::theme::{
     self, default_theme, DataState, Datum, MarkKind, Painted, ResolvedRamp, ResolvedTheme,
@@ -167,6 +168,7 @@ pub struct Request<'a> {
     positive_color: Option<String>,
     negative_color: Option<String>,
     connectors: bool,
+    units: Option<&'a str>,
     /// The reader intent as written. [`read_intent`] reads it.
     pub intent: Option<&'a str>,
 }
@@ -189,6 +191,7 @@ const REQUEST_FIELDS: &[&str] = &[
     "positiveColor",
     "negativeColor",
     "connectors",
+    "units",
     "intent",
 ];
 
@@ -242,6 +245,7 @@ impl<'a> Request<'a> {
         Ok(Self {
             chart,
             connectors,
+            units: members.get("units").map(|value| value.get()),
             plot,
             title: text("title")?,
             description: text("description")?,
@@ -814,6 +818,10 @@ pub struct Mark {
     pub fill: String,
     /// One text per table column.
     pub cells: Vec<String>,
+    /// Exact bin intervals for semantic rows and linking when the displayed
+    /// bounds have units. IDs and change detection always use these bounds.
+    #[serde(rename = "rawDimensions", skip_serializing_if = "Option::is_none")]
+    pub raw_dimensions: Option<Vec<String>>,
     /// Marks that move together when a category enters or leaves.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
@@ -827,6 +835,12 @@ pub struct Mark {
 }
 
 impl Mark {
+    pub fn dimensions(&self, count: usize) -> &[String] {
+        self.raw_dimensions
+            .as_deref()
+            .unwrap_or(&self.cells[..count])
+    }
+
     /// Say a data state in words; it is never carried by appearance alone.
     #[inline]
     fn name_state(&mut self, columns: &[String]) {
@@ -857,6 +871,27 @@ pub struct Ticks {
     pub y: Vec<Tick>,
     /// Where zero crosses a signed value axis.
     pub zero: Option<f64>,
+}
+
+impl Ticks {
+    /// Horizontal ticks are centered, even at the edges. A left-hand tick
+    /// needs the whole label plus the theme's tick length.
+    pub fn fit_units(&self, margin: &mut Margin, look: &Look, width: f64, x: bool, y: bool) {
+        let size = |tick: &Tick| category_width(&tick.label) * look.tick_scale();
+        if x {
+            for tick in &self.x {
+                let half = size(tick) / 2.;
+                margin.left = margin.left.max(half - tick.at);
+                margin.right = margin.right.max(half + tick.at - width);
+            }
+        }
+        if y {
+            let gap = look.theme().map_or(5., |theme| theme.axis.tick.length + 4.);
+            for tick in &self.y {
+                margin.left = margin.left.max(size(tick) + gap);
+            }
+        }
+    }
 }
 
 /// Keep the labels that fit along an axis. `extent` gives each label's span.
@@ -987,6 +1022,72 @@ impl<K: Clone + Eq + Hash, V> Ordered<K, V> {
     }
 }
 
+/// Bins may contain amounts or timestamps. The measure of a bin or a
+/// waterfall change can be money. A frequency always counts observations.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Coordinate {
+    Time(Object<Time>),
+    Money(Object<Currency>),
+}
+
+impl Coordinate {
+    fn unit(&self) -> Unit<'_> {
+        match self {
+            Self::Time(time) => Unit::Time(&time.0),
+            Self::Money(money) => Unit::Currency(&money.0),
+        }
+    }
+
+    fn valid(&self) -> bool {
+        match self {
+            Self::Time(time) => time.0.valid(),
+            Self::Money(money) => money.0.valid(),
+        }
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Units {
+    #[serde(default, deserialize_with = "crate::input::present")]
+    x: Option<Coordinate>,
+    #[serde(default, deserialize_with = "crate::input::present")]
+    y: Option<Coordinate>,
+    #[serde(default, deserialize_with = "crate::input::present")]
+    value: Option<Object<Currency>>,
+}
+
+impl Units {
+    fn read(request: &Request) -> Result<Self, Error> {
+        let Some(raw) = request.units else {
+            return Ok(Self::default());
+        };
+        let Object(units) =
+            serde_json::from_str::<Object<Self>>(raw).map_err(|_| "invalidUnits")?;
+        if (units.x.is_none() && units.y.is_none() && units.value.is_none())
+            || units.x.iter().chain(&units.y).any(|unit| !unit.valid())
+            || units.value.as_ref().is_some_and(|unit| !unit.0.valid())
+        {
+            return Err("invalidUnits");
+        }
+        Ok(units)
+    }
+
+    fn accepts(&self, x: &Axis, y: Option<&Axis>) -> bool {
+        (self.x.is_none() || x.categories.is_none())
+            && (self.y.is_none() || y.is_some_and(|axis| axis.categories.is_none()))
+    }
+
+    fn money(&self) -> Option<Unit<'_>> {
+        self.value.as_ref().map(|amount| Unit::Currency(&amount.0))
+    }
+}
+
+fn tick_text(unit: Option<Unit<'_>>, value: f64) -> String {
+    unit.map_or_else(|| decimal_label(value), |u| u.label(value))
+}
+
 /// One side of a count grid as its owner resolved it.
 #[derive(Clone)]
 struct Axis {
@@ -1040,23 +1141,36 @@ impl Axis {
     }
     /// A bin's name in a table and an accessible label. Edges are exact.
     #[inline]
-    fn interval(&self, index: usize, overflow: bool, include_upper: bool) -> String {
+    fn interval(
+        &self,
+        index: usize,
+        overflow: bool,
+        include_upper: bool,
+        unit: Option<Unit>,
+    ) -> String {
         if let Some(categories) = &self.categories {
             return categories[index].clone();
         }
-        let lower = js_number(self.edge(index));
+        let label = |edge| unit.map_or_else(|| js_number(edge), |u| u.label(edge));
+        let lower = label(self.edge(index));
         let last = self.first_bin.is_none() && index == self.bins - 1;
         if overflow && last {
             return format!("≥ {lower}");
         }
         let close = if include_upper && last { "]" } else { ")" };
-        format!("[{lower}, {}{close}", js_number(self.edge(index + 1)))
+        format!("[{lower}, {}{close}", label(self.edge(index + 1)))
     }
-    /// One candidate label for about every 88 pixels, then those that fit.
+    /// Let the label solver place short category names more densely than
+    /// numeric boundaries, which must also leave room for the final edge.
     #[inline]
-    fn ticks(&self, size: f64, reverse: bool, scale: f64) -> Vec<Tick> {
+    fn ticks(&self, size: f64, reverse: bool, scale: f64, unit: Option<Unit>) -> Vec<Tick> {
         let bins = self.bins as f64;
-        let steps = (size / 88.0).floor().max(1.0).min(bins) as usize;
+        let spacing = match (&self.categories, reverse) {
+            (None, _) => 88.,
+            (Some(_), true) => 11. * scale + 2.,
+            (Some(_), false) => 8. * scale + 10.,
+        };
+        let steps = (size / spacing).floor().max(1.0).min(bins) as usize;
         let place = |position: f64| if reverse { size - position } else { position };
         let ticks: Vec<Tick> = match &self.categories {
             Some(categories) => (0..steps)
@@ -1077,7 +1191,7 @@ impl Axis {
                     let index = js_round(i as f64 * bins / steps as f64);
                     Tick {
                         at: place(size * index / bins),
-                        label: decimal_label(self.edge(index as usize)),
+                        label: tick_text(unit, self.edge(index as usize)),
                     }
                 })
                 .collect(),
@@ -1085,7 +1199,7 @@ impl Axis {
         if reverse {
             thin_down(ticks, scale)
         } else {
-            thin_across(ticks, scale, self.categories.is_none())
+            thin_across(ticks, scale, self.categories.is_none() && unit.is_none())
         }
     }
 }
@@ -1248,6 +1362,7 @@ pub struct Delta {
 }
 
 pub struct CountScene {
+    units: Units,
     heat: bool,
     grouped: bool,
     stacked: bool,
@@ -1338,7 +1453,14 @@ impl CountScene {
         if heat != y.is_some() || grouped != groups.is_some() {
             return Err("invalidSnapshot");
         }
+        let units = Units::read(request)?;
+        if !units.accepts(&x, y.as_ref())
+            || (units.value.is_some() && (aggregation == Aggregation::Count || values.is_none()))
+        {
+            return Err("invalidUnits");
+        }
         let mut scene = Self {
+            units,
             heat,
             grouped,
             stacked: grouped && layout == "stacked",
@@ -1402,7 +1524,7 @@ impl CountScene {
             None => None,
             Some(raw) => {
                 let (x, y) = fields(raw.get()).as_ref().and_then(axes).ok_or(refuse)?;
-                if y.is_some() != self.heat {
+                if y.is_some() != self.heat || !self.units.accepts(&x, y.as_ref()) {
                     return Err(refuse);
                 }
                 Some((x, y))
@@ -1579,13 +1701,13 @@ impl CountScene {
         let column = bin % self.x.bins;
         let cell_width = plot.width / self.x.bins as f64;
         let (mut left, mut width) = (column as f64 * cell_width, cell_width);
-        let mut labels = vec![self.x.interval(column, self.heat, self.auto_x)];
+        let mut labels = vec![self.x.interval(column, self.heat, self.auto_x, None)];
         let (top, height, baseline, fill);
         if let (true, Some(y)) = (self.heat, &self.y) {
             let row = bin / self.x.bins;
             height = plot.height / y.bins as f64;
             top = plot.height - (row as f64 + 1.0) * height;
-            labels.push(y.interval(row % y.bins, true, false));
+            labels.push(y.interval(row % y.bins, true, false, None));
             baseline = None;
             fill = look.heat(record.value, minimum, maximum);
         } else {
@@ -1640,11 +1762,26 @@ impl CountScene {
         } else {
             self.record_id(key)
         };
+        let raw_dimensions =
+            (self.units.x.is_some() || self.units.y.is_some()).then(|| labels.clone());
         labels.push(record.count.to_string());
         if self.aggregation != Aggregation::Count {
             labels.push(js_number(record.value));
         }
+        let fingerprint = serde_json::to_string(&labels).expect("strings are JSON");
+        if let Some(unit) = &self.units.x {
+            labels[0] = self
+                .x
+                .interval(column, self.heat, self.auto_x, Some(unit.unit()));
+        }
+        if let (Some(unit), Some(axis)) = (&self.units.y, &self.y) {
+            labels[1] = axis.interval(bin / self.x.bins, true, false, Some(unit.unit()));
+        }
+        if let Some(unit) = self.units.money() {
+            *labels.last_mut().unwrap() = unit.label(record.value);
+        }
         let mut mark = Mark {
+            raw_dimensions,
             id,
             bin: Some(bin),
             category: self.grouped.then(|| category.clone()),
@@ -1656,7 +1793,7 @@ impl CountScene {
             count: Some(record.count),
             value: record.value,
             fill,
-            fingerprint: serde_json::to_string(&labels).expect("strings are JSON"),
+            fingerprint,
             cells: labels,
             group: self.grouped.then(|| json_category(category.as_deref())),
             label: None,
@@ -1738,11 +1875,21 @@ impl CountScene {
     #[inline]
     fn ticks(&self, look: &Look, plot: Size) -> Ticks {
         let scale = look.tick_scale();
-        let x = self.x.ticks(plot.width, false, scale);
+        let x = self.x.ticks(
+            plot.width,
+            false,
+            scale,
+            self.units.x.as_ref().map(Coordinate::unit),
+        );
         if let Some(y) = self.y.as_ref().filter(|_| self.heat) {
             return Ticks {
                 x,
-                y: y.ticks(plot.height, true, scale),
+                y: y.ticks(
+                    plot.height,
+                    true,
+                    scale,
+                    self.units.y.as_ref().map(Coordinate::unit),
+                ),
                 zero: None,
             };
         }
@@ -1752,22 +1899,22 @@ impl CountScene {
             plot.height * (maximum / scale) / (maximum / scale - minimum / scale)
         });
         let y = if look.theme().is_some() {
-            value_ticks([minimum, maximum], plot.height)
+            value_ticks([minimum, maximum], plot.height, self.units.money())
         } else {
             // The built-in look names the ends of the scale, and zero between.
             let mut ends = vec![
                 Tick {
                     at: plot.height,
-                    label: decimal_label(minimum),
+                    label: tick_text(self.units.money(), minimum),
                 },
                 Tick {
                     at: 0.0,
-                    label: decimal_label(maximum),
+                    label: tick_text(self.units.money(), maximum),
                 },
             ];
             ends.extend(zero.map(|at| Tick {
                 at,
-                label: "0".into(),
+                label: tick_text(self.units.money(), 0.0),
             }));
             ends
         };
@@ -1789,8 +1936,8 @@ impl CountScene {
             text.push_str(&format!(
                 " Color shows {} on a scale from {} to {}.",
                 self.aggregation.name(),
-                decimal_label(self.minimum.unwrap_or(0.0)),
-                decimal_label(self.maximum.unwrap_or(1.0))
+                tick_text(self.units.money(), self.minimum.unwrap_or(0.0)),
+                tick_text(self.units.money(), self.maximum.unwrap_or(1.0))
             ));
         }
         text
@@ -1810,14 +1957,14 @@ impl CountScene {
 
 /// A themed value axis: the ends and the settled middle that fit.
 #[inline]
-fn value_ticks(domain: [f64; 2], height: f64) -> Vec<Tick> {
+fn value_ticks(domain: [f64; 2], height: f64, unit: Option<Unit>) -> Vec<Tick> {
     ticks(Some(domain), height, true, &|value| {
-        decimal_label(value).len()
+        tick_text(unit, value).len()
     })
     .into_iter()
     .map(|tick| Tick {
         at: tick.pixel,
-        label: decimal_label(tick.value),
+        label: tick_text(unit, tick.value),
     })
     .collect()
 }
@@ -1913,6 +2060,7 @@ pub struct ChangeReading<'a> {
 }
 
 pub struct WaterfallScene {
+    units: Units,
     timed: bool,
     connectors: bool,
     /// Whether the author chose the color of gains and of losses.
@@ -1933,7 +2081,17 @@ impl WaterfallScene {
             Some(Some("time")) => true,
             _ => return Err("invalidPositions"),
         };
+        let units = Units::read(request)?;
+        if units.y.is_some()
+            || units
+                .x
+                .as_ref()
+                .is_some_and(|unit| !timed || !matches!(unit, Coordinate::Time(_)))
+        {
+            return Err("invalidUnits");
+        }
         Ok(Self {
+            units,
             timed,
             connectors: request.connectors,
             positive: request.positive_color.is_some(),
@@ -1963,7 +2121,11 @@ impl WaterfallScene {
     #[inline]
     fn step<'a>(&self, row: &'a ChangeRow) -> std::borrow::Cow<'a, str> {
         if self.timed {
-            js_number(row.time).into()
+            self.units
+                .x
+                .as_ref()
+                .map_or_else(|| js_number(row.time), |u| u.unit().label(row.time))
+                .into()
         } else {
             row.category.as_deref().unwrap_or(&row.id).into()
         }
@@ -1990,15 +2152,20 @@ impl WaterfallScene {
             .filter_map(|(index, mark)| {
                 let row = &self.scene.rows[*rows.get(mark.id.as_str())?];
                 let step = self.step(row);
+                let amount = |n| {
+                    self.units
+                        .money()
+                        .map_or_else(|| js_number(n), |u| u.label(n))
+                };
                 let (delta, before, after) = (
-                    js_number(mark.delta),
-                    js_number(mark.baseline),
-                    js_number(mark.cum_end),
+                    amount(mark.delta),
+                    amount(mark.baseline),
+                    amount(mark.cum_end),
                 );
                 let gain = mark.delta >= 0.0;
                 let authored = if gain { self.positive } else { self.negative };
                 let name = if self.timed {
-                    step.to_string()
+                    js_number(row.time)
                 } else {
                     json_text(&step)
                 };
@@ -2014,7 +2181,12 @@ impl WaterfallScene {
                     count: None,
                     value: mark.delta,
                     fill: look.change(gain, &mark.fill, authored),
-                    fingerprint: format!("[{name},{delta},{after}]"),
+                    raw_dimensions: None,
+                    fingerprint: format!(
+                        "[{name},{},{}]",
+                        js_number(mark.delta),
+                        js_number(mark.cum_end)
+                    ),
                     label: Some(format!(
                         "{} · {step} · change {delta}, {before} to {after}",
                         row.id
@@ -2051,7 +2223,9 @@ impl WaterfallScene {
     fn ticks(&self, look: &Look, plot: Size) -> Ticks {
         let mut x = Vec::new();
         if !self.marks.is_empty() {
-            let room = (plot.width / 90.0).floor().max(1.0);
+            let room = (plot.width / (8. * look.tick_scale() + 10.))
+                .ceil()
+                .max(1.0);
             let stride = (self.marks.len() as f64 / room).ceil().max(1.0) as usize;
             x = self
                 .marks
@@ -2062,23 +2236,30 @@ impl WaterfallScene {
                     label: mark.cells[0].clone(),
                 })
                 .collect();
-            x = thin_across(x, look.tick_scale(), self.timed);
+            x = thin_across(x, look.tick_scale(), self.timed && self.units.x.is_none());
         }
+        let amount = |n| {
+            self.units
+                .money()
+                .map_or_else(|| js_number(n), |u| u.label(n))
+        };
         let y = match self.scene.y_domain {
             None => Vec::new(),
-            Some(domain) if look.theme().is_some() => value_ticks(domain, plot.height),
+            Some(domain) if look.theme().is_some() => {
+                value_ticks(domain, plot.height, self.units.money())
+            }
             Some([lo, hi]) if lo == hi => vec![Tick {
                 at: plot.height / 2.0,
-                label: js_number(lo),
+                label: amount(lo),
             }],
             Some([lo, hi]) => vec![
                 Tick {
                     at: plot.height,
-                    label: js_number(lo),
+                    label: amount(lo),
                 },
                 Tick {
                     at: 0.0,
-                    label: js_number(hi),
+                    label: amount(hi),
                 },
             ],
         };
@@ -2087,10 +2268,14 @@ impl WaterfallScene {
 
     #[inline]
     fn summary(&self) -> String {
-        let start = self
-            .scene
-            .baseline
-            .map_or_else(|| "null".to_owned(), js_number);
+        let start = self.scene.baseline.map_or_else(
+            || "null".to_owned(),
+            |n| {
+                self.units
+                    .money()
+                    .map_or_else(|| js_number(n), |u| u.label(n))
+            },
+        );
         let retained = index(self.scene.rows.iter().map(|row| row.id.as_str()));
         format!(
             "Starting balance {start}. {} changes drawn from {} retained readings.",
@@ -2238,6 +2423,21 @@ impl Scene {
     }
 
     #[inline]
+    pub fn unit_axes(&self) -> (bool, bool) {
+        match self {
+            Self::Count(s) => (
+                s.units.x.is_some(),
+                if s.heat {
+                    s.units.y.is_some()
+                } else {
+                    s.units.value.is_some()
+                },
+            ),
+            Self::Waterfall(s) => (s.units.x.is_some(), s.units.value.is_some()),
+        }
+    }
+
+    #[inline]
     pub fn ticks(&self, look: &Look, plot: Size) -> Ticks {
         match self {
             Self::Count(scene) => scene.ticks(look, plot),
@@ -2296,7 +2496,12 @@ impl CountScene {
         };
         stops
             .into_iter()
-            .map(|value| (decimal_label(value), look.heat(value, min, max)))
+            .map(|value| {
+                (
+                    tick_text(self.units.money(), value),
+                    look.heat(value, min, max),
+                )
+            })
             .collect()
     }
     #[inline]

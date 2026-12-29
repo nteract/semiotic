@@ -58,6 +58,9 @@ pub struct Mark {
     pub baseline: Option<f64>,
     #[serde(default, deserialize_with = "crate::supplied")]
     pub baseline_x: Option<f64>,
+    /// Opaque sRGB fill for a rectangle whose color encodes a measure.
+    #[serde(default, deserialize_with = "crate::supplied")]
+    pub fill_rgb: Option<[u8; 3]>,
     /// Incoming handle, knot and outgoing handle of an identified line point.
     #[serde(default, deserialize_with = "crate::supplied")]
     pub spline: Option<[f64; 6]>,
@@ -106,6 +109,7 @@ impl Mark {
             && self
                 .spline
                 .is_none_or(|s| self.kind == Kind::Point && s.iter().all(|v| v.abs() <= MAX_COORD))
+            && (self.fill_rgb.is_none() || self.kind == Kind::Rect)
             && self.value.is_none_or(f64::is_finite)
             && match self.path_curve {
                 Some(PathCurve::Quadratic) => self.path.len() == 3,
@@ -146,6 +150,7 @@ impl Mark {
             width: self.width,
             height: self.height,
             spline: self.spline,
+            fill_rgb: self.fill_rgb,
             opacity: 1.0,
             reveal: 1.0,
         }
@@ -214,6 +219,8 @@ impl Mark {
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Pose {
+    #[serde(rename = "fillRgb", skip_serializing_if = "Option::is_none")]
+    pub fill_rgb: Option<[u8; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spline: Option<[f64; 6]>,
     pub x: f64,
@@ -252,6 +259,10 @@ impl Tween {
         let u = self.easing.at((now - self.start) / (self.end - self.start));
         let mix = |a, b| a + (b - a) * u;
         Pose {
+            fill_rgb: self.to.fill_rgb.map(|to| {
+                let from = self.from.fill_rgb.unwrap_or(to);
+                std::array::from_fn(|i| mix(f64::from(from[i]), f64::from(to[i])).round() as u8)
+            }),
             spline: self.to.spline.map(|to| {
                 let from = self.from.spline.unwrap_or([
                     self.from.x,

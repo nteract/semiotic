@@ -25,6 +25,7 @@ interface RectMark extends Box {
   texture?(context: CanvasRenderingContext2D, box: Box): void
 }
 interface Sample extends Box {
+  fillRgb?: [number, number, number]
   id: string
   reveal: number
   opacity: number
@@ -93,6 +94,10 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
   }
 
   let pendingPulse = 1
+  function visibleFill(mark: RectMark) {
+    const rgb = samples.get(mark.id)?.fillRgb
+    return rgb ? "rgb(" + rgb.join(" ") + ")" : mark.fill
+  }
   function paintMark(mark: RectMark) {
     const sample = samples.get(mark.id)
     const box = sample ?? mark
@@ -123,7 +128,7 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
     else ctx.rect(box.x, box.y, box.width, box.height)
     const pulse = paint?.state === "pending" ? pendingPulse : 1
     if (mark.fill !== "none") {
-      interior(ctx, mark.fill, paint, alpha * (paint?.tile ? (paint.tileOpacity ?? 1) * pulse : 1), 1, { top: box.y, height: box.height })
+      interior(ctx, visibleFill(mark), paint, alpha * (paint?.tile ? (paint.tileOpacity ?? 1) * pulse : 1), 1, { top: box.y, height: box.height })
       ctx.fill()
     }
     if (paint?.stroke && paint.stroke !== "none" && paint.strokeWidth !== 0) {
@@ -190,6 +195,7 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
   return {
     canvas,
     visible,
+    visibleFill,
     draw,
     setBounds(box: Box) {
       bounds = box

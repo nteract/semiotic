@@ -189,9 +189,13 @@ export async function verifyWaterfallConnectors(page) {
     await expect(tab(runtime)).toHaveAttribute("aria-pressed", "true")
     const recipe = JSON.parse(await gallery.locator(".rt-recipe pre").last().textContent())
     assert.equal((recipe.nativeSource ?? recipe).view.connectors, true)
+    await expect(gallery.locator(".rt-readings tbody tr").last()).toContainText("USD 98.00")
     const points = await gallery.locator("img.rt-svg").evaluate(async img => {
       await img.decode()
       const svg = new DOMParser().parseFromString(decodeURIComponent(img.src.split(",")[1]), "image/svg+xml")
+      const steps = [...svg.querySelectorAll("text")].map(label => label.textContent)
+      for (const name of ["Start", "Sales", "Returns", "Rent", "Wages", "Fees", "Credit"])
+        if (!steps.includes(name)) throw Error("Missing waterfall step " + name)
       const bars = [...svg.querySelectorAll("rect[data-source-id]")]
       const origin = svg.documentElement.viewBox.baseVal
       const canvas = document.createElement("canvas")

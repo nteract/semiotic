@@ -4,14 +4,11 @@
 //! The view answers with keyed patches for the rectangles, the chrome when it
 //! changes, and pages of the same marks for a reader. The native writer
 //! draws the same scene as one SVG.
-//!
-//! Like the scene it presents, this is compiled into the module that uses
-//! it and into no other: every function is `#[inline]` and nothing derives
-//! a deserializer.
 use crate::count::CountFeed;
+use crate::scene::frame::{place_legend, Key, Metrics};
 use crate::scene::rect::{
     fields, intent_receipt, member, read_intent, Fields, Kind, Look, Margin, Mark, Request, Scene,
-    Size,
+    Size, Ticks,
 };
 use crate::svg::rect::{chrome, document, legend_height, title_room, Frame};
 use crate::time_plot::TimePlot;
@@ -70,6 +67,7 @@ pub struct RectView {
     columns: Vec<String>,
     look: Look,
     scene: Scene,
+    ticks: Ticks,
     /// The chrome a host holds.
     chrome: Option<String>,
     restyled: bool,
@@ -81,6 +79,7 @@ pub struct RectView {
     keyed: bool,
     /// The legend's `(label, fill)` entries as the chrome last drew them.
     legend: Vec<(String, String)>,
+    placed: Vec<Key>,
     /// What the view did with the request's intent, when it had one.
     intent: Option<Value>,
 }
@@ -219,7 +218,9 @@ impl RectView {
             keyed: (layout.is_some() && legend != Some(false))
                 || (legend == Some(true) && matches!(&scene, Scene::Count(scene) if scene.heat())),
             legend: Vec::new(),
+            placed: Vec::new(),
             scene,
+            ticks: Ticks::default(),
             chrome: None,
             restyled: false,
             themed: false,
@@ -288,7 +289,8 @@ impl RectView {
             margin.left += room;
         }
         if self.keyed {
-            margin.top += legend_height(&self.look);
+            margin.top +=
+                legend_height(&self.look) * self.placed.last().map_or(1, |key| key.row + 1) as f64;
         }
         margin
     }
@@ -298,7 +300,7 @@ impl RectView {
     #[inline]
     fn bands(&self) -> Margin {
         let margin = self.look.margin();
-        match (self.around.x, self.around.y) {
+        let mut bands = match (self.around.x, self.around.y) {
             (true, true) => margin,
             // Half a label still hangs past each end of the axis that is left.
             (true, false) => Margin {
@@ -316,7 +318,16 @@ impl RectView {
                 right: 0.0,
                 bottom: 0.0,
             },
-        }
+        };
+        let (x, y) = self.scene.unit_axes();
+        self.ticks.fit_units(
+            &mut bands,
+            &self.look,
+            self.plot.width,
+            self.around.x && x,
+            self.around.y && y,
+        );
+        bands
     }
 
     /// The bottom and the left axis's title, with the room its ticks take.
@@ -406,14 +417,13 @@ impl RectView {
 
     #[inline]
     fn chrome(&self) -> String {
-        let ticks = self.scene.ticks(&self.look, self.plot);
         chrome(&Frame {
             look: &self.look,
             plot: self.plot,
             margin: self.margin(),
-            ticks: &ticks,
+            ticks: &self.ticks,
             grid: !matches!(&self.scene, Scene::Count(scene) if scene.heat()),
-            legend: &self.legend,
+            legend: &self.placed,
             axes: (self.around.x, self.around.y),
             titles: self.titles(),
         })
@@ -434,12 +444,36 @@ impl RectView {
         let keys = self.keys();
         let rekeyed = keys != self.legend;
         self.legend = keys;
+        if rekeyed || restyled {
+            // Never hide the upper end of a quantitative scale behind "+N more".
+            // Categories keep one reserved row so a new series cannot move the plot.
+            let limit = if matches!(&self.scene, Scene::Count(s) if s.heat()) {
+                self.legend.len()
+            } else {
+                1
+            };
+            let entries: Vec<_> = self
+                .legend
+                .iter()
+                .map(|(label, fill)| (label.as_str(), fill.as_str()))
+                .collect();
+            self.placed = place_legend(
+                &entries,
+                &Metrics::of(self.look.theme()),
+                self.plot.width,
+                limit,
+            )
+            .0;
+        }
+        if delta.axes || restyled {
+            self.ticks = self.scene.ticks(&self.look, self.plot);
+        }
         // Native SVG and evidence read the retained marks directly. They need
         // neither incremental DOM patches nor a second copy of the chrome.
         if !packet {
             return Vec::new();
         }
-        if delta.axes || rekeyed {
+        if delta.axes || restyled || rekeyed {
             let next = self.chrome();
             if self.chrome.as_ref() != Some(&next) {
                 self.chrome = Some(next);
@@ -515,7 +549,7 @@ impl RectView {
                     marks.iter().map(|mark| Observation {
                         id: mark.id.clone(),
                         cells: [
-                            json!(mark.cells[..dimensions].join(" · ")),
+                            json!(mark.dimensions(dimensions).join(" · ")),
                             json!(mark.value),
                         ],
                         shape: Some(shape(mark)),
@@ -528,7 +562,7 @@ impl RectView {
                     let mark = marks[row.row_index];
                     let named: Vec<Value> = self.columns[..dimensions]
                         .iter()
-                        .zip(&mark.cells)
+                        .zip(mark.dimensions(dimensions))
                         .map(|(field, label)| json!({ "field": field, "label": label }))
                         .collect();
                     row.details = Some(with_state(
@@ -623,16 +657,15 @@ impl RectView {
     /// The whole chart as a standalone SVG.
     #[inline]
     pub fn svg(&self) -> String {
-        let ticks = self.scene.ticks(&self.look, self.plot);
         let summary = self.scene.summary();
         document(
             &Frame {
                 look: &self.look,
                 plot: self.plot,
                 margin: self.margin(),
-                ticks: &ticks,
+                ticks: &self.ticks,
                 grid: !matches!(&self.scene, Scene::Count(scene) if scene.heat()),
-                legend: &self.keys(),
+                legend: &self.placed,
                 axes: (self.around.x, self.around.y),
                 titles: self.titles(),
             },

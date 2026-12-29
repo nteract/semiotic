@@ -1,10 +1,11 @@
 import type { CountRequest } from "./count.mjs"
-import type { ChartUpdate, CountViewOptions, RectFurniture, RectIntent, RectLook, mountCountChart } from "./count-view.mjs"
+import type { BinUnits, ChartUpdate, CountViewOptions, RectFurniture, RectIntent, RectLook, mountCountChart } from "./count-view.mjs"
 
 type Counts<K> = Omit<Extract<CountRequest, {chart: K}>, "chart"> & Pick<CountViewOptions, "plot" | "title" | "description"> & RectLook & RectIntent & RectFurniture
 type MountedCounts = Awaited<ReturnType<typeof mountCountChart>>
-export type HistogramRequest = Counts<"histogram"> & { categoryLayout?: "stacked" | "grouped" }
+export type HistogramRequest = Counts<"histogram"> & { units?: Omit<BinUnits, "y">; categoryLayout?: "stacked" | "grouped" }
 export type HeatmapRequest = Counts<"heatmap"> & {
+  units?: BinUnits
   /** Write each cell's value in it. `update({ showValues })` changes it in place. */
   showValues?: boolean
 }
@@ -50,7 +51,7 @@ export { mountRadar } from "./radar-view.mjs"
 export type { RadarRequest, RadarRow } from "./radar-view.mjs"
 export { mountCandlestick } from "./candlestick-view.mjs"
 export type { CandlestickRequest, CandlestickRow } from "./candlestick-view.mjs"
-export type { RectAxis, RectFurniture, RectHandle, RectIntent, RectIntentReport, RectLook } from "./count-view.mjs"
+export type { BinUnits, CurrencyUnit, TimeUnit, RectAxis, RectFurniture, RectHandle, RectIntent, RectIntentReport, RectLook } from "./count-view.mjs"
 export type * from "@semiotic-experiment/host-core/core/intent.js"
 export type { CalendarOptions, CalendarRow, CalendarView } from "./calendar-view.mjs"
 export type { DropSpec, PlotView, SettledSpecs, SettledViews } from "./settled-view.mjs"
