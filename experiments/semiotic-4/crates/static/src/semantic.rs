@@ -231,6 +231,17 @@ fn describe<'a, I>(
             }
         }
     }
+    if !scene.data_states.is_empty() {
+        for row in &mut semantic.table.rows {
+            let key = match scene.rows.as_ref() {
+                Rows::Line(rows) => &rows[row.row_index].id,
+                Rows::Bar(rows) => &rows[row.row_index].id,
+            };
+            if let Some(state) = scene.data_states.get(key) {
+                row.details.get_or_insert_with(|| json!({}))["dataState"] = json!(state);
+            }
+        }
+    }
     semantic
 }
 

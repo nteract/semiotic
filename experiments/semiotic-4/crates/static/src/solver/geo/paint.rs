@@ -90,6 +90,7 @@ pub(super) fn mark(
         (!open).then_some(surface.as_str()),
         m.stroke,
         1.,
+        &m.shape,
     );
     if let Some(id) = id {
         write!(out, r#" data-source-id="{}""#, label(id)).unwrap()

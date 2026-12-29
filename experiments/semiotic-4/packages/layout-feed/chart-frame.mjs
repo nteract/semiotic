@@ -1,3 +1,4 @@
+import { interior } from "@semiotic-experiment/host-core/core/interior.js"
 import { canvasInk, plainJson } from "@semiotic-experiment/host-core/core/theme.js"
 import { chartObservations } from "@semiotic-experiment/host-core/core/observations.js"
 import { axisKeys, loadBrushes, readAxes, readLegend, readTitle, requestBrushes as openRequestBrushes } from "@semiotic-experiment/host-core/core/furniture-request.js"
@@ -107,8 +108,10 @@ function canvasLook(theme, packet, system, sizes) {
     grid: colors.grid, selection: theme.selection.color }
   const forced = system && { text: system.text, muted: system.text, edge: system.text, neutral: system.text,
     grid: system.text, cursor: system.highlight, selection: system.highlight, surface: system.background }
-  const styles = new Map()
+  const styles = new Map(), states = new Map(), patterns = []
   for (const style of packet?.styles ?? []) {
+    if (style.state) states.set(style.id, style.state)
+    if (style.tile) patterns.push(style)
     styles.set(style.index, { ...style, fill: style.fill && canvasInk(style.fill, undefined),
       stroke: style.stroke && canvasInk(style.stroke, undefined),
       // A Canvas takes a dash as lengths, not as the attribute an SVG takes.
@@ -127,6 +130,7 @@ function canvasLook(theme, packet, system, sizes) {
     heat(index, fallback) { return packet?.ramp?.fills?.[index] ?? fallback },
     /** What the style rules ask of the record at `index`, or nothing. */
     style(index) { return styles.get(index) },
+    states, patterns,
     font(fallback) { return theme?.typography.fontFamily ?? fallback },
     /** Every radius and stroke the view draws with, fitted to its plot. */
     sizes,
@@ -433,6 +437,18 @@ export function chartMembers(frame, view, revision, refresh) {
         extra.dispose?.()
         throw error
       }
+      if (extra.semanticScene) {
+        const read = extra.semanticScene
+        extra.semanticScene = (...args) => {
+          const scene = read(...args)
+          const states = view.states
+          if (!states.size) return scene
+          return { ...scene, table: { ...scene.table, rows: scene.table.rows.map(row => {
+            const state = states.get(row.id)
+            return state ? { ...row, details: { ...row.details, dataState: state } } : row
+          }) } }
+        }
+      }
       // Preserve live getters on both the shared handle and the chart-specific members.
       return Object.defineProperties(shared, Object.getOwnPropertyDescriptors(extra))
     },
@@ -452,7 +468,7 @@ export function chartMembers(frame, view, revision, refresh) {
 }
 
 /** Fill the context's current path as a mark, the way a style rule asks when one matched it. */
-export function paintStyled(context, fill, style) {
+export function paintStyled(context, fill, style, box) {
   if (!style) {
     context.fillStyle = fill
     context.fill()
@@ -460,13 +476,12 @@ export function paintStyled(context, fill, style) {
   }
   const opacity = style.opacity ?? 1, ink = style.fill ?? fill
   if (ink !== "none") {
-    context.globalAlpha = opacity * (style.fillOpacity ?? 1)
-    context.fillStyle = ink
+    interior(context, ink, style, opacity, 1, box)
     context.fill()
   }
   if (style.stroke && style.stroke !== "none") {
     context.globalAlpha = opacity * (style.strokeOpacity ?? 1)
-    context.strokeStyle = style.stroke
+    context.strokeStyle = style.strokeFromMark ? fill : style.stroke
     context.lineWidth = style.strokeWidth ?? 1
     if (style.dash) context.setLineDash(style.dash)
     context.stroke()
@@ -511,5 +526,7 @@ export function traceSector(path, cx, cy, inner, outer, start, end) {
 
 /** The records a view sends when style rules are in force, and nothing otherwise. */
 export function ruledRecords(frame, records) {
-  return frame.authored.styleRules === undefined ? undefined : records()
+  const settled = frame.theme?.dataStates?.settled
+  return frame.authored.styleRules !== undefined || settled && Object.values(settled).some(look => Object.keys(look).length)
+    ? records() : undefined
 }

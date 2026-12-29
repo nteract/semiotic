@@ -98,6 +98,8 @@ export type AnimationPoint = [number, number]
 export interface AnimationMark {
   id: string
   kind?: "point" | "rect" | "path"
+  /** The host draws this interior itself. Request the texture clock only when a pattern is present. */
+  textureActive?: boolean
   x: number
   y: number
   width?: number
@@ -435,7 +437,7 @@ export function attachAnimation(container: Element | null, spec: AnimationSpec, 
       for (const mark of upsert) {
         const state = typeof config === "object" && config.dataState && Object.hasOwn(config.dataState, mark.id)
           ? config.dataState[mark.id] : mark.dataState
-        if (mark.kind === "rect" && (!pendingOnly || state === "pending")) {
+        if (mark.textureActive === undefined && mark.kind === "rect" && (!pendingOnly || state === "pending")) {
           textured.set(mark.id, mark)
           changed = true
         } else if (textured.delete(mark.id)) changed = true

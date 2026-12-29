@@ -214,6 +214,11 @@ export function readPage(input) {
       check(record(change) && Number.isFinite(change.before) && Number.isFinite(change.after), "waterfall balance")
       result.details = { change: { before: change.before, after: change.after } }
     }
+    const state = row.details?.dataState
+    if (state !== undefined) {
+      check(state === "pending" || state === "projected", "data state")
+      result.details = { ...result.details, dataState: state }
+    }
     return result
   })
   const drawn = rows.reduce((sum, row) => sum + Number(row.plotted), 0)

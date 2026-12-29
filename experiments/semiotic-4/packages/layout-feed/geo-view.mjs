@@ -128,8 +128,8 @@ export async function mountGeoCustomChart(container, request = {}, options = {})
 export async function mountGeography(container, request, options, component, custom) {
   const [shared, own] = splitFrameRequest(request)
   const { plot: stated, title = component, description, zoomable = false, pointLabels = false, tileURL, tileAttribution,
-    animation = false, ...rest } = structuredClone(own)
-  const animate = selectAnimation(options.animation, animation)
+    animation, ...rest } = structuredClone(own)
+  const animate = selectAnimation(options.animation, animation, shared.styleRules)
   if (typeof pointLabels !== "boolean") throw TypeError("Expected a boolean pointLabels setting")
   if (typeof zoomable !== "boolean") throw TypeError("Expected a boolean zoomable setting")
   if (tileURL !== undefined && (typeof tileURL !== "string" || !["{x}", "{y}", "{z}"].every(t => tileURL.includes(t))
@@ -259,7 +259,7 @@ export async function mountGeography(container, request, options, component, cus
     if (motion) {
       const tiles = drawing.tiles.map(mark => ({ ...solverGeometry(Path, mark), tile: true }))
       motion.commit({ scene, geographic: !scene.origin, visible: drawing.visible, rows: [],
-        items: [...tiles, ...drawing.items] }, reset)
+        items: [...tiles, ...drawing.items] }, reset, view)
     }
   }
   function update(method, ...args) {

@@ -20,7 +20,7 @@ function disksOf(report, fit) {
 
 export async function mountCirclePack(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, data, plot: stated, title = "Circle pack", description, animation,
+  const { nodes, data, plot: stated, title = "Circle pack", description, animation, perspective,
     nodeLabels = false, colorByDepth = false, ...unknown } = own
   checkLabels(nodeLabels, colorByDepth)
   if (Object.keys(unknown).length) throw TypeError("Unknown circle pack option " + Object.keys(unknown)[0])
@@ -42,7 +42,7 @@ export async function mountCirclePack(container, request = {}, options = {}) {
     context.beginPath()
     if (!traceDisk(context, disk.x, disk.y, disk.r)) return
     // A disk that holds others steps back behind the leaves it holds.
-    paintStyled(context, depth?.(disk.id, look) ?? (enclosing.has(disk.id) ? look.ink("grid", parentFill) : look.series(0, leafFill)), look.style(index))
+    paintStyled(context, depth?.(disk.id, look) ?? (enclosing.has(disk.id) ? look.ink("grid", parentFill) : look.series(0, leafFill)), look.style(index), { top: disk.y - disk.r, height: 2 * disk.r })
     if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
   }
   function draw(context, cursor, { look }) {
@@ -84,7 +84,7 @@ export async function mountCirclePack(container, request = {}, options = {}) {
         const other = disks.findIndex(disk => disk.id === (disks[cursor]?.id === link.source ? link.target : link.source))
         if (other >= 0) outline(context, other, look)
       } } })
-    await network.prepareMotion(container, view, animation)
+    await network.prepareMotion(container, view, animation, perspective)
     return network.handle(view, present, input => !(Array.isArray(input) && !input.length), { semanticScene: semantics })
   } catch (error) {
     view?.dispose()

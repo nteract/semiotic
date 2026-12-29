@@ -50,13 +50,15 @@ export type AnswerRelationships =
   | { kind: "node"; id: string; links: AnswerLink[] }
   | { kind: "link"; link: AnswerLink }
 
+type AnswerDataState = "pending" | "projected"
+
 export interface AnswerSceneRow {
   id: AnswerId
   rowIndex: number
   cells: readonly [AnswerCell, AnswerCell]
   shape: AnswerShape | null
   missing: readonly string[]
-  details?: { relationships: AnswerRelationships } | { category: string }
+  details?: ({ relationships: AnswerRelationships } | { category: string }
     | { category?: string; size: number | null; sizeLabel: string; coincident: number | null }
     | { barTrace: { revision: number; unit: string
         inputs: readonly { sourceId: string; value: number }[] } & (
@@ -65,6 +67,7 @@ export interface AnswerSceneRow {
         ) }
     | { window: AnswerWindow } |
     { bin: AnswerBin } | { change: { before: number; after: number } }
+    | { dataState: AnswerDataState }) & { dataState?: AnswerDataState }
 }
 
 export interface AnswerScene {
@@ -108,6 +111,7 @@ export interface AnswerBarChart {
   title: string
   axes: { x: { label: string }; y: { label: string } }
   rows: Array<{ id: string; category: string; value: number }>
+  styleRules?: Array<{ when: { field: "id"; eq: string }; style: { dataState: AnswerDataState } }>
 }
 export interface ChartAnswer {
   version: 1
@@ -119,7 +123,7 @@ export interface ChartAnswer {
   evidence: { scope: string; drawnRowCount: number; omittedRowCount: number; markCount: number;
     observations?: AnswerObservationCounts; presentation?: AnswerPresentation; measure?: AnswerMeasure }
   table: { columns: [string, string]; rows: Array<AnswerSceneRow & { plotted: boolean }> }
-  citations: Array<{ id: AnswerId; rowIndex: number; cells: [AnswerCell, AnswerCell]; plotted: boolean; relationships?: AnswerRelationships }>
+  citations: Array<{ id: AnswerId; rowIndex: number; cells: [AnswerCell, AnswerCell]; plotted: boolean; dataState?: AnswerDataState; relationships?: AnswerRelationships }>
   comparison?: { relation: "less" | "equal" | "greater"; difference: number | null }
   /** `tiedRows` counts every row with the value. `citations` lists the first eight of them. */
   extreme?: { value: number; tiedRows: number }

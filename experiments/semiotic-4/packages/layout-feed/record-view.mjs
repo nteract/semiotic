@@ -1,3 +1,4 @@
+import { svgInterior } from "@semiotic-experiment/host-core/core/interior.js"
 import { observeSize } from "./observe-size.mjs"
 import { focusControl, previewOnFocus } from "@semiotic-experiment/host-core/core/keyboard.js"
 import { keyedTable } from "@semiotic-experiment/host-core/core/keyed-table.js"
@@ -168,7 +169,9 @@ function mount(kind, component) {
     function show(i, g, event) {
       keyboardTarget = event ? undefined : g
       const { label, members } = marks[i]
-      const text = !showIds ? label : label + " · " + members.slice(0, 4).map(v => JSON.stringify(v)).join(", ") +
+      const state = look.states.get(marks[i].id)
+      const title = state ? label + " · " + state : label
+      const text = !showIds ? title : title + " · " + members.slice(0, 4).map(v => JSON.stringify(v)).join(", ") +
         (members.length > 4 ? " and " + (members.length - 4) + " more" : "")
       const content = tooltip === false ? "" : tooltip ? tooltip({ ...observed(i), columns: [...columns], text }) : text
       if (!content) return tip.hide()
@@ -271,13 +274,24 @@ function mount(kind, component) {
         g.style.opacity = kind === "parallel-coordinates" && !forced
           ? "min(var(--profile-opacity,1)," + (count ? 1 : rule?.opacity ?? (pinned.size ? .28 : 1)) + ")"
           : count ? "1" : String(rule?.opacity ?? 1)
+        if (changed || restyle) {
+          const state = look.states.get(marks[i].id)
+          if (state) g.dataset.state = state
+          else delete g.dataset.state
+          for (const fill of rows[i].interiors ?? []) {
+            fill.pattern?.remove()
+            fill.rect.setAttribute("fill", "currentColor")
+          }
+          rows[i].interiors = rule?.tile ? Array.from(g.querySelectorAll('rect[fill="currentColor"]'),
+            rect => ({ rect, pattern: svgInterior(rect, rule.tile, "currentColor") })) : undefined
+        }
         for (const box of boxes) {
           box.style.stroke = count ? (box.hasAttribute("data-bar") ? look.ink("text", "#542007") : "currentColor") : "none"
           box.style.strokeWidth = "2"
         }
         g.style.strokeDasharray = match === "mixed" ? "5 3" : rule?.dash?.join(" ") ?? ""
         const pressed = exact || (count ? "mixed" : false)
-        const description = label + (pinned.size ? " · " + count + " of " + members.length + " pinned" : "")
+        const description = label + (g.dataset.state ? " · " + g.dataset.state : "") + (pinned.size ? " · " + count + " of " + members.length + " pinned" : "")
         rows[i].pressed = pressed
         rows[i].label = description
         g.setAttribute("aria-pressed", String(pressed))
@@ -285,11 +299,12 @@ function mount(kind, component) {
         if (exact && selection.id === marks[i].id) update.selected = observed(i)
       })
       table.prepare({
-        caption: title + " data", columns: showIds ? [...columns, "Record IDs"] : columns, total: rows.length,
+        caption: title + " data", columns: [...columns, ...(showIds ? ["Record IDs"] : []), ...(look.states.size ? ["Data state"] : [])], total: rows.length,
         rows(offset, limit) {
           return rows.slice(offset, offset + limit).map(({ id, cells, pressed, label }, i) => {
             const values = cells.map(String)
             if (showIds) values.push(marks[offset + i].members.map(v => JSON.stringify(v)).join(", "))
+            if (look.states.size) values.push(look.states.get(id) ?? "settled")
             return { id, cells: values, pressed, label }
           })
         }

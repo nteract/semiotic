@@ -94,6 +94,7 @@ export async function verifyReview(page) {
     force: /Press.*4 links/, radial: /Press.*4 links/,
     sessions: /Thu.*open 19.*close 23/, intervals: /Wed.*low 4.*high 4/, priorities: /Ship.*5, 5.*Plan/,
     ridges: /Noon.*density.*12 to 20/, boxes: /Early.*median.*6/,
+    forecast: /Orders.*Jul.*58.*projected/, capacity: /North.*Starting.*23.*pending/, allocation: /Invoices.*32.*pending/,
     shares: /North.*Bike.*8/, survey: /Hours.*Disagree.*4/,
     value: /Orders shipped.*870.*87%/, calendar: /2026-02-17.*0$/,
     pile: /parcel.*Shipping.*4/, swarm: /North.*sample n1.*35/, galton: /lot-a.*38/,
@@ -111,6 +112,54 @@ export async function verifyReview(page) {
     await page.setViewportSize(original)
   }
 
+  // Moving the reporting date changes the rule and the values. All ten
+  // environments must report the new boundary in words as well as ink.
+  await choose("forecast")
+  for (const runtime of ["javascript", "react", "vue", "angular", "svelte", "elements", "python", "rust", "node", "mcp"]) {
+    await tab(runtime).click()
+    await expect(tab(runtime)).toHaveAttribute("aria-pressed", "true")
+    const native = ["python", "rust", "node", "mcp"].includes(runtime)
+    if (!native) await mounted(runtime)
+    const table = native ? gallery.locator(".rt-readings") : surface
+    const row = month => table.locator("tbody tr").filter({ hasText: "Orders · " + month })
+    await expect(row("Jul")).toContainText("projected")
+    await button("Show update").click()
+    await expect(row("Jul")).toContainText("settled")
+    await expect(row("Aug")).toContainText("pending")
+    await expect(row("Sep")).toContainText("projected")
+    if (native) {
+      const states = await gallery.locator("img.rt-svg").evaluate(img => {
+        const svg = new DOMParser().parseFromString(decodeURIComponent(img.src.split(",")[1]), "image/svg+xml")
+        return [...svg.querySelectorAll("[data-state]")].filter(mark => mark.getAttribute("fill")?.startsWith("url(#"))
+          .map(mark => mark.getAttribute("data-state"))
+      })
+      assert.deepEqual(states, ["pending", "projected"], runtime)
+    }
+    await button("Restore original").click()
+    await expect(row("Jul")).toContainText("projected")
+  }
+  // Rasterize the exported SVG. The shape may exist inside a definition
+  // even when the browser cannot resolve its mask or its color token.
+  await choose("capacity")
+  await expect(tab("mcp")).toHaveAttribute("aria-pressed", "true")
+  const chevrons = await gallery.locator("img.rt-svg").evaluate(async img => {
+    await img.decode()
+    const canvas = document.createElement("canvas")
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    const ctx = canvas.getContext("2d")
+    ctx.drawImage(img, 0, 0)
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+    let count = 0
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (Math.abs(pixels[i] - 153) < 10 && Math.abs(pixels[i+1] - 81) < 10 &&
+        Math.abs(pixels[i+2] - 35) < 10 && pixels[i+3] > 200) count++
+    }
+    return count
+  })
+  assert.ok(chevrons > 100, "The native preview paints the custom copper cells")
+  await tab("javascript").click()
+  await mounted("javascript")
   await choose("gauntlet")
   await mounted("javascript")
   await button("Before review").click()

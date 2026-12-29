@@ -55,13 +55,15 @@ function displayCells({ cells, formatted, format }) {
 function tooltip(row) {
   const detail = typeof row.detail === "function" ? row.detail() : row.detail
   const text = [...displayCells(row), detail].filter(s => s !== "").join(" · ")
-  return text + row.suffix + (row.style?.state ? " · " + row.style.state : "")
+  return text + row.suffix
 }
 
 function prepare(chart, scene, data, win, ctx, family, sizes, format) {
   const items = [], rows = [], semantics = [], groups = new Map()
   for (const { id } of data.groups ?? []) groups.set(id, groups.size)
   const observations = solverObservations(chart, data, scene, format)
+  const positions = Array.isArray(data.series) && Array.isArray(data.rows)
+    ? new Map(data.rows.map((r, i) => [r.id, r.x ?? i])) : undefined
   let low = Infinity, high = -Infinity
   const regions = new Map()
   if (chart === "choropleth") data.forEach((region, index) => {
@@ -116,7 +118,7 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
         if (denominator !== undefined) suffix += " · total magnitude " + denominator
       }
       rows.push({ id, cells, formatted, format: scalar ? format : undefined, detail, suffix,
-        members, box, point, item, group, selectable: !item.empty,
+        members, box, point, item, group, sourceX: positions?.get(source ?? mark.key[0]), selectable: !item.empty,
         anchorAtPointer: ["region", "route", "tile"].includes(mark.role) })
       const shape = item.empty ? null : point || mark.shape === "point"
         ? { kind: "point", x: point?.[0] ?? mark.x, y: point?.[1] ?? mark.y, radius: point ? dot : item.radius }
@@ -129,13 +131,48 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
   return { data, scene, geographic: chart === "flow-map" || chart === "proportional-symbol-map", items, rows, read: indexedReadings(semantics), series }
 }
 
+// A reading owns the interval ending at it. Interpolated stack crossings
+// are vertices, never observations or additional state boundaries.
+function bands(item, rows) {
+  const { points } = item.mark
+  const end = points.length / 2
+  const knots = new Map()
+  for (let i = item.first; i < item.end; i++) knots.set(rows[i].point[0], rows[i])
+  const runs = []
+  let prior, next = rows[item.end - 1]
+  for (let i = end - 1; i > 0; i--) {
+    next = knots.get(points[i][0]) ?? next
+    const { id, index, ...paint } = next.style ?? {}
+    const key = JSON.stringify(paint)
+    if (prior !== key) {
+      runs.push({ first: i - 1, last: i, style: next.style })
+      prior = key
+    } else runs.at(-1).first = i - 1
+  }
+  return runs.reverse().map(({ first, last, style }) => {
+    const path = new Path2D()
+    let top = Infinity, bottom = -Infinity
+    for (let i = first; i <= last; i++) {
+      const y = points[i][1], base = points[points.length - i - 1][1]
+      top = Math.min(top, y, base)
+      bottom = Math.max(bottom, y, base)
+    }
+    path.moveTo(...points[first])
+    for (let i = first + 1; i <= last; i++) path.lineTo(...points[i])
+    for (let i = last; i >= first; i--) path.lineTo(...points[points.length - i - 1])
+    path.closePath()
+    return { ...item, box: { ...item.box, top, height: bottom - top }, path, style, bands: undefined }
+  })
+}
+
 /** Give every mark the color the look asks for, and the style a rule gave any of its readings. */
 function dress(drawn, look) {
   if (drawn.look === look) return
   drawn.look = look
+  const settledFill = Object.keys(look.theme?.dataStates?.settled?.fill ?? {}).length > 0
   for (const item of drawn.items) {
     const { role } = item.mark
-    item.style = undefined
+    item.style = item.bands = undefined
     if (role === "track" || role === "cost-ring") item.color = look.ink("neutral", item.plain)
     else if (role === "tile") item.color = look.ink(item.series ? "grid" : "surface", item.plain)
     else if (role === "region") item.color = look.heat(item.region, item.plain)
@@ -146,7 +183,9 @@ function dress(drawn, look) {
     row.style = style
     // A reading at a point of a longer mark is restyled as its own dot.
     if (style && !row.point) row.item.style = style
+    if ((style?.state || style?.tile || settledFill) && row.point && row.item.mark.role === "area") row.item.bands = true
   })
+  for (const item of drawn.items) if (item.bands) item.bands = bands(item, drawn.rows)
 }
 
 /** The records a style rule may test: one for each reading, in the table's order. */
@@ -154,7 +193,8 @@ function records(drawn, sizes) {
   return drawn.rows.map(row => {
     const value = row.cells[1], point = row.point || row.item.mark.shape === "point"
     return { id: row.id, value: Number.isFinite(value) ? value : undefined, category: String(row.group),
-      mark: point ? "point" : row.item.fill ? "fill" : "line", radius: row.point ? sizes.point : row.item.radius }
+      x: row.sourceX, y: row.sourceX !== undefined && Number.isFinite(value) ? value : undefined,
+      mark: row.item.mark.role === "area" ? "fill" : point ? "point" : row.item.fill ? "fill" : "line", radius: row.point ? sizes.point : row.item.radius }
   })
 }
 
@@ -192,7 +232,7 @@ function withoutSeries(data, hidden) {
 function mount(chart, component, frameType) {
   return async (container, request, options = {}) => {
     const [shared, own] = splitFrameRequest(request)
-    const { data, plot: stated, title = component, description, animation = false, fitWidth, ...rest } = own
+    const { data, plot: stated, title = component, description, animation, fitWidth, ...rest } = own
     if (fitWidth !== undefined && (typeof fitWidth !== "boolean" || !canFitWidth(chart)))
       throw TypeError("fitWidth expects a boolean on a resizable chart with axes")
     const palette = chart === "likert" ? i => likertColor(i, current.series.length) : hasSeriesKey(chart) ? seriesColor : undefined
@@ -202,7 +242,7 @@ function mount(chart, component, frameType) {
     // Its two series are one comparison. Either alone leaves nothing to compare.
     if (filtering && chart === "difference") throw TypeError("A difference chart needs both of its series")
     if (Object.keys(rest).length) throw TypeError("Unknown " + chart + " option " + Object.keys(rest)[0])
-    const animate = selectAnimation(options.animation, animation)
+    const animate = selectAnimation(options.animation, animation, shared.styleRules)
     const moving = animate && await import("./solver-motion.mjs")
     const plot = framePlot(shared, stated, { width: 240, height: 160 })
     let width = plot.width
@@ -295,7 +335,10 @@ function mount(chart, component, frameType) {
       dress(displayed, look)
       const opacity = item => (item.opacity ?? 1) * (!highlighted || highlighted.has(item.series) ? 1 : look.selection.opacity)
       for (const item of displayed.exits ?? []) paintSolverMark(context, item, false, family, look, item.opacity)
-      for (const item of displayed.items) paintSolverMark(context, item, false, family, look, opacity(item))
+      for (const item of displayed.items) {
+        if (item.bands) for (const band of item.bands) paintSolverMark(context, band, false, family, look, opacity(item))
+        else paintSolverMark(context, item, false, family, look, opacity(item))
+      }
       if (chart === "gauge" || chart === "funnel") guides(context, displayed, look, family)
       for (const row of displayed.rows) if (row.point && row.style && row.style.fill !== "none") {
         context.globalAlpha = opacity(row.item) * (row.style.opacity ?? 1) * (row.style.fillOpacity ?? 1)
@@ -306,7 +349,7 @@ function mount(chart, component, frameType) {
     }
     function emphasize(context, index, kind, look) {
       const row = displayed.rows[index]
-      paintSolverMark(context, row.item, kind, family, look, row.item.opacity)
+      if (!row.item.bands) paintSolverMark(context, row.item, kind, family, look, row.item.opacity)
       if (row.point) {
         context.globalAlpha = row.item.opacity ?? 1
         dot(context, row, kind, look)
@@ -320,7 +363,19 @@ function mount(chart, component, frameType) {
         context.lineWidth = 5
         for (let i = displayed.items.length - 1; i >= 0; i--) {
           const item = displayed.items[i]
-          if (item.opacity !== 0 && item.end > item.first && inside(context, item, x, y))
+          if (item.opacity === 0 || item.end <= item.first) continue
+          if (item.mark.role === "area") {
+            const index = nearest(displayed.rows, item, x)
+            const row = displayed.rows[index]
+            const [u, v] = row.point
+            // A point on the boundary extends past the filled path. Keep it
+            // reachable even when the pointer rounds to an adjacent pixel.
+            if (Math.hypot(u - x, v - y) <= (row.style?.radius ?? sizes.point)) return index
+            if (!inside(context, item, x, y)) continue
+            // The reading at the right end owns the patterned interval.
+            return item.bands && x > u && index + 1 < item.end ? index + 1 : index
+          }
+          if (inside(context, item, x, y))
             return item.end === item.first + 1 ? item.first : nearest(displayed.rows, item, x)
         }
         return -1
@@ -350,9 +405,9 @@ function mount(chart, component, frameType) {
       furniture.records = ruledRecords(frame, () => records(current, sizes))
       displayed = current
       presentedRevision = revision
-      view.present(current.rows, current.items.length + " marks · " + current.rows.length + " readings" + (hidden().size ? " · " + hiding() : ""),
+      view.present(current.rows, current.items.length + (current.items.length === 1 ? " mark · " : " marks · ") + current.rows.length + " readings" + (hidden().size ? " · " + hiding() : ""),
         furniture, members.source)
-      motion?.commit(current, reset)
+      motion?.commit(current, reset, view)
     }
     /** Solve again in the look now in force. A word cloud is measured in the theme's font. */
     function refresh() {

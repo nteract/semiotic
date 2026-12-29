@@ -1,3 +1,4 @@
+import { interior } from "@semiotic-experiment/host-core/core/interior.js"
 import { traceDisk, traceSector } from "./chart-frame.mjs"
 const turn = Math.PI * 2
 
@@ -39,7 +40,10 @@ function sector(path, mark) {
   traceSector(path, cx, cy, inner, outer, start, end)
   const angles = [start, end]
   for (let q = Math.ceil(start / (turn / 4)); q * turn / 4 < end; q++) angles.push(q * turn / 4)
-  return bounds(angles.flatMap(a => [inner, outer].map(r => [cx + r * Math.cos(a), cy + r * Math.sin(a)])))
+  // Trig functions can differ by one ulp across engines. Match the native
+  // sector bounds at subpixel precision, leaving the actual arc untouched.
+  const coord = v => Math.floor(v * 1e9 + .5) / 1e9
+  return bounds(angles.flatMap(a => [inner, outer].map(r => [coord(cx + r * Math.cos(a)), coord(cy + r * Math.sin(a))])))
 }
 
 /**
@@ -125,7 +129,7 @@ export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
   const { mark, path, box, fill, style } = item
   if (item.empty) return
   const color = style?.fill ?? item.color
-  const outline = emphasis ? look?.ink(emphasis === "selected" ? "selection" : "cursor", ink) ?? ink : style?.stroke ?? color
+  const outline = emphasis ? look?.ink(emphasis === "selected" ? "selection" : "cursor", ink) ?? ink : style?.strokeFromMark ? item.color : style?.stroke ?? color
   const hollow = color === "none"
   ctx.fillStyle = hollow ? "transparent" : color
   ctx.strokeStyle = outline === "none" ? "transparent" : outline
@@ -154,7 +158,7 @@ export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
       ctx.globalAlpha = 1
     }
   } else if (fill) {
-    ctx.globalAlpha = opacity * (style?.fillOpacity ?? item.alpha ?? 1)
+    interior(ctx, color, style, opacity, item.alpha ?? 1, box)
     ctx.fill(path, "evenodd")
     ctx.globalAlpha = opacity * (emphasis ? 1 : style?.strokeOpacity ?? 1)
     if (emphasis || style?.stroke || mark.role === "tile" || mark.role === "quartiles" || !box.width || !box.height) {

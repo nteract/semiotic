@@ -1,3 +1,4 @@
+import type { LayoutPerspective } from "./author-view.mjs"
 import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { SemanticEvidence, SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { TreemapNode } from "./treemap-view.mjs"
@@ -23,6 +24,7 @@ export interface TreeRequest extends ChartFrameRequest {
   data?: TreemapNode | TreemapNode[]
   title?: TitleRequest
   description?: string
+  perspective?: LayoutPerspective
   animation?: SolverAnimation
   layout?: TreeLayout
 }
@@ -33,6 +35,7 @@ export interface TreeScene extends SemanticScene<string> {
   evidence: TreeEvidence
 }
 export function mountTree(container: HTMLElement, request?: TreeRequest, options?: ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<TreeRequest["data"]>>, "reset"> & TransitionHandle & {
+  setPerspective(perspective?: LayoutPerspective): void
   /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
   reset(data?: NonNullable<TreeRequest["data"]>): Promise<Record<string, unknown> | null>
   push(nodes: TreemapNode | TreemapNode[]): Record<string, unknown> | null

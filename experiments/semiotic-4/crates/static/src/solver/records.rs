@@ -426,9 +426,30 @@ pub fn render(source: &Source, p: &Presentation, output: Output) -> Result<Vec<u
         let normal = rule
             .and_then(|s| s.fill.as_ref().or(s.stroke.as_ref()))
             .unwrap_or(&default);
+        let tile = rule.and_then(|s| {
+            s.texture.as_ref().map(|pattern| {
+                if intersections {
+                    pattern.tile(s.fill_opacity).svg_in(
+                        &mut out,
+                        normal,
+                        41. + index as f64 * 37.,
+                        20.,
+                    )
+                } else {
+                    pattern
+                        .tile(s.fill_opacity)
+                        .svg_in(&mut out, normal, 37., 52.)
+                }
+            })
+        });
+        let interior = tile.as_ref().unwrap_or(normal);
+        let state = rule
+            .filter(|s| s.state != semiotic_chart_core::theme::DataState::Settled)
+            .map(|s| format!(r#" data-state="{}""#, s.state.as_str()))
+            .unwrap_or_default();
         let opacity = rule.and_then(|s| s.opacity).unwrap_or(1.);
         let dash = rule.and_then(|s| s.dash.as_deref()).unwrap_or("none");
-        write!(out,r#"<g data-source-id="{}" opacity="{opacity}" stroke-dasharray="{dash}"><title>{}</title>"#,label(&row.id),label(name(&row.cells[0]))).unwrap();
+        write!(out,r#"<g data-source-id="{}"{state} opacity="{opacity}" stroke-dasharray="{dash}"><title>{}</title>"#,label(&row.id),label(name(&row.cells[0]))).unwrap();
         let value = g.value as f64;
         let number = g.value.to_string();
         let point = |x, y| Anchor::Point { x, y, radius: 5. };
@@ -466,7 +487,7 @@ pub fn render(source: &Source, p: &Presentation, output: Output) -> Result<Vec<u
             }
             write!(
                 out,
-                r#"<rect x="{x}" y="{}" width="{length}" height="20" fill="{normal}"/>"#,
+                r#"<rect x="{x}" y="{}" width="{length}" height="20" fill="{interior}"/>"#,
                 y - 10.
             )
             .unwrap();
@@ -481,7 +502,7 @@ pub fn render(source: &Source, p: &Presentation, output: Output) -> Result<Vec<u
             let (i, j) = (slot(0), slot(1));
             let mut cell = |i: usize, j: usize| {
                 let (x, y) = (92. + 76. * j as f64, 37. + 52. * i as f64);
-                write!(out,r#"<rect x="{x}" y="{y}" width="72" height="48" fill="{paper}"/><rect x="{x}" y="{y}" width="72" height="48" fill="{normal}" opacity="{}"/><rect x="{x}" y="{}" width="{}" height="7" fill="{normal}"/>"#,0.09+0.26*value/maximum,y+41.,72.*value/maximum).unwrap();
+                write!(out,r#"<rect x="{x}" y="{y}" width="72" height="48" fill="{paper}"/><rect x="{x}" y="{y}" width="72" height="48" fill="{interior}" opacity="{}"/><rect x="{x}" y="{}" width="{}" height="7" fill="{interior}"/>"#,0.09+0.26*value/maximum,y+41.,72.*value/maximum).unwrap();
                 text(&mut out, x + 36., y + 26., &number, 65);
                 Anchor::Rect {
                     x,
@@ -563,6 +584,7 @@ pub fn render(source: &Source, p: &Presentation, output: Output) -> Result<Vec<u
             scope: "record groups",
             basis: "aggregate",
             bar_traces: &[],
+            styles: &rules,
             rows,
         },
         &out,

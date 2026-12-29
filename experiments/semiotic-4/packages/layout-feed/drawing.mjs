@@ -1,3 +1,4 @@
+import { interior, svgInterior, definition as tileDefinition } from "@semiotic-experiment/host-core/core/interior.js"
 // The host compiles authored geometry once. Canvas, SVG, picking and the
 // highlight layer all read that same set of paths, including composite marks.
 import { seriesColor } from "./solver-geometry.mjs"
@@ -24,9 +25,10 @@ function paint(part, look, row) {
   const opacity = (part.opacity ?? 1) * (style?.opacity ?? 1)
   const fillOpacity = style?.fillOpacity ?? 1, strokeOpacity = style?.strokeOpacity ?? 1
   const resolvedFill = !part.line && style?.fill ? (look.forced ? ink("series") : style.fill) : fill
-  const resolvedStroke = style?.stroke ? (look.forced ? ink("text") : style.stroke) : stroke
+  const resolvedStroke = style?.stroke ? (look.forced ? ink("text") : style.strokeFromMark ? (part.line ? stroke : fill) : style.stroke) : stroke
   return {
-    fill: opacity * fillOpacity && !transparent(resolvedFill) ? resolvedFill : "none",
+    tile: !part.line && style?.tile,
+    fill: opacity && (fillOpacity || style?.tile) && !transparent(resolvedFill) ? resolvedFill : "none",
     stroke: opacity * strokeOpacity && !transparent(resolvedStroke) ? resolvedStroke : "none",
     width: style?.strokeWidth ?? part.strokeWidth ?? look.sizes.stroke,
     dash: style?.dash ?? part.dash ?? [],
@@ -59,7 +61,7 @@ export function footprint(row, plot, look) {
 
 function trace(ctx, part, look, row, factor = 1, focus, outlineOnly = false) {
   const emphasis = part.aside ? undefined : focus
-  const { fill, stroke, opacity, dash, width, fillOpacity, strokeOpacity } = paint(part, look, row)
+  const { fill, stroke, opacity, dash, width, fillOpacity, strokeOpacity, tile } = paint(part, look, row)
   ctx.save()
   const text = part.text
   if (text) {
@@ -68,8 +70,7 @@ function trace(ctx, part, look, row, factor = 1, focus, outlineOnly = false) {
     ctx.textBaseline = "middle"
   }
   if (!outlineOnly && fill !== "none") {
-    ctx.globalAlpha = opacity * fillOpacity * factor
-    ctx.fillStyle = fill
+    interior(ctx, fill, { tile, fillOpacity }, opacity * factor, 1, part.box)
     if (text) ctx.fillText(text.text, text.x, text.y)
     else ctx.fill(part.path, "evenodd")
   }
@@ -183,7 +184,23 @@ export function svgPainter() {
       const kind = row.index === selected ? "selected" : row.index === cursor ? "cursor" : undefined
       const dim = !kind && (selected >= 0 || highlighted && !highlighted.has(row.series))
       set(group, { opacity: dim ? look.selection.opacity : 1, "data-selected": row.index === selected })
-      for (const { element, part } of items) set(element, attributes(part, look, row, 1, kind))
+      for (const item of items) {
+        const { element, part } = item
+        const attrs = attributes(part, look, row, 1, kind)
+        const rule = look.style(row.index)
+        const tile = !part.aside && !part.text && attrs.fill !== "none" && rule?.tile
+        if (tile !== item.tile || attrs.fill !== item.color) {
+          item.pattern?.remove()
+          item.tile = tile
+          item.color = attrs.fill
+          item.pattern = tile && svgInterior(element, tile, attrs.fill, part.box)
+        }
+        if (item.pattern) {
+          attrs.fill = "url(#" + item.pattern.id + ")"
+          attrs["fill-opacity"] = (part.opacity ?? 1) * (rule.opacity ?? 1) * (tile.pulse ?? 1)
+        }
+        set(element, attrs)
+      }
       if (proxy) for (const { element, part } of proxy) set(element, kind
         ? { ...attributes(part, look, undefined, 1, kind), fill: "none", visibility: "visible" }
         : { visibility: "hidden" })
@@ -194,15 +211,27 @@ export function svgPainter() {
 export function svg(scene, placed, title, description, text) {
   const { look, viewport, chrome } = placed
   const { width, height, plot } = viewport
+  let patternIndex = 0
   function element(part, row) {
     const attrs = { ...geometry(part), ...attributes(part, look, row) }
-    const content = Object.entries(attrs).map(([key, value]) => ' ' + key + '="' + escape(value) + '"').join("")
+    const attributesOf = values => Object.entries(values).map(([key, value]) => ' ' + key + '="' + escape(value) + '"').join("")
+    const rule = row && !part.aside && !part.text && look.style(row.index)
+    let definition = ""
+    if (rule?.tile && attrs.fill !== "none") {
+      const tile = tileDefinition(rule.tile, attrs.fill, part.box, patternIndex++)
+      const write = ({ tag, attrs, children }) => "<" + tag + attributesOf(attrs) + ">" + children.map(write).join("") + "</" + tag + ">"
+      definition = "<defs>" + write(tile) + "</defs>"
+      attrs.fill = "url(#" + tile.attrs.id + ")"
+      attrs["fill-opacity"] = (part.opacity ?? 1) * (rule.opacity ?? 1)
+    }
+    if (rule?.state) attrs["data-state"] = rule.state
+    const content = attributesOf(attrs)
     if (part.text) return "<text" + content + ">" + escape(part.text.text) + "</text>"
-    return "<path" + content + "/>"
+    return definition + "<path" + content + "/>"
   }
   const layer = pieces => pieces.map(part => element(part)).join("")
   const body = scene.paintOrder.map(row => '<g data-source-id="' + escape(row.id) + '"><title>' +
-    escape(text(row)) + '</title>' + row.parts.map(part => element(part, row)).join("") + '</g>').join("")
+    escape(text(row) + (look.states.has(row.id) ? " · " + look.states.get(row.id) : "")) + '</title>' + row.parts.map(part => element(part, row)).join("") + '</g>').join("")
   return '<svg xmlns="http://www.w3.org/2000/svg" role="img" width="' + width + '" height="' + height +
     '" viewBox="' + [-plot.x, -plot.y, width, height].join(" ") + '" font-family="' + escape(look.font("system-ui")) +
     '"><title>' + escape(title) + '</title>' + (description ? '<desc>' + escape(description) + '</desc>' : "") +

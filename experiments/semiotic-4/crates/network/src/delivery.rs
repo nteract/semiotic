@@ -2,7 +2,7 @@
 //! paths, transforms, candidates or geometry as evidence of a solved network.
 use crate::{author::author_json, MAX_INPUT_BYTES};
 use semiotic_chart_core::theme::{
-    self, default_theme, Datum, MarkKind, Painted, ResolvedTheme, StyleRules,
+    self, default_theme, DataState, Datum, MarkKind, Painted, ResolvedTheme, StyleRules,
 };
 use semiotic_chart_core::{semantic as ir, theme::sizes, xml, MAX_OUTPUT_BYTES};
 use serde::Deserialize;
@@ -229,7 +229,8 @@ impl Appearance {
         let rules = rules
             .map(|v| StyleRules::compile(&v, base, &["id", "category", "value", "x", "y", "index"]))
             .transpose()
-            .map_err(|_| "invalidStyleRules")?;
+            .map_err(|_| "invalidStyleRules")?
+            .or_else(|| StyleRules::baseline(base));
         let mut places = HashMap::new();
         for (i, node) in nodes.iter().enumerate() {
             places.insert(text(node, "id")?.into(), i);
@@ -421,6 +422,7 @@ impl Drawing {
         cells: [Value; 2],
         shape: ir::Shape,
         relation: Value,
+        state: DataState,
         element: impl FnOnce() -> String,
     ) {
         if let Some(svg) = &mut self.svg {
@@ -463,12 +465,19 @@ impl Drawing {
                 r#"<{} data-source-id="{}" tabindex="0" role="img" aria-label="{}"/>"#,
                 element(),
                 xml(&id),
-                name
+                if state == DataState::Settled {
+                    name
+                } else {
+                    format!("{name}, {}", state.as_str())
+                }
             )
             .unwrap();
         }
         let mut details = Value::Object(Default::default());
         details["relationships"] = relation;
+        if state != DataState::Settled {
+            details["dataState"] = state.as_str().into();
+        }
         self.details.push(details);
         self.rows.push(ir::Observation {
             id,
@@ -625,6 +634,7 @@ fn paint_edges(
                 [json!(label),edge["value"].clone()],
                 shape,
                 json!({"kind":"link","link":relation(edge)}),
+                rule.state,
                 || format!(r##"path d="{route}"{transform} stroke-linejoin="round" fill="none" stroke="{ink}" stroke-opacity="{opacity}" stroke-width="{width}""##)
             );
         } else if let Some(svg) = &mut drawing.svg {
@@ -988,7 +998,32 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
             }
         });
         let mut attrs = String::new();
-        rule.attrs(&mut attrs).unwrap();
+        let mut surface = rule.clone();
+        if rule.stroke_from_mark {
+            surface.stroke = rule.fill.clone();
+        }
+        if let (Some(texture), Some(svg), Some(color)) =
+            (&rule.texture, &mut drawing.svg, &rule.fill)
+        {
+            let (top, height) = if node["shape"] == "rect" {
+                (
+                    fit.y(number(node, "top")?),
+                    number(node, "height")? * fit.sy,
+                )
+            } else {
+                let r = rule
+                    .radius
+                    .unwrap_or_else(|| fit.marker(node["r"].as_f64().unwrap_or(0.)));
+                (y - r, 2. * r)
+            };
+            surface.fill = Some(
+                texture
+                    .tile(rule.fill_opacity)
+                    .svg_in(svg, color, top, height),
+            );
+            surface.fill_opacity = None;
+        }
+        surface.attrs(&mut attrs).unwrap();
         match text(node, "shape")? {
             "rect" => {
                 let rect = match fit.rect(node)? {
@@ -1016,6 +1051,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                     cells,
                     if headless { anchor } else { rect },
                     details,
+                    rule.state,
                     || rect_element(rect, &attrs),
                 );
                 if component == "treemap" && req.node_labels {
@@ -1041,6 +1077,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                             .map_or_else(|| fit.marker(7.5), |width| width / 2. * fit.sx),
                     },
                     details,
+                    rule.state,
                     || {
                         format!(
                             r##"path d="{}" transform="{}"{attrs}"##,
@@ -1094,6 +1131,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                         ir::Shape::Point { x, y, radius }
                     },
                     details,
+                    rule.state,
                     || format!(r#"circle cx="{x}" cy="{y}" r="{drawn}"{attrs}"#),
                 );
             }
@@ -1321,6 +1359,26 @@ mod tests {
         assert_eq!(frame["svg"], String::from_utf8(svg).unwrap());
         assert_eq!(frame["evidence"], frame["semanticScene"]["evidence"]);
         frame
+    }
+
+    #[test]
+    fn estimates_retain_both_state_and_lineage() {
+        let result = frame(&json!({"kind":"treemap",
+            "nodes":[{"id":"root"},{"id":"a","parent":"root","value":3},{"id":"b","parent":"root","value":4}],
+            "styleRules":[{"when":{"field":"id","eq":"b"},"style":{"dataState":"projected"}}]}));
+        let svg = result["svg"].as_str().unwrap();
+        assert!(svg.contains("fill=\"url(#s4-tile-") && svg.contains(", projected\""));
+        let row = result["semanticScene"]["table"]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == "b")
+            .unwrap();
+        assert_eq!(row["details"]["dataState"], "projected");
+        assert_eq!(
+            row["details"]["relationships"]["ancestors"],
+            json!(["root"])
+        );
     }
 
     #[test]

@@ -7,6 +7,7 @@ import treemapReview from "../../../experiments/semiotic-4/target/treemap-adapti
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
 
+const EncodingExample = lazy(() => import("./EncodingExample.jsx"))
 const CustomChartsExample = lazy(() => import("./CustomChartsExample.jsx"))
 const EvidenceExample = lazy(() => import("./EvidenceExample.jsx"))
 const MotionExample = lazy(() => import("./MotionExample.jsx"))
@@ -96,6 +97,12 @@ function Article({ page, markdown }) {
       {page.path === "/v4/reference/annotations" && <p><a href={annotationReview} target="_blank" rel="noreferrer">Try the streaming annotation example</a></p>}
       {page.path === "/v4/reference/adapters" && (
         <Suspense fallback={<p role="status">Loading chart samples…</p>}><RuntimeGallery /></Suspense>
+      )}
+      {page.path === "/v4/reference/animation" && (
+        <p><Link to="/v4/reference/theming">Try pending textures and live stock updates in the warehouse notebook</Link></p>
+      )}
+      {page.path === "/v4/reference/theming" && (
+        <Suspense fallback={<p role="status">Opening the warehouse…</p>}><EncodingExample /></Suspense>
       )}
       {page.path === "/v4/reference/custom-charts" && (
         <Suspense fallback={<p role="status">Loading library shipments…</p>}><CustomChartsExample /></Suspense>

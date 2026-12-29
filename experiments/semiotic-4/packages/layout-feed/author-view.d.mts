@@ -84,6 +84,11 @@ export type NetworkLayout<N, E> = (context: {
 export type NetworkPin = Position & { id: Key }
 
 export type NetworkPerspectiveName = "flat" | "isometric" | "pixel" | "dimetric" | "military" | "cabinet"
+/** A connected layout stays on one plane, preserving every junction. */
+export type LayoutPerspective = NetworkPerspectiveName | (Pick<NetworkPerspective, "type" | "rotation" | "tilt" | "grid"> & {
+  elevation?: number
+  thickness?: number
+})
 /** The drawing laid on a tilted floor. Layout, pins, data and record IDs stay flat. */
 export interface NetworkPerspective<N extends object = Row> {
   type?: NetworkPerspectiveName

@@ -402,7 +402,7 @@ impl Look {
             .transpose()
             .map_err(refuse("invalidTheme"))?;
         let rules = match rules {
-            None => None,
+            None => resolved.as_ref().and_then(StyleRules::baseline),
             Some(raw) => {
                 let value = theme::parse(raw).map_err(refuse("invalidStyleRules"))?;
                 let base = resolved.as_ref().unwrap_or_else(|| default_theme());
@@ -533,7 +533,10 @@ impl Look {
             return;
         };
         let theme = self.theme.as_ref().unwrap_or_else(|| default_theme());
-        let painted = Painted::resolve(MarkKind::Fill, Some(&patch), theme, 0.0);
+        let mut painted = Painted::resolve(MarkKind::Fill, Some(&patch), theme, 0.0);
+        if painted.stroke_from_mark {
+            painted.stroke = Some(mark.fill.clone());
+        }
         if let Some(fill) = painted.fill {
             mark.fill = fill;
         }
@@ -547,6 +550,11 @@ impl Look {
             (own, all) => Some(own.unwrap_or(1.0) * all.unwrap_or(1.0)),
         };
         let paint = MarkPaint {
+            tile: painted
+                .texture
+                .as_ref()
+                .map(|v| v.tile(painted.fill_opacity)),
+            tile_opacity: painted.texture.as_ref().and(painted.opacity),
             stroke_opacity: painted
                 .stroke
                 .as_ref()
@@ -753,6 +761,10 @@ fn json_category(category: Option<&str>) -> String {
 #[derive(Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MarkPaint {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tile: Option<semiotic_chart_core::theme::Tile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tile_opacity: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stroke: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

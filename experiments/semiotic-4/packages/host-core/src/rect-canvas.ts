@@ -1,3 +1,4 @@
+import { interior, type Tile } from "./interior.js"
 import { bitmapLimits, canvasLook } from "./scatter-canvas.js"
 import type { ResolvedTheme } from "./theme.js"
 
@@ -12,6 +13,9 @@ interface RectMark extends Box {
   fill: string
   radius?: number
   paint?: {
+    state?: string
+    tile?: Tile
+    tileOpacity?: number
     stroke?: string
     strokeWidth?: number
     dash?: string
@@ -34,7 +38,7 @@ type Ink = (context: CanvasRenderingContext2D) => void
 type Labels = (context: CanvasRenderingContext2D, undimmedId: string | null) => void
 
 export function hasRectFill(mark: RectMark) {
-  return (mark.fill !== "none" && mark.paint?.fillOpacity !== 0) || !!mark.texture
+  return (mark.fill !== "none" && mark.paint?.fillOpacity !== 0) || !!mark.texture || !!mark.paint?.tile
 }
 
 export function hasRectStroke(mark: RectMark) {
@@ -88,6 +92,7 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
       return { x: left, y: top, width: right - left, height: bottom - top }
   }
 
+  let pendingPulse = 1
   function paintMark(mark: RectMark) {
     const sample = samples.get(mark.id)
     const box = sample ?? mark
@@ -116,9 +121,9 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
         Math.min(radius, box.width / 2, box.height / 2)
       )
     else ctx.rect(box.x, box.y, box.width, box.height)
+    const pulse = paint?.state === "pending" ? pendingPulse : 1
     if (mark.fill !== "none") {
-      ctx.fillStyle = mark.fill
-      ctx.globalAlpha = alpha * (paint?.fillOpacity ?? 1)
+      interior(ctx, mark.fill, paint, alpha * (paint?.tile ? (paint.tileOpacity ?? 1) * pulse : 1), 1, { top: box.y, height: box.height })
       ctx.fill()
     }
     if (paint?.stroke && paint.stroke !== "none" && paint.strokeWidth !== 0) {
@@ -129,7 +134,7 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
       ctx.stroke()
     }
     if (mark.texture) {
-      ctx.globalAlpha = alpha
+      ctx.globalAlpha = alpha * pulse
       mark.texture(ctx, box)
     }
     ctx.restore()
@@ -189,6 +194,10 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
     setBounds(box: Box) {
       bounds = box
     },
+    hasTexture(id: string) {
+      const mark = indexed.get(id)
+      return !!(mark?.texture || mark?.paint?.tile)
+    },
     setMarks(next: readonly RectMark[]) {
       marks = next
       indexed = new Map(next.map((mark) => [mark.id, mark]))
@@ -217,7 +226,8 @@ export function rectCanvas(doc: Document, owns?: (mark: RectMark, x: number, y: 
         draw()
       }
     },
-    sample(next?: Motion, cues?: Ink) {
+    sample(next?: Motion, cues?: Ink, pulse = 1) {
+      pendingPulse = pulse
       motion = next
       samples = new Map(next?.marks.map((mark) => [mark.id, mark]))
       overlay = cues

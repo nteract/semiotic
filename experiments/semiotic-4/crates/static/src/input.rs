@@ -828,7 +828,8 @@ impl Appearance<'_> {
             .transpose()
             .map_err(theme)?;
         let Some(raw) = self.style_rules else {
-            return Ok((resolved, None));
+            let rules = resolved.as_ref().and_then(StyleRules::baseline);
+            return Ok((resolved, rules));
         };
         let value = theme::parse(raw.get()).map_err(rules)?;
         let base = resolved.get_or_insert_with(|| default_theme().clone());

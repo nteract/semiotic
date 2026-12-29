@@ -152,7 +152,72 @@ choice!(Swatch {
 choice!(Cell {
     Square = "square",
     Dot = "dot",
+    Triangle = "triangle",
+    Diamond = "diamond",
+    Cross = "cross",
 });
+
+/// Unit-square vertices let a designer author a cell in any host without
+/// embedding code, SVG attributes, or a renderer-specific callback.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CellShape {
+    Named(Cell),
+    Polygon(Vec<[f64; 2]>),
+}
+
+impl Read for CellShape {
+    fn read(value: &Value, path: &str) -> Result<Self, ThemeError> {
+        if value.is_string() {
+            return Cell::read(value, path).map(Self::Named);
+        }
+        let fields = object(value, path)?;
+        let Some(points) = value["polygon"].as_array() else {
+            return wrong(path, "expected a named cell or {polygon: [[x,y], ...]}");
+        };
+        if fields.len() != 1 || !(3..=16).contains(&points.len()) {
+            return wrong(path, "expected just polygon with 3 to 16 vertices");
+        }
+        let mut vertices = Vec::with_capacity(points.len());
+        for (i, point) in points.iter().enumerate() {
+            let at = format!("{path}.polygon[{i}]");
+            if point.as_array().is_none_or(|p| p.len() != 2) {
+                return wrong(&at, "expected a coordinate pair");
+            }
+            let xy = [f64::read(&point[0], &at)?, f64::read(&point[1], &at)?];
+            if xy.iter().any(|n| !(0.0..=1.0).contains(n)) {
+                return wrong(&at, "expected unit-square coordinates");
+            }
+            vertices.push(xy);
+        }
+        Ok(Self::Polygon(vertices))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct Shade {
+    pub top: f64,
+    pub bottom: f64,
+}
+
+impl Read for Shade {
+    fn read(value: &Value, path: &str) -> Result<Self, ThemeError> {
+        if object(value, path)?.len() != 2 {
+            return wrong(path, "expected top and bottom opacities");
+        }
+        let parse = |key: &str| {
+            let at = join(path, key);
+            let n = f64::read(&value[key], &at)?;
+            if !(0.0..=1.0).contains(&n) {
+                return wrong(&at, "expected an opacity between 0 and 1");
+            }
+            Ok(n)
+        };
+        Ok(Self {
+            top: parse("top")?,
+            bottom: parse("bottom")?,
+        })
+    }
+}
 
 choice!(DataState {
     Settled = "settled",
@@ -441,9 +506,11 @@ pub enum TextureInput {
         angle: Option<f64>,
         line_opacity: Option<f64>,
     },
-    /// A lattice of whole cells; no cell is ever cut by the mark's edge.
+    /// A repeating field of glyphs.
     Grid {
-        cell: Option<Cell>,
+        cell: Option<CellShape>,
+        shade: Option<Shade>,
+        density: Option<f64>,
         pitch: Option<f64>,
         size: Option<f64>,
         color: Option<String>,
@@ -465,7 +532,9 @@ layer!(HatchInput {
 
 layer!(GridInput {
     kind = "type": String,
-    cell = "cell": Cell,
+    cell = "cell": CellShape,
+    shade = "shade": Shade,
+    density = "density": f64,
     pitch = "pitch": f64,
     size = "size": f64,
     color = "color": String,
@@ -487,6 +556,8 @@ impl Read for TextureInput {
             }),
             Some("grid") => GridInput::read(value, path).map(|grid| Self::Grid {
                 cell: grid.cell,
+                shade: grid.shade,
+                density: grid.density,
                 pitch: grid.pitch,
                 size: grid.size,
                 color: grid.color,
@@ -502,7 +573,7 @@ impl Read for TextureInput {
 layer!(
     /// What a data state changes on one kind of mark.
     LookLayer {
-        // Only `"none"`: empty the interior and leave the outline.
+        // Use a theme color or "none" for just the outline.
         fill = "fill": String,
         fill_opacity = "fillOpacity": f64,
         stroke_opacity = "strokeOpacity": f64,
@@ -527,6 +598,7 @@ layer!(
 );
 
 group!(DataStatesLayer {
+    settled: LookSetLayer,
     pending: LookSetLayer,
     projected: LookSetLayer,
 });

@@ -737,10 +737,12 @@ impl Config {
         }
     }
     pub fn textured(&self, mark: &Mark) -> bool {
-        mark.kind == Kind::Rect
-            && self.texture.is_some_and(|t| {
-                matches!(t.when, TextureWhen::All) || mark.data_state == DataState::Pending
+        self.texture.is_some_and(|t| {
+            mark.texture_active.unwrap_or_else(|| {
+                mark.kind == Kind::Rect
+                    && (matches!(t.when, TextureWhen::All) || mark.data_state == DataState::Pending)
             })
+        })
     }
 }
 

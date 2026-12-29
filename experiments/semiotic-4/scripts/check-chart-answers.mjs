@@ -85,6 +85,28 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
       { size: 4, sizeLabel: "Units", coincident: null }
     ])
   }
+  const provisional = await page.evaluate(async () => {
+    const { mountChart, loadStaticEvidenceRenderer } = await import("@semiotic-experiment/static-host")
+    const { observeChartAnswer } = await import("@semiotic-experiment/communication")
+    const chart = mountChart(document.querySelector("aside"), {
+      version: 4, chart: "line", plot: { width: 320, height: 200 },
+      rows: [{ id: "A", x: 0, y: 1 }, { id: "B", x: 1, y: 4 }],
+      styleRules: [{ when: { field: "id", eq: "B" }, style: { dataState: "projected" } }]
+    })
+    try {
+      await chart.ready
+      const request = { sourceId: "prediction", question: { kind: "lookup", id: "B" } }
+      const answer = await observeChartAnswer(chart, request, { pageSize: 1 })
+      const rendered = (await loadStaticEvidenceRenderer())(answer.chart)
+      await chart.update({ styleRules: [] })
+      const settled = await observeChartAnswer(chart, request)
+      return [answer.citations[0].dataState, rendered.semanticScene.table.rows[0].details.dataState,
+        rendered.svg.includes('data-state="projected"'), settled.citations[0].dataState ?? null]
+    } finally {
+      chart.dispose()
+    }
+  })
+  assert.deepEqual(provisional, ["projected", "projected", true, null])
   const evidence = await page.evaluate(async () => {
     const { suggestChartViews } = await import("@semiotic-experiment/communication")
     const reader = await (await import("@semiotic-experiment/static-host")).loadInteraction()

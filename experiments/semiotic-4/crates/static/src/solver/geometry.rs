@@ -74,11 +74,15 @@ pub fn bounds(shape: &Shape) -> Rect {
             let extrema = (first..first + 4)
                 .map(|i| i as f64 * FRAC_PI_2)
                 .take_while(|a| *a < end);
+            // Match solver-geometry.mjs at the bounds only. Different sin/cos
+            // implementations can otherwise disagree on the same reading.
+            let coord = |v: f64| (v * 1e9 + 0.5).floor() / 1e9;
             envelope(
                 [start, end]
                     .into_iter()
                     .chain(extrema)
-                    .flat_map(|a| [polar(center, inner, a), polar(center, outer, a)]),
+                    .flat_map(|a| [polar(center, inner, a), polar(center, outer, a)])
+                    .map(|point| point.map(coord)),
             )
         }
     }
@@ -383,6 +387,7 @@ impl Drawing<'_> {
         anchor: Option<Anchor>,
         paint: Paint,
         rows: &[Row],
+        state: impl Fn(usize) -> Option<semiotic_chart_core::theme::DataState>,
         look: &Look,
     ) -> Result<()> {
         let Some(anchor) = anchor else { return Ok(()) };
@@ -430,6 +435,7 @@ impl Drawing<'_> {
             outline.then(|| paint.fill()),
             stroke,
             alpha,
+            &m.shape,
         );
         if rows.len() == 1 {
             write!(out, r#" data-source-id="{}""#, label(&rows[0].id)).unwrap();
@@ -446,7 +452,7 @@ impl Drawing<'_> {
         out.push('>');
         // Many authored readings can share a single painted path. Keep the
         // links on descriptions instead of adding phantom point marks.
-        for row in rows {
+        for (i, row) in rows.iter().enumerate() {
             let cell = |v: &Value| {
                 label(
                     &v.as_f64()
@@ -454,7 +460,13 @@ impl Drawing<'_> {
                         .unwrap_or_else(|| name(v).into()),
                 )
             };
-            let text = format!("{} · {}", cell(&row.cells[0]), cell(&row.cells[1]));
+            let mut text = format!("{} · {}", cell(&row.cells[0]), cell(&row.cells[1]));
+            if let Some(value) =
+                state(i).filter(|s| *s != semiotic_chart_core::theme::DataState::Settled)
+            {
+                text.push_str(" · ");
+                text.push_str(value.as_str());
+            }
             if rows.len() == 1 {
                 write!(out, "<title>{text}</title>").unwrap();
             } else {
@@ -538,7 +550,14 @@ impl Drawing<'_> {
                 if m.role == "range" {
                     // Each end is a dot, so an interval of no length is still seen.
                     let r = rule.and_then(|r| r.radius).unwrap_or(self.size("point"));
-                    let fill = paint.fill();
+                    let color = paint.fill();
+                    let tile = rule.and_then(|s| {
+                        s.texture
+                            .as_ref()
+                            .filter(|_| !open && color != "none")
+                            .map(|t| t.tile(s.fill_opacity).svg(out, color))
+                    });
+                    let fill = tile.as_deref().unwrap_or(color);
                     for [x, y] in points {
                         write!(
                             out,
@@ -634,11 +653,29 @@ pub fn group(
     outline: Option<&str>,
     width: f64,
     alpha: f64,
+    shape: &Shape,
 ) {
     let rule = paint.rule;
-    let fill = paint.fill();
+    let color = paint.fill();
+    let tile = rule.and_then(|s| {
+        s.texture
+            .as_ref()
+            .filter(|_| !open && color != "none")
+            .map(|t| {
+                let rect = bounds(shape);
+                t.tile(s.fill_opacity)
+                    .svg_in(out, color, rect.y, rect.height)
+            })
+    });
+    let fill = tile.as_deref().unwrap_or(color);
     let stroke = rule
-        .and_then(|s| s.stroke.as_deref())
+        .and_then(|s| {
+            if s.stroke_from_mark {
+                Some(paint.color)
+            } else {
+                s.stroke.as_deref()
+            }
+        })
         .or(if open { Some(fill) } else { outline });
     let width = rule.and_then(|s| s.stroke_width).unwrap_or(width);
     write!(
@@ -651,7 +688,22 @@ pub fn group(
         write!(out, r#" stroke="{stroke}""#).unwrap();
     }
     let opacity = rule.and_then(|s| s.opacity).unwrap_or(1.);
-    let fa = opacity * rule.and_then(|s| s.fill_opacity).unwrap_or(alpha);
+    if let Some(s) = rule {
+        use semiotic_chart_core::theme::DataState;
+        if s.state != DataState::Settled {
+            let state = if s.state == DataState::Pending {
+                "pending"
+            } else {
+                "projected"
+            };
+            write!(out, r#" data-state="{state}""#).unwrap();
+        }
+    }
+    let fa = if tile.is_some() {
+        opacity
+    } else {
+        opacity * rule.and_then(|s| s.fill_opacity).unwrap_or(alpha)
+    };
     let sa = opacity * rule.and_then(|s| s.stroke_opacity).unwrap_or(1.);
     if fa != 1. {
         write!(out, r#" fill-opacity="{fa}""#).unwrap()

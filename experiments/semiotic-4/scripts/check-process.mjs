@@ -72,7 +72,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       summary: [...main.querySelectorAll("p")].at(-1).textContent }
   }, { nodes, edges, pkg })
   assert.deepEqual(first.entrance, { reason: "done", entrance: true })
-  assert.deepEqual(first.refused.slice(0, 3), ["Unknown process option orientation", "Solver animation expects true, false or { transition }", "This chart's legend highlights and does not filter"])
+  assert.deepEqual(first.refused.slice(0, 3), ["Unknown process option orientation", "Expected animation channels transition, texture or stale", "This chart's legend highlights and does not filter"])
   assert.match(first.refused[3], /startTime < endTime/)
   assert.equal(first.refused.length, 5)
   assert.equal(first.left, false, "a refused request paints nothing")

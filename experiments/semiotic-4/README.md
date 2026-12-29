@@ -1,5 +1,7 @@
 # Developing Semiotic 4
 
+**New review** · [Patterns, forecasts and live feeds](ENCODING-REVIEW.md) · [Open the warehouse notebook](http://127.0.0.1:4185/v4/reference/theming)
+
 **Reviewing the new charts?** Open the [user guide](USER-GUIDE.md) or [start with the delivery routes](http://127.0.0.1:4185/v4/reference/adapters?sample=arc&runtime=javascript). Use **Record feedback** below a chart and download your notes before closing the tab.
 
 ## Run the docs and examples locally

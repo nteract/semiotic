@@ -1,5 +1,7 @@
 # Semiotic 4 chart review
 
+**New review** · [Forecasts, complex fills, live updates and perspective](ENCODING-REVIEW.md)
+
 [Start with the delivery routes](http://127.0.0.1:4185/v4/reference/adapters?sample=arc&runtime=javascript). If you see **Arc diagram** in the chart menu, you're ready. If the link doesn't open, start the handbook below.
 
 ## Open the handbook
@@ -18,13 +20,13 @@ Leave Terminal open. The links here use port 4185. If you already have a preview
 Use the **Chart sample** menu to stay in one tab. The links in this guide are also useful for returning to a particular example. Use **Record feedback** below the chart for anything you want to send back. A sentence like “I thought the outer line meant a longer trip until I opened the table” helps more than a rating.
 
 - Start with what you can tell from the picture. Then hover a mark or use Tab to focus the plot and the arrow keys to move. Escape should dismiss the tooltip. Try **Chart data** for exact readings.
-- **Show update** loads a second dataset. Look for the new destination, the corrected candle or interval, and the changing order count. The gallery animates those transitions and the area chart in browser tabs unless your device requests reduced motion. Give the update a separate note if your interpretation changes. **Restore original** takes you back. This comparison starts a fresh chart each time, including its zoom and selection.
+- **Show update** loads a second dataset. Look for the new destination, the corrected candle or interval, and the changing order count. The gallery animates those transitions and the area chart in browser tabs unless your device requests reduced motion. Give the update a separate note if your interpretation changes. **Restore original** takes you back. In-place transitions retain the mounted chart. Switching samples opens a new chart.
 - Switch environments on the same dataset. Each note belongs to its sample, environment and dataset. Return to one to edit it.
 - **Download all notes** saves a Markdown file. Notes stay in this browser tab and are never submitted. Download before closing the tab, or before leaving the gallery if it warns that storage is unavailable. If you use multiple tabs, download from each one.
 
 ## A first pass
 
-You can do the whole pass in one browser without installing another framework. For a short pass, try the delivery routes, the two views of shift waits and the calendar. Those give you a layout change, a data correction and a missing value. The full set has 19 samples. The first 12 have two editions. The last seven explore physics charts.
+You can do the whole pass in one browser without installing another framework. For a short pass, try the delivery routes, the two views of shift waits and the calendar. Those give you a layout change, a data correction and a missing value. The full set has 22 samples. The first 15 have two editions. The last seven explore physics charts.
 
 ### Follow a delivery
 

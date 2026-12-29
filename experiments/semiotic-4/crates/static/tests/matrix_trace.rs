@@ -105,3 +105,31 @@ fn refuse_unreconciled_or_misidentified_cells_even_outside_the_requested_page() 
         );
     }
 }
+
+#[test]
+fn patterned_stacks_keep_their_trace_and_their_own_readings() {
+    let mut request = matrix(true);
+    request["styleRules"] =
+        json!([{"when":{"field":"category","eq":"Night"},"style":{"dataState":"projected"}}]);
+    let bytes = render(request.to_string().as_bytes(), Output::Evidence).unwrap();
+    let result: Value = serde_json::from_slice(&bytes).unwrap();
+    let svg = result["svg"].as_str().unwrap();
+    // Both Night marks have a pattern. Only the nonzero one needs a ramp.
+    let patterned = svg
+        .split("<g data-role=\"bar\"")
+        .skip(1)
+        .map(|s| s.split_once('>').unwrap().0)
+        .filter(|tag| tag.contains("fill=\"url(#s4-tile-"))
+        .collect::<Vec<_>>();
+    assert_eq!(patterned.len(), 2);
+    assert!(patterned
+        .iter()
+        .all(|tag| tag.contains("data-state=\"projected\"")));
+    assert_eq!(svg.matches("<pattern ").count(), 3);
+    assert_eq!(svg.matches("<linearGradient ").count(), 1);
+    let rows = result["semanticScene"]["table"]["rows"].as_array().unwrap();
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row["details"]["barTrace"], request["data"]["barTraces"][i]);
+        assert_eq!(row["details"]["dataState"] == "projected", i % 2 == 1);
+    }
+}

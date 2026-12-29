@@ -1,5 +1,5 @@
 import { attachAnimation } from "@semiotic-experiment/host-core/animation.js"
-import { transitionOnly } from "./keyed-motion.mjs"
+import { surfaceMotion, validateMotion } from "./keyed-motion.mjs"
 
 function copy(canvas) {
   const layer = canvas.ownerDocument.createElement("canvas")
@@ -31,7 +31,8 @@ function blend(canvas, before, t) {
 // Use one Rust clock for a whole connected scene or linked lattice. Only
 // the accepted drawing participates in interaction and accessibility.
 export async function sceneMotion(container, spec, source, surfaces, repaint, number) {
-  transitionOnly(spec)
+  validateMotion(spec)
+  const surface = surfaceMotion(spec)
   let previous, layers, serial = 0, from = 0, position = 0
   let start, end, value
   function captureLayers(before) {
@@ -56,6 +57,7 @@ export async function sceneMotion(container, spec, source, surfaces, repaint, nu
   const controller = attachAnimation(container, spec, { source,
     paint(frame) {
       if (!serial || controller.error) return
+      surface.sample(frame, surfaces())
       const point = frame.marks[0]
       // A replay reopens the clock without another data commit.
       if (!layers && point?.opacity < 1) layers = captureLayers()
@@ -69,13 +71,15 @@ export async function sceneMotion(container, spec, source, surfaces, repaint, nu
   function capture() {
     if (controller.paused || (!number && spec.transition?.exit !== "none")) previous = surfaces().map(copy)
   }
-  function commit(reset = false) {
+  function commit(reset = false, look) {
     from = position
     start = reset ? undefined : value
     end = number?.()
     layers = previous || !number || start === undefined || end === undefined ? captureLayers(previous) : undefined
     previous = undefined
-    controller.commit([{ id: "scene", x: ++serial, y: 0 }], { reset })
+    const marks = [{ id: "scene", x: ++serial, y: 0 }]
+    surface.bind(marks, look)
+    controller.commit(marks, { reset })
     if (controller.paused) paint(reset || serial === 1 ? 1 : 0)
   }
   return {

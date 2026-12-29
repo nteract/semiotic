@@ -5,6 +5,7 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 import { corpus, plot } from "../graduation/chart-solvers/corpus.mjs"
 import { withPackedBrowser, auditMountedChart } from "./packed-browser-consumer.mjs"
+import { checkPatternPaint } from "./check-pattern-paint.mjs"
 import { checkSceneMotion } from "./check-scene-motion.mjs"
 import { checkSpecializedMotion } from "./check-specialized-motion.mjs"
 import { checkSolverMotion } from "./check-solver-motion.mjs"
@@ -370,6 +371,7 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
   await checkSolverMotion(page, name)
   await checkSpecializedMotion(page, name)
   await checkSceneMotion(page, name)
+  await checkPatternPaint(page, name)
   assert.equal(wasmRequests.filter(r => r.file.endsWith("semiotic_motion.wasm")).length, 1)
 }, name, [], { deviceScaleFactor: 2 })
 console.log("Verified source readings, Canvas pixels, real hover, resize, keyboard and replacement for all 27 mounts")

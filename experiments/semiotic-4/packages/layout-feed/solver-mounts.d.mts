@@ -1,4 +1,4 @@
-import type { AnimationController, AnimationSource, TransitionOptions } from "@semiotic-experiment/host-core/animation.js"
+import type { AnimationOptions, AnimationController, AnimationSource, TransitionOptions } from "@semiotic-experiment/host-core/animation.js"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { SolverRequest, SolverScene } from "./solvers.mjs"
 import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
@@ -15,12 +15,12 @@ export type MountedSolverData<K extends MountedSolverKey> = K extends "word-clou
 type SeriesKey = "bump" | "area" | "difference" | "stacked-area" | "multi-axis-line" |
   "grouped-bar" | "stacked-bar" | "likert" | "swimlane" | "pie" | "donut" | "funnel"
 /** One easing curve for every vertex of the solved geometry. */
-export type SolverAnimation = boolean | {
-  transition: boolean | (Pick<TransitionOptions, "durationMs" | "delayMs" | "easing"> & {
+export type SolverAnimation = boolean | (Pick<AnimationOptions, "stale" | "texture"> & {
+  transition?: boolean | (Pick<TransitionOptions, "durationMs" | "delayMs" | "easing"> & {
     enter?: "fade" | "none"
     exit?: "fade" | "none"
   })
-}
+})
 export interface MountedSolverRequest<K extends MountedSolverKey> extends ChartFrameRequest {
   /** Fit the inner plot after measuring axis and legend margins. Swarms need a fixed packing width. */
   fitWidth?: K extends Exclude<SeriesKey, "pie" | "donut" | "funnel"> | "dot" | "box" | "violin" ? boolean : never

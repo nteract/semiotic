@@ -139,7 +139,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
   const doc = element.ownerDocument
   const view = doc.defaultView!
   const line = useCanvas && frame.scene.chart === "line" ? lineCanvas(doc) : undefined
-  const surface = useCanvas && frame.scene.chart === "bar" ? barCanvas(doc) : line
+  const bars = useCanvas && frame.scene.chart === "bar" ? barCanvas(doc) : undefined
+  const surface = bars ?? line
   let cursor: string | null = null
   // The Canvas plot stays focused when Escape dismisses the reading.
   let keyboardOrigin: string | null = null
@@ -630,6 +631,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
       : scene.bars.map(bar => {
         const horizontal = scene.orientation === "horizontal"
         return { id: bar.id, ...barShape(scene, bar),
+          ...(scene.dataStates && Object.hasOwn(scene.dataStates, bar.id) && { dataState: scene.dataStates[bar.id] }),
+          ...(bars && scene.dataStates?.[bar.id] === "pending" && { textureActive: bars.hasTexture(bar.id) }),
           ...(horizontal ? { baselineX: scene.baseline! } : { baseline: scene.baseline! }),
           value: bar.value, fingerprint: JSON.stringify(rows.get(bar.id)) }
       })
@@ -954,7 +957,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   let unpresentedCommits = 0
   // What the host was asked for, apart from what the current request asks for.
   let explicitAnimation = options.animation
-  let spec = selectAnimation(explicitAnimation, request.animation)
+  let spec = selectAnimation(explicitAnimation, request.animation, request.chart === "bar" && options.renderer !== "svg" ? request.styleRules : undefined)
   let source = options.animationSource
   let configKey = JSON.stringify(spec ?? false)
   // Resuming, replacing and disabling motion all publish the latest retained frame.
@@ -976,7 +979,7 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
   let animation = attach()
   function setAnimation(next?: AnimationSpec, wasm?: AnimationSource) {
     explicitAnimation = next
-    next = selectAnimation(next, request.animation)
+    next = selectAnimation(next, request.animation, request.chart === "bar" && options.renderer !== "svg" ? request.styleRules : undefined)
     const key = JSON.stringify(next ?? false)
     if (!active || (key === configKey && source === wasm)) return
     configKey = key

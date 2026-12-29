@@ -76,6 +76,56 @@ export const comparisons = [
       label: "Orders shipped", value: updated ? 1030 : 870, comparison: { value: 800, label: "Last week" },
       direction: "higher-is-better", target: { value: 1000, label: "Weekly goal" }, meter: true
     } })),
+  sample("forecast", "Orders · moving forecast", "Where do estimates begin? Check July, then accept the next report and see whether the boundary moved with it.",
+    revised => {
+      const end = revised ? 7 : 5
+      const frame = solver("AreaChart", "area", "Monthly orders", {
+        series: ["Orders"],
+        rows: [25, 40, 32, 55, 47, revised ? 41 : 52, revised ? 65 : 58, 68, 56, 79, 82, 76]
+          .map((value, i) => ({ id: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][i], x: i + 1, values: [value] }))
+      })
+      frame.source.styleRules = [
+        { when: { axis: "x", eq: end + 1 }, style: { dataState: "pending" } },
+        { when: { axis: "x", gt: end + 1 }, style: { dataState: "projected" } }
+      ]
+      return frame
+    }),
+  sample("capacity", "Capacity · stacked states", "Compare working, starting and planned machines. Which depot has the most work left to do? What changes when the new machines come online?",
+    revised => {
+      const frame = solver("StackedBarChart", "stacked-bar", "Machines by depot", {
+        series: ["Working", "Starting", "Planned"],
+        rows: [["North", 38, 23, 14], ["East", 24, 19, 40], ["South", 42, 12, 22], ["West", 32, 26, 28]]
+          .map(([id, a, b, c]) => ({ id, values: revised ? [a + b, c / 2, c / 2] : [a, b, c] }))
+      })
+      frame.source.theme = {
+        version: 1,
+        tokens: { ramp: { ink: "#995123" } },
+        dataStates: {
+          pending: { fill: { fill: "{ramp.ink}", fillOpacity: .15, pattern: {
+            type: "grid", cell: { polygon: [[0, 0], [.5, .35], [1, 0], [1, .6], [.5, 1], [0, .6]] },
+            pitch: 10, size: 7, shade: { top: .45, bottom: 1 }
+          } } },
+          projected: { fill: { pattern: { type: "hatch", spacing: 5 }, stroke: "mark", strokeDasharray: "2 3", strokeWidth: 1 } }
+        }
+      }
+      frame.source.styleRules = [
+        { when: { field: "category", eq: "Starting" }, style: { dataState: "pending" } },
+        { when: { field: "category", eq: "Planned" }, style: { dataState: "projected" } }
+      ]
+      return frame
+    }),
+  sample("allocation", "Allocation · fill overrides", "Which share is still pending? Check whether the texture follows the smaller share after an update. Can you tell the states apart without color?",
+    revised => {
+      const frame = solver("DonutChart", "donut", "Build budget in thousands", {
+        rows: [{ id: "Paid", value: revised ? 61 : 38 }, { id: "Invoices", value: revised ? 9 : 32 }, { id: "Estimate", value: 30 }]
+      })
+      frame.source.styleRules = [
+        { when: true, style: { fill: "#176269" } },
+        { when: { field: "category", eq: "Invoices" }, style: { dataState: "pending", pattern: { type: "grid", cell: "square", pitch: 7, size: 4 } } },
+        { when: { field: "category", eq: "Estimate" }, style: { dataState: "projected", pattern: { type: "hatch", angle: 45, spacing: 5 } } }
+      ]
+      return frame
+    }),
   sample("calendar", "Calendar heatmap", "Which date has no reading? Which date recorded zero? Recheck after the late report.",
     updated => ({ component: "CalendarHeatmapRecipe", prepare: "calendarView", input: {
       date: "day", value: "orders", weekStart: 1, id: "day",

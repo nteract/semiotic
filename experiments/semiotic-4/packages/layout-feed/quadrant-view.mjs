@@ -223,7 +223,7 @@ export async function mountQuadrant(container, request = {}, options = {}) {
       records: ruledRecords(frame, () => points.map(point => ({ id: point.id, x: point.sourceX, y: point.sourceY,
         mark: "point", radius: point.radius, ...categoryOf(point.category) })))
     }, members.source)
-    if (motion) motion.commit({ items: points.map((row, index) => ({ ...row, index, look: view.look })) }, reset)
+    if (motion) motion.commit({ items: points.map((row, index) => ({ ...row, index, look: view.look })) }, reset, view)
   }
   function snapshot() {
     guard()

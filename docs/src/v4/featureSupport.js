@@ -176,28 +176,28 @@ const entries = {
     related: furnitureGuide,
   },
   "/features/style-rules": themeSupport(
-    "Line and bar charts take the v3 rule list. A threshold reads a channel or a record field. Every matching rule applies and the last one wins for each property. Rules set fill, stroke, opacity, point radius, textures and data states.",
-    "Rule-driven labels, annotations, glyphs and cursors are reported as unsupported and left undrawn. The other mounted charts take rules on a reading's id, category, value or index, which set fill, stroke and opacity; a histogram, heatmap or waterfall also states a data state. Scatterplots and the unmounted network and physics owners take no rules.",
+    "Use styleRules to test a source field or axis. Later matches win for each property. Fills, outlines, opacity, patterns and data states share one rule list. The warehouse shows the exact settings for a moving boundary.",
+    "Use annotations for boxed labels and chart interaction for cursors. Available fields depend on the reading. Standalone scatter and physics particles have their own styling APIs.",
   ),
   "/features/fill-patterns": themeSupport(
-    "A line or bar style rule can fill a mark with a hatch or a grid of cells, and a theme gives pending and projected marks their own texture. The animation layer can also texture pending rectangles, and that pattern remains visible under reduced motion.",
-    "The static engines draw the animated pulse still. Histogram, heatmap and waterfall rectangles draw no texture. Area charts and the other v3 pattern targets have no v4 chart yet.",
+    "The warehouse opens with the shaded square grids from v3. Edit a theme with custom polygon cells, triangles, dots, diamonds, crosses, density and hatch angles. Filled paths include areas, stacks, sectors, regions, rectangles and network nodes. The same descriptor works in a rule and a theme.",
+    "A bar snapshot fits whole cells. The other shapes clip a repeating tile to their edges. Custom callbacks and pictograms in the archived examples stay in v3.",
   ),
   "/features/data-states": themeSupport(
-    "A style rule marks records as pending or projected, and the theme sets each state's look for bars, lines and points. A line changes stroke where the state changes. Each mark's accessible name and the chart description state it. The animation channel labels stable mark IDs the same way.",
-    "The projection boundary props in this v3 example have no v4 counterpart; write the boundary as a rule threshold. A histogram, heatmap or waterfall rectangle states its data state in its accessible name without a texture. Area charts have no v4 chart yet.",
+    "Use a placeholder while waiting for the first answer. Mark a provisional reading pending and a forecast projected. The warehouse shows a state key, tooltips, a table and the change when a month closes.",
+    "Supply estimates as real observations and set the boundary in source units. A state does not create extra observations or extend an axis into the future.",
   ),
   "/features/perspective": {
     ...partial(
-      "Set perspective on mountNetwork or renderNetwork to isometric, pixel, dimetric, military or cabinet, with your own angles, thickness, elevation, upright nodes and floor grid. Hover, selection, link keys, dragging and zoom work on the tilted drawing. Call setPerspective() to turn it without a new layout.",
-      "The tree, orbit, Sankey and chord mounts stay flat; draw those layouts through mountNetwork to tilt them. Turning is immediate, so the v3 animated change of view remains in v3.",
+      "Try the warehouse route and Sankey in flat, isometric, pixel, dimetric, military and cabinet views. Tree, orbit, chord and circle pack also support setPerspective. Authored networks can vary node height, elevation and upright orientation.",
+      "A solved connected layout tilts as one piece in the browser. Native layouts and the rectangular treemap remain flat.",
       "contracts/custom-charts.md",
     ),
-    related: { href: "/v4/reference/custom-charts", label: "Tilt a network" },
+    related: { href: "/v4/reference/theming", label: "Turn the warehouse route" },
   },
   "/features/realtime-encoding": motionSupport(
-    "V4 encodes age by time or rank, highlights arrivals, and reports source freshness on both initial and pushed data. Timed motion annotations preserve speed and direction in still views.",
-    "The v3 pulse and decay props and the StalenessBadge component shown on this page belong to v3. In v4, configure the highlight, age and stale channels.",
+    "Stock in the warehouse example combines arrivals, rank decay, transitions and a freshness indicator. The shared clock can pulse only pending interiors and keep them readable under reduced motion.",
+    "Age and highlight need independently timed marks. Connected layouts share a transition clock and support texture and stale. Native snapshots show a single instant.",
   ),
   "/features/motion-timing": motionSupport(
     "Set transition.easing to four Bézier control points, travel to choose duration by distance, or front to sweep across arriving marks. Use marks for timing by ID and exitFirst to let exits finish before survivors move and new marks appear. Await chart.animation.finished() for the active run or subscribe with chart.animation.onTransitionEnd(listener).",

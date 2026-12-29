@@ -2,27 +2,54 @@ import { attachAnimation } from "@semiotic-experiment/host-core/animation.js"
 
 // All vertices of a boundary need the same clock. Per-vertex staggering
 // could split a shared boundary or fold a band over itself.
-export function transitionOnly(spec) {
+export function validateMotion(spec) {
   if (spec === true) return
   if (!spec || typeof spec !== "object" || Array.isArray(spec) ||
-      Object.keys(spec).some(key => key !== "transition") || spec.transition === undefined)
-    throw TypeError("Solver animation expects true, false or { transition }")
+      Object.keys(spec).some(key => !["transition", "texture", "stale"].includes(key)) || !Object.keys(spec).length)
+    throw TypeError("Expected animation channels transition, texture or stale")
   const t = spec.transition
-  if (typeof t === "boolean") return
+  if (t === undefined || typeof t === "boolean") return
   if (!t || typeof t !== "object" || Array.isArray(t) ||
       Object.keys(t).some(key => !["durationMs", "delayMs", "easing", "enter", "exit"].includes(key)) ||
       [t.enter, t.exit].some(value => value !== undefined && value !== "fade" && value !== "none"))
     throw TypeError("Solver transitions take durationMs, delayMs, easing and fade or none for enter and exit")
 }
 
+// The player already schedules transitions, freshness and reduced motion.
+// A single clock drives all patterned interiors, even for compound paths.
+export function surfaceMotion(spec) {
+  let tiles = []
+  const { texture, stale } = spec
+  return {
+    bind(marks, look) {
+      if (!texture || !marks.length) return
+      tiles = (look?.patterns ?? []).filter(style => texture.when !== "pending" || style.state === "pending")
+        .map(style => style.tile)
+      // Host-rendered paths share one pulse. Do not assign a synthetic
+      // data state to the first vertex or report an extra observation.
+      for (const mark of marks) mark.textureActive = false
+      marks[0].textureActive = tiles.length > 0
+    },
+    sample(frame, surfaces) {
+      if (stale) for (const surface of surfaces) surface.style.opacity = frame.opacity === 1 ? "" : String(frame.opacity)
+      if (frame.texture != null) {
+        const opacity = 1 - (texture.amount ?? .25) + frame.texture
+        for (const tile of tiles) tile.pulse = opacity
+      }
+    }
+  }
+}
+
 // One stable track for each mark. All of its vertices enter, move and
 // retire together. A new shape with the same source ID gets its own track.
 export function keyedMotion(container, spec, source, draw, resume, { key: identity, project, interpolate, render }) {
-  transitionOnly(spec)
+  validateMotion(spec)
+  const paint = surfaceMotion(spec)
   const retiring = new Map()
   let tracks = new Map(), serial = 0, target
   function sample(frame) {
     if (!target || controller.error) return
+    paint.sample(frame, [target.view.canvas])
     if (!frame.marks.length) {
       retiring.clear()
       draw(target)
@@ -51,7 +78,7 @@ export function keyedMotion(container, spec, source, draw, resume, { key: identi
       if (target) draw(target)
     }
   })
-  function commit(next, reset) {
+  function commit(next, reset, view) {
     const upcoming = new Map(), marks = []
     for (const item of next.items) {
       const key = JSON.stringify(identity(item))
@@ -68,7 +95,8 @@ export function keyedMotion(container, spec, source, draw, resume, { key: identi
       if (old.id !== upcoming.get(key)?.id) retiring.set(old.vertices[0].id, old)
     }
     tracks = upcoming
-    target = next
+    target = { ...next, view }
+    paint.bind(marks, view.look)
     controller.commit(marks, { reset, sourceChanged: !reset })
   }
   function dispose() {

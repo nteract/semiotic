@@ -19,7 +19,7 @@ function nodesOf(report, fit) {
 
 export async function mountTree(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, data, plot: stated, title = "Tree", description, animation, layout = "tree",
+  const { nodes, data, plot: stated, title = "Tree", description, animation, perspective, layout = "tree",
     nodeLabels = false, colorByDepth = false, orientation = "vertical", edgeStyle = "line", branchPlacement, ...unknown } = own
   checkLabels(nodeLabels, colorByDepth)
   if (Object.keys(unknown).length) throw TypeError("Unknown tree option " + Object.keys(unknown)[0])
@@ -48,7 +48,7 @@ export async function mountTree(container, request = {}, options = {}) {
     const node = nodesDrawn[index], style = look.style(index)
     context.beginPath()
     if (!traceDisk(context, node.x, node.y, style?.radius ?? node.r)) return
-    paintStyled(context, depth?.(node.id, look) ?? look.series(0, nodeFill), style)
+    paintStyled(context, depth?.(node.id, look) ?? look.series(0, nodeFill), style, { top: node.y - node.r, height: 2 * node.r })
     if (emphasis) strokeEmphasis(context, look, emphasis, cursorStroke)
   }
   function draw(context, cursor, { look }) {
@@ -76,7 +76,7 @@ export async function mountTree(container, request = {}, options = {}) {
     view = networkCanvasView(container, { name: "tree", nodeLabels, title, description, width, height, semantics, draw, emphasize,
       frame: network.frame, relations: family.relations, links: { read: family.read,
         paint: (context, link, look, cursor) => paintBranch(context, link, nodesDrawn, look, cursorStroke, disk, cursor, branches.get(link.target)) } })
-    await network.prepareMotion(container, view, animation)
+    await network.prepareMotion(container, view, animation, perspective)
     return network.handle(view, present, input => !(Array.isArray(input) && !input.length), { semanticScene: semantics })
   } catch (error) {
     view?.dispose()

@@ -2,6 +2,7 @@ import { verifyTables } from "./lib/check-v4-tables.mjs"
 import { verifyRuntime, verifyAdapterGallery } from "./lib/check-v4-runtime.mjs"
 import assert from "node:assert/strict"
 import { verifyDistributions, verifyLinkedOrders, verifySessionSheet, verifyTransactions } from "./lib/check-v4-transactions.mjs"
+import { verifyEncodings } from "./lib/check-v4-encodings.mjs"
 import { verifyCustomCharts } from "./lib/check-v4-custom-charts.mjs"
 import { verifyRecords } from "./lib/check-v4-records.mjs"
 import { verifyReportCard } from "./lib/v4-docs-report-browser.mjs"
@@ -839,6 +840,7 @@ try {
   await verifyStacks(page)
   await verifyMetaphors(page)
   await verifyCustomCharts(page)
+  await verifyEncodings(page)
   await verifyRecords(page)
   await verifyShifts(page)
   await verifyMatrix(page)

@@ -81,10 +81,15 @@ export interface HatchTexture {
   lineOpacity?: number
 }
 
-/** A lattice of whole cells, fitted to the mark and never cut by its edge. */
+/** A repeating field of glyphs. Bar snapshots center whole cells. */
 export interface GridTexture {
   type: "grid"
-  cell?: "square" | "dot"
+  /** Use a named glyph or 3–16 normalized vertices in the unit square. */
+  cell?: "square" | "dot" | "diamond" | "cross" | "triangle" | { polygon: readonly (readonly [number, number])[] }
+  /** Per-mark cell opacity, independent of the background and outline. */
+  shade?: { top: number; bottom: number }
+  /** Occupied fraction from 0 to 1, rounded to sixteenths. */
+  density?: number
   pitch?: number
   size?: number
   color?: string
@@ -97,8 +102,8 @@ export type Texture = HatchTexture | GridTexture
 
 /** What a data state changes on one kind of mark. */
 export interface DataStateLook {
-  /** Empties the interior, leaving the outline. */
-  fill?: "none"
+  /** Use a color or token, or "none" to leave just the outline. */
+  fill?: string
   fillOpacity?: number
   strokeOpacity?: number
   /** `"mark"` outlines the mark in its own color. */
@@ -122,7 +127,7 @@ export interface ThemeLayer {
   marks?: ThemeMarks
   selection?: { color?: string; opacity?: number; strokeWidth?: Px }
   tooltip?: { background?: string; text?: string; border?: string; radius?: Px; fontSize?: Px; shadow?: string; padding?: string }
-  dataStates?: { pending?: DataStateLooks; projected?: DataStateLooks }
+  dataStates?: Partial<Record<"settled" | "pending" | "projected", DataStateLooks>>
   accessibility?: { contrast?: "off" | "report" | "enforce"; colorBlindSafe?: boolean; highContrast?: boolean }
 }
 
@@ -167,6 +172,7 @@ export interface RuleStyle {
   /** Use "none" to clear a pattern set by an earlier rule. */
   pattern?: Texture | "none"
   dataState?: "settled" | "pending" | "projected"
+  strokeOpacity?: number
   stroke?: string
   strokeWidth?: number
   strokeDasharray?: DashPattern
@@ -207,7 +213,7 @@ export interface ResolvedTheme {
   }
   selection: { color: string; opacity: number; strokeWidth: number }
   tooltip: { background: string; text: string; border?: string; radius: number; fontSize?: number; shadow?: string; padding: string }
-  dataStates: Record<"pending" | "projected", Record<"fill" | "line" | "point", Record<string, unknown>>>
+  dataStates: Record<"settled" | "pending" | "projected", Record<"fill" | "line" | "point", Record<string, unknown>>>
   /** Each role's custom property and the value the theme gives it. */
   variables: Record<`--semiotic-${string}`, string>
   diagnostics: ThemeDiagnostic[]

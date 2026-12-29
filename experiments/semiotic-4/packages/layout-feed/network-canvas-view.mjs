@@ -1,3 +1,4 @@
+import { stateSwatch } from "@semiotic-experiment/host-core/core/interior.js"
 import { drawNodeLabels } from "./network-labels.mjs"
 import { observeSize } from "./observe-size.mjs"
 import { plotLayers } from "./plot-layers.mjs"
@@ -222,6 +223,7 @@ export function networkCanvasView(container, { name, nodeLabels, title, descript
     context.restore()
   }
 
+  let floor
   function paint() {
     if (drawSvg) {
       canvas.setAttribute("width", String(plotWidth))
@@ -236,10 +238,14 @@ export function networkCanvasView(container, { name, nodeLabels, title, descript
     if (canvas.height !== h) canvas.height = h
     context.setTransform(w / plotWidth, 0, 0, h / plotHeight, 0, 0)
     context.clearRect(0, 0, plotWidth, plotHeight)
-    draw(context, cursor, { selected, look, highlighted: legend?.indices() })
-    emphasizeSelected()
-    if (followed) links.paint(context, followed.link, look, cursor)
-    if (nodeLabels) drawNodeLabels(context, look, marks, name, plotWidth, plotHeight)
+    function content() {
+      draw(context, cursor, { selected, look, highlighted: legend?.indices() })
+      emphasizeSelected()
+      if (followed) links.paint(context, followed.link, look, cursor)
+    }
+    if (floor) floor.paint(context, look, content)
+    else content()
+    if (nodeLabels) drawNodeLabels(context, look, floor ? marks.map(floor.label) : marks, name, plotWidth, plotHeight)
   }
 
   function emphasizeSelected() {
@@ -259,12 +265,16 @@ export function networkCanvasView(container, { name, nodeLabels, title, descript
     return mark.box ?? { left: mark.x - mark.r, top: mark.y - mark.r, width: 2 * mark.r, height: 2 * mark.r }
   }
 
+  function projectedBox(mark) {
+    const box = localBox(mark)
+    return floor ? floor.bounds(box) : box
+  }
   function clientBox(mark) {
     const box = canvas.getBoundingClientRect()
     const sx = box.width / plotWidth, sy = box.height / plotHeight
     // A geographic row may span the entire plot or include several
     // disconnected shapes. Anchor to the piece under the pointer.
-    const local = pointer && mark.anchorAtPointer && pointerPosition ? pointerPosition : localBox(mark)
+    const local = pointer && mark.anchorAtPointer && pointerPosition ? pointerPosition : projectedBox(mark)
     return { left: box.left + local.left * sx, top: box.top + local.top * sy,
       width: local.width * sx, bottom: box.top + (local.top + local.height) * sy }
   }
@@ -272,7 +282,8 @@ export function networkCanvasView(container, { name, nodeLabels, title, descript
   const strings = mark => cells(mark).map(String)
   /** The text a reader gets for a mark: the chart's own, or the host's wording of it. */
   function reading(mark) {
-    const text = mark.tipAtPointer && pointer ? tip(mark, pointerPosition) : tip(mark)
+    const state = look.states.get(mark.id)
+    const text = (mark.tipAtPointer && pointer ? tip(mark, pointerPosition) : tip(mark)) + (state ? " · " + state : "")
     if (typeof frame.tooltip !== "function") return text
     return String(frame.tooltip({ id: mark.id, cells: strings(mark), columns: [...(typeof columns === "function" ? columns() : columns)], text }))
   }
@@ -333,6 +344,21 @@ export function networkCanvasView(container, { name, nodeLabels, title, descript
     const box = canvas.getBoundingClientRect()
     const x = (event.clientX - box.left) / box.width * plotWidth
     const y = (event.clientY - box.top) / box.height * plotHeight
+    if (floor) {
+      const [u, v] = floor.unproject(x, y)
+      pointerPosition = { left: u, top: v, width: 0, height: 0 }
+      const face = markAt(u, v)
+      if (face >= 0) return face
+      const center = floor.nearby(marks, u, v, plotWidth / box.width)
+      if (center >= 0) return center
+      // Side walls extend vertically below the top surface.
+      const steps = Math.min(12, Math.ceil(floor.drop))
+      for (let i = 1; i <= steps; i++) {
+        const edge = markAt(...floor.unproject(x, y - floor.drop * i / steps))
+        if (edge >= 0) return edge
+      }
+      return -1
+    }
     pointerPosition = { left: x, top: y, width: 0, height: 0 }
     return markAt(x, y)
   }
@@ -478,7 +504,7 @@ export function networkCanvasView(container, { name, nodeLabels, title, descript
 
   function annotate() {
     // The layer reads the marks only while it has an answer to place.
-    layer?.paint(canvas, { viewport, get marks() { return marks.map(mark => ({ id: mark.id, box: localBox(mark) })) } })
+    layer?.paint(canvas, { viewport, get marks() { return marks.map(mark => ({ id: mark.id, box: projectedBox(mark) })) } })
   }
   /** Place the furniture again and repaint, after the look or the screen changed. */
   function refresh() {
@@ -500,6 +526,16 @@ export function networkCanvasView(container, { name, nodeLabels, title, descript
     annotations: layer,
     canvas,
     repaint: paint,
+    get plotSize() { return { width: plotWidth, height: plotHeight } },
+    get floor() { return floor },
+    setFloor(next, initial = false) {
+      if (pointer) move(-1)
+      floor = next
+      if (initial) return
+      paint()
+      if (tooltip.visible && marks[cursor]) tooltip.reposition(anchor())
+      annotate()
+    },
     /** A motion sample changes hit regions and anchors, leaving the table,
      * source revision and keyboard position on the accepted frame. */
     sample(next) {
@@ -575,6 +611,7 @@ export function networkCanvasView(container, { name, nodeLabels, title, descript
     },
     /** The look the chart is painted with now. */
     get look() { return look },
+    get states() { return look.states },
     /**
      * What a brush is drawn on and reads. `layer` lies over the plot and is
      * measured in the plot's own pixels, `target` is the element a drag begins
@@ -646,15 +683,28 @@ export function networkCanvasView(container, { name, nodeLabels, title, descript
       // Keep a selection outside the camera while its record is still in the table.
       if (selected < 0 && chosen !== undefined && !tableRows.some(r => r.id === chosen)) selectedId = undefined
       place()
+      const { states } = look
+      const keyParts = []
+      if (states.size) {
+        const counts = { pending: 0, projected: 0 }
+        for (const state of states.values()) counts[state]++
+        for (const [name, count] of Object.entries(counts)) if (count) {
+          const swatch = frame.legend && summary && stateSwatch(doc, look.patterns, name)
+          if (swatch) keyParts.push(" · ", swatch, " " + count + " " + name)
+          else keyParts.push(" · " + count + " " + name)
+        }
+      }
       if (inline || embedded) {
         // The one line under a chart is part of the name of a chart that has no room for it.
+        text += keyParts.join("")
         const named = text ? title + ". " + text : title
         if (plot.getAttribute("aria-label") !== named) plot.setAttribute("aria-label", named)
       } else {
-        if (summary.textContent !== text) summary.textContent = text
-        tableSource = { caption: title + " data", columns: typeof dataTable.columns === "function" ? dataTable.columns() : dataTable.columns, total: tableRows.length,
+        if (keyParts.length || summary.textContent !== text) summary.replaceChildren(text, ...keyParts)
+        const names = typeof dataTable.columns === "function" ? dataTable.columns() : dataTable.columns
+        tableSource = { caption: title + " data", columns: states.size ? [...names, "Data state"] : names, total: tableRows.length,
           rows: (offset, limit) => tableRows.slice(offset, offset + limit).map(mark => ({
-            id: mark.id, cells: dataTable.cells(mark).map(String),
+            id: mark.id, cells: [...dataTable.cells(mark).map(String), ...(states.size ? [states.get(mark.id) ?? "settled"] : [])],
             selectable: mark.selectable !== false && (tableRows === next || Boolean(mark.shape))
           })) }
         table.prepare(tableSource)()
@@ -674,6 +724,7 @@ export function networkCanvasView(container, { name, nodeLabels, title, descript
       return true
     },
     resize(nextWidth, nextHeight) {
+      if (floor && (plotWidth !== nextWidth || plotHeight !== nextHeight)) floor = floor.fit({ width: nextWidth, height: nextHeight })
       plotWidth = nextWidth
       plotHeight = nextHeight
       if (!surface) arrange("")

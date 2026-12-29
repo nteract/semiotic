@@ -116,7 +116,7 @@ impl<'a> Sources<'a> {
 
     /// A path can carry many observations. Additional sign-crossing knots
     /// introduced by the stack solver have no corresponding source reading.
-    fn path(&self, d: &Drawing, mark: &Mark, rows: &mut Vec<Row>) -> Result<()> {
+    fn path(&self, d: &Drawing, mark: &Mark, rows: &mut Vec<Row>) -> Result<usize> {
         let Shape::Path { points, closed } = &mark.shape else {
             return Err("missingSource");
         };
@@ -131,6 +131,7 @@ impl<'a> Sources<'a> {
         let mut cursor = self
             .positions
             .partition_point(|x| *x < points[0][0] - epsilon);
+        let first_source = cursor;
         for &[x, y] in &points[..count] {
             if !self.positions.is_empty()
                 && self
@@ -162,10 +163,17 @@ impl<'a> Sources<'a> {
                 missing: vec![],
             });
         }
-        Ok(())
+        Ok(first_source)
     }
 
-    pub fn record(&self, d: &Drawing, m: &Mark, row: &Row, group: Option<&String>) -> Value {
+    pub fn record(
+        &self,
+        d: &Drawing,
+        m: &Mark,
+        row: &Row,
+        group: Option<&String>,
+        source: Option<usize>,
+    ) -> Value {
         let value = row.cells[1].as_f64();
         match d.chart {
             "bubble" | "quadrant" | "candlestick" => {
@@ -200,12 +208,19 @@ impl<'a> Sources<'a> {
             }
             _ => {
                 let kind = match m.shape {
+                    _ if m.role == "area" => "fill",
                     _ if matches!(row.shape, Some(ir::Shape::Point { .. })) => "point",
                     Shape::Path { closed: false, .. } => "line",
                     _ if m.role == "cost-ring" => "line",
                     _ => "fill",
                 };
                 let mut record = style::record(row, kind, group.map(String::as_str), value);
+                if let Some(i) = source {
+                    record["x"] = self.rows[i]["x"].as_f64().unwrap_or(i as f64).into();
+                    if let Some(y) = value {
+                        record["y"] = y.into();
+                    }
+                }
                 if matches!(m.role, "rank" | "area" | "series") {
                     record["radius"] = d.size("point").into()
                 }
@@ -214,13 +229,16 @@ impl<'a> Sources<'a> {
         }
     }
 
+    /// Return the group and, for a run of series readings, the first source
+    /// row. Each appended reading advances that row exactly once.
     pub fn read(
         &self,
         d: &Drawing,
         m: &Mark,
         shape: Option<ir::Shape>,
         out: &mut Vec<Row>,
-    ) -> Result<String> {
+    ) -> Result<(String, Option<usize>)> {
+        let mut source = None;
         let role = m.role;
         let key = &m.key;
         let first = &key[0];
@@ -228,7 +246,7 @@ impl<'a> Sources<'a> {
         let mut group = first.clone();
         let mut id = json!([role, key]).to_string();
         let cells = match role {
-            "quadrant" | "distribution" | "axis" | "wick" => return Ok(String::new()),
+            "quadrant" | "distribution" | "axis" | "wick" => return Ok((String::new(), None)),
             "observation" if d.chart == "scatterplot-matrix" => {
                 let row = &self.rows[self.index(&key[2])?];
                 if d.grouped {
@@ -258,14 +276,15 @@ impl<'a> Sources<'a> {
                 }
             }
             "rank" | "area" | "series" => {
-                self.path(d, m, out)?;
-                return Ok(group);
+                return Ok((group, Some(self.path(d, m, out)?)));
             }
             "bar" => {
+                let i = self.index(first)?;
+                source = Some(i);
                 group = second.into();
                 [
                     format!("{first} · {second}").into(),
-                    self.rows[self.index(first)?]["values"][self.column(second)?].clone(),
+                    self.rows[i]["values"][self.column(second)?].clone(),
                 ]
             }
             "difference" => {
@@ -407,6 +426,6 @@ impl<'a> Sources<'a> {
             shape,
             missing: vec![],
         });
-        Ok(group)
+        Ok((group, source))
     }
 }

@@ -6,9 +6,10 @@ import type { StaticScene } from "./types.js"
 import { canvasInk as ink } from "@semiotic-experiment/host-core/core/theme.js"
 
 function texture(layer: Element) {
-  const path = layer.querySelector("path"),
-    background = layer.querySelector("rect")
-  const shape = path && new layer.ownerDocument.defaultView!.Path2D(path.getAttribute("d") ?? "")
+  const background = layer.querySelector("rect")
+  const paths = Array.from(layer.querySelectorAll("path"), path => ({
+    path, shape: new layer.ownerDocument.defaultView!.Path2D(path.getAttribute("d") ?? "")
+  }))
   const w = Number(layer.getAttribute("width")),
     h = Number(layer.getAttribute("height"))
   return (
@@ -27,15 +28,21 @@ function texture(layer: Element) {
       ctx.globalAlpha = alpha * Number(background.getAttribute("fill-opacity") ?? 1)
       ctx.fillRect(0, 0, w, h)
     }
-    if (path && shape) {
-      ctx.strokeStyle = ink(path.getAttribute("stroke"), "#267582")
-      ctx.lineWidth = Number(path.getAttribute("stroke-width") ?? 1)
-      ctx.lineCap = path.getAttribute("stroke-linecap") === "round" ? "round" : "butt"
-      ctx.setLineDash(
-        (path.getAttribute("stroke-dasharray") ?? "").split(/[ ,]+/).filter(Boolean).map(Number)
-      )
-      ctx.globalAlpha = alpha * Number(path.getAttribute("stroke-opacity") ?? 1)
-      ctx.stroke(shape)
+    for (const { path, shape } of paths) {
+      if (path.getAttribute("stroke") === "none") {
+        ctx.fillStyle = ink(path.getAttribute("fill"), "#267582")
+        ctx.globalAlpha = alpha * Number(path.getAttribute("fill-opacity") ?? 1)
+        ctx.fill(shape)
+      } else {
+        ctx.strokeStyle = ink(path.getAttribute("stroke"), "#267582")
+        ctx.lineWidth = Number(path.getAttribute("stroke-width") ?? 1)
+        ctx.lineCap = path.getAttribute("stroke-linecap") === "round" ? "round" : "butt"
+        ctx.setLineDash(
+          (path.getAttribute("stroke-dasharray") ?? "").split(/[ ,]+/).filter(Boolean).map(Number)
+        )
+        ctx.globalAlpha = alpha * Number(path.getAttribute("stroke-opacity") ?? 1)
+        ctx.stroke(shape)
+      }
     }
   }
 }
@@ -49,6 +56,7 @@ export function barCanvas(doc: Document) {
     select: painter.select,
     hit: painter.hit,
     box: painter.box,
+    hasTexture: painter.hasTexture,
     resize: painter.resize,
     load(svg: SVGSVGElement, scene: StaticScene) {
       const layer = svg.querySelector<SVGSVGElement>('[data-layer="marks"]')!
@@ -73,6 +81,7 @@ export function barCanvas(doc: Document) {
             radius: number("rx"),
             fill: ink(node.getAttribute("fill"), series),
             paint: {
+              state: node.getAttribute("data-state") ?? undefined,
               stroke: ink(node.getAttribute("stroke"), "none"),
               strokeWidth: number("stroke-width", 1),
               strokeOpacity: opacity * number("stroke-opacity", 1),
@@ -86,7 +95,10 @@ export function barCanvas(doc: Document) {
       layer.replaceChildren()
     },
     sample(frame: AnimationFrame, spec?: AnimationSpec) {
-      painter.sample(frame, (ctx) => paintAnimationOverlay(ctx, frame, spec, text))
+      const texture = typeof spec === "object" && spec.texture
+      const amount = typeof texture === "object" ? texture.amount ?? .25 : .25
+      const pulse = frame.texture == null ? 1 : 1 - amount + frame.texture
+      painter.sample(frame, (ctx) => paintAnimationOverlay(ctx, frame, spec, text), pulse)
     },
     resetMotion() {
       painter.sample()
