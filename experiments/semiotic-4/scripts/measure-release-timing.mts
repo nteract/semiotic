@@ -6,7 +6,20 @@ import { fileURLToPath } from "node:url"
 import { binaries, confirmationReport, controls, measure, modes, order, sideOrders, type Trial } from "./release-timing.mts"
 
 const [command, path, ...args] = process.argv.slice(2)
-if (command === "sample") {
+if (command === "trace") {
+  const [candidate, index, output, ...ids] = args
+  const trial = Number(index)
+  const schedule = order(trial)
+  const baseModules = binaries(path, ids)
+  const candidateModules = binaries(candidate, ids)
+  const frames = measure(candidate, trial, "same", schedule.candidateFirst, { base: path, ids })
+  assert.deepEqual(binaries(path, ids), baseModules)
+  assert.deepEqual(binaries(candidate, ids), candidateModules)
+  const runner = { node: process.version, platform: process.platform, cpu: cpus()[0].model,
+    os: release(), arch: process.arch }
+  writeFileSync(output, JSON.stringify({ trial, runner, baseModules, candidateModules,
+    candidateFirst: schedule.candidateFirst, expandedFirst: schedule.expandedFirst, frames }) + "\n")
+} else if (command === "sample") {
   const [trial, mode, first] = args
   assert.ok(modes.some(item => item === mode))
   assert.ok(first === "base" || first === "candidate")
@@ -76,4 +89,4 @@ if (command === "sample") {
   console.log("\n| Calculated slowdown | Detected at p50 | Detected at p99 |\n| ---: | ---: | ---: |")
   for (const { factor, p50, p99 } of summary.slowdowns)
     console.log("| " + factor + "× | " + rate(p50, summary.same.frames) + " | " + rate(p99, summary.same.frames) + " |")
-} else throw Error("Expected pair WASM_DIR INDEX FILE or summary REPORT TRIAL_FILES...")
+} else throw Error("Expected pair WASM_DIR INDEX FILE, summary REPORT TRIAL_FILES... or trace BASE_DIR CANDIDATE_DIR INDEX FILE FIXTURES...")

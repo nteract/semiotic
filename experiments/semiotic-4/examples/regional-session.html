@@ -52,6 +52,7 @@
     </label>
     <fieldset id="later" hidden disabled>
       <legend>Recall before reopening the chart</legend>
+      <label><input type="checkbox" name="beforeReopening"> I asked for the first answer before showing the dashboard again.</label>
       <label>Minutes since first visit, if known <input name="minutes" type="number" min="0.01" step="any"></label>
     </fieldset>
     <fieldset id="memory" hidden disabled>
@@ -102,7 +103,7 @@
     delivery: "Library delivery challenge and any revised answer"
   }
   const authorTasks = {
-    install: "Install the five private packages in a clean app",
+    install: "Install both starters in clean folders. Note missing packages or help for each.",
     defaults: "Explain the renderer, currency and missing amounts",
     conversion: "Convert repeated categories and diagnose a formatter callback",
     recovery: "Check fallback and correction after a failed load",
@@ -181,6 +182,7 @@
     const record = { code, pass, build, setup, savedAt: new Date().toISOString(),
       seconds: seconds ? Number(seconds) : null, confidence: confidence ? Number(confidence) : null,
       ...(forPass(pass) === tasks && { accuracy: data.accuracy }),
+      ...(pass === "return" && { beforeReopening: data.beforeReopening === "on" }),
       ...(pass === "return" && data.minutes && { minutes: Number(data.minutes) }),
       ...(pass === "phone" && data.peak && { peakMiB: Number(data.peak), method: data.method }),
       observations, followUp }

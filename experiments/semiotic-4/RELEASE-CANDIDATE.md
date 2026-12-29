@@ -1,10 +1,36 @@
 # First dashboard release candidate
 
-**Status on 25 December 2026 — private rehearsal.** Use one recorded revision for the packages, reader exercise and evidence. Rebuild and rerun affected checks after a fix. Keep an earlier working V3 version available until the upgrade passes.
+**29 December 2026 · Continue private testing. Hold the release tag.** The dashboard passed the technical rehearsal. No independent author, physical phone, screen-reader participant or return visit was observed on this build. The [remaining sessions and decision](BURNDOWN.md#dashboard-candidate) are still required. Keep an earlier working V3 version available until the upgrade passes.
+
+## Tested build
+
+The [green integration run](https://github.com/nteract/semiotic/actions/runs/52614879755) produced [review kit 18185911587](https://github.com/nteract/semiotic/actions/runs/52614879755/artifacts/18185911587) for `4359418adbf8baf1a6d840294cde713073dfe6f3`. The archive digest and all five package digests are in the [profile record](evidence/dashboard-profile-2026-12-29.json). The author, facilitator and shipment stamps agree. [Standing certification](https://github.com/nteract/semiotic/actions/runs/52614879733) and a fresh online check confirmed that the [lab receipt](https://github.com/nteract/semiotic-math-lab/actions/runs/52596200674) for `5dc2e557` covers all 19 unchanged solver families, including axis labels. The receipt covers the listed mathematical claims only.
+
+| Exercise | Result on the saved kit |
+| --- | --- |
+| Clean upgrade | Outside the checkout with Node 22.23.2 and an empty npm cache, both starters built with 3.15.3 and again after uninstall and `npm ci`. React used five preview packages, JavaScript four with no React dependency after removal. Both loaded the two chart engines. Rejecting `valueFormat`, removing it and then removing v3 preserved every converted row and contributor. Gift stayed at zero and Pending was omitted. |
+| Correct and undo | South led $154 to $150. Moving the refund from North on March 2 at −$5 to South on March 3 at −$7 put North ahead $155 to $147. The selected day stayed March 2, the order followed Refund and South stayed selected after reordering. Both clients kept keyboard focus on the available action and restored the original reading on undo. |
+| Refusal and export | A broken engine, duplicate IDs or plausible rows with the wrong contributors kept the last complete report. Retry restored that report with selections cleared. A reader who moved to the download kept focus there. Original, corrected and restored SVG downloads matched the corresponding server bytes. |
+| Rendering and access | Chromium 156.0.8078.4, Firefox 157.0 and WebKit 27.2 each passed 48 Canvas and SVG comparisons against native evidence and PNGs. Both clients passed server fallback, hover, dismissal, resize and keyboard checks. The reader page passed emulated touch, focus removal, filter text and delivery transfer. Actual gestures, speech and comprehension remain unobserved. |
+
+### Six report replacements
+
+On an Apple M3 Pro running macOS 26.6.2, each fresh Chromium process loaded 10,000 orders and replaced the linked report six times at 1×. Three ordinary runs and three separate instrumented runs recorded 15 checkpoints apiece. [Method and reproduction](contracts/v3-react-profile.md#memory-during-replacement) · [Samples](evidence/dashboard-profile-2026-12-29.json) · [Timing warnings and raw traces](evidence/release-timing.md#dashboard-replay)
+
+| Measurement | Observed result |
+| --- | --- |
+| Summed process RSS, ordinary runs | 296.34–296.48 MiB before mount, 460.78–461.78 MiB sampled peak, 408.66–409.64 MiB after disposal. Shared pages can be counted twice. |
+| Graphics, separate runs | GPU allocator peaks of 20.63–23.08 MiB. Detailed dumps raised peak process RSS to 702.50–708.44 MiB. Use the ordinary runs for process comparisons. |
+| Staging and interaction, ordinary runs | The 18 replacements took 87.26–96.26 ms through a verified linked reading. The 21 keyboard selections took 12.7–30.7 ms through the second animation frame, median 25.0 ms. |
+| Teardown | Synchronous disposal took 2.0–2.9 ms in ordinary runs. All six runs returned to zero canvases and zero DOM listeners. The two engines retained 31.19 MiB of linear memory for reuse. |
+
+These are sampled desktop measurements. Spikes between stages, phone memory pressure and touch latency remain unknown. Repeat the [device exercise](REGIONAL-SESSION.md#device-profile) before setting a mobile budget.
 
 ## Start a review
 
-Use the `semiotic-4-review-kit` artifact from one green integration build and follow its [quick start](examples/review-kit/README.md). Each [author starter](examples/review-kit/author/README.md) builds from the enclosed private tarballs and saved server snapshots outside a checkout. The [facilitator guide](REGIONAL-SESSION.md) separates the answer key, notes and device profile from the reader site. The [delivery exercise](examples/frameworks/shipments/README.md) adds two experimental framework clients and a notebook comparison. Keep participant observations separate from automated checks. The five package versions are private previews. Retain the archive before it expires.
+Use one green `semiotic-4-review-kit` throughout and follow its [quick start](examples/review-kit/README.md). Each [author starter](examples/review-kit/author/README.md) builds from the enclosed private tarballs and saved server snapshots outside a checkout. The [facilitator guide](REGIONAL-SESSION.md) separates the answer key, notes and device profile from the reader site. The [delivery exercise](examples/frameworks/shipments/README.md) adds two experimental framework clients and a notebook comparison. Keep participant observations separate from automated checks. The five package versions are private previews. Retain the archive before it expires.
+
+The kit above predates the observer checkbox for unaided recall. If using that kit, record whether the question preceded reopening in the private notes. Keep results from different builds separate. Rebuild and rerun affected checks after a fix.
 
 ## Support decision
 

@@ -1,0 +1,1786 @@
+{
+  "revision": "4359418adbf8baf1a6d840294cde713073dfe6f3",
+  "workflow": 52614879755,
+  "archive": "sha256:f2cbe2116a164892d8d152dd7a3804a8f2a50c419aed4b291987da035ea4e5c9",
+  "packages": {
+    "semiotic-host-core-4.0.0-preview.1.tgz": "e5612f4c4c0581bdf9b1d8074f482bba1bfed13b21c687a288ec78dd1a04ceba",
+    "semiotic-migrate-4.0.0-preview.1.tgz": "1cc9009a48fe5b9b0b4b84778ce4cd29da610c7b5567fdd4a9e3b6c5292d8851",
+    "semiotic-react-4.0.0-preview.1.tgz": "4a47ca96f963930e6d28e3557e1de0bcda9bb1f68b5564707c8c64c8a4f01171",
+    "semiotic-scatter-host-4.0.0-preview.1.tgz": "b3d34ade1fb3ff6b52047abe5e6d9fc822f7959e094cd8f68ab66306f7e5b6c8",
+    "semiotic-static-host-4.0.0-preview.1.tgz": "93b531b13dcd128b0c06e7f2761015ca144844262864e8c3249cb66b0d190a9b"
+  },
+  "hardware": "Apple M3 Pro",
+  "os": "macOS 26.6.2",
+  "density": 1,
+  "ordinary": [
+    {
+      "platform": "darwin",
+      "release": "25.6.0",
+      "arch": "arm64",
+      "browser": "156.0.8078.4",
+      "parameters": {
+        "count": 10000,
+        "days": 365,
+        "regions": 12,
+        "replacements": 6
+      },
+      "samples": [
+        {
+          "state": "empty",
+          "revision": 0,
+          "collect": true,
+          "processes": 4,
+          "rssBytes": 310820864,
+          "jsBytes": 921488,
+          "backingStorageSize": 569674,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": []
+        },
+        {
+          "state": "live",
+          "revision": 1,
+          "collect": true,
+          "stageMs": 139.84733400000005,
+          "selectionMs": 12.699999809265137,
+          "processes": 4,
+          "rssBytes": 419840000,
+          "jsBytes": 10831116,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            15859712,
+            7864320
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 2,
+          "collect": false,
+          "stageMs": 91.055834,
+          "processes": 4,
+          "rssBytes": 463732736,
+          "jsBytes": 26678516,
+          "backingStorageSize": 4998262,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 2,
+          "collect": true,
+          "disposeMs": 2.8999996185302734,
+          "selectionMs": 27.40000057220459,
+          "processes": 4,
+          "rssBytes": 436322304,
+          "jsBytes": 11123912,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 3,
+          "collect": false,
+          "stageMs": 96.263417,
+          "processes": 4,
+          "rssBytes": 480657408,
+          "jsBytes": 26141164,
+          "backingStorageSize": 4959975,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 3,
+          "collect": true,
+          "disposeMs": 2.5,
+          "selectionMs": 21.100000381469727,
+          "processes": 4,
+          "rssBytes": 443973632,
+          "jsBytes": 11428248,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 4,
+          "collect": false,
+          "stageMs": 90.5456660000001,
+          "processes": 4,
+          "rssBytes": 480706560,
+          "jsBytes": 26039304,
+          "backingStorageSize": 4971906,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 4,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "selectionMs": 28,
+          "processes": 4,
+          "rssBytes": 445333504,
+          "jsBytes": 11404804,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 5,
+          "collect": false,
+          "stageMs": 93.82745799999998,
+          "processes": 4,
+          "rssBytes": 481116160,
+          "jsBytes": 26765616,
+          "backingStorageSize": 4998008,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 5,
+          "collect": true,
+          "disposeMs": 2.1000003814697266,
+          "selectionMs": 22,
+          "processes": 4,
+          "rssBytes": 447152128,
+          "jsBytes": 11606848,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 6,
+          "collect": false,
+          "stageMs": 91.67683299999999,
+          "processes": 4,
+          "rssBytes": 483164160,
+          "jsBytes": 26123128,
+          "backingStorageSize": 4971906,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 6,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "selectionMs": 25.5,
+          "processes": 4,
+          "rssBytes": 447741952,
+          "jsBytes": 11654200,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 7,
+          "collect": false,
+          "stageMs": 92.19741700000009,
+          "processes": 4,
+          "rssBytes": 482328576,
+          "jsBytes": 26986780,
+          "backingStorageSize": 4998008,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2.1000003814697266,
+          "selectionMs": 25.800000190734863,
+          "processes": 4,
+          "rssBytes": 447021056,
+          "jsBytes": 11712996,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "disposed",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "processes": 4,
+          "rssBytes": 428851200,
+          "jsBytes": 2335528,
+          "backingStorageSize": 572048,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        }
+      ]
+    },
+    {
+      "platform": "darwin",
+      "release": "25.6.0",
+      "arch": "arm64",
+      "browser": "156.0.8078.4",
+      "parameters": {
+        "count": 10000,
+        "days": 365,
+        "regions": 12,
+        "replacements": 6
+      },
+      "samples": [
+        {
+          "state": "empty",
+          "revision": 0,
+          "collect": true,
+          "processes": 4,
+          "rssBytes": 310738944,
+          "jsBytes": 921488,
+          "backingStorageSize": 569674,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": []
+        },
+        {
+          "state": "live",
+          "revision": 1,
+          "collect": true,
+          "stageMs": 139.17429099999998,
+          "selectionMs": 13.800000190734863,
+          "processes": 4,
+          "rssBytes": 420659200,
+          "jsBytes": 10829600,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            15859712,
+            7864320
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 2,
+          "collect": false,
+          "stageMs": 88.12579199999993,
+          "processes": 4,
+          "rssBytes": 464535552,
+          "jsBytes": 26434220,
+          "backingStorageSize": 4998275,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 2,
+          "collect": true,
+          "disposeMs": 2.8000001907348633,
+          "selectionMs": 28.5,
+          "processes": 4,
+          "rssBytes": 438665216,
+          "jsBytes": 11125220,
+          "backingStorageSize": 2284791,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 3,
+          "collect": false,
+          "stageMs": 94.291292,
+          "processes": 4,
+          "rssBytes": 482983936,
+          "jsBytes": 26065164,
+          "backingStorageSize": 4959988,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 3,
+          "collect": true,
+          "disposeMs": 2.3999996185302734,
+          "selectionMs": 20.399999618530273,
+          "processes": 4,
+          "rssBytes": 444055552,
+          "jsBytes": 11381572,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 4,
+          "collect": false,
+          "stageMs": 90.4191249999999,
+          "processes": 4,
+          "rssBytes": 481837056,
+          "jsBytes": 25920656,
+          "backingStorageSize": 4971842,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 4,
+          "collect": true,
+          "disposeMs": 2.3000001907348633,
+          "selectionMs": 29.300000190734863,
+          "processes": 4,
+          "rssBytes": 445595648,
+          "jsBytes": 11443628,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 5,
+          "collect": false,
+          "stageMs": 93.60954199999992,
+          "processes": 4,
+          "rssBytes": 481214464,
+          "jsBytes": 26894540,
+          "backingStorageSize": 4998008,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 5,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "selectionMs": 25,
+          "processes": 4,
+          "rssBytes": 446578688,
+          "jsBytes": 11635560,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 6,
+          "collect": false,
+          "stageMs": 91.85641700000019,
+          "processes": 4,
+          "rssBytes": 483377152,
+          "jsBytes": 26150428,
+          "backingStorageSize": 4971906,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 6,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "selectionMs": 25.90000057220459,
+          "processes": 4,
+          "rssBytes": 447741952,
+          "jsBytes": 11660060,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 7,
+          "collect": false,
+          "stageMs": 92.43037499999991,
+          "processes": 4,
+          "rssBytes": 482344960,
+          "jsBytes": 27009540,
+          "backingStorageSize": 4998008,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2,
+          "selectionMs": 25.5,
+          "processes": 4,
+          "rssBytes": 446922752,
+          "jsBytes": 11723180,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "disposed",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2,
+          "processes": 4,
+          "rssBytes": 428507136,
+          "jsBytes": 2335528,
+          "backingStorageSize": 572048,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        }
+      ]
+    },
+    {
+      "platform": "darwin",
+      "release": "25.6.0",
+      "arch": "arm64",
+      "browser": "156.0.8078.4",
+      "parameters": {
+        "count": 10000,
+        "days": 365,
+        "regions": 12,
+        "replacements": 6
+      },
+      "samples": [
+        {
+          "state": "empty",
+          "revision": 0,
+          "collect": true,
+          "processes": 4,
+          "rssBytes": 310886400,
+          "jsBytes": 921488,
+          "backingStorageSize": 569674,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": []
+        },
+        {
+          "state": "live",
+          "revision": 1,
+          "collect": true,
+          "stageMs": 139.53145900000004,
+          "selectionMs": 14,
+          "processes": 4,
+          "rssBytes": 420429824,
+          "jsBytes": 10852140,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            15859712,
+            7864320
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 2,
+          "collect": false,
+          "stageMs": 87.26416700000004,
+          "processes": 4,
+          "rssBytes": 464093184,
+          "jsBytes": 26136756,
+          "backingStorageSize": 4998275,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 2,
+          "collect": true,
+          "disposeMs": 2.8000001907348633,
+          "selectionMs": 30.699999809265137,
+          "processes": 4,
+          "rssBytes": 440025088,
+          "jsBytes": 11141288,
+          "backingStorageSize": 2284791,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 3,
+          "collect": false,
+          "stageMs": 94.93983400000002,
+          "processes": 4,
+          "rssBytes": 484212736,
+          "jsBytes": 25963700,
+          "backingStorageSize": 4959925,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 3,
+          "collect": true,
+          "disposeMs": 2.40000057220459,
+          "selectionMs": 21.700000762939453,
+          "processes": 4,
+          "rssBytes": 444301312,
+          "jsBytes": 11384068,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 4,
+          "collect": false,
+          "stageMs": 92.070833,
+          "processes": 4,
+          "rssBytes": 483164160,
+          "jsBytes": 26062184,
+          "backingStorageSize": 4971906,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 4,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "selectionMs": 25.399999618530273,
+          "processes": 4,
+          "rssBytes": 446808064,
+          "jsBytes": 11476644,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 5,
+          "collect": false,
+          "stageMs": 93.4687919999999,
+          "processes": 4,
+          "rssBytes": 482869248,
+          "jsBytes": 26408016,
+          "backingStorageSize": 4998008,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 5,
+          "collect": true,
+          "disposeMs": 2.1000003814697266,
+          "selectionMs": 24.40000057220459,
+          "processes": 4,
+          "rssBytes": 448184320,
+          "jsBytes": 11636040,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 6,
+          "collect": false,
+          "stageMs": 92.81433399999992,
+          "processes": 4,
+          "rssBytes": 483295232,
+          "jsBytes": 26322072,
+          "backingStorageSize": 4998040,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 6,
+          "collect": true,
+          "disposeMs": 2.1000003814697266,
+          "selectionMs": 24.699999809265137,
+          "processes": 4,
+          "rssBytes": 448561152,
+          "jsBytes": 11683740,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 7,
+          "collect": false,
+          "stageMs": 93.15041599999995,
+          "processes": 4,
+          "rssBytes": 483196928,
+          "jsBytes": 26699560,
+          "backingStorageSize": 4998008,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2,
+          "selectionMs": 24.200000762939453,
+          "processes": 4,
+          "rssBytes": 448135168,
+          "jsBytes": 11722784,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "disposed",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2.3000001907348633,
+          "processes": 4,
+          "rssBytes": 429539328,
+          "jsBytes": 2335000,
+          "backingStorageSize": 572048,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        }
+      ]
+    }
+  ],
+  "graphics": [
+    {
+      "platform": "darwin",
+      "release": "25.6.0",
+      "arch": "arm64",
+      "browser": "156.0.8078.4",
+      "parameters": {
+        "count": 10000,
+        "days": 365,
+        "regions": 12,
+        "replacements": 6
+      },
+      "samples": [
+        {
+          "state": "empty",
+          "revision": 0,
+          "collect": true,
+          "gpuAllocatorBytes": 3145728,
+          "processes": 4,
+          "rssBytes": 310870016,
+          "jsBytes": 921488,
+          "backingStorageSize": 569674,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": []
+        },
+        {
+          "state": "live",
+          "revision": 1,
+          "collect": true,
+          "stageMs": 139.528458,
+          "selectionMs": 25.899999618530273,
+          "gpuAllocatorBytes": 14723484,
+          "processes": 5,
+          "rssBytes": 599851008,
+          "jsBytes": 10830900,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            15859712,
+            7864320
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 2,
+          "collect": false,
+          "stageMs": 87.87129200000004,
+          "gpuAllocatorBytes": 16918332,
+          "processes": 5,
+          "rssBytes": 689979392,
+          "jsBytes": 26434880,
+          "backingStorageSize": 4998275,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 2,
+          "collect": true,
+          "disposeMs": 3.200000762939453,
+          "selectionMs": 23.100000381469727,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 679870464,
+          "jsBytes": 11145344,
+          "backingStorageSize": 2284791,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 3,
+          "collect": false,
+          "stageMs": 93.87004200000001,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 730038272,
+          "jsBytes": 26099540,
+          "backingStorageSize": 4959988,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 3,
+          "collect": true,
+          "disposeMs": 2.5,
+          "selectionMs": 28.09999942779541,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 693895168,
+          "jsBytes": 11432732,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 4,
+          "collect": false,
+          "stageMs": 90.89658400000008,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 733839360,
+          "jsBytes": 25964480,
+          "backingStorageSize": 4971842,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 4,
+          "collect": true,
+          "disposeMs": 2.3999996185302734,
+          "selectionMs": 17.300000190734863,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 695795712,
+          "jsBytes": 11430392,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 5,
+          "collect": false,
+          "stageMs": 95.00808400000005,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 725385216,
+          "jsBytes": 26998428,
+          "backingStorageSize": 4998008,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 5,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "selectionMs": 29.899999618530273,
+          "gpuAllocatorBytes": 24195896,
+          "processes": 5,
+          "rssBytes": 700350464,
+          "jsBytes": 11636052,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 6,
+          "collect": false,
+          "stageMs": 94.50479200000018,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 742850560,
+          "jsBytes": 26595852,
+          "backingStorageSize": 4959990,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 6,
+          "collect": true,
+          "disposeMs": 2.3000001907348633,
+          "selectionMs": 27.700000762939453,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 700137472,
+          "jsBytes": 11660284,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 7,
+          "collect": false,
+          "stageMs": 92.6265000000003,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 739049472,
+          "jsBytes": 26594416,
+          "backingStorageSize": 4960146,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2.1000003814697266,
+          "selectionMs": 24.5,
+          "gpuAllocatorBytes": 13919848,
+          "processes": 5,
+          "rssBytes": 701153280,
+          "jsBytes": 11690360,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "disposed",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "gpuAllocatorBytes": 13919848,
+          "processes": 5,
+          "rssBytes": 676560896,
+          "jsBytes": 2335036,
+          "backingStorageSize": 572048,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        }
+      ]
+    },
+    {
+      "platform": "darwin",
+      "release": "25.6.0",
+      "arch": "arm64",
+      "browser": "156.0.8078.4",
+      "parameters": {
+        "count": 10000,
+        "days": 365,
+        "regions": 12,
+        "replacements": 6
+      },
+      "samples": [
+        {
+          "state": "empty",
+          "revision": 0,
+          "collect": true,
+          "gpuAllocatorBytes": 3145728,
+          "processes": 4,
+          "rssBytes": 310689792,
+          "jsBytes": 921488,
+          "backingStorageSize": 569674,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": []
+        },
+        {
+          "state": "live",
+          "revision": 1,
+          "collect": true,
+          "stageMs": 139.60416599999996,
+          "selectionMs": 24,
+          "gpuAllocatorBytes": 13937052,
+          "processes": 5,
+          "rssBytes": 599392256,
+          "jsBytes": 10829976,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            15859712,
+            7864320
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 2,
+          "collect": false,
+          "stageMs": 92.66137499999991,
+          "gpuAllocatorBytes": 16656188,
+          "processes": 5,
+          "rssBytes": 689012736,
+          "jsBytes": 24437264,
+          "backingStorageSize": 4998038,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 2,
+          "collect": true,
+          "disposeMs": 2.8999996185302734,
+          "selectionMs": 33.29999923706055,
+          "gpuAllocatorBytes": 23456872,
+          "processes": 5,
+          "rssBytes": 676167680,
+          "jsBytes": 11231368,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 3,
+          "collect": false,
+          "stageMs": 95.09729199999992,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 730824704,
+          "jsBytes": 26114688,
+          "backingStorageSize": 4959975,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 3,
+          "collect": true,
+          "disposeMs": 2.3999996185302734,
+          "selectionMs": 27.199999809265137,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 691978240,
+          "jsBytes": 11340156,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 4,
+          "collect": false,
+          "stageMs": 90.08495799999992,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 733396992,
+          "jsBytes": 25923908,
+          "backingStorageSize": 4971842,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 4,
+          "collect": true,
+          "disposeMs": 2.3000001907348633,
+          "selectionMs": 29.600000381469727,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 695877632,
+          "jsBytes": 11472408,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 5,
+          "collect": false,
+          "stageMs": 93.53675000000021,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 725925888,
+          "jsBytes": 26526532,
+          "backingStorageSize": 4998008,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 5,
+          "collect": true,
+          "disposeMs": 2.200000762939453,
+          "selectionMs": 21.300000190734863,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 697286656,
+          "jsBytes": 11634468,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 6,
+          "collect": false,
+          "stageMs": 91.39412500000026,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 736624640,
+          "jsBytes": 26086856,
+          "backingStorageSize": 4971880,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 6,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "selectionMs": 23.199999809265137,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 699105280,
+          "jsBytes": 11656364,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 7,
+          "collect": false,
+          "stageMs": 93.23949999999968,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 736542720,
+          "jsBytes": 26481340,
+          "backingStorageSize": 4998008,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "selectionMs": 18,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 700432384,
+          "jsBytes": 11703244,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "disposed",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "gpuAllocatorBytes": 13919848,
+          "processes": 5,
+          "rssBytes": 675151872,
+          "jsBytes": 2335096,
+          "backingStorageSize": 572048,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        }
+      ]
+    },
+    {
+      "platform": "darwin",
+      "release": "25.6.0",
+      "arch": "arm64",
+      "browser": "156.0.8078.4",
+      "parameters": {
+        "count": 10000,
+        "days": 365,
+        "regions": 12,
+        "replacements": 6
+      },
+      "samples": [
+        {
+          "state": "empty",
+          "revision": 0,
+          "collect": true,
+          "gpuAllocatorBytes": 3145728,
+          "processes": 4,
+          "rssBytes": 310837248,
+          "jsBytes": 921488,
+          "backingStorageSize": 569674,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": []
+        },
+        {
+          "state": "live",
+          "revision": 1,
+          "collect": true,
+          "stageMs": 139.77858399999997,
+          "selectionMs": 22.5,
+          "gpuAllocatorBytes": 14723484,
+          "processes": 5,
+          "rssBytes": 605487104,
+          "jsBytes": 10830636,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            15859712,
+            7864320
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 2,
+          "collect": false,
+          "stageMs": 92.54724999999996,
+          "gpuAllocatorBytes": 16918332,
+          "processes": 5,
+          "rssBytes": 692682752,
+          "jsBytes": 24374972,
+          "backingStorageSize": 4998038,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 2,
+          "collect": true,
+          "disposeMs": 2.8999996185302734,
+          "selectionMs": 25.59999942779541,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 678887424,
+          "jsBytes": 11231272,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 3,
+          "collect": false,
+          "stageMs": 94.19200000000001,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 729612288,
+          "jsBytes": 26182256,
+          "backingStorageSize": 4959975,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 3,
+          "collect": true,
+          "disposeMs": 2.5,
+          "selectionMs": 27.699999809265137,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 693239808,
+          "jsBytes": 11433064,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 4,
+          "collect": false,
+          "stageMs": 90.99000000000001,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 732921856,
+          "jsBytes": 26047876,
+          "backingStorageSize": 4971906,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 4,
+          "collect": true,
+          "disposeMs": 2.3000001907348633,
+          "selectionMs": 25.399999618530273,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 696352768,
+          "jsBytes": 11434628,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 5,
+          "collect": false,
+          "stageMs": 93.7451659999997,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 726777856,
+          "jsBytes": 26524920,
+          "backingStorageSize": 4998008,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 5,
+          "collect": true,
+          "disposeMs": 2.299999237060547,
+          "selectionMs": 20.199999809265137,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 698695680,
+          "jsBytes": 11636208,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 6,
+          "collect": false,
+          "stageMs": 91.72412500000019,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 738263040,
+          "jsBytes": 26039680,
+          "backingStorageSize": 4971906,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 6,
+          "collect": true,
+          "disposeMs": 2.3999996185302734,
+          "selectionMs": 26.600000381469727,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 699514880,
+          "jsBytes": 11615136,
+          "backingStorageSize": 2284778,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "staged",
+          "revision": 7,
+          "collect": false,
+          "stageMs": 92.3646660000004,
+          "gpuAllocatorBytes": 17966908,
+          "processes": 5,
+          "rssBytes": 736952320,
+          "jsBytes": 26996036,
+          "backingStorageSize": 4998008,
+          "nodes": 8509,
+          "jsEventListeners": 1364,
+          "canvases": 6,
+          "rgbaBytes": 5138024,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "live",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2.1999998092651367,
+          "selectionMs": 20.399999618530273,
+          "gpuAllocatorBytes": 21626884,
+          "processes": 5,
+          "rssBytes": 700383232,
+          "jsBytes": 11724608,
+          "backingStorageSize": 2284775,
+          "nodes": 2343,
+          "jsEventListeners": 682,
+          "canvases": 3,
+          "rgbaBytes": 2569012,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        },
+        {
+          "state": "disposed",
+          "revision": 7,
+          "collect": true,
+          "disposeMs": 2.3000001907348633,
+          "gpuAllocatorBytes": 13919848,
+          "processes": 5,
+          "rssBytes": 675004416,
+          "jsBytes": 2335000,
+          "backingStorageSize": 572048,
+          "nodes": 172,
+          "jsEventListeners": 0,
+          "canvases": 0,
+          "rgbaBytes": 0,
+          "wasmBytes": [
+            18808832,
+            13893632
+          ]
+        }
+      ]
+    }
+  ]
+}

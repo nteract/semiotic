@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { sampling } from "../graduation/scorecard.mts"
 import {
-  aboveCutoff, confirmationReport, digest, fixtures, frequent, moduleNames, order, percentiles, probes, repeatSolve, sideOrders, summarize, type Pair
+  aboveCutoff, confirmationReport, digest, fixtures, frequent, measure, moduleNames, order, percentiles, probes, repeatSolve, sideOrders, summarize, type Pair
 } from "../scripts/release-timing.mts"
 
 function controls(): Pair[] {
@@ -23,8 +23,19 @@ function controls(): Pair[] {
   }))
 }
 
+test("a release trace cannot silently skip a fixture or inject a positive control", () => {
+  for (const ids of [[], ["matrix", "matrix"], ["missing-solver"]]) {
+    assert.throws(() => measure(".", 0, "same", false, { base: ".", ids }), /fixture/)
+  }
+  for (const mode of ["doubleSolve", "sparse", "isolated"] as const)
+    assert.throws(() => measure(".", 0, mode, false, { base: ".", ids: ["matrix"] }), /inject delays/)
+})
+
 test("nearest ranks and the first side, snapshot and control are balanced", () => {
-  assert.deepEqual(percentiles(Array.from({ length: 100 }, (_, i) => 100 - i), 0.99), { p50: 50, p99: 99 })
+  const values = Array.from({ length: 100 }, (_, i) => 100 - i)
+  const chronological = values.slice()
+  assert.deepEqual(percentiles(values, 0.99), { p50: 50, p99: 99 })
+  assert.deepEqual(values, chronological, "Reporting ranks must preserve the order of paired calls")
   const trials = [0, 1, 2, 3].map(order)
   assert.equal(new Set(trials.map(({ expandedFirst, candidateFirst }) => expandedFirst + "/" + candidateFirst)).size, 4)
   for (const key of ["expandedFirst", "candidateFirst", "slowFirst"] as const)

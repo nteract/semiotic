@@ -43,6 +43,22 @@ test("rejects duplicates, other builds and incomplete task sets", () => {
   assert.throws(() => summarizeSessions(revision, [valid]), /needs notes/)
 })
 
+test("only a scored, unaided answer before reopening after an earlier reading counts as recall", () => {
+  const first = { ...session("speech"), accuracy: "Incorrect", savedAt: "2026-12-22T10:00:00Z" }
+  const later = { ...session("return"), minutes: 1440, beforeReopening: true,
+    accuracy: "Correct", savedAt: "2026-12-23T10:00:00Z" }
+  const recall = (records: object[]) => summarizeSessions(revision, records).coverage.return.unaidedRecall
+  assert.deepEqual(recall([later, first]), { Correct: 1, Incorrect: 0, "No answer": 0 })
+  for (const change of [{ beforeReopening: false }, { beforeReopening: undefined }, { savedAt: first.savedAt },
+    { savedAt: undefined }, { minutes: undefined }, { code: "different" }, { accuracy: "Unscored" }]) {
+    assert.equal(recall([first, { ...later, ...change }])!.Correct, 0)
+  }
+  assert.equal(recall([{ ...first, accuracy: "Unscored" }, later])!.Correct, 0)
+  assert.throws(() => recall([{ ...later, beforeReopening: "false" }]), /invalid recall/)
+  later.observations[0].outcome = "Assisted"
+  assert.equal(recall([first, later])!.Correct, 0)
+})
+
 test("the standalone command reads its own build file and does not echo malformed notes", () => {
   const dir = mkdtempSync(join(tmpdir(), "observer-"))
   try {

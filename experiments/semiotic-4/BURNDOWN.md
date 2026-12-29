@@ -1,17 +1,17 @@
 # Semiotic 4 remaining work
 
-**The first dashboard release candidate needs an estimated 6–12 person-days**, plus scheduling a return visit and fixing any blockers the review uncovers. The [candidate scope](RELEASE-CANDIDATE.md) covers line, single-series bar and scatter in JavaScript and React. Start booking the author, touch and screen-reader sessions first.
+**The first dashboard release candidate needs an estimated 4–8 person-days**, plus scheduling a return visit and fixing any blockers the review uncovers. The [candidate decision](RELEASE-CANDIDATE.md) covers line, single-series bar and scatter in JavaScript and React. Arrange the independent author, phone and screen-reader sessions first.
 
 | Work | Person-days | What determines the schedule |
 | --- | ---: | --- |
-| [Dashboard candidate](#dashboard-candidate) | 6–12 | One build, independent participants, target devices and certification |
+| [Dashboard candidate](#dashboard-candidate) | 4–8 | Independent participants, a physical phone and a return visit |
 | [Next chart changes](#next-chart-changes) | 6–12 | Three independently shippable features |
 | [Migration and rendering](#migration-and-rendering) | 22–42 | Clean upgrades and agreement across runtimes |
 | [Networks, maps and motion](#networks-maps-and-motion) | 31–58 | Matching geometry, interaction and still output during updates |
 | [Live data and linked views](#live-data-and-linked-views) | 25–50 | Keeping records, selections and exports consistent |
 | [Chart choice and reader studies](#chart-choice-and-reader-studies) | 21–42 | Unseen tasks and independent readers |
 | [Additional Lean verification](#additional-lean-verification) | 20–40 | Model boundaries and executable counterexamples |
-| **Total including the candidate** | **131–256** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
+| **Total including the candidate** | **129–252** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
 
 These are planning estimates for one experienced contributor, including focused tests and documentation. Count hands-on time only. Scheduling, CI queues and external review add elapsed time. **Low** means a local change or repeatable check. **Medium** spans components or requires a supervised exercise. **High** crosses runtimes, changes state during updates or requires a new model. Only the first section gates the dashboard candidate.
 
@@ -19,11 +19,10 @@ These are planning estimates for one experienced contributor, including focused 
 
 | ID | Remaining work, in order | Days | Complexity |
 | --- | --- | ---: | --- |
-| P1 / M3 | Get the candidate build green. [Certify the axis-label changes](graduation/affected.mts) in the math lab, refresh the [receipt](contracts/formal-claims.md#whether-the-certification-still-stands) for that runtime and keep the matching [review kit](examples/review-kit/README.md). | 1–2 | Medium |
-| M1 / M2 | Observe an independent author install the [JavaScript and React starters](examples/review-kit/author/README.md), upgrade from v3 and recover from an unsupported option. Record missing dependencies, confusing defaults and any help required. | 1–2 | Medium |
-| H1 / H2 | Run the [regional exercise](REGIONAL-SESSION.md) on a physical phone and with a screen-reader user. Capture the first answer, refund correction, filter announcements, focus after removal, transfer to another ledger and unaided recall on a later visit. | 2–4 | High |
-| S1h / P2 | Profile six report replacements on target hardware. Record peak process and graphics memory where measurable, teardown and interaction latency. Reproduce repeated timing warnings against the base with [raw traces](evidence/release-timing.md). | 1–2 | Medium |
-| M4 | Compare the corrected reading, selection, focus and download in both clients against server output. Record the build, checks, participant findings, limits and go/no-go decision in the candidate PR. | 1–2 | Low |
+| M1 / M2 | Observe an independent author install the [React and JavaScript starters](examples/review-kit/author/README.md), upgrade from v3 and recover from an unsupported option. Record missing dependencies, confusing defaults and any help for each client. | 1–2 | Medium |
+| H1 / H2 | Run the [regional exercise](REGIONAL-SESSION.md) on a physical phone and with a screen-reader user. Capture the first answer, refund correction, actual filter announcements, focus after removal, transfer to another ledger and unaided recall on a later visit. | 2–4 | High |
+| S1h | [Profile the target phone](REGIONAL-SESSION.md#device-profile) through six replacements. Record process and graphics peaks where measurable, teardown and tap latency. | 0.5–1 | Medium |
+| M4 | Review the observations privately. Add anonymized findings and limits to the [decision](RELEASE-CANDIDATE.md) and candidate PR. Reconsider the hold after retesting any blockers. | 0.5–1 | Low |
 
 **If a session exposes a wrong reading, lost data or focus, inaccessible recovery, blocked install or reproducible slowdown, hold the candidate.** Budget 1–3 additional days per local fix or 3–10 per cross-runtime fix. Rebuild and repeat affected checks and sessions.
 

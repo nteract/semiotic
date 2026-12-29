@@ -24,9 +24,18 @@ const app = artifact ? resolve(directory) : plain ? resolve("plain") : await com
 const engine = process.env.UPGRADE_BROWSER ?? "chromium"
 assert.ok(["chromium", "firefox", "webkit"].includes(engine), "Unknown UPGRADE_BROWSER")
 const browser = await createRequire(import.meta.url)("playwright")[engine].launch()
+let reports
 try {
   const site = await serve(app)
   try {
+    // The plain server embeds both native snapshots. Use those same bytes
+    // for both clients, including a React page with scripts disabled.
+    if (artifact) {
+      const source = await browser.newPage({ javaScriptEnabled: false })
+      await source.goto(site.url + "plain/")
+      reports = JSON.parse(await source.locator("#reports").textContent())
+      await source.close()
+    } else reports = JSON.parse(await readFile("reports.json", "utf8"))
     await checkClient(site.url, plain)
     if (artifact) await checkClient(site.url + "plain/", true)
   } finally { await site.close() }
@@ -44,6 +53,11 @@ async function checkClient(url, plain) {
   const page = await browser.newPage({ viewport: { width: 960, height: 960 } })
   page.setDefaultTimeout(8000)
   const errors = []
+  const engines = new Set()
+  page.on("response", response => {
+    const file = new URL(response.url()).pathname.split("/").at(-1)
+    if (file.endsWith(".wasm") && response.ok()) engines.add(file)
+  })
   page.on("pageerror", error => errors.push(error.message))
   page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()) })
   await page.goto(url)
@@ -59,6 +73,8 @@ async function checkClient(url, plain) {
     return
   }
   const wide = await checkReport(page, "live", false)
+  assert.ok(engines.has("semiotic_static_wasm.wasm") && engines.has("semiotic_scatter_wasm.wasm"),
+    "Both packed engines must load")
   await page.setViewportSize({ width: 360, height: 820 })
   const narrow = await checkReport(page, "live", false)
   assert.ok(narrow.every((width, i) => width < wide[i]))
@@ -69,6 +85,9 @@ async function checkClient(url, plain) {
   })
   const before = await refundX()
   const refund = page.locator("#posted tbody button").filter({ hasText: "Refund" })
+  const secondDay = page.locator('#daily circle[data-source-id="day-2"]')
+  await secondDay.press("Enter")
+  await page.locator('#daily tbody button[aria-pressed=true]').filter({ hasText: "day-2" }).waitFor()
   await refund.focus()
   await refund.press("Enter")
   await page.locator('#posted tbody button[aria-pressed=true]').filter({ hasText: "Refund" }).waitFor()
@@ -76,12 +95,17 @@ async function checkClient(url, plain) {
   await south.focus()
   await south.press("Enter")
   await page.getByText("Selected region — South").waitFor()
-  await page.getByRole("button", { name: "Correct refund" }).click()
+  const correct = page.getByRole("button", { name: "Correct refund" })
+  const undo = page.getByRole("button", { name: "Undo correction" })
+  await correct.press("Enter")
+  await undo.and(page.locator(":enabled:focus")).waitFor()
   await checkReport(page, "live", true)
   assert.ok(await refundX() > before, "The refund moves from March 2 to March 3")
   await checkDownload(page, true)
-  await page.getByRole("button", { name: "Undo correction" }).click()
-  await checkReport(page, "live", false)
+  await undo.press("Enter")
+  await correct.and(page.locator(":enabled:focus")).waitFor()
+  await checkReport(page, "live", false, true)
+  await checkDownload(page, false)
   assert.ok(Math.abs(await refundX() - before) < 1, "Undo restores the original point")
   assert.deepEqual(errors, [])
   await page.close()
@@ -103,6 +127,10 @@ async function checkReport(page, mode, corrected, selected = corrected) {
   await regional.getByText("USD " + totals[0][1] + ".00", { exact: true }).first().waitFor()
   await posted.locator("tbody tr").filter({ hasText: "Refund" }).getByText(corrected ? "-7" : "-5", { exact: true }).waitFor()
   const orders = await rows(posted)
+  const server = reports[Number(corrected)]
+  assert.deepEqual(orders, server.posted.fallback.rows.map(row => row.map(String)))
+  assert.deepEqual(amounts, server.daily.fallback.scene.rows.map(row => row.y))
+  assert.deepEqual(totals, server.regional.fallback.scene.rows.map(row => [row.category, row.value]))
   assert.equal(orders.length, 11)
   assert.deepEqual(orders.find(row => row[0] === "Refund"), ["Refund", corrected ? "3" : "2", corrected ? "-7" : "-5"])
   assert.ok(!orders.some(row => row[0] === "Pending") && orders.some(row => row[0] === "Gift" && row[2] === "0"))
@@ -117,6 +145,8 @@ async function checkReport(page, mode, corrected, selected = corrected) {
   }
   assert.equal(await posted.locator("circle[data-source-id]").count(), 11)
   if (selected) {
+    assert.deepEqual(await daily.locator("tbody button[aria-pressed=true]").allTextContents(), ["day-2"],
+      "The selected day stays put when the selected order moves")
     assert.deepEqual(await posted.locator("tbody button[aria-pressed=true]").allTextContents(), ["Refund"],
       "Selection must follow the refund across the correction")
     assert.equal(await page.getByText("Selected region — South", { exact: true }).count(), 1)
@@ -164,6 +194,7 @@ async function checkDownload(page, corrected) {
   const file = await downloaded
   assert.equal(file.suggestedFilename(), "regional-totals.svg")
   const svg = await readFile(await file.path(), "utf8")
+  assert.equal(svg, reports[Number(corrected)].regional.fallback.svg, "Download must match the native server SVG")
   const marks = await page.evaluate(text => {
     const doc = new DOMParser().parseFromString(text, "image/svg+xml")
     return Array.from(doc.querySelectorAll("rect[data-source-id]"), rect => ({
@@ -243,6 +274,9 @@ async function checkRecovery(url, module) {
   }, { times: 1 })
 
   // Refuse a replacement after a sibling could already have changed.
+  const selected = page.locator("#posted tbody button").filter({ hasText: "Refund" })
+  await selected.press("Enter")
+  await selected.and(page.locator('[aria-pressed="true"]')).waitFor()
   await corrupt("corrected", rows => {
     if (module === "scatter") rows.posted[0].id = rows.posted[1].id
     else rows.daily[0].id = rows.daily[1].id

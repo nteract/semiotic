@@ -76,13 +76,17 @@ Record failures and incomplete runs as well as successes. File reproducible defe
 
 ## Score a first answer and a return visit
 
-Record the initial answer before offering help. Score **Correct** only for both South and the initial $4 lead. Mark a wrong leader or amount **Incorrect**. Use **No answer** when asked without a response and **Unscored** for a skipped task. Record help independently. For a later visit, ask before showing the page, record elapsed minutes and reuse the code. The offline summary counts return passes that include a positive interval and a phone or speech session under that code. Check the order, interval and original notes before interpreting these as recall.
+Record the initial answer before offering help. Score **Correct** only for both South and the initial $4 lead. Mark a wrong leader or amount **Incorrect**. Use **No answer** when asked without a response and **Unscored** for a skipped task. Record help independently.
+
+On a later visit, reuse the code, ask before showing the page and record elapsed minutes. Check the box confirming when you asked. Record the outcome and score for the first answer, including an unsuccessful attempt. Leave other tasks untested unless repeated.
+
+The offline summary counts a return with a positive interval and a matching phone or speech session under `pairedWithInterval`. Its narrower `unaidedRecall` count requires a scored earlier reading saved before the return, the confirmation box, an independent attempt and a score. Older sheets lack that box. Review their notes privately. Neither count substitutes for checking the actual response, help given and order of visits.
 
 ## Author pass
 
 Give the author a fresh copy of the entire author folder with its five private archives and migration guide. Have them start with README.md in that folder on a clean machine with Node 22.23.2, npm and registry access. Record any steps they need help with. The author works from saved server snapshots and can edit the separate conversion exercise. Keep the reading key and expected outcomes private.
 
-1. Ask the author to install the packages needed by the React dashboard. Repeat with plain JavaScript and omit the React adapter. Check the clean final tree separately because V3 can pull in React. Check the dependency tree and WASM requests.
+1. Ask the author to install the packages needed by the React dashboard. Expect five private packages for React and four for plain JavaScript, which omits the React adapter. Check the clean final tree separately because V3 can pull in React. Check the dependency tree and WASM requests. Note the outcome and any help for each client separately in the install observation.
 2. Ask how the dashboard renders without a renderer option, how currency and time are set and which orders count. Verify that Gift survives and Pending is omitted.
 3. Ask for a regional sum with repeated categories. Try a formatter callback in the converter. Record whether the author can find the aggregate setting and explain the refused option.
 4. Interrupt a data request, restore it and retry. Verify that the reader still has a complete report and can correct and undo the refund.
@@ -92,7 +96,7 @@ Give the author a fresh copy of the entire author folder with its five private a
 
 Run this separately from the timed reading. From the kit root run `node preview.mjs profile --lan` on the trusted test network and open `/profile.html`. Stop the previous preview first. Use the platform profiler for the browser processes on the actual device. Start with an idle browser, record a baseline, tap **Start six replacements**, then continue through disposal. Repeat from a fresh page. Each report uses 10,000 synthetic orders. Expect three canvases live, six during replacement and zero at completion. If interrupted, record the failure and last completed step.
 
-Record the largest measured peak in MiB and name the profiler, processes, graphics coverage, sampling interval, display density and workload. Report graphics allocations separately when available. Leave an unavailable measurement blank. The form saves these details privately. The summary only counts measured passes. The browser page displays stages and cannot measure device memory itself.
+Record the largest measured peak in MiB and name the profiler, processes, graphics coverage, sampling interval, display density and workload. In the measurement notes, record graphics allocations separately when available and the process footprint after teardown. In a separate reading pass, time a tap on North through the first frame showing the pin. Record the latency and method, including any missed taps. Leave unavailable measurements blank. The form saves these details privately. The summary only counts measured passes. The browser page displays stages and cannot measure device memory itself.
 
 ## Optional delivery exercise
 
