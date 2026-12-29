@@ -2,7 +2,7 @@
 //! measured from the top-left. The browser and native consumers call the same solver.
 mod atlas;
 mod cartesian;
-pub mod gauge;
+pub use ordinal::gauge;
 mod ordinal;
 mod spatial;
 #[cfg(target_arch = "wasm32")]
