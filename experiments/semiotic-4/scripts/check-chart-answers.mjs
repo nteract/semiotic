@@ -560,7 +560,8 @@ await withPackedBrowser(staticArchive, async ({ page, browserEngine, consumer })
         } else {
           // The antimeridian fixture has two fragments less than half a pixel wide.
           const minimum = component === "ChoroplethMap" ? 0.8 : 0.95
-          assert(result.similarity >= minimum, component + " native and Canvas ink agreement " + result.similarity)
+          const fixture = [browserEngine, component, source.title, JSON.stringify(source.plot)].filter(Boolean).join(" ")
+          assert(result.similarity >= minimum, fixture + " native and Canvas ink agreement " + result.similarity)
         }
         continue
       }

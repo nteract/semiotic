@@ -555,6 +555,16 @@ impl Texture {
             } => {
                 let mut path = String::new();
                 let span = if *density == 1. { 1 } else { 4 };
+                // When the gutter is odd, a centered square has four half-pixel
+                // corners. SVG and Canvas disagree on their covered area in
+                // WebKit. Put the extra pixel of space after each square.
+                let mut inset = (pitch - size) / 2.;
+                if matches!(cell, CellShape::Named(Cell::Square))
+                    && pitch.fract() == 0.
+                    && size.fract() == 0.
+                {
+                    inset = inset.floor();
+                }
                 lattice(
                     &mut path,
                     cell,
@@ -562,7 +572,7 @@ impl Texture {
                     *pitch,
                     *density,
                     [span, span],
-                    [(pitch - size) / 2.; 2],
+                    [inset; 2],
                     0,
                 )
                 .unwrap();
