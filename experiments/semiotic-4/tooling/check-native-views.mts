@@ -37,7 +37,9 @@ export async function checkNativeViews(bin: string) {
       ["Treemap", { ...networkCharts.Treemap, nodeLabels: true, colorByDepth: true }],
       ["CirclePack", { ...networkCharts.CirclePack, nodeLabels: true, colorByDepth: true }],
       ["ChordDiagram", { ...networkCharts.ChordDiagram, nodeLabels: true, groupWidth: 30, padAngle: 0.07 }],
-      ["SankeyDiagram", { ...networkCharts.SankeyDiagram, nodeLabels: true, theme: "light", orientation: "vertical", edgeColorBy: "target" }]
+      ["SankeyDiagram", { ...networkCharts.SankeyDiagram, nodeLabels: true, theme: "light",
+        orientation: "vertical", edgeColorBy: "target", edgeStyleBy: { projected: "source" },
+        styleRules: [{ when: { field: "id", eq: "node:South" }, style: { dataState: "projected" } }] }]
     ] as const
     // Only the styled fixtures request the pink override.
     const highlighted = new Set(styledNativeCharts.map(([, input]) => input))
@@ -90,10 +92,16 @@ export async function checkNativeViews(bin: string) {
         const control = frame.svg.replace(/#e83571/gi, "#36df94")
         assert(!actual.equals(await pixels(Buffer.from(control))), component + " highlight has no painted pixels")
       }
+      if ("edgeStyleBy" in nativeSource) {
+        const plain = execFileSync(binary, ["svg"], {
+          input: JSON.stringify({ ...nativeSource, edgeStyleBy: "none" })
+        })
+        assert(!actual.equals(await pixels(plain)), "The projected flow changes exported pixels")
+      }
       if (nativeSource === crucible) {
         const paths = frame.svg.match(/<path\b[^>]*>/g) as string[] | null
         const colors = new Set<string>()
-        for (const { id, source } of crucible.edges.filter(edge => edge.target === "bronze")) {
+        for (const { id, source } of crucible.edges.filter((edge: { target: string }) => edge.target === "bronze")) {
           const path = paths?.find(tag => tag.includes(`data-source-id="link:${id}"`))
           const color = path?.match(/\bstroke="(#[0-9a-f]{6})"/i)?.[1]
           assert.ok(path && color, source + " has a colored flow into bronze")

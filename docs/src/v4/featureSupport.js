@@ -159,8 +159,16 @@ const entries = {
     "Responsive options on v3 frame and chart components require their own migration.",
     "scripts/check-browser-host.mjs",
   ),
-  "/features/composition": legacy(
-    "ChartGrid, ContextLayout and the other v3 composition components still need v4 equivalents.",
+  "/features/small-multiples": {
+    status: "available",
+    available: "Give each chart the same axis range, then arrange them with createLinkedDashboard().replaceGrid(). When you reorder the panels, keyboard focus follows the same day at the same depot.",
+    evidence: source(interaction),
+    related: { href: "/v4/reference/interaction", label: "Read the v4 guide" },
+  },
+  "/features/composition": partial(
+    "Use replaceGrid() to give an overview a full row above a responsive grid of linked charts.",
+    "V3 has built-in controls for placing a fixed-width context panel beside the main chart and moving it above or below the chart on phones. In v4, use custom CSS for that layout.",
+    interaction,
   ),
   "/features/linked-charts": partial(
     "linkCharts() traces marks and legend entries across mounted charts. Hover or focus to preview and click to lock several entries. Shared records, containment and partial overlap have customizable outlines. Regional bars retain their contributing orders. Use observeLinkedAnswers() to read several displayed charts together. Check the totals shows the signed orders behind each day and region. You can include IDs and amounts when saving the filtered SVG. When a chart’s rows are totals, traceRecords() and joinTraces() lead each mark to the records behind it, including the ones that decide a median. A live line can keep the IDs behind each window, traceWindows() explains the late, held and missing ones, and rankTrace() ranks rows and keeps the rest together. createLinkedSelection() links a pin, hover and filters. Give each control a clause. Choose intersect, union or crossfilter and use predicateFor() to keep each control’s alternatives available. Give linkCharts() a brush option of intersect, union or crossfilter and every linked chart whose axes carry a brush joins. The rows inside the brushes are marked in the other charts, the rest are veiled, links.state() lists the rows that pass and checkpoint() saves the brushes. linkCharts() also comes from @semiotic-experiment/chart-feeds/linked, and the scatterplot matrix is built with it.",
@@ -669,7 +677,6 @@ const entries = {
 }
 
 const aliases = {
-  "/features/small-multiples": "/features/linked-charts",
   "/features/custom-charts": "/custom-charts/overview",
   "/features/gofish-layouts": "/interoperability/gofish",
   "/features/accessibility": "/accessibility/overview",

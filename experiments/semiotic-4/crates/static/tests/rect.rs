@@ -1018,3 +1018,94 @@ fn the_native_writer_draws_the_scene_a_host_presents() {
     assert!(read(&refused.to_json())["error"].is_string());
     assert!(render(b"{\"view\":{}}", Output::Svg).is_err());
 }
+
+#[test]
+fn waterfall_connectors_join_shared_balances_without_adding_observations() {
+    let (mut source, view) = changes();
+    source["gap"] = json!(12);
+    source["initialValue"] = json!(0);
+    source["data"] = json!([
+        {"id":"A","time":0,"value":4}, {"id":"B","time":1,"value":2},
+        {"id":"C","time":2,"value":-3}, {"id":"D","time":3,"value":-1},
+        {"id":"E","time":4,"value":2}
+    ]);
+    let mut job = json!({ "source": source, "view": view });
+    let frame = |job: &Value| read(&render(&bytes(job), Output::Evidence).unwrap());
+    let plain = frame(&job);
+    assert!(!plain["svg"].as_str().unwrap().contains("connectors"));
+    job["view"]["connectors"] = json!(false);
+    assert_eq!(frame(&job), plain);
+    job["view"]["connectors"] = json!(true);
+    let connected = frame(&job);
+    assert_eq!(plain["semanticScene"], connected["semanticScene"]);
+    assert_eq!(plain["evidence"], connected["evidence"]);
+    let svg = String::from_utf8(render(&bytes(&job), Output::Svg).unwrap()).unwrap();
+    assert_eq!(connected["svg"], svg);
+    let layer = svg.split_once(r#"<g data-layer="connectors""#).unwrap().1;
+    let (lines, rest) = layer.split_once("</g>").unwrap();
+    assert!(rest.starts_with(r#"<g data-layer="marks">"#));
+    assert!(lines.contains(r#"aria-hidden="true" pointer-events="none""#));
+    assert_eq!(lines.matches("<line ").count(), 4);
+    // A continued rise, a peak, a continued fall and a valley.
+    for (left, right, y) in [
+        (54, 66, "40"),
+        (114, 126, "0.5"),
+        (174, 186, "60"),
+        (234, 246, "79.5"),
+    ] {
+        let expected = format!(r#"<line x1="{left}" x2="{right}" y1="{y}" y2="{y}""#);
+        assert!(lines.contains(&expected), "{lines}");
+    }
+    job["source"]["gap"] = json!(0);
+    assert!(!frame(&job)["svg"].as_str().unwrap().contains("connectors"));
+    job["source"]["gap"] = json!(12);
+    job["view"]["x"] = json!("time");
+    for (i, row) in job["source"]["data"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        row["time"] = json!(4 - i);
+    }
+    let reverse = frame(&job);
+    assert!(reverse["svg"]
+        .as_str()
+        .unwrap()
+        .contains(r#"<line x1="246" x2="234" y1="40""#));
+    for invalid in [json!(null), json!("true"), json!(1)] {
+        job["view"]["connectors"] = invalid;
+        assert!(render(&bytes(&job), Output::Svg).is_err());
+    }
+    let (source, mut view) = histogram();
+    view["connectors"] = json!(true);
+    assert!(render(&bytes(&json!({"source":source,"view":view})), Output::Svg).is_err());
+}
+
+#[test]
+fn a_hidden_change_breaks_the_waterfall_connector_after_a_push() {
+    let (mut source, mut view) = changes();
+    source["initialValue"] = json!(0);
+    source["gap"] = json!(12);
+    source["data"] = json!([{"id":"A","time":0,"value":4}, {"id":"B","time":1,"value":2}]);
+    view["x"] = json!("time");
+    view["connectors"] = json!(true);
+    // The equal times on either side of B leave it no space. Its change
+    // still counts, so the visible bars A and C have no balance in common.
+    let job = json!({ "source": source, "view": view,
+        "pushes": [[{"id":"C","time":0,"value":-3}, {"id":"D","time":2,"value":-1}]]
+    });
+    let svg = String::from_utf8(render(&bytes(&job), Output::Svg).unwrap()).unwrap();
+    assert_eq!(svg.matches("data-source-id=").count(), 3);
+    let layer = svg.split_once(r#"data-layer="connectors""#).unwrap().1;
+    assert_eq!(
+        layer
+            .split_once("</g>")
+            .unwrap()
+            .0
+            .matches("<line ")
+            .count(),
+        1
+    );
+    assert!(layer.contains(r#"<line x1="144" x2="156" y1="60" y2="60""#));
+}

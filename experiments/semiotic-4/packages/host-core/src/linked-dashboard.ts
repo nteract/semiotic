@@ -12,6 +12,21 @@ type Links = Awaited<ReturnType<typeof linkViews>>
 export type JoinViews<Options extends LinkOptions> = (scope: string, views: Views, options: Options, legends: Map<string, Legend>) => Promise<Links>
 type Focus = { view: string; kind: "legend" | "table" | "mark"; id: string | number; preview?: boolean }
 
+/** The order of the array is the reading order. The id is stable across replacements. */
+export interface GridPanel {
+  id: string
+  label: string
+  /** Give an overview or a coordinated detail its own row. */
+  fullWidth?: boolean
+}
+
+export interface GridLayout {
+  /** Minimum width per column in CSS pixels, capped at the container width. */
+  minWidth?: number
+  /** Space between panels in CSS pixels. */
+  gap?: number
+}
+
 export interface LinkedDashboardOptions {
   /** Limit distinct registered mounts, including the group still on screen. */
   maxMountedCharts?: number
@@ -182,5 +197,57 @@ export function createLinkedDashboard<Options extends LinkOptions>(container: HT
     current?.dispose()
     current = undefined
   }
-  return { replace, dispose }
+
+  /**
+   * Stage a responsive group with one chart per panel. The same replacement
+   * owns linking, focus transfer and rollback as a hand-built dashboard.
+   */
+  async function replaceGrid<P extends GridPanel, V extends LinkedView & { chart: Mount }>(
+    scope: string, panels: readonly P[],
+    build: (slot: HTMLElement, panel: P) => V | Promise<V>,
+    options: Options & GridLayout = {} as Options
+  ) {
+    const { minWidth = 260, gap = 16, ...linkOptions } = options
+    if (!Number.isFinite(minWidth) || minWidth <= 0 || !Number.isFinite(gap) || gap < 0)
+      throw RangeError("Expected a positive grid minWidth and a nonnegative gap")
+    if (!Array.isArray(panels) || !panels.length) throw TypeError("Expected at least one grid panel")
+    const names = new Set<string>()
+    // Capture identity and reading order before any asynchronous mounts.
+    const plan = Array.from(panels, (panel: P) => {
+      if (!panel || typeof panel !== "object") throw TypeError("Expected a grid panel")
+      const { id, label, fullWidth } = panel
+      if (typeof id !== "string" || !id.trim() || names.has(id) || typeof label !== "string" || !label.trim())
+        throw TypeError("Expected a unique panel id and a nonempty label")
+      if (fullWidth !== undefined && typeof fullWidth !== "boolean") throw TypeError("Expected a boolean fullWidth")
+      names.add(id)
+      return { id, label, fullWidth, panel }
+    })
+    return replace(scope, async (root, keep) => {
+      if (plan.length > keep.remaining) throw RangeError("Dashboard mount budget exceeded")
+      root.style.display = "grid"
+      root.style.gridTemplateColumns = `repeat(auto-fit, minmax(min(100%, ${minWidth}px), 1fr))`
+      root.style.gap = gap + "px"
+      const views: Record<string, V> = Object.create(null)
+      const doc = root.ownerDocument
+      for (const { id, label, fullWidth, panel } of plan) {
+        const figure = doc.createElement("figure")
+        figure.dataset.panel = id
+        figure.style.minWidth = "0"
+        figure.style.margin = "0"
+        if (fullWidth) figure.style.gridColumn = "1 / -1"
+        const caption = doc.createElement("figcaption")
+        caption.textContent = label
+        const slot = doc.createElement("div")
+        figure.append(caption, slot)
+        root.append(figure)
+        const view = await build(slot, panel)
+        await keep(view.chart).ready
+        if (disposed) throw Error("Dashboard disposed during replacement")
+        views[id] = view
+      }
+      return views
+    }, linkOptions as Options)
+  }
+
+  return { replace, replaceGrid, dispose }
 }

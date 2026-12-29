@@ -1,4 +1,4 @@
-import { guides, likertColor } from "./solver-guides.mjs"
+import { gaugeSummary, guides, likertColor } from "./solver-guides.mjs"
 import { observeSize } from "./observe-size.mjs"
 import { mountGeoLayer } from "./geo-view.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
@@ -73,7 +73,7 @@ function prepare(chart, scene, data, win, ctx, family, sizes, format) {
   })
   for (const mark of scene.marks) {
     const item = solverGeometry(win.Path2D, mark,
-      mark.role === "outlier" && data.outlierRadius != null ? undefined : sizes)
+      mark.role === "outlier" && data.outlierRadius != null ? undefined : sizes, scene.gauge?.cornerRadius)
     const readings = observations(mark)
     item.first = rows.length
     const group = readings[0]?.group
@@ -207,6 +207,7 @@ function fittedData(chart, data, sizes) {
   if (data === null || typeof data !== "object" || Array.isArray(data)) return data
   if ((chart === "dot" || chart === "swarm") && data.radius === undefined && sizes.point !== usualSizes.point)
     return { ...data, radius: sizes.point }
+  if (chart === "gauge" && data.showNeedle == null) return { ...data, showNeedle: true }
   if (chart === "donut" && data.innerRatio === undefined && sizes.innerRatio !== usualSizes.innerRatio)
     return { ...data, innerRatio: sizes.innerRatio }
   return data
@@ -333,6 +334,10 @@ function mount(chart, component, frameType) {
     }
     function draw(context, cursor, { look, highlighted }) {
       dress(displayed, look)
+      if (displayed.scene.gauge) {
+        const [track, reading] = displayed.items
+        reading.clip = reading.shortArc && track.mark.end - track.mark.start < 2 * Math.PI - 1e-10 ? track.path : undefined
+      }
       const opacity = item => (item.opacity ?? 1) * (!highlighted || highlighted.has(item.series) ? 1 : look.selection.opacity)
       for (const item of displayed.exits ?? []) paintSolverMark(context, item, false, family, look, item.opacity)
       for (const item of displayed.items) {
@@ -405,8 +410,10 @@ function mount(chart, component, frameType) {
       furniture.records = ruledRecords(frame, () => records(current, sizes))
       displayed = current
       presentedRevision = revision
-      view.present(current.rows, current.items.length + (current.items.length === 1 ? " mark · " : " marks · ") + current.rows.length + " readings" + (hidden().size ? " · " + hiding() : ""),
-        furniture, members.source)
+      const summary = current.scene.gauge ? gaugeSummary(current)
+        : current.items.length + (current.items.length === 1 ? " mark · " : " marks · ") + current.rows.length + " readings" +
+          (hidden().size ? " · " + hiding() : "")
+      view.present(current.rows, summary, furniture, members.source)
       motion?.commit(current, reset, view)
     }
     /** Solve again in the look now in force. A word cloud is measured in the theme's font. */

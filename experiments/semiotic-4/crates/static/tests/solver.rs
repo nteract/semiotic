@@ -20,6 +20,61 @@ fn mark_tag<'a>(svg: &'a str, role: &str) -> &'a str {
 }
 
 #[test]
+fn gauge_rounds_only_visible_arcs_and_keeps_notes_out_of_measurements() {
+    let mut request = input(
+        "gauge",
+        json!({
+            "rows":[{"id":"temp","value":0.02}], "domain":[0,5], "cornerRadius":80,
+            "centerLabel":"A & B", "sweep":240, "needleColor":"#245f73",
+            "annotations":[{"value":4,"label":"Limit <5", "type":"needle"},{"value":0,"label":"Low"}]
+        }),
+    );
+    let frame = snapshot(&request);
+    assert_eq!(
+        frame["semanticScene"]["table"]["rows"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let svg = frame["svg"].as_str().unwrap();
+    assert!(svg.contains("Limit &lt;5") && svg.contains("A &amp; B"));
+    assert_eq!(svg.matches(r#"data-role="gauge-annotation""#).count(), 2);
+    assert!(svg.contains(r#"stroke-dasharray="4 3""#) && svg.contains("#245f73"));
+    assert!(!svg.contains("NaN") && !svg.contains("Infinity"));
+    assert!(svg.contains(r##"clip-path="url(#gauge-"##));
+    let arcs = |svg: &str, role: &str| {
+        svg.split_once(&format!(r#"<g data-role="{role}""#))
+            .unwrap()
+            .1
+            .split_once("<path d=")
+            .unwrap()
+            .1
+            .split_once("/>")
+            .unwrap()
+            .0
+            .matches('A')
+            .count()
+    };
+    for role in ["track", "reading"] {
+        assert_eq!(arcs(svg, role), 8);
+    }
+    request["data"]["annotations"] = json!([]);
+    request["data"]["showNeedle"] = json!(false);
+    request["data"]["rows"][0]["value"] = json!(0);
+    let empty = snapshot(&request);
+    let svg = empty["svg"].as_str().unwrap();
+    assert!(!svg.contains(r#"data-role="reading""#) && !svg.contains(r#"data-role="dial""#));
+    assert!(svg.contains(r#"data-role="track""#) && svg.contains(">0</text>"));
+    request["data"]["sweep"] = json!(360);
+    request["data"]["rows"][0]["value"] = json!(5);
+    let full = snapshot(&request);
+    for role in ["track", "reading"] {
+        assert_eq!(arcs(full["svg"].as_str().unwrap(), role), 4);
+    }
+}
+
+#[test]
 fn box_median_stands_out_and_outliers_keep_their_source_ids() {
     let data = json!({"inset":8,"groups":[{"id":"South","samples":[
         {"id":"Wholesale","value":80},{"id":"Retail","value":20},

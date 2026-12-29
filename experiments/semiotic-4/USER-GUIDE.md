@@ -15,6 +15,17 @@ npm run docs:v4:preview
 
 Leave Terminal open. The links here use port 4185. If you already have a preview running, use it. If an older build opens without **Review samples**, stop it with **Control+C**, run `npm run docs:v4:build`, then start preview again. [First build and troubleshooting](README.md#first-visit-or-missing-build)
 
+## Compare four depots
+
+Open [small multiples](http://127.0.0.1:4185/features/small-multiples). Use the live example above the Semiotic 3 archive.
+
+1. Which depot leads for the whole week? Which days are estimates? Try **Counted days only**. Can you tell why the lead changes?
+2. Turn the filter off. Focus a Saturday bar and press Enter to pin it. Press **Alt + R** (Option + R on Mac) to rank the panels. Check whether you’re still on the same depot and day.
+3. Press **Alt + C** to hide the weekend. Where did focus go? Was it clear what happened to the pin?
+4. Turn on **Show data tables**, narrow the window, then [add the overview](http://127.0.0.1:4185/features/composition). Is it clear that the top chart uses a different scale?
+
+Send notes about these two pages directly. The feedback recorder below belongs to the adapter gallery.
+
 ## Record your response
 
 Use the **Chart sample** menu to stay in one tab. The links in this guide are also useful for returning to a particular example. Use **Record feedback** below the chart for anything you want to send back. A sentence like “I thought the outer line meant a longer trip until I opened the table” helps more than a rating.

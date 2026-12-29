@@ -4,7 +4,7 @@
 //! (the axis line, tick labels and, under a theme, the backdrop, grid and
 //! zero line) arrives as one group that is swapped whole when it changes.
 use crate::scene::frame::{fit, place_legend, Key, Metrics};
-use crate::scene::rect::{Look, Margin, Mark, Size, Ticks};
+use crate::scene::rect::{Look, Margin, Mark, Scene, Size, Ticks};
 use crate::svg::frame::label;
 use semiotic_chart_core::semantic::js_number;
 use semiotic_chart_core::xml;
@@ -395,7 +395,7 @@ pub fn document(
     title: &str,
     description: &str,
     columns: &[String],
-    marks: &[&Mark],
+    scene: &Scene,
 ) -> String {
     let Frame { plot, margin, .. } = frame;
     let (width, height) = (
@@ -411,8 +411,23 @@ pub fn document(
         xml(description)
     );
     out.push_str(&chrome(frame).replacen(r#" xmlns="http://www.w3.org/2000/svg""#, "", 1));
+    let mut connectors = scene.waterfall_connectors().peekable();
+    if connectors.peek().is_some() {
+        out.push_str(r##"<g data-layer="connectors" aria-hidden="true" pointer-events="none" stroke="#355c66" stroke-width="1">"##);
+        for (x1, x2, balance) in connectors {
+            let y = js_number(balance);
+            write!(
+                out,
+                r#"<line x1="{}" x2="{}" y1="{y}" y2="{y}"/>"#,
+                js_number(x1),
+                js_number(x2)
+            )
+            .expect("string write");
+        }
+        out.push_str("</g>");
+    }
     out.push_str(r#"<g data-layer="marks">"#);
-    for mark in marks {
+    for mark in scene.marks() {
         let tile = mark
             .paint
             .as_ref()

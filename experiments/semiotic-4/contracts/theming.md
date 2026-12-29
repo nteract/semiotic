@@ -202,6 +202,30 @@ Choose which observations are settled, pending or projected with `styleRules`. C
 
 The squares measure 3 px on a 4 px grid. The cells fade from full strength at the bottom to 35% at the top. On live mounts, a pending fill rule at creation enables a 1,600 ms pulse with an amplitude of 50%. Use `animation.texture` to change the timing or to enable a pulse before adding a rule later. Use `animation: false` for a still chart. Reduced motion leaves the pattern legible. Static images preserve the design at rest.
 
+### Style Sankey flows by endpoint
+
+In **Transfers**, the band from Press to Bind pulses with Press while the band from Bind to Store carries Bind’s projected pattern and outline. Change **Pending flows** and **Projected flows** independently to see which transfers inherit each design.
+
+```js
+const chart = await mountSankey(host, {
+  nodes, edges,
+  styleRules: [
+    { when: { field: "id", eq: "node:Press" }, style: { dataState: "pending" } },
+    { when: { field: "id", in: ["node:Bind", "node:Store"] }, style: { dataState: "projected" } }
+  ],
+  edgeStyleBy: "source"
+})
+
+// Keep the pending design on outgoing flows and show projections on incoming flows.
+chart.setEdgeStyleBy({ pending: "source", projected: "target" })
+```
+
+Choose `"source"` for outgoing flows, `"target"` for incoming flows, `"either"` for both directions or `"none"` to turn inheritance off. A single value applies to both states. Omitted states default to `"none"`. If both ends qualify, the source wins. An explicit data state on the flow takes priority.
+
+Customize `dataStates.pending.fill` and `dataStates.projected.fill` in the theme. The flow follows the node’s color, pattern, outline and any texture pulse. It keeps its measured width, value and recorded state. Hover and selection still emphasize the flow. Static SVG and reduced motion show the design at rest.
+
+To synchronize just the pulse while preserving each band’s own paint, use `edgePulseBy` with the same direction choices on a live chart. Call `chart.setEdgePulseBy("target")` to change direction.
+
 ### Design your own state
 
 In the warehouse notebook choose **Edit the dataStates theme**, change a coordinate, then **Apply theme**. The editor takes the contents of `dataStates`. To use a design across charts, put it in a theme and pass the same theme to each chart. A named mode can replace any of the nine state and mark combinations.

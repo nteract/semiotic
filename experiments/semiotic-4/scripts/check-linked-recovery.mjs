@@ -16,10 +16,78 @@ export async function checkLinkedRecovery(page, { nodes, edges, plot }) {
       "/restarted/2", "/restarted/2", "/restarted/3", "/restarted/3"])
     console.log("Four-view dashboard replacement peak", peak)
   }, snapshot, subsequent)
+  await page.evaluate(checkGrid)
   await page.evaluate(restoreTypedIds)
   await page.evaluate(readAcrossReplacement)
   await page.evaluate(restoreDismissedMarks)
   await checkLinkedBrushRecovery(page)
+}
+
+async function checkGrid() {
+  const { mountChart, createLinkedDashboard } = await import("@semiotic-experiment/static-host")
+  const feeds = await import("@semiotic-experiment/chart-feeds/linked")
+  const check = (ok, message) => { if (!ok) throw Error(message) }
+  const host = document.body.appendChild(document.createElement("div"))
+  const panels = [{ id: "summary", label: "Total <orders>", fullWidth: true },
+    { id: "east", label: "East" }, { id: "west", label: "West" }]
+  for (const create of [createLinkedDashboard, feeds.createLinkedDashboard]) {
+    const dashboard = create(host, { maxMountedCharts: 6 })
+    let mounts = 0
+    const draw = slot => {
+      mounts++
+      return { chart: mountChart(slot, {
+        version: 4, chart: "bar", plot: { width: 200, height: 90 },
+        rows: [{ id: "Tue", category: "Tuesday", value: 40 }],
+      }, { renderer: "svg", animation: false }), members: "id" }
+    }
+    try {
+      host.style.width = "700px"
+      const { links, views } = await dashboard.replaceGrid("days", panels, draw, { minWidth: 310, gap: 14 })
+      const root = host.firstChild
+      const [total, east, west] = root.children
+      check(total.firstChild.textContent === panels[0].label && !total.querySelector("orders"), "Caption must be plain text")
+      check(total.offsetWidth === 700 && east.offsetWidth === 343 && east.offsetTop === west.offsetTop, "Grid width or gap")
+      host.style.width = "275px"
+      check(east.offsetWidth === 275 && west.offsetTop > east.offsetTop, "Failed to collapse grid")
+      links.pin({ view: "east", id: "Tue" })
+      views.east.chart.highlightSurface().focusMark("Tue")
+      const focused = document.activeElement
+      const previous = links.reading()
+      check(east.contains(focused) && previous.isCurrent(), "Expected a focused, readable chart")
+      const refuse = async (items, options, test, build = draw) => {
+        let error
+        try { await dashboard.replaceGrid("days", items, build, options) } catch (reason) { error = reason }
+        check(test.test(error?.message), "Expected " + test + ", received " + error)
+        check(host.firstChild === root && focused === document.activeElement && previous.isCurrent() &&
+          links.checkpoint().pin?.source.id === "Tue", "Lost live grid on failed replacement")
+      }
+      await refuse([], {}, /at least one/)
+      await refuse([panels[0], panels[0]], {}, /unique/)
+      await refuse([{ id: "a", label: " " }], {}, /label/)
+      await refuse(panels, { gap: -1 }, /gap/)
+      await refuse(panels, { minWidth: Infinity }, /minWidth/)
+      await refuse([...panels, { id: "north", label: "North" }], {}, /budget/)
+      check(mounts === 3, "Invalid grid created mounts")
+      let staged
+      await refuse(panels, {}, /interrupted/, async (slot, item) => {
+        if (item.id === "east") throw Error("interrupted")
+        const result = draw(slot)
+        staged = slot
+        return result
+      })
+      check(!staged.querySelector("svg"), "Failed grid retained a staged chart")
+      const next = await dashboard.replaceGrid("days", [panels[2], panels[0], panels[1]], async slot => draw(slot),
+        { resume: links.checkpoint() })
+      check(!previous.isCurrent() && next.links.checkpoint().pin?.source.id === "Tue", "Lost pin on reorder")
+      check(next.views.east.chart.highlightSurface().markId(document.activeElement) === "Tue" &&
+        document.activeElement.closest("figure").dataset.panel === "east" &&
+        host.querySelector("figure").dataset.panel === "west", "Expected focus to follow the panel")
+    } finally {
+      dashboard.dispose()
+    }
+    check(!host.firstChild, "Disposed grid retained charts")
+  }
+  host.remove()
 }
 
 // The charts in a replacement can reuse every local counter and mark ID.

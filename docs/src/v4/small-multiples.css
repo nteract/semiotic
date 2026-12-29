@@ -1,0 +1,59 @@
+.v4-depots {
+  margin: 1.5rem 0 2rem;
+  line-height: 1.5;
+}
+.v4-depots .depot-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.v4-depots button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  padding: .35rem .8rem;
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+  cursor: pointer;
+}
+.v4-depots button[aria-disabled="true"] {
+  opacity: .65;
+  cursor: default;
+}
+.v4-depots button[aria-pressed="true"] {
+  color: white;
+  background: #126a72;
+}
+.v4-depots [role="status"] {
+  font-weight: 650;
+  margin-bottom: .25rem;
+}
+.v4-depots .depot-detail {
+  margin-top: .25rem;
+  font-variant-numeric: tabular-nums;
+}
+.v4-depots .depot-grid[data-tables="false"] table {
+  display: none;
+}
+.v4-depots .depot-grid table {
+  width: 100%;
+  font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+}
+.v4-depots .depot-grid figure {
+  padding: .7rem;
+  border: 1px solid #cad8d6;
+  border-radius: .5rem;
+  background: white;
+  color: #1b3435;
+}
+.v4-depots .depot-grid figcaption {
+  color: inherit;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.v4-depots :is([role="status"], button):focus-visible {
+  outline: 3px solid #d78722;
+  outline-offset: 3px;
+}

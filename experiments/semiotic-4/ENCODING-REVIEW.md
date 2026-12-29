@@ -17,7 +17,7 @@ Try each picture before opening its settings or data table. Write down what the 
 2. **Source**. Try Loading, Empty and Failed. What would you tell a colleague about the numbers in each case? Return to Ready. Does a provisional value look different enough from a missing one?
 3. **Patterns**. First compare the two shaded square grids. Choose **State styles → Pattern controls**. Try diamonds at half density and rotate the stripes. Pause, then reduce motion. Narrow the window. Can you still explain the states in words? Note any angle or density where marks vanish or look like a different quantity.
 4. **Deliveries**. Find Press, Bind and Store. Compare flat, isometric and cabinet. Zoom, then hover a node and a route. Does the tooltip point to the right place? Which view makes the order of stops easiest to follow?
-5. **Transfers**. Follow the route that bypasses Press. Switch angles and check the same band with your pointer and keyboard. Does depth help you trace the flow, or does it suggest a quantity that is absent from the data?
+5. **Transfers**. Compare Press → Bind with Bind → Store. Which band is pending? Which is projected? Set **Projected flows** to **Off**, then **Into node**. Check Dock → Store. Change **Pending flows** and try a custom theme. Can you still tell the states apart with reduced motion? Switch angles and check the same band with your pointer and keyboard.
 6. **Stock**. Choose **Receive lot** twice. Look for the newest delivery and the withdrawals. Wait six seconds. What changed when the feed went quiet? Receive another lot. Try the three decay curves. Each change of curve restarts this example.
 
 ## Compare environments and save notes

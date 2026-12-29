@@ -15,6 +15,8 @@ export interface SankeyEdge {
   target: string
   value: number
 }
+type Endpoint = "none" | "source" | "target" | "either"
+type EdgeStyleBy = Endpoint | { pending?: Endpoint; projected?: Endpoint }
 export interface SankeyRequest extends ChartFrameRequest {
   /**
    * The flow fills the stated plot, or takes the layout's natural size.
@@ -28,6 +30,10 @@ export interface SankeyRequest extends ChartFrameRequest {
   orientation?: "horizontal" | "vertical"
   /** Which group's theme color the flow inherits. */
   edgeColorBy?: "source" | "target"
+  /** Inherit state styling without reclassifying the flow. Defaults to "none". Source wins ties. */
+  edgeStyleBy?: EdgeStyleBy
+  /** Follow a node's animated texture opacity without changing the flow's own data state. Defaults to "none". */
+  edgePulseBy?: Endpoint
   nodes?: SankeyNode[]
   edges?: SankeyEdge[]
   data?: SankeyNode[] | { nodes?: SankeyNode[], edges?: SankeyEdge[] }
@@ -38,6 +44,10 @@ export interface SankeyRequest extends ChartFrameRequest {
 }
 export function mountSankey(container: HTMLElement, request?: SankeyRequest, options?: ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<SankeyRequest["data"]>>, "reset"> & TransitionHandle & {
   setPerspective(perspective?: LayoutPerspective): void
+  /** Change the state styling in place. */
+  setEdgeStyleBy(value: EdgeStyleBy): void
+  /** Choose which endpoint's texture pulse a flow follows, without restarting the animation. */
+  setEdgePulseBy(value: NonNullable<SankeyRequest["edgePulseBy"]>): void
   /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
   reset(data?: NonNullable<SankeyRequest["data"]>): Promise<Record<string, unknown> | null>
   push(input: SankeyNode | SankeyNode[] | { nodes?: SankeyNode[], edges?: SankeyEdge[] }): Record<string, unknown> | null

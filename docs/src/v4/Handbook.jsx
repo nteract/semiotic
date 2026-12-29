@@ -23,6 +23,7 @@ const TableArticle = lazy(() => import("./TableArticle.jsx"))
 const ChartReport = lazy(() => import("./ChartReport.jsx"))
 const Quickstart = lazy(() => import("./Quickstart.jsx"))
 const TransactionScatterDemo = lazy(() => import("./TransactionScatterDemo.jsx"))
+const SmallMultiples = lazy(() => import("./SmallMultiples.jsx"))
 const LedgerExercise = lazy(() => import("./LedgerExercise.jsx"))
 const OrdinaryChartArticle = lazy(() => import("./OrdinaryChartArticle.jsx"))
 const Reference = lazy(() => import("./Reference.jsx"))
@@ -102,7 +103,7 @@ function VersionNotice({ support, page, native = false }) {
       <dl>
         {support.available && (
           <div>
-            <dt>Available in v4</dt>
+            <dt>{support.status === "available" && page ? page.title : "Available in v4"}</dt>
             <dd>{support.available}</dd>
           </div>
         )}
@@ -355,6 +356,7 @@ export default function Handbook() {
     />
   }
   let content
+  const depotDemo = path === "/features/small-multiples" || path === "/features/composition"
   const reading = path === "/features/linked-charts" && new URLSearchParams(location.search).get("reading")
   if (path === "/") content = <Home />
   else if (reading === "regional") content = (
@@ -411,10 +413,13 @@ export default function Handbook() {
   else
     content = (
       <>
-        <VersionNotice support={page?.support || getFeatureSupport(path)} page={page} />
+        <VersionNotice support={page?.support || getFeatureSupport(path)} page={page} native={depotDemo} />
         {(page?.path.startsWith("/charts/") ||
           path === "/frames" ||
           page?.path.startsWith("/frames/")) && <FrameLinks path={path} />}
+        {depotDemo && (
+          <SmallMultiples key={path} overview={path === "/features/composition"} />
+        )}
         {path === "/features/linked-charts" && (
           <article className="v4-quickstart v4-linked-dashboard">
             <h2>Follow a region across charts</h2>

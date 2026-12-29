@@ -20,6 +20,37 @@ import { linkViews } from "../dist/core/link-charts.js"
 import { createLinkedDashboard } from "../dist/core/linked-dashboard.js"
 
 const { JSDOM } = createRequire(import.meta.url)("jsdom")
+test("a failed or cancelled grid releases registered charts and stops mounting panels", async () => {
+  const { document } = new JSDOM("<main>Initial</main>").window
+  const container = document.querySelector("main")
+  const dashboard = createLinkedDashboard(container, {}, () => assert.fail("Unexpected publication"))
+  const panels = [{ id: "north", label: "North" }, { id: "east", label: "East" }]
+  const built = []
+  const released = []
+  const mount = (id, ready) => {
+    built.push(id)
+    return { chart: { ready, dispose() { released.push(id) } } }
+  }
+  const incomplete = [panels[0]]
+  incomplete[2] = panels[1]
+  await assert.rejects(dashboard.replaceGrid("days", incomplete,
+    (_, { id }) => mount(id)), /grid panel/)
+  assert.deepEqual(built, [])
+  await assert.rejects(dashboard.replaceGrid("days", panels,
+    (_, { id }) => mount(id, Promise.reject(Error("renderer failed")))), /renderer failed/)
+  assert.deepEqual(released, ["north"])
+  let finish
+  const ready = new Promise(resolve => { finish = resolve })
+  const pending = dashboard.replaceGrid("days", panels, (_, { id }) => mount(id, ready))
+  await Promise.resolve()
+  dashboard.dispose()
+  finish()
+  await assert.rejects(pending, /disposed/)
+  assert.deepEqual(built, ["north", "north"])
+  assert.deepEqual(released, built)
+  assert.equal(container.textContent, "Initial")
+})
+
 test("only the live dashboard publishes, including during a failed swap and disposal", async () => {
   const { document } = new JSDOM("<main></main>").window
   const container = document.querySelector("main")

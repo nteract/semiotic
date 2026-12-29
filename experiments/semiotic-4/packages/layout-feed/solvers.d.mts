@@ -22,6 +22,22 @@ export interface Graph {
   nodes: string[]
   edges: { id: string; source: string; target: string; weight?: number }[]
 }
+export interface GaugeData {
+  rows: [Sample]
+  domain?: Point
+  /** Degrees clockwise, centered on twelve o'clock. Defaults to 180. */
+  sweep?: number
+  /** Band thickness as a fraction of the radius. Defaults to 0.3. */
+  arcWidth?: number
+  /** Pixel radius at the track and fill ends, capped to fit the arc. */
+  cornerRadius?: number
+  showNeedle?: boolean
+  /** Six-digit hex color. Defaults to the theme text color. */
+  needleColor?: string
+  centerLabel?: string
+  /** Reference positions use the same domain as the reading. */
+  annotations?: { value: number; label: string; type?: "tick" | "needle"; color?: string }[]
+}
 export type SolverRequest = { plot: { width: number; height: number } } & (
   | { chart: "bump" | "area" | "difference" | "multi-axis-line" | "radar"; data: SeriesMatrix }
   | { chart: "scatterplot-matrix"; data: { series: string[]; rows: (SeriesRow & { category?: string })[] } }
@@ -44,7 +60,7 @@ export type SolverRequest = { plot: { width: number; height: number } } & (
   | { chart: "pie"; data: { rows: Sample[] } }
   | { chart: "funnel"; data: { rows: Sample[]; orientation?: "vertical" | "horizontal" } }
   | { chart: "donut"; data: { rows: Sample[]; innerRatio?: number } }
-  | { chart: "gauge"; data: { rows: [Sample]; domain?: Point } }
+  | { chart: "gauge"; data: GaugeData }
   | { chart: "choropleth"; data: { id: string; rings: Point[][]; value: number }[] }
   | { chart: "proportional-symbol-map"; data: Location[] }
   | { chart: "flow-map"; data: { id: string; from: Point; to: Point }[] }
@@ -68,6 +84,17 @@ export interface SolverScene {
   width: number
   height: number
   marks: SolverMark[]
+  gauge?: {
+    cornerRadius: number
+    needle: number
+    needleColor: string | null
+    hub: number
+    valueY: number
+    valueSize: number
+    caption: string | null
+    captionSize: number
+    annotations: { value: number; label: string; color: string | null; needle: boolean; from: Point; to: Point; at: Point; anchor: "start" | "middle" | "end"; size: number }[]
+  }
   scales: { id: string; domain: Point; range: Point }[]
   readings: Record<string, unknown>[]
 }

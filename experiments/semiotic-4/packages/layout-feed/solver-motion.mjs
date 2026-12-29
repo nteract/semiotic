@@ -88,7 +88,7 @@ export function solverMotion(container, spec, source, sizes, draw, resume) {
   function interpolate(item, at, target, track) {
     if (track.fixed) return item
     const mark = geometry(item.mark, at)
-    const shape = solverGeometry(Path, mark, mark.shape === "point" ? undefined : sizes)
+    const shape = solverGeometry(Path, mark, mark.shape === "point" ? undefined : sizes, target.scene.gauge?.cornerRadius)
     if (mark.shape === "text") shape.inkHeight = at(1).x
     const visible = mark.shape === "path" && !shape.fill ? strokeBox(shape.box, sizes.stroke, target.scene) : shape.box
     return { ...item, ...shape, visible }

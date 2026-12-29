@@ -166,6 +166,7 @@ pub struct Request<'a> {
     category_layout: Option<String>,
     positive_color: Option<String>,
     negative_color: Option<String>,
+    connectors: bool,
     /// The reader intent as written. [`read_intent`] reads it.
     pub intent: Option<&'a str>,
 }
@@ -187,6 +188,7 @@ const REQUEST_FIELDS: &[&str] = &[
     "categoryLayout",
     "positiveColor",
     "negativeColor",
+    "connectors",
     "intent",
 ];
 
@@ -208,6 +210,13 @@ impl<'a> Request<'a> {
             Some("heatmap") => Kind::Heatmap,
             Some("waterfall") => Kind::Waterfall,
             _ => return Err("invalidInput"),
+        };
+        let connectors = match members.get("connectors") {
+            None => false,
+            Some(raw) if chart == Kind::Waterfall => {
+                serde_json::from_str(raw.get()).map_err(|_| "invalidInput")?
+            }
+            Some(_) => return Err("invalidInput"),
         };
         let plot = match member::<Value>(&members, "plot").map_err(refuse)? {
             None => None,
@@ -232,6 +241,7 @@ impl<'a> Request<'a> {
         };
         Ok(Self {
             chart,
+            connectors,
             plot,
             title: text("title")?,
             description: text("description")?,
@@ -1904,6 +1914,7 @@ pub struct ChangeReading<'a> {
 
 pub struct WaterfallScene {
     timed: bool,
+    connectors: bool,
     /// Whether the author chose the color of gains and of losses.
     positive: bool,
     negative: bool,
@@ -1924,6 +1935,7 @@ impl WaterfallScene {
         };
         Ok(Self {
             timed,
+            connectors: request.connectors,
             positive: request.positive_color.is_some(),
             negative: request.negative_color.is_some(),
             scene: ChangeScene::read(snapshot).ok_or("invalidSnapshot")?,
@@ -2181,6 +2193,39 @@ impl Scene {
             Self::Waterfall(scene) if delta.replace => scene.marks.iter().collect(),
             Self::Waterfall(_) => Vec::new(),
         }
+    }
+
+    /// Horizontal spans between drawn changes, in the owner's arrival order.
+    pub fn waterfall_connectors(&self) -> impl Iterator<Item = (f64, f64, f64)> + '_ {
+        let marks = match self {
+            Self::Waterfall(scene) if scene.connectors => scene.scene.marks.as_slice(),
+            _ => &[],
+        };
+        marks.windows(2).filter_map(|pair| {
+            let (a, b) = (&pair[0], &pair[1]);
+            if a.cum_end != b.baseline {
+                return None;
+            }
+            let (from, to) = if a.x + a.width < b.x {
+                (a.x + a.width, b.x)
+            } else if b.x + b.width < a.x {
+                (a.x, b.x + b.width)
+            } else {
+                return None;
+            };
+            // Match the live one-pixel stroke. At a turning point its outer
+            // edge sits flush with both bars instead of poking past them.
+            let end_at_top = a.delta >= 0.0;
+            let start_at_top = b.delta < 0.0;
+            let end = if end_at_top { a.y } else { a.y + a.height };
+            let start = if start_at_top { b.y } else { b.y + b.height };
+            let inset = match (end_at_top, start_at_top) {
+                (true, true) => 0.5,
+                (false, false) => -0.5,
+                _ => 0.0,
+            };
+            Some((from, to, (end + start) / 2.0 + inset))
+        })
     }
 
     /// Every mark of the scene in drawing order.

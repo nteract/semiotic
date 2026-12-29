@@ -33,11 +33,39 @@ function trace(path, points, closed, corner = 0) {
   if (closed) path.closePath()
 }
 
-function sector(path, mark) {
+// Fillets tangent to the two rims and radial edges. Limit the radius
+// by both half-spans so even a nearly empty reading stays inside its wedge.
+function roundedSector(path, [x, y], inner, outer, start, end, corner) {
+  const half = Math.min(Math.PI, end - start) / 2
+  const s = Math.sin(half)
+  const c = Math.min(corner, (outer - inner) / 2, outer * s / (1 + s), inner * s / (1 - s))
+  const a = Math.min(half, Math.asin(c / (outer - c)))
+  const b = Math.min(half, Math.asin(c / (inner + c)))
+  const mid = (start + end) / 2
+  const cap = (r, angle, from, to) => path.arc(x + r * Math.cos(angle), y + r * Math.sin(angle), c, from, to)
+  const left = Math.min(mid, start + a), right = Math.max(mid, end - a)
+  const first = Math.min(mid, start + b), last = Math.max(mid, end - b)
+  path.arc(x, y, outer, left, right)
+  cap(outer - c, right, right, end + Math.PI / 2)
+  cap(inner + c, last, end + Math.PI / 2, last + Math.PI)
+  path.arc(x, y, inner, last, first, true)
+  cap(inner + c, first, first + Math.PI, start + 1.5 * Math.PI)
+  cap(outer - c, left, start - Math.PI / 2, left)
+  path.closePath()
+  return c < Math.min(corner, (outer - inner) / 2)
+}
+
+function sector(path, mark, corner) {
   const { center: [cx, cy], start, end, outer } = mark
   // A hole at or beyond the ring's edge leaves nothing; traceSector draws nothing for it.
   const inner = Math.max(0, Math.min(mark.inner, outer))
-  traceSector(path, cx, cy, inner, outer, start, end)
+  if (corner > 0 && outer > inner && inner > 0 && end > start && end - start < turn - 1e-10)
+    return roundedSector(path, mark.center, inner, outer, start, end, corner)
+  else traceSector(path, cx, cy, inner, outer, start, end)
+  return false
+}
+
+function sectorBounds({ start, end, center: [cx, cy], inner, outer }) {
   const angles = [start, end]
   for (let q = Math.ceil(start / (turn / 4)); q * turn / 4 < end; q++) angles.push(q * turn / 4)
   // Trig functions can differ by one ulp across engines. Match the native
@@ -67,9 +95,9 @@ const fixedRadius = new Map([["prefix", 3], ["node", 3], ["source", 3], ["target
  * this plot's size and the `scale` a value-sized point is drawn at; without
  * it every mark is drawn at the size the solver gave it.
  */
-export function solverGeometry(Path, mark, sizes) {
+export function solverGeometry(Path, mark, sizes, corner) {
   const path = new Path()
-  let box, fill = true
+  let box, fill = true, shortArc = false
   switch (mark.shape) {
     case "point": {
       const { x, y } = mark
@@ -101,7 +129,8 @@ export function solverGeometry(Path, mark, sizes) {
       box = bounds(mark.rings[0])
       break
     case "sector":
-      box = sector(path, mark)
+      shortArc = sector(path, mark, corner)
+      box = sectorBounds(mark)
       break
     case "text":
       box = { left: mark.center[0] - mark.width / 2, top: mark.center[1] - mark.height / 2,
@@ -112,7 +141,7 @@ export function solverGeometry(Path, mark, sizes) {
   }
   const empty = mark.shape === "sector" && (mark.start === mark.end || !(mark.outer > 0) || mark.inner >= mark.outer) ||
     mark.shape === "point" && !(mark.radius > 0)
-  return { mark, path, box, fill, empty, radius: mark.shape === "point" ? box.width / 2 : undefined }
+  return { mark, path, box, fill, empty, shortArc, radius: mark.shape === "point" ? box.width / 2 : undefined }
 }
 
 const colors = ["#267582", "#a65325", "#557640", "#785992", "#3166a1", "#9c4461", "#837029"]
@@ -158,6 +187,10 @@ export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
       ctx.globalAlpha = 1
     }
   } else if (fill) {
+    if (item.clip) {
+      ctx.save()
+      ctx.clip(item.clip, "evenodd")
+    }
     interior(ctx, color, style, opacity, item.alpha ?? 1, box)
     ctx.fill(path, "evenodd")
     ctx.globalAlpha = opacity * (emphasis ? 1 : style?.strokeOpacity ?? 1)
@@ -166,6 +199,7 @@ export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
       ctx.stroke(path)
       if (dash) ctx.setLineDash([])
     }
+    if (item.clip) ctx.restore()
     ctx.globalAlpha = 1
     if (mark.role === "tile" && item.visible.width >= 75 && item.visible.height >= 18) {
       const tile = item.visible
@@ -190,5 +224,6 @@ export function paintSolverMark(ctx, item, emphasis, family, look, factor = 1) {
 export function inside(ctx, item, x, y) {
   const { box, path, fill, empty } = item
   if (empty || x < box.left - 3 || y < box.top - 3 || x > box.left + box.width + 3 || y > box.top + box.height + 3) return false
+  if (item.clip && !ctx.isPointInPath(item.clip, x, y, "evenodd")) return false
   return fill && box.width && box.height ? ctx.isPointInPath(path, x, y, "evenodd") : ctx.isPointInStroke(path, x, y)
 }

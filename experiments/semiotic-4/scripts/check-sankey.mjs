@@ -263,6 +263,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const host = document.querySelector("aside")
     const chart = await mountSankey(host, { orientation: "vertical", nodeLabels: true,
       theme: "light", edgeColorBy: "target", plot: { width: 240, height: 280 },
+      styleRules: [{ when: { field: "id", eq: "node:In" }, style: { dataState: "projected" } }],
+      edgeStyleBy: { projected: "source" },
       nodes: [{ id: "In", layer: 0 }, { id: "Out", layer: 1 }],
       edges: [{ id: "send", source: "In", target: "Out", value: 7 }] })
     window.vertical = chart

@@ -44,7 +44,7 @@ const requests = [
   ["DotPlot", "dot", "Set category order explicitly when the previous view relied on automatic sorting."],
   ["PieChart", "pie", "Supply named parts of one total. Preserve the order of slices."],
   ["DonutChart", "donut", "Use proportional sectors with an inner radius. Treat custom center content as a separate presentation concern."],
-  ["GaugeChart", "gauge", "Use the measured arc on a semicircular track. Keep v3 for a configurable needle and sweep."],
+  ["GaugeChart", "gauge", "Set the sweep, band width and corner radius. Add labeled ticks and dashed reference needles at values on the same scale."],
   ["FunnelChart", "funnel", "Supply successive stage widths in process order."],
   ["SwimlaneChart", "swimlane", "Keep subcategory order within each horizontal lane."],
   ["RadarChart", "radar", "Pivot long data into one row per polygon, with the same spoke order in every row."],
