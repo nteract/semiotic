@@ -44,8 +44,18 @@ export function digest(bytes: Buffer | string) {
 
 const charts = "semiotic4_chart_solvers.wasm"
 export const moduleNames = [...new Set([...families.map(moduleName), charts])]
-export function binaries(dir: string) {
-  return Object.fromEntries(moduleNames.map(name =>
+function selectedFixtures(ids?: string[]) {
+  if (!ids) return fixtures
+  assert.ok(ids.length && new Set(ids).size === ids.length, "Expected distinct fixture IDs")
+  const selected = fixtures.filter(f => ids.includes(f.id))
+  assert.equal(selected.length, ids.length, "Unknown fixture ID")
+  return selected
+}
+
+export function binaries(dir: string, ids?: string[]) {
+  const names = ids ? [...new Set(selectedFixtures(ids).map(({ family }) =>
+    family === "chart-solvers" ? charts : moduleName(family)))] : moduleNames
+  return Object.fromEntries(names.map(name =>
     [name, digest(readFileSync(join(dir, name)))]))
 }
 
@@ -78,8 +88,8 @@ function chartSolver(dir: string) {
 }
 
 export function percentiles(samples: number[], percentile: number) {
-  samples.sort((a, b) => a - b)
-  return { p50: samples[Math.ceil(samples.length / 2) - 1], p99: samples[Math.ceil(samples.length * percentile) - 1] }
+  const sorted = samples.toSorted((a, b) => a - b)
+  return { p50: sorted[Math.ceil(sorted.length / 2) - 1], p99: sorted[Math.ceil(sorted.length * percentile) - 1] }
 }
 
 // Count after measurement. Ties at the base cutoff are not overruns.
@@ -123,16 +133,23 @@ export const probeNames = Object.keys(probes) as Probe[]
 export const modes = [...controls, ...probeNames]
 type Mode = Control | Probe
 
-export function measure(dir: string, trial: number, mode: Mode, candidateFirst: boolean) {
+// A trace uses real base and candidate modules, never an injected delay.
+// Keep both snapshots so their scheduling matches the control that warned.
+type Replay = { base: string, ids: string[] }
+
+export function measure(dir: string, trial: number, mode: Mode, candidateFirst: boolean, replay?: Replay) {
   const { expandedFirst } = order(trial)
-  const engines = [chartSolver(dir), chartSolver(dir)]
-  return fixtures.flatMap(({ id, family, input, inspectChart, control }) => {
+  if (replay) assert.equal(mode, "same", "Cannot inject delays during a release comparison")
+  const selected = selectedFixtures(replay?.ids)
+  const directories = [replay?.base ?? dir, dir]
+  const engines = selected.some(f => f.family === "chart-solvers") ? directories.map(chartSolver) : []
+  return selected.flatMap(({ id, family, input, inspectChart, control }) => {
     const probe = Object.hasOwn(probes, mode) ? probes[mode as Probe] : null
     if (probe && id !== probe.target && id !== probe.neighbor) return []
     const schedule = sampling(family, control)
     const frames = [expandedFirst, !expandedFirst]
     const inputs = frames.map(input)
-    const runs = (family === "chart-solvers" ? engines : [wasm(dir, family), wasm(dir, family)])
+    const runs = (family === "chart-solvers" ? engines : directories.map(path => wasm(path, family)))
       .map(prepare => inputs.map(request => prepare(request)))
     const expected = inputs.map((request, i) => {
       const bytes = runs[0][i]() as Buffer
@@ -173,7 +190,8 @@ export function measure(dir: string, trial: number, mode: Mode, candidateFirst: 
       })
       return { id, expanded, input: digest(JSON.stringify(inputs[fi])), output: digest(expected[fi]),
         aboveBaseP99: { base: aboveCutoff(samples[0][fi], base.p99), candidate: aboveCutoff(samples[1][fi], base.p99) },
-        samples: schedule.samplesPerFrame, repeated: repeated[fi], base, candidate }
+        samples: schedule.samplesPerFrame, repeated: repeated[fi], base, candidate,
+        ...(replay && { rawNs: { base: samples[0][fi], candidate: samples[1][fi] } }) }
     })
   })
 }

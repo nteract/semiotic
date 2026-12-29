@@ -141,6 +141,10 @@ Three fresh runs on an M3 Pro with Chromium 156.0.8078.4 gave these ranges in Mi
 
 The two engines keep their grown memories for reuse. The check allows 36 MiB of linear memory and 6 MiB of Canvas RGBA pixels across both reports, with room above those measured allocations. Disposal must return the DOM listener count to baseline and leave no chart canvases. Process and heap samples are diagnostic. This misses spikes between samples, GPU allocations and device-specific pressure. Measure on the target phone before choosing a device budget.
 
+The [dashboard rehearsal](../RELEASE-CANDIDATE.md) now also selects the first region with Enter after each replacement. `selectionMs` measures keydown through the second animation frame, when selection and focus must still be present. `stageMs` times the call from the driver through the new linked reading. `disposeMs` times synchronous teardown in the page. Garbage collection takes place outside these intervals.
+
+For a **separate** run, append `--graphics` to the memory command. This requests detailed Chromium memory dumps and records the GPU process's `gpu` allocator in bytes, or null when unavailable. Dump collection adds substantial overhead. Keep ordinary resident measurements separate from traced runs. Allocator size, canvas bytes and process RSS overlap.
+
 ### Running the upgrade
 
 To replay an existing build, extract `semiotic-4-regional-upgrade` from the runtime workflow into `target/regional-upgrade` in the experiment. With Playwright and the browser installed, run the following from the experiment. The check serves the archive locally and exercises both `/` and `/plain/` without rebuilding them.

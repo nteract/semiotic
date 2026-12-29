@@ -20,7 +20,7 @@ export function summarizeSessions(revision, records) {
     sessions: 0, timed: 0, confidenceRecorded: 0,
     ...(scored(pass) && { firstAnswers: Object.fromEntries(scores.map(s => [s, 0])) }),
     ...(pass === "phone" && { measuredPeaks: 0 }),
-    ...(pass === "return" && { pairedWithInterval: 0 }),
+    ...(pass === "return" && { pairedWithInterval: 0, unaidedRecall: { Correct: 0, Incorrect: 0, "No answer": 0 } }),
     tasks: Object.fromEntries(taskList(pass).map(id => [id, Object.fromEntries(outcomes.map(outcome => [outcome, 0]))]))
   }]))
   for (const [index, record] of records.entries()) {
@@ -49,6 +49,8 @@ export function summarizeSessions(revision, records) {
     }
     if (minutes !== undefined && (pass !== "return" || !Number.isFinite(minutes) || minutes <= 0))
       invalid("needs a positive return interval")
+    if (record.beforeReopening !== undefined && (pass !== "return" || typeof record.beforeReopening !== "boolean"))
+      invalid("has an invalid recall observation")
     if (peakMiB !== undefined || method !== undefined) {
       if (pass !== "phone" || !Number.isFinite(peakMiB) || peakMiB <= 0 || !text(method))
         invalid("needs a device peak and measurement method")
@@ -65,9 +67,17 @@ export function summarizeSessions(revision, records) {
     }
     if (missing.size) invalid("must include untested tasks")
   }
-  for (const { pass, code, minutes } of records) {
-    if (pass === "return" && minutes !== undefined && (seen.has(code + "/phone") || seen.has(code + "/speech")))
-      coverage.return.pairedWithInterval++
+  const reading = record => record.observations.find(row => row.task === "reading").outcome
+  for (const visit of records) {
+    const { pass, code, minutes, beforeReopening, accuracy, savedAt } = visit
+    if (pass !== "return" || minutes === undefined || !(seen.has(code + "/phone") || seen.has(code + "/speech"))) continue
+    coverage.return.pairedWithInterval++
+    // A matching code can also be a skipped exercise or an assisted reread.
+    const recall = coverage.return.unaidedRecall
+    if (beforeReopening && reading(visit) === "Independent" && Object.hasOwn(recall, accuracy) &&
+        records.some(first => first.code === code && (first.pass === "phone" || first.pass === "speech") &&
+          reading(first) !== "Untested" && Object.hasOwn(recall, first.accuracy) &&
+          Date.parse(first.savedAt) < Date.parse(savedAt))) recall[accuracy]++
   }
   return { revision, participants: participants.size, sessions: records.length, coverage }
 }

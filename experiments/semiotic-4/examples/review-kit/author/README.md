@@ -12,7 +12,7 @@ npm run preview
 ```
 
 1. Open the printed URL. Reload with browser developer tools open. Inspect the chart surfaces, loaded WASM, network requests and the fallback with JavaScript disabled. Restore JavaScript. How do you know what the units and dates mean? Check reports.json and the source for the live view.
-2. Run `node exercise.mjs` in another terminal in this app folder. Compare the regional totals with the source orders. Which records count? Change how the repeated categories are handled. Try `node exercise.mjs --callback` and explain the diagnostic. This small conversion runs separately from the precomputed chart snapshots. Editing it does not rebuild those snapshots.
+2. Run `node exercise.mjs` in another terminal in this app folder. Compare the regional totals with the source orders. Which records count? Change how the repeated categories are handled, then restore your starting file. Try `node exercise.mjs --callback` and explain the diagnostic. Get back to the original totals and check the order IDs. This small conversion runs separately from the precomputed chart snapshots. Editing it does not rebuild those snapshots.
 3. On a fresh page block the request ending in corrected.json in developer tools, then choose **Correct refund**. Describe what remains usable. Unblock the request and retry. Correct the refund again, then undo. Try an order with pointer and keyboard. Compare a downloaded SVG with the displayed table.
 4. Stop the server, remove the old library and rebuild. Repeat the reading and download checks. Record any undocumented step.
 

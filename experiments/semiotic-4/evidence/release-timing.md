@@ -167,3 +167,37 @@ At 1.50% the three unchanged warnings were the expanded layered DAG and both cir
 The isolated violin and matrix delays repeated on all four trials without a confirmed neighbor. The isolated expanded grouped bar repeated on none. The delayed counts in its four order pairs were (122, 41), (75, 53), (58, 62) and (38, 48) out of 4,096 calls per order. The pooled rate of 497 in 32,768 exceeds 1.50%, yet no pair reaches 62 on both sides. Pooling would hide that disagreement.
 
 Keep this warning advisory. Repeat the same missed and falsely flagged frames at both budgets, checking raw timings for order effects. Reproduce any suspected regression against the actual base and candidate modules before treating it as a release blocker.
+
+## Dashboard replay
+
+On 29 December the [dashboard rehearsal](../RELEASE-CANDIDATE.md) revisited the three repeated unchanged warnings above, plus the axis solver that changed in the dashboard build. The [base artifacts](https://github.com/nteract/semiotic/actions/runs/52582996996) came from `6f23b477`, before the formatting and texture changes. The [timing build](https://github.com/nteract/semiotic/actions/runs/52620624944) used `4359418a`. Its static module matched the review kit byte for byte. The network module from the base's offline network example was identical to the candidate's. The static module differed. All six requests returned identical bytes between builds.
+
+The [compressed JSON](dashboard-timing-2026-12-29.json.gz) contains the paired nanosecond samples, module and frame digests, runner, order, ranks and counts. Each row below shows candidate calls above that run's base p99 in the first comparison. The columns are trial indices in execution order. Trials 0 and 2 start with the initial snapshot, 3 and 1 with the expanded one. These are fresh Node processes on **one Apple M3 Pro**. They cannot supply independent runner votes.
+
+| Frame | Calls per side | 0 · Base first | 2 · Candidate first | 3 · Candidate first | 1 · Base first |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Layered DAG, initial | 320 | 1 | 8 | 7 | 4 |
+| Layered DAG, expanded | 320 | 1 | 5 | 1 | 4 |
+| Circular, initial | 320 | 5 | 0 | 1 | 5 |
+| Circular, expanded | 320 | 0 | 3 | 3 | 4 |
+| Axis labels, initial | 4,096 | 146 | 38 | 515 | 10 |
+| Axis labels, expanded | 4,096 | 75 | 42 | 533 | 11 |
+
+The axis p99 rose from 958 to 1,209 ns and from 1,000 to 1,292 ns in trial 3. Of those 515 and 533 overruns, 505 and 525 occurred in the first quarter of the timed samples. Trial 1 reversed the difference. The largest axis ratio was 1.083× on the full repeat and 1.045× in isolation. Neither isolated snapshot reached 62 overruns in any order. The initial excursion warrants keeping the trace. These replays did not establish a reproducible slowdown. The graduation limits are unchanged.
+
+To inspect the file, run `gzip -dc evidence/dashboard-timing-2026-12-29.json.gz` from the experiment directory. Under `replay`, `ci` and `repeat` compare the two builds, `unmodified` compares two instances of the candidate, and `isolated` and `isolatedSame` repeat those comparisons for axis labels alone. Each frame's `rawNs.base[i]` and `rawNs.candidate[i]` are a pair. The first side alternates between calls.
+
+To reproduce from the repository root, set `BASE_CHECKOUT` and `CANDIDATE_CHECKOUT` to clean checkouts of the two revisions. Build both with the pinned compiler. Compare module hashes before interpreting a new run. Platform and build path can affect the bytes. For another warning, pass the fixture IDs in the timing report, without a snapshot suffix. A trace always runs both snapshots, refuses different answers and never injects a delay.
+
+```sh
+set -eu
+out=$(mktemp -d)
+root=experiments/semiotic-4
+bash "$root/graduation/build-wasm.sh" "$BASE_CHECKOUT" "$out/base"
+bash "$root/graduation/build-wasm.sh" "$CANDIDATE_CHECKOUT" "$out/candidate"
+for trial in 0 2 3 1
+do
+  node "$root/scripts/measure-release-timing.mts" trace "$out/base" "$out/candidate" \
+    "$trial" "$out/trace-$trial.json" layered-dag circular axis-labels
+done
+```
