@@ -18,6 +18,14 @@ for (const [component, input] of [...Object.entries(solverCharts), ...styledChar
   for (const bad of [{ version: 3 }, { chart: "unknown" }, { data: null }, { marks: [] }, { title: "" }])
     assert.equal(solver({ ...input, ...bad }), false, component)
 }
+{
+  const input = solverCharts.GaugeChart
+  const data = { ...input.data, sweep: 240, cornerRadius: 15, arcWidth: .22, centerLabel: "Used",
+    annotations: [{ type: "needle", value: 60, label: "Goal", color: "#ae3700" }] }
+  assert.ok(solver({ ...input, data }), ajv.errorsText(solver.errors))
+  for (const patch of [{ sweep: 0 }, { cornerRadius: -1 }, { arcWidth: 1 }, { annotations: [{ value: 50 }] }])
+    assert.equal(solver({ ...input, data: { ...data, ...patch } }), false)
+}
 for (const chart of ["dot", "swarm", "violin", "box"]) {
   const source = { version: 1, chart, plot: { width: 240, height: 160 } }
   const data = { groups: [], valueExtent: [-5, 12], orientation: "radial" }

@@ -1,3 +1,4 @@
+import { interior } from "@semiotic-experiment/host-core/core/interior.js"
 import { checkLabels } from "./network-labels.mjs"
 import { linkLabel, readingPage, selectedNetworkScene } from "./readings.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
@@ -10,6 +11,35 @@ const linkStroke = "#829da1"
 const cursorStroke = "#16323d"
 // How strongly the chosen endpoint tints a themed link.
 const linkTint = 0.45
+
+function direction(value, name) {
+  if (!["none", "source", "target", "either"].includes(value))
+    throw TypeError("Expected sankey " + name + " to be none, source, target or either")
+  return value
+}
+
+function edgeStyles(value) {
+  if (typeof value === "string") {
+    const both = direction(value, "edgeStyleBy")
+    return { pending: both, projected: both }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      Object.keys(value).some(key => key !== "pending" && key !== "projected"))
+    throw TypeError("Expected sankey edgeStyleBy to choose endpoints for pending or projected nodes")
+  const { pending = "none", projected = "none" } = value
+  return { pending: direction(pending, "edgeStyleBy.pending"), projected: direction(projected, "edgeStyleBy.projected") }
+}
+
+function fadeGradient(ctx, fade, vertical, color) {
+  const { in: incoming, out } = fade
+  const span = out.x2 - incoming.x2
+  const gradient = vertical ? ctx.createLinearGradient(0, incoming.x2, 0, out.x2) : ctx.createLinearGradient(incoming.x2, 0, out.x2, 0)
+  gradient.addColorStop(0, "transparent")
+  gradient.addColorStop((incoming.x1 - incoming.x2) / span, color)
+  gradient.addColorStop((out.x1 - incoming.x2) / span, color)
+  gradient.addColorStop(1, "transparent")
+  return gradient
+}
 
 function sceneOf(report) {
   return selectedNetworkScene(report)
@@ -72,8 +102,11 @@ function commits(input) {
 export async function mountSankey(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
   const { nodes, edges, data, routing, plot: given, title = "Sankey", description, animation, perspective,
-    nodeLabels = false, orientation = "horizontal", edgeColorBy = "source", ...unknown } = own
+    nodeLabels = false, orientation = "horizontal", edgeColorBy = "source",
+    edgeStyleBy = "none", edgePulseBy = "none", ...unknown } = own
   checkLabels(nodeLabels)
+  let follow = direction(edgePulseBy, "edgePulseBy")
+  let styles = edgeStyles(edgeStyleBy)
   if (!["vertical", "horizontal"].includes(orientation)) throw TypeError("Invalid sankey orientation")
   if (!["source", "target"].includes(edgeColorBy)) throw TypeError("Invalid sankey edgeColorBy")
   const vertical = orientation === "vertical"
@@ -106,27 +139,100 @@ export async function mountSankey(container, request = {}, options = {}) {
   }
   // Each node's place among the nodes, which is the series a theme colors it as.
   let places = new Map()
+  let firstNode = 0
+  function inherited(look, mark, end) {
+    if (styles.pending === "none" && styles.projected === "none") return
+    const place = places.get(mark[end])
+    if (place === undefined) return
+    const style = look.style(firstNode + place)
+    const by = styles[style?.state]
+    if (by === end || by === "either") return { style, place }
+  }
+  function pulse(look, id) {
+    const place = places.get(id)
+    if (place === undefined) return 1
+    const style = look.style(firstNode + place)
+    return style?.fill === "none" || style?.opacity === 0 ? 1 : style?.tile?.pulse ?? 1
+  }
+  function linkPulse(look, mark) {
+    if (follow === "none") return 1
+    // Both endpoints sample the same clock. Apply its fade only once.
+    if (follow === "either") return Math.min(pulse(look, mark.source), pulse(look, mark.target))
+    return pulse(look, mark[follow])
+  }
+  // Ink the same centerline used for hit testing. A hollow outline or
+  // fading return needs an isolated layer so its cutout cannot erase a
+  // neighboring flow. Reuse one bitmap, including during animation.
+  let layer
+  function band(context, mark, look, { style, place }, rule) {
+    const fill = rule?.stroke ?? style.fill ?? look.series(place, nodeFill)
+    const outline = style.strokeFromMark ? fill : style.stroke
+    const border = outline && outline !== "none" ? style.strokeWidth ?? 1 : 0
+    const alpha = (rule?.opacity ?? 1) * (rule?.strokeOpacity ?? 1) * (style.opacity ?? 1)
+    let ctx = context
+    if (border || mark.fade) {
+      const { canvas } = context
+      layer ??= canvas.ownerDocument.createElement("canvas")
+      if (layer.width !== canvas.width) layer.width = canvas.width
+      if (layer.height !== canvas.height) layer.height = canvas.height
+      ctx = layer.getContext("2d")
+      ctx.clearRect(0, 0, layer.width, layer.height)
+      ctx.save()
+      ctx.setTransform(context.getTransform())
+      ctx.lineJoin = "round"
+    }
+    ctx.lineWidth = mark.width
+    if (border) {
+      ctx.globalAlpha = alpha * (style.strokeOpacity ?? 1)
+      ctx.strokeStyle = outline
+      if (style.dash) ctx.setLineDash(style.dash)
+      ctx.stroke(mark.path)
+      ctx.setLineDash([])
+      if (mark.width > 2 * border) {
+        ctx.globalCompositeOperation = "destination-out"
+        ctx.globalAlpha = 1
+        ctx.lineWidth = mark.width - 2 * border
+        ctx.stroke(mark.path)
+      }
+      ctx.globalCompositeOperation = "destination-over"
+      ctx.lineWidth = mark.width
+    }
+    if (fill !== "none") {
+      const pulse = style.tile?.pulse === undefined ? linkPulse(look, mark) : 1
+      interior(ctx, fill, style, alpha * pulse, 1, mark.box)
+      ctx.strokeStyle = ctx.fillStyle
+      ctx.stroke(mark.path)
+    }
+    if (ctx !== context) {
+      if (mark.fade) {
+        ctx.globalAlpha = 1
+        ctx.globalCompositeOperation = "destination-in"
+        ctx.fillStyle = fadeGradient(ctx, mark.fade, vertical, "#000")
+        ctx.fillRect(0, 0, width, height)
+      }
+      ctx.restore()
+      context.resetTransform()
+      context.drawImage(layer, 0, 0)
+    }
+  }
   function link(context, index, look, emphasis) {
     const mark = drawn[index], style = look.style(index)
     if (!(mark.width > 0)) return
     context.save()
     context.lineCap = "butt"
     context.lineJoin = "round"
-    const own = look.themed ? look.series(places.get(mark[edgeColorBy]) ?? 0, linkStroke) : linkStroke
-    context.globalAlpha = emphasis ? 1 : (style?.opacity ?? 1) * (style?.strokeOpacity ?? (look.themed ? linkTint : 1))
-    context.strokeStyle = emphasis ? look.ink(emphasis === "selected" ? "selection" : "cursor", cursorStroke) : style?.stroke ?? own
-    if (mark.fade) {
-      const { in: incoming, out } = mark.fade
-      const span = out.x2 - incoming.x2
-      const gradient = vertical ? context.createLinearGradient(0, incoming.x2, 0, out.x2) : context.createLinearGradient(incoming.x2, 0, out.x2, 0)
-      gradient.addColorStop(0, "transparent")
-      gradient.addColorStop((incoming.x1 - incoming.x2) / span, context.strokeStyle)
-      gradient.addColorStop((out.x1 - incoming.x2) / span, context.strokeStyle)
-      gradient.addColorStop(1, "transparent")
-      context.strokeStyle = gradient
+    const endpoint = !emphasis && !style?.state &&
+      (inherited(look, mark, "source") ?? inherited(look, mark, "target"))
+    if (endpoint) band(context, mark, look, endpoint, style)
+    else {
+      const own = look.themed ? look.series(places.get(mark[edgeColorBy]) ?? 0, linkStroke) : linkStroke
+      context.globalAlpha = emphasis ? 1 : (style?.opacity ?? 1) *
+        (style?.strokeOpacity ?? (look.themed ? linkTint : 1)) * linkPulse(look, mark)
+      context.strokeStyle = emphasis ? look.ink(emphasis === "selected" ? "selection" : "cursor", cursorStroke) : style?.stroke ?? own
+      if (mark.fade) context.strokeStyle = fadeGradient(context, mark.fade, vertical, context.strokeStyle)
+      context.lineWidth = mark.width
+      context.stroke(mark.path)
     }
-    context.lineWidth = mark.width
-    context.stroke(mark.path)
     context.restore()
   }
   function node(context, index, look, emphasis) {
@@ -166,6 +272,7 @@ export async function mountSankey(container, request = {}, options = {}) {
     const nodesDrawn = nodesOf(scene, fit)
     const links = linksOf(scene, fit, container.ownerDocument.defaultView.Path2D)
     drawn = [...links, ...nodesDrawn]
+    firstNode = links.length
     // Transpose the fitted paths themselves so hit testing, cursor anchors
     // and the semantic page share the exact same vertical geometry.
     if (vertical) for (const mark of drawn) {
@@ -204,6 +311,16 @@ export async function mountSankey(container, request = {}, options = {}) {
     })
     await network.prepareMotion(container, view, animation, perspective)
     return network.handle(view, present, commits, {
+      setEdgeStyleBy(value) {
+        network.active()
+        styles = edgeStyles(value)
+        view.repaint()
+      },
+      setEdgePulseBy(value) {
+        network.active()
+        follow = direction(value, "edgePulseBy")
+        view.repaint()
+      },
       semanticScene: semantics, contributorFrame: () => network.transferFrame(drawn)
     })
   } catch (error) {

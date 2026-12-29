@@ -39,7 +39,7 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
   }
   function active() { if (disposed) throw Error("Chart is disposed") }
   return {
-    frame,
+    frame, active,
     /** The owner now laying the network out. A whole replacement swaps it. */
     get owner() { return owner },
     get revision() { return revision },

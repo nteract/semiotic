@@ -187,5 +187,104 @@ export async function checkPatternPaint(page, name) {
     await page.evaluate(() => window.owner.dispose())
     await host.evaluate(el => { el.style.width = "" })
   }
+  await checkSankeyPulse(page, name)
   console.log("Verified texture pixels, state readings, reduced motion and SVG definitions through updates")
+}
+
+// In a chain with B and C pending, the middle link touches both pulsing
+// nodes. Read the stroke interiors at one instant so timing cannot skew the comparison.
+async function checkSankeyPulse(page, name) {
+  for (const orientation of ["horizontal", "vertical"]) {
+    const sample = await page.evaluate(async ({ name, orientation }) => {
+      const { mountSankey } = await import(name)
+      const host = document.querySelector("main")
+      const nodes = ["A", "B", "C", "D"].map(id => ({ id }))
+      const edges = nodes.slice(1).map(({ id }, i) => ({ id: "e" + i, source: nodes[i].id, target: id, value: 8 }))
+      const plot = { width: 400, height: 240 }
+      const chart = await mountSankey(host, {
+        nodes, edges, plot, orientation, edgePulseBy: "source", edgeColorBy: "target", theme: "light",
+        styleRules: [
+          { when: { field: "id", in: ["node:B", "node:C"] }, style: { dataState: "pending" } },
+          { when: { field: "category", eq: "link" }, style: { strokeOpacity: .65 } },
+        ],
+        animation: { transition: false, texture: { when: "pending", periodMs: 650, amount: .8 } }
+      })
+      try {
+        const canvas = host.querySelector("canvas")
+        const ctx = canvas.getContext("2d")
+        const rows = chart.semanticScene().table.rows
+        const probes = edges.map(edge => rows.find(r => r.id === "link:" + edge.id).shape)
+        const read = () => probes.map(({ x, y, width, height }) => ctx.getImageData(
+          (x + width / 2) * canvas.width / plot.width, (y + height / 2) * canvas.height / plot.height, 1, 1
+        ).data[3])
+        const start = performance.now()
+        while (!(chart.animation.current?.texture < .28)) {
+          if (performance.now() - start > 4000) throw Error("Missing node texture pulse")
+          await new Promise(requestAnimationFrame)
+        }
+        const multiplier = .2 + chart.animation.current.texture
+        const source = read()
+        chart.animation.setPaused(true)
+        const select = which => { chart.setEdgePulseBy(which); return read() }
+        const target = select("target")
+        const either = select("either")
+        const off = select("none")
+        let rejected = false
+        try { select("node") } catch (error) { rejected = /edgePulseBy/.test(error.message) }
+        if (!rejected || String(read()) !== String(off)) throw Error("Invalid pulse option changed the chart")
+        select("source")
+        await new Promise(requestAnimationFrame)
+        const paused = read()
+        chart.animation.setReducedMotion("reduce")
+        chart.animation.setPaused(false)
+        const reduced = read()
+        chart.animation.setReducedMotion("system")
+        await chart.update({ theme: { version: 1, dataStates: { pending: { fill: {} } } } })
+        const plain = read()
+        chart.setEdgePulseBy("none")
+        chart.setEdgeStyleBy("source")
+        const styleRules = [
+          { when: { field: "id", eq: "node:B" }, style: { dataState: "pending" } },
+          { when: { field: "id", eq: "node:C" }, style: { dataState: "projected" } }
+        ]
+        await chart.update({ styleRules, theme: { version: 1, dataStates: {
+          pending: { fill: { fill: "#095961", fillOpacity: .9 } },
+          projected: { fill: { fill: "#b54727", fillOpacity: .7 } }
+        } } })
+        const styled = { source: read() }
+        chart.setEdgeStyleBy({ projected: "target" })
+        styled.into = read()
+        chart.setEdgeStyleBy({ pending: "either", projected: "either" })
+        styled.both = read()
+        const statuses = chart.semanticScene().table.rows.filter(row => row.details?.dataState)
+          .map(row => [row.id, row.details.dataState]).sort()
+        let invalid = false
+        try { chart.setEdgeStyleBy({ projected: "sideways" }) }
+        catch (error) { invalid = /edgeStyleBy/.test(error.message) }
+        if (!invalid || String(read()) !== String(styled.both)) throw Error("Invalid style option changed the chart")
+        chart.setEdgeStyleBy("none")
+        styled.off = read()
+        return { multiplier, source, target, either, off, paused, reduced, plain, styled, statuses,
+          pending: rows.filter(row => row.details?.dataState === "pending").map(row => row.id).sort() }
+      } finally { chart.dispose() }
+    }, { name, orientation })
+    assert.deepEqual(sample.pending, ["node:B", "node:C"])
+    assert.deepEqual(sample.paused, sample.source)
+    assert.deepEqual(sample.reduced, sample.off)
+    assert.deepEqual(sample.plain, sample.off)
+    assert.deepEqual(sample.statuses, [["node:B", "pending"], ["node:C", "projected"]])
+    for (const [mode, alphas] of Object.entries({
+      source: [.45, .9, .7], into: [.45, .7, .45], both: [.9, .9, .7], off: [.45, .45, .45]
+    })) {
+      alphas.forEach((alpha, i) => assert.ok(Math.abs(sample.styled[mode][i] - 255 * alpha) < 2,
+        JSON.stringify({ orientation, mode, i, alpha, styled: sample.styled })))
+    }
+    for (const [mode, follows] of Object.entries({ source: [0, 1, 1], target: [1, 1, 0], either: [1, 1, 1] })) {
+      for (const [i, value] of sample[mode].entries()) {
+        assert.ok(Math.abs(sample.off[i] - 255 * .65) < 2, "Retain the link's own stroke opacity")
+        const expected = sample.off[i] * (follows[i] ? sample.multiplier : 1)
+        assert.ok(Math.abs(value - expected) < 2, JSON.stringify({ orientation, mode, i, expected, sample }))
+      }
+    }
+  }
 }

@@ -57,12 +57,39 @@ Each plotted series keeps its authored observations. An interpolated sign crossi
 | `candlestick` | Input rows contain ID, distinct numeric x and OHLC. Results include a high–low wick and an open–close body for each ID. The narrowest x gap limits body width. The raw solver accepts the original row array or a frame with `rows` and optional `bodyWidth` in pixels. A mount and a native request use the frame. Leave `open` and `close` off every row to get one `range` path from low to high per ID. A request that mixes the two is refused. |
 | `grouped-bar`, `stacked-bar`, `likert`, `swimlane` | Supply a matrix, using row IDs as categories or lanes. Groups subdivide each band and stacks share a baseline. Set `data.groupPadding` on grouped bars to reserve a fraction of each slot as a gap, from 0 up to but excluding 1. Set `theme.marks.bar.cornerRadius` in pixels to soften rectangles and closed angular marks. Likert needs ordered, nonnegative response counts. An odd middle response straddles zero. The default response colors run from orange through neutral gray to blue. Swimlane puts series side by side within horizontal lanes. |
 | `dot`, `swarm`, `box`, `violin` | Use named groups of identified scalar samples. Dot and swarm preserve the measured coordinate in [each orientation](#comparing-distributions). Swarm finds collision-free positions within a category and reports when placement fails. Box uses interpolated quartiles and Tukey 1.5-IQR whiskers, retaining source IDs for outliers. Violin samples a Gaussian density at 65 positions between observed extrema. A constant distribution becomes a line. |
-| `pie`, `donut`, `gauge`, `funnel` | Supply named part values. Sectors use radians from positive x clockwise, with pies starting at twelve o'clock. Donut adds an inner radius ratio. Gauge expects one in-domain reading and returns the semicircular track and value arc. Renderers add the dial and numeric reading. Funnel connects adjacent stage widths in authored order. Set `data.orientation` to `horizontal` for labeled steps running down the page, or `vertical` for bars running across with hatched losses. |
+| `pie`, `donut`, `gauge`, `funnel` | Supply named part values. Sectors use radians from positive x clockwise, with pies starting at twelve o'clock. Donut adds an inner radius ratio. [Gauge](#reading-a-gauge) places one reading, the fill, the dial and any annotations on a shared angular scale. Funnel connects adjacent stage widths in authored order. Set `data.orientation` to `horizontal` for labeled steps running down the page, or `vertical` for bars running across with hatched losses. |
 | `choropleth`, `proportional-symbol-map`, `flow-map` | Coordinates are longitude and latitude in degrees. Maps use a centered, square Web Mercator world. Join each numeric region value to an ID before calling the solver. A region takes an exterior ring followed by holes, with each ring closed. Holes may start in a different longitude copy from the exterior. Draw polygon pieces with even-odd fill. Flow samples shortest great-circle routes and splits at the date line. An antipodal route needs an authored intermediate waypoint. |
 | `tile-map`, `distance-cartogram` | Tile geometry takes a center and integer zoom 0–22. Keys give zoom, wrapped tile x, tile y and horizontal world copy for 256-pixel XYZ tiles. The chart owns clipping and image loading. A distance cartogram keeps initial bearings from its origin and scales radial distance by supplied travel cost. The four reference rings divide that cost range into quarters. |
 | `word-cloud` | Measure each word's bounding width and height at its specified font size before solving. The solver scales those measurements by relative weight and places horizontal words without intersections. If packing fails it reports the word ID. |
 | `motif-braid`, `dependency-forest` | Supply identified state trajectories to braid. Shared prefixes have shared points and retain all contributing trajectory IDs. Supply directed nodes and edges to forest. It selects a deterministic breadth-first backbone, trying stronger outgoing edges first, and emits each other edge as residual, including cycles. |
 | `resolution-atlas`, `boundary-loom` | Supply the graph and strictly decreasing edge-weight thresholds. Each threshold gives weakly connected components, member IDs and cycle rank. Atlas draws membership transitions. Loom fixes one column per edge, marks its endpoints, and records whether the endpoints share a component at each threshold. |
+
+### Reading a gauge
+
+A solid needle and the end of the colored band indicate the current reading. In the occupancy example, a dashed needle stays at the limit while the reading changes.
+
+```js
+const data = {
+  rows: [{ id: "Occupied", value: 72 }],
+  domain: [0, 100],
+  sweep: 240,
+  arcWidth: 0.24,
+  cornerRadius: 20,
+  centerLabel: "Occupied (%)",
+  annotations: [
+    { value: 0, label: "0%" },
+    { value: 50, label: "50%" },
+    { value: 80, label: "Limit 80%", type: "needle", color: "#ad481d" },
+    { value: 100, label: "100%" }
+  ]
+}
+const gauge = await mountGauge(host, { data, plot: { width: 480, height: 276 }, animation: true })
+gauge.push({ ...data, rows: [{ id: "Occupied", value: 38 }] })
+```
+
+Use the same `data` in a native `gauge` request. The default domain is 0–100. The sweep runs clockwise around twelve o’clock and defaults to 180 degrees. Choose a positive `sweep` up to 360, and set `arcWidth` to a fraction of the radius between 0 and 1 (default 0.3). The track and fill use `cornerRadius` in pixels. Corners shrink to fit small readings. A zero reading leaves the track empty.
+
+Set `showNeedle: false` for a fill-only reading. `needleColor` overrides the theme text color. Each annotation has a value on the same scale and a label. The default `type: "tick"` marks the band. Use `"needle"` for a dashed reference from the pivot. Colors use six-digit hex. The gauge accepts up to 32 annotations. Reference marks stay out of the measurement table.
 
 ### Publishing grouped and stacked bars
 

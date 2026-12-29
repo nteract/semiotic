@@ -27,7 +27,7 @@ fn envelope(points: impl IntoIterator<Item = [f64; 2]>) -> Rect {
     }
 }
 
-fn polar([x, y]: [f64; 2], r: f64, angle: f64) -> [f64; 2] {
+pub(super) fn polar([x, y]: [f64; 2], r: f64, angle: f64) -> [f64; 2] {
     [x + r * angle.cos(), y + r * angle.sin()]
 }
 
@@ -321,20 +321,20 @@ impl Drawing<'_> {
 
     pub fn guides(&self, out: &mut String, look: &Look) {
         let color = ink(look, "text", "#182831");
-        if self.chart == "gauge" {
+        if let Some(layout) = &self.scene.gauge {
             if let Shape::Sector {
-                center: [x, y],
-                end,
-                outer,
-                ..
+                center, end, outer, ..
             } = self.scene.marks[1].shape
             {
-                let [u, v] = polar([x, y], outer * 0.88, end);
-                let baseline = y - outer * 0.24;
-                let r = outer * 0.16;
-                let value = &self.data["rows"][0]["value"];
-                let surface = ink(look, "surface", "#ffffff");
-                write!(out,r#"<path data-role="dial" d="M{x} {y}L{u} {v}" stroke="{color}" stroke-width="3"/><circle cx="{x}" cy="{baseline}" r="{r}" fill="{surface}"/><text data-role="value" x="{x}" y="{baseline}" font-weight="bold" font-size="{r}" text-anchor="middle" dominant-baseline="middle" fill="{color}">{value}</text>"#).unwrap();
+                gauge::draw(
+                    out,
+                    layout,
+                    center,
+                    end,
+                    outer,
+                    number(&self.data["rows"][0]["value"]),
+                    &color,
+                );
             }
         } else if self.chart == "funnel" && self.data["orientation"].is_string() {
             let vertical = self.data["orientation"] == "vertical";
@@ -573,6 +573,22 @@ impl Drawing<'_> {
                     trace(out, ring, true);
                 }
                 out.push_str("\"/>");
+            }
+            (Shape::Sector { start, end, .. }, _)
+                if self
+                    .scene
+                    .gauge
+                    .as_ref()
+                    .is_some_and(|g| g.corner_radius > 0.)
+                    && end - start < std::f64::consts::TAU - 1e-10 =>
+            {
+                let clip = (m.role == "reading").then(|| &self.scene.marks[0].shape);
+                gauge::rounded(
+                    out,
+                    &m.shape,
+                    self.scene.gauge.as_ref().unwrap().corner_radius,
+                    clip,
+                );
             }
             (
                 Shape::Sector {

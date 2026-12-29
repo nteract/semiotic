@@ -2,6 +2,7 @@
 //! measured from the top-left. The browser and native consumers call the same solver.
 mod atlas;
 mod cartesian;
+pub mod gauge;
 mod ordinal;
 mod spatial;
 #[cfg(target_arch = "wasm32")]
@@ -120,6 +121,8 @@ pub struct Scene {
     pub marks: Vec<Mark>,
     pub scales: Vec<Value>,
     pub readings: Vec<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gauge: Option<gauge::Layout>,
 }
 #[derive(Serialize)]
 pub struct Mark {
@@ -269,6 +272,7 @@ pub fn solve(bytes: &[u8]) -> Result<Scene> {
         marks: Vec::new(),
         scales: Vec::new(),
         readings: Vec::new(),
+        gauge: None,
     };
     match dispatch(chart, plot, data, &mut scene) {
         Ok(drawn) => drawn?,
@@ -301,7 +305,8 @@ fn dispatch(
         "box" | "violin" | "swarm" | "dot" => {
             decode(data).and_then(|data| ordinal::samples(&chart, plot, data, scene))
         }
-        "pie" | "donut" | "gauge" | "funnel" => {
+        "gauge" => decode(data).and_then(|data| gauge::solve(plot, data, scene)),
+        "pie" | "donut" | "funnel" => {
             decode(data).and_then(|data| ordinal::parts(&chart, plot, data, scene))
         }
         "choropleth"

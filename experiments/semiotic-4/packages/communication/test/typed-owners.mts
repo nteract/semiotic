@@ -16,6 +16,21 @@ export const unversioned: typeof liveTheme = { colors: { primary: "#309" } }
 // @ts-expect-error textures belong in pattern, separate from fill
 export const texture: import("@semiotic-experiment/static-host").RuleStyle = { fill: { type: "hatch" } }
 
+export async function dailyGrid(el: HTMLElement) {
+  const dashboard = createLinkedDashboard(el, { maxMountedCharts: 4 })
+  const { views } = await dashboard.replaceGrid("days", [
+    { id: "a", label: "East", count: 12 }, { id: "b", label: "West", count: 15 },
+  ], (slot, panel) => ({
+    chart: mountChart(slot, {
+      version: 4, chart: "bar", plot: { width: 200, height: 90 },
+      rows: [{ id: "Tue", category: "Tuesday", value: panel.count }],
+    }),
+    members: "id",
+  }), { minWidth: 220 })
+  views.a!.chart.select("Tue")
+  dashboard.dispose()
+}
+
 export async function customViews(el: HTMLElement) {
   const nodes = [{ code: 4, size: 8 }, { code: 7, size: 5 }]
   const edges = [{ from: 4, to: 7, cost: 6 }]

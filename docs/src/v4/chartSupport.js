@@ -88,7 +88,7 @@ export const chartSupport = {
   ),
   "/charts/waterfall-chart": partial(
     chartUpdates,
-    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors to draw the gap between consecutive retained bars at the balance they share. The chart draws both axes. Set axes.y.brush to brush the running total, and axes.x.brush when the steps are times." + shared,
+    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors on the mount or view.connectors in a native request to join adjacent bars at their shared balance. The chart draws both axes. Set axes.y.brush to brush the running total, and axes.x.brush when the steps are times." + shared,
     "Custom connector color and width, time-axis orientations and tick formats of the archived examples use v3.",
   ),
   "/charts/scatterplot-matrix": partial(
@@ -139,7 +139,7 @@ export const chartSupport = {
   "/charts/donut-chart": solverMount("mountDonut",
     "computes value-proportional sectors with a chosen inner radius"),
   "/charts/gauge-chart": solverMount("mountGauge",
-    "returns a semicircular track and the arc representing the measured value"),
+    "places the needle and rounded fill on a shared scale with labeled ticks and optional reference needles"),
   "/charts/grouped-bar-chart": solverMount("mountGroupedBar",
     "places series side by side within each category, horizontally or vertically"),
   "/charts/funnel-chart": solverMount("mountFunnel",

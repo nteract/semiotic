@@ -29,6 +29,58 @@ export async function checkSolverMotion(page, name) {
     assert.deepEqual(result, [{ reason: "done", entrance: true }, 1, 1, true, "done", 1, true], chart)
   }
 
+  const dial = await page.evaluate(async name => {
+    const { mountGauge } = await import(name)
+    const host = document.querySelector("main")
+    const plot = { width: 480, height: 276 }
+    const data = value => ({
+      rows: [{ id: "level", value }], sweep: 240, arcWidth: .24, cornerRadius: 40,
+      needleColor: "#114455", centerLabel: "Used (%)",
+      annotations: [{ value: 80, label: "Limit", type: "needle", color: "#963100" }]
+    })
+    const gauge = await mountGauge(host, { data: data(25), plot, animation: { transition: { durationMs: 240 } } })
+    try {
+      await gauge.animation.finished()
+      const { gauge: layout, marks: [track] } = gauge.snapshot()
+      const [x, y] = track.center
+      const canvas = host.querySelector("canvas")
+      const ctx = canvas.getContext("2d")
+      const rgba = (angle, r) => {
+        const u = (x + r * Math.cos(angle)) * canvas.width / plot.width
+        const v = (y + r * Math.sin(angle)) * canvas.height / plot.height
+        return Array.from(ctx.getImageData(u, v, 1, 1).data)
+      }
+      const angle = fraction => track.start + (track.end - track.start) * fraction
+      const needle = fraction => rgba(angle(fraction), layout.needle * .67).join()
+      const first = needle(.25)
+      const corner = rgba(track.start + .012, track.outer - 2)[3]
+      const filled = rgba(angle(.1), track.outer * .88)[3]
+      const start = canvas.toDataURL()
+      gauge.push(data(75))
+      const samples = new Set()
+      while (gauge.animation.transitioning) {
+        samples.add(canvas.toDataURL())
+        await new Promise(requestAnimationFrame)
+      }
+      samples.delete(start)
+      samples.delete(canvas.toDataURL())
+      const last = needle(.75)
+      const previous = needle(.25)
+      if (!host.textContent.includes("level 75 · Limit at 80")) throw Error("Missing gauge reference summary")
+      const stationary = JSON.stringify(layout.annotations) === JSON.stringify(gauge.snapshot().gauge.annotations)
+      const cells = gauge.semanticScene().table.rows.map(row => row.cells)
+      gauge.reset(data(.9))
+      await gauge.animation.finished()
+      const escaped = rgba(track.start + .012, track.outer - 2)[3]
+      return { first, last, previous, corner, filled, escaped, stationary, moving: samples.size > 0, cells }
+    } finally { gauge.dispose() }
+  }, name)
+  assert.deepEqual(dial, {
+    first: "17,68,85,255", last: "17,68,85,255", previous: "0,0,0,0",
+    corner: 0, filled: 255, escaped: 0, stationary: true, moving: true,
+    cells: [["level · track", 75], ["level · reading", 75]]
+  })
+
   const validation = await page.evaluate(async name => {
     const { mountPie } = await import(name)
     const host = document.querySelector("main")

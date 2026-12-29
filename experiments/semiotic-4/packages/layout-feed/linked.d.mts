@@ -3,7 +3,7 @@ import type { createLinkedDashboard as sharedDashboard, LinkedDashboardOptions }
 
 export type { CrossHighlight, LinkBrush, LinkCheckpoint, LinkedChart, LinkedLegend, LinkedReading, LinkedView, LinkOrigin, LinkState } from "@semiotic-experiment/host-core/core/link-charts.js"
 export type { LinkMatch, LinkRelation, LinkStyle, LinkStyles } from "@semiotic-experiment/host-core/core/highlight-layer.js"
-export type { LinkedDashboardOptions }
+export type { GridLayout, GridPanel, LinkedDashboardOptions } from "@semiotic-experiment/host-core/core/linked-dashboard.js"
 
 export interface LinkOptions extends SharedOptions {
   /** Where the record index is loaded from. Left out, it is the packaged one. */

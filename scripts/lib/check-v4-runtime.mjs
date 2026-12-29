@@ -175,10 +175,58 @@ export async function verifyRuntime(page) {
   await page.evaluate(() => sessionStorage.removeItem("handbook-runtime"))
 }
 
+// The adapter gallery ships one SVG after checking all four native
+// renderers for equality. Check what a reader actually sees between bars.
+export async function verifyWaterfallConnectors(page) {
+  await page.goto("/v4/reference/adapters?runtime=python&sample=%2Fcharts%2Fwaterfall-chart")
+  const gallery = page.getByRole("region", { name: "Adapter gallery" })
+  const tab = runtime => gallery.locator("[data-runtime=" + runtime + "]")
+  let gaps
+  for (const runtime of ["python", "rust", "node", "mcp"]) {
+    await tab(runtime).click()
+    await expect(tab(runtime)).toHaveAttribute("aria-pressed", "true")
+    const recipe = JSON.parse(await gallery.locator(".rt-recipe pre").last().textContent())
+    assert.equal((recipe.nativeSource ?? recipe).view.connectors, true)
+    const points = await gallery.locator("img.rt-svg").evaluate(async img => {
+      await img.decode()
+      const svg = new DOMParser().parseFromString(decodeURIComponent(img.src.split(",")[1]), "image/svg+xml")
+      const bars = [...svg.querySelectorAll("rect[data-source-id]")]
+      const origin = svg.documentElement.viewBox.baseVal
+      const canvas = document.createElement("canvas")
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const ctx = canvas.getContext("2d")
+      ctx.drawImage(img, 0, 0)
+      return [...svg.querySelectorAll('[data-layer="connectors"] line')].map((line, i) => {
+        const x1 = line.x1.baseVal.value, x2 = line.x2.baseVal.value, y = line.y1.baseVal.value
+        const prev = bars[i], next = bars[i + 1]
+        if (Math.abs(x1 - prev.x.baseVal.value - prev.width.baseVal.value) > .001 ||
+            Math.abs(x2 - next.x.baseVal.value) > .001 || x1 >= x2 || line.y2.baseVal.value !== y)
+          throw Error("Waterfall connector misses a bar")
+        const point = [(x1 + x2) / 2 - origin.x, y - origin.y]
+        const pixels = ctx.getImageData(point[0], point[1] - 1, 1, 3).data
+        if (pixels[3] + pixels[7] + pixels[11] < 180) throw Error("Missing waterfall connector ink")
+        // Compare the same location on high-DPI live canvases.
+        return [point[0] / canvas.width, point[1] / canvas.height]
+      })
+    })
+    assert.equal(points.length, 6, runtime + " should connect seven steps")
+    gaps ??= points
+    assert.deepEqual(points, gaps)
+  }
+  await tab("javascript").click()
+  const canvas = gallery.locator('.rt-single[aria-busy="false"] canvas')
+  await expect.poll(() => canvas.evaluate((el, gaps) => gaps.every(([x, y]) => {
+    const pixels = el.getContext("2d").getImageData(x * el.width, y * el.height - 1, 1, 3).data
+    return pixels[3] + pixels[7] + pixels[11] >= 180
+  }), gaps)).toBe(true)
+}
+
 // Render every registered browser sample through every live adapter, with
 // independent checks for the chart surface and its accessible table.
 export async function verifyAdapterGallery(page) {
   await verifyReview(page)
+  await verifyWaterfallConnectors(page)
   await page.goto("/v4/reference/adapters?runtime=svelte")
   const gallery = page.getByRole("region", { name: "Adapter gallery" })
   const picker = gallery.getByRole("combobox", { name: "Chart sample" })

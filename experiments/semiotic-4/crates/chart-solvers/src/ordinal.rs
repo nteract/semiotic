@@ -353,9 +353,9 @@ struct Group {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Sample {
-    id: String,
-    value: f64,
+pub(super) struct Sample {
+    pub id: String,
+    pub value: f64,
 }
 /// A Gaussian density at `bins` even steps between the observed extremes, and
 /// its smoothing. The sums are not normalized. None when every value is equal.
@@ -663,7 +663,6 @@ pub(super) struct Parts {
     inner_ratio: Option<f64>,
     #[serde(default)]
     orientation: Orientation,
-    domain: Option<[f64; 2]>,
 }
 pub fn parts(chart: &str, p: Plot, data: Parts, s: &mut Scene) -> Result<()> {
     check(
@@ -674,12 +673,8 @@ pub fn parts(chart: &str, p: Plot, data: Parts, s: &mut Scene) -> Result<()> {
     names(data.rows.iter().map(|r| r.id.as_str()))?;
     for row in &data.rows {
         number(row.value)?;
-        check(chart == "gauge" || row.value >= 0., "negative part")?
+        check(row.value >= 0., "negative part")?
     }
-    check(
-        chart == "gauge" || data.domain.is_none(),
-        "only a gauge uses domain",
-    )?;
     check(
         chart == "donut" || data.inner_ratio.is_none(),
         "only a donut uses innerRatio",
@@ -688,34 +683,7 @@ pub fn parts(chart: &str, p: Plot, data: Parts, s: &mut Scene) -> Result<()> {
     check((0.0..1.).contains(&ratio), "invalid innerRatio")?;
     let center = [p.width / 2., p.height / 2.];
     let outer = center[0].min(center[1]);
-    if chart == "gauge" {
-        check(data.rows.len() == 1, "gauge expects one reading")?;
-        let row = &data.rows[0];
-        let [lo, hi] = data.domain.unwrap_or([0., 100.]);
-        number(lo)?;
-        number(hi)?;
-        check(
-            lo < hi && (lo..=hi).contains(&row.value),
-            "gauge reading outside domain",
-        )?;
-        let center = [p.width / 2., p.height];
-        let outer = center[0].min(p.height);
-        let start = std::f64::consts::PI;
-        let at = start * (1. + (row.value - lo) / (hi - lo));
-        for (role, end) in [("track", 2. * start), ("reading", at)] {
-            s.add(
-                role,
-                &[&row.id],
-                Shape::Sector {
-                    center,
-                    inner: outer * 0.7,
-                    outer,
-                    start,
-                    end,
-                },
-            )?;
-        }
-    } else if chart == "funnel" {
+    if chart == "funnel" {
         let peak = data.rows.iter().map(|r| r.value).fold(0., f64::max);
         let count = data.rows.len().max(1) as f64;
         let h = p.height / count;

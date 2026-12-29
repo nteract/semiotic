@@ -66,6 +66,54 @@ export async function verifyEncodings(page) {
     await read(/Press.*pending/)
     const route = mode === "Deliveries" ? /Port.*Mill.*6/ : /Port.*Mill.*12/
     await read(route)
+    if (mode === "Transfers") {
+      const canvas = panel.locator("canvas")
+      for (const state of ["pending", "projected"]) {
+        const label = state === "pending" ? "Pending flows" : "Projected flows"
+        await expect(lab.getByRole("combobox", { name: label })).toHaveValue("source")
+        for (const direction of ["target", "either", "none", "source"]) {
+          await choose(label, direction)
+          await expect(lab.locator("pre")).toContainText('"' + state + '": "' + direction + '"')
+          await expect(panel).toContainText("1 pending")
+          await expect(panel).toContainText("2 projected")
+        }
+      }
+      const estimate = await hoverCanvasReading(panel, /Bind.*Store.*11/, 0, true)
+      await page.keyboard.press("Escape")
+      await expect(tip).toBeHidden()
+      const ink = box => canvas.evaluate((el, box) => {
+        const bounds = el.getBoundingClientRect()
+        const x = (box.x + box.width / 2) * el.width / bounds.width
+        const y = (box.y + box.height / 2) * el.height / bounds.height
+        const { data } = el.getContext("2d").getImageData(x - 10, y - 10, 20, 20)
+        return Array.from(data).filter((_, i) => i % 4 === 3)
+      }, box)
+      const projected = await ink(estimate.box)
+      expect(Math.max(...projected) - Math.min(...projected)).toBeGreaterThan(50)
+      await choose("Projected flows", "none")
+      // WebKit dithers the ordinary 45% tint between 114 and 115.
+      const plain = await ink(estimate.box)
+      expect(plain.every(alpha => alpha === 114 || alpha === 115)).toBe(true)
+      await choose("Projected flows", "source")
+      expect(await ink(estimate.box)).toEqual(projected)
+      await choose("State styles", "custom")
+      expect(await ink(estimate.box)).not.toEqual(projected)
+      await choose("State styles", "controls")
+      const { box } = await hoverCanvasReading(panel, /Press.*Bind.*11/, 0, true)
+      await page.keyboard.press("Escape")
+      await expect(tip).toBeHidden()
+      await lab.getByLabel("Reduce motion").uncheck()
+      // Sample the interior of the actual outgoing flow after dismissing
+      // hover emphasis. A changing node elsewhere cannot pass this check.
+      const opacity = async () => (await ink(box)).reduce((sum, alpha) => sum + alpha, 0) / 400
+      const first = await opacity()
+      await expect.poll(async () => Math.abs(await opacity() - first)).toBeGreaterThan(10)
+      expect(await ink(estimate.box)).toEqual(projected)
+      await read(/Press.*Bind.*11/)
+      // Complete the change of projection before locating marks by pixel
+      // differences. A crossfade changes pixels across the entire drawing.
+      await lab.getByLabel("Reduce motion").check()
+    }
     if (mode === "Deliveries") {
       await panel.locator("canvas").hover()
       await page.mouse.wheel(0, -52)
@@ -74,8 +122,14 @@ export async function verifyEncodings(page) {
     }
     await choose("Projection", "cabinet")
     await page.setViewportSize({ width: 420, height: 860 })
+    if (mode === "Transfers") await lab.getByLabel("Reduce motion").uncheck()
     await read(/Store.*projected/)
+    if (mode === "Transfers") {
+      await read(/Press.*Bind.*11/)
+      await read(/Bind.*Store.*11/)
+    }
     await read(route)
+    if (mode === "Transfers") await lab.getByLabel("Reduce motion").check()
     expect(await lab.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     await page.setViewportSize(initial)
   }

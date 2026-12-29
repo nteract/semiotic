@@ -2,6 +2,7 @@
 //! Only source data crosses the boundary. SVG and table share one accepted solve.
 mod camera;
 mod frame;
+mod gauge;
 mod geo;
 mod geometry;
 mod readings;

@@ -62,7 +62,7 @@ const modes = ["Forecast", "Deliveries", "Transfers", "Stock"]
 const tips = {
   Forecast: "Move the reporting date. Which month is still being counted? Which months are estimates?",
   Deliveries: "Tilt the route. Find the depot waiting on a count, then follow the two planned stops.",
-  Transfers: "Trace a shipment from Port to Store. Change the projection and try hovering the same route again.",
+  Transfers: "Press is waiting on a count. Bind and Store are projected. Compare the flow leaving Press with the one leaving Bind, then change which flows inherit each style.",
   Stock: "Receive a lot. Look for its arrival, follow older lots as they fade, then wait six seconds without a delivery."
 }
 
@@ -78,6 +78,7 @@ export default function EncodingExample() {
   const [density, setDensity] = useState(1)
   const [angle, setAngle] = useState(45)
   const [tilt, setTilt] = useState("isometric")
+  const [edgeStyleBy, setEdgeStyleBy] = useState({ pending: "source", projected: "source" })
   const [curve, setCurve] = useState("exponential")
   const [paused, setPaused] = useState(false)
   const [reduced, setReduced] = useState(false)
@@ -102,8 +103,9 @@ export default function EncodingExample() {
   const theme = { version: 1, ...(dataStates && { dataStates }), colors: transfers
     ? { ...colors, categorical: ["#116263", "#a1541e", "#385c92", "#723e67", "#186443"] } : colors }
   const api = { styleRules, ...(dataStates && { theme: { version: 1, dataStates } }), animation,
-    ...(network && { perspective: perspective(tilt, transfers) }) }
-  const request = { plot: transfers ? chartSizes.transfers : chartSizes.standard, title: titles[mode], theme, styleRules, animation }
+    ...(network && { perspective: perspective(tilt, transfers) }), ...(transfers && { edgeStyleBy }) }
+  const request = { plot: transfers ? chartSizes.transfers : chartSizes.standard, title: titles[mode], theme, styleRules, animation,
+    ...(transfers && { edgeStyleBy }) }
   const emptyMessage = forecast ? "No orders for this period" : "No records for this period"
   const failureMessage = "The warehouse did not respond"
   const settings = source === "Ready" ? JSON.stringify(api, null, 2) : [
@@ -177,6 +179,9 @@ export default function EncodingExample() {
       } else if (next.tilt) {
         setTilt(next.tilt)
         chart.setPerspective(perspective(next.tilt, transfers))
+      } else if (next.edgeStyleBy) {
+        chart.setEdgeStyleBy(next.edgeStyleBy)
+        setEdgeStyleBy(next.edgeStyleBy)
       } else if (next.arrival) {
         await chart.push(batch(shipment.current++))
       } else {
@@ -214,6 +219,17 @@ export default function EncodingExample() {
         {network && <label>Projection <select value={tilt} disabled={!chart} onChange={e => change({ tilt: e.target.value })}>
           {["flat", "isometric", "pixel", "dimetric", "military", "cabinet"].map(name => <option key={name}>{name}</option>)}
         </select></label>}
+        {transfers && ["pending", "projected"].map(state => (
+          <label key={state}>{state === "pending" ? "Pending flows" : "Projected flows"}{" "}
+            <select value={edgeStyleBy[state]} disabled={!chart}
+              onChange={e => change({ edgeStyleBy: { ...edgeStyleBy, [state]: e.target.value } })}>
+              <option value="source">From node</option>
+              <option value="target">Into node</option>
+              <option value="either">Either end</option>
+              <option value="none">Off</option>
+            </select>
+          </label>
+        ))}
         {live && <><label>Decay <select value={curve} onChange={e => setCurve(e.target.value)}>
           {["linear", "exponential", "step"].map(name => <option key={name}>{name}</option>)}
         </select></label><button disabled={!chart || paused} onClick={() => change({ arrival: true })}>Receive lot</button>

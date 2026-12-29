@@ -8,6 +8,68 @@ fn scene(chart: &str, data: Value) -> Value {
     serde_json::to_value(solve(&request(chart, data)).unwrap()).unwrap()
 }
 #[test]
+fn gauge_uses_one_scale_for_readings_ticks_and_reference_needles() {
+    for sweep in [180., 240., 360.] {
+        for value in [-40., 0., 40.] {
+            let data = json!({"rows":[{"id":"temp","value":value}], "domain":[-40,40],
+                "sweep":sweep, "arcWidth":0.25, "centerLabel":"Temperature",
+                "annotations":[{"type":"needle","value":value,"label":"Reference"},
+                               {"value":0,"label":"Freezing"}]});
+            let result = scene("gauge", data);
+            let measured = &result["marks"][1];
+            let x = measured["center"][0].as_f64().unwrap();
+            let y = measured["center"][1].as_f64().unwrap();
+            let outer = measured["outer"].as_f64().unwrap();
+            assert!((measured["inner"].as_f64().unwrap() - outer * 0.75).abs() < 1e-9);
+            let angle = (270.0_f64 + sweep * value / 80.).to_radians();
+            assert!((angle - measured["end"].as_f64().unwrap()).abs() < 1e-9);
+            let layout = &result["gauge"];
+            assert!(layout["valueY"].as_f64().unwrap() > y + layout["hub"].as_f64().unwrap());
+            let guides = &layout["annotations"];
+            assert_eq!(guides[0]["from"], measured["center"]);
+            assert!(
+                (guides[0]["to"][0].as_f64().unwrap() - x - outer * 1.06 * angle.cos()).abs()
+                    < 1e-9
+            );
+            assert!(
+                (guides[0]["to"][1].as_f64().unwrap() - y - outer * 1.06 * angle.sin()).abs()
+                    < 1e-9
+            );
+            assert!((guides[1]["at"][0].as_f64().unwrap() - x).abs() < 1e-9);
+            for note in guides.as_array().unwrap() {
+                assert!((0.0..240.).contains(&note["at"][0].as_f64().unwrap()));
+                assert!((0.0..160.).contains(&note["at"][1].as_f64().unwrap()));
+            }
+        }
+    }
+}
+
+#[test]
+fn invalid_gauge_options_are_rejected_before_drawing() {
+    for (key, bad) in [
+        ("sweep", json!(0)),
+        ("sweep", json!(361)),
+        ("arcWidth", json!(1)),
+        ("cornerRadius", json!(-1)),
+        ("needleColor", json!("url(#other)")),
+        ("annotations", json!([{"value":101,"label":"Over"}])),
+        (
+            "annotations",
+            json!([{"value":5,"label":"Bad","color":"blue"}]),
+        ),
+        (
+            "annotations",
+            json!([{"value":25,"type":"other","label":"Bad"}]),
+        ),
+        ("annotations", json!([{"value":25,"label":""}])),
+    ] {
+        let mut data = json!({"rows":[{"id":"a","value":30}]});
+        data[key] = bad;
+        assert!(solve(&request("gauge", data)).is_err(), "{key}");
+    }
+}
+
+#[test]
 fn sparse_box_whiskers_never_turn_inside_the_box() {
     for sign in [-1, 1] {
         let samples: Vec<_> = [20, 26, 28, 80]

@@ -639,7 +639,7 @@ impl RectView {
             &self.title,
             self.description.as_deref().unwrap_or(&summary),
             &self.columns,
-            &self.scene.marks(),
+            &self.scene,
         )
     }
 }

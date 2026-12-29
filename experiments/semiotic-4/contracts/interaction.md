@@ -393,6 +393,60 @@ The optional third argument takes the same options as `linkCharts`. Resume a che
 
 **Mount budget.** By default `keep.remaining` is unlimited. Set `maxMountedCharts` to a positive safe integer to count distinct registered charts across both groups. Check capacity **before** creating mounts, especially before parallel work. A chart passed to `keep` after the budget runs out is immediately disposed and the call throws. Registration happens after construction, so a limit cannot prevent that initial allocation or bound memory per chart. The [packed recovery check](../scripts/check-linked-recovery.mjs) stages four views alongside four live ones, refuses a ninth registration and retries two interrupted HTTP corrections.
 
+### Responsive small multiples
+
+Use `replaceGrid` when each panel has one chart. Give the panels stable IDs
+and put them in reading order. The grid creates a figure and text caption for
+each one. The builder receives an empty slot and the panel, including any
+data you supplied. Return a linked view containing a fresh, disposable chart.
+Both dashboard packages support this method.
+
+```js
+import { createLinkedDashboard, mountChart } from "@semiotic-experiment/static-host"
+
+const board = createLinkedDashboard(container, { maxMountedCharts: 8, focusFallback: status })
+const depots = [
+  { id: "east", label: "East", amounts: [42, 53] },
+  { id: "north", label: "North", amounts: [61, 77] },
+  { id: "south", label: "South", amounts: [58, 61] },
+  { id: "west", label: "West", amounts: [31, 47] },
+]
+function draw(slot, depot) {
+  const rows = ["Mon", "Tue"].map((day, i) => ({
+    id: day, category: day, value: depot.amounts[i],
+  }))
+  return {
+    chart: mountChart(slot, {
+      version: 4, chart: "bar", rows, fitWidth: true, legend: false,
+      title: { text: depot.label + " orders", draw: false },
+      plot: { width: 400, height: 140 },
+      axes: { y: { extent: [0, 100], label: "Orders" } },
+    }),
+    members: "id",
+  }
+}
+const first = await board.replaceGrid("days", depots, draw, { minWidth: 300 })
+const second = await board.replaceGrid("days", [...depots].reverse(), draw, {
+  minWidth: 300, resume: first.links.checkpoint(),
+})
+// When the dashboard leaves the page, call board.dispose().
+```
+
+The shared IDs here mean days. To trace individual orders instead, supply
+their IDs through `members`. Use the same numeric extent for comparable panels.
+A panel with `fullWidth: true` takes a whole row, useful for an overview. The
+grid defaults to a minimum column width of 260 CSS pixels and a gap of 16.
+In narrower containers the column shrinks with its parent.
+
+One replacement publishes the group together. Budget for the displayed and
+staged panels. Invalid panel names, duplicate IDs and insufficient capacity
+are rejected before the first chart mounts. A failed mount leaves the old
+grid usable. Focus follows the panel ID and the mark or table row ID.
+A checkpoint restores linked choices. The application decides when to forget
+a pin and how to announce a missing day. The [depot example](../../../docs/src/v4/SmallMultiples.jsx)
+keeps a pin across sorting, restores its local selection and clears it when
+a filter removes its day.
+
 ### Linked legends
 
 On the [regional dashboard](../../../docs/src/v4/RegionalComparison.jsx), hover North to see its orders in all five charts. Click North to lock those highlights. Preview South, then click to add it. Correct the refund with only North locked. North now highlights six orders and the refund belongs to South. Clicking a locked entry releases it. Touch and keyboard work too.

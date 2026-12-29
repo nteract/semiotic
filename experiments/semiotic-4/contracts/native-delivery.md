@@ -177,7 +177,7 @@ Open a chart in the [report card](/v4/report-card) and expand **Try the native s
 
 ### Carry a style into a snapshot
 
-Send the same `theme` and `styleRules` as the mount. For histogram, heatmap and waterfall put these settings in `view`. For scatter use `theme` and `points` with the version 3 command list. Static sources carry JSON values. Choose a concrete color if the image will travel without the page’s CSS.
+Send the same `theme` and `styleRules` as the mount. For histogram, heatmap and waterfall put these settings in `view`. To connect waterfall bars, set `view.connectors` to `true` and give `source.gap` a positive width in pixels. Each line spans the gap at the shared balance. The SVG includes these lines while the evidence and data table count only the bars. For scatter use `theme` and `points` with the version 3 command list. Static sources carry JSON values. Choose a concrete color if the image will travel without the page’s CSS.
 
 A useful test is to switch a weighted matrix to a network. Changing just `chart` to `"weighted-network"` keeps the same pair highlighted, even though the matrix repeats its cell and the network draws one edge.
 
@@ -231,7 +231,7 @@ For explicit `nativeSource` requests, supply a matching component and omit `nati
 | `Scatterplot` | `semiotic4-scatter` | Version 3 with `plot`, `capacity`, `idType` and `commands`. |
 | `Histogram`, `Heatmap`, `WaterfallChart` | `semiotic4-static` | A snapshot with matching `source.chart` and `view.chart` set to `histogram`, `heatmap` or `waterfall`. Include `source.data` and `view.plot`. MCP accepts up to 20,000 grid cells and excludes replay pushes. |
 | `TreeDiagram`, `CirclePack`, `OrbitDiagram`, `Treemap` | `semiotic4-network` | `nodes` with unique IDs. Set `kind` to `tree` (also accepts `cluster`), `circlepack`, `orbit` or `treemap`. Omit `parent` on the root and `value` on branches. Enable `nodeLabels` or `colorByDepth` on all four. Trees and clusters also accept `orientation`, `branchPlacement` and `edgeStyle`. |
-| `ChordDiagram`, `SankeyDiagram` | `semiotic4-network` | `kind` is `chord` or `sankey`. Supply `nodes` and `edges` with IDs. An edge has a source, a target and a positive integer value. Use `nodeLabels` on either diagram. Chords accept `padAngle` and `groupWidth`. Sankeys accept `orientation`, `edgeColorBy` and `routing`. |
+| `ChordDiagram`, `SankeyDiagram` | `semiotic4-network` | `kind` is `chord` or `sankey`. Supply `nodes` and `edges` with IDs. An edge has a source, a target and a positive integer value. Use `nodeLabels` on either diagram. Chords accept `padAngle` and `groupWidth`. Sankeys accept `orientation`, `edgeColorBy`, [`edgeStyleBy`](theming.md#style-sankey-flows-by-endpoint) and `routing`. |
 | `Network` | `semiotic4-network` | Use `kind` of `arc`, `radial` or `force` with nodes and edges. The first two accept an optional `plot` and preserve the layout proportions. Set `nodeLabels` to `true` to draw names where they fit. See the [arc example](/v4/reference/adapters?sample=arc&runtime=rust). |
 | `ForceDirectedGraph` | `semiotic4-network` | Supply `kind: "force"`, nodes and edges. Uses the solver's dimensions and exposes layout coordinates. |
 | `ProcessSankey` | `semiotic4-network` | Supply `kind: "process"`, nodes and edges. Each edge has integer `startTime` before `endTime`. An optional `plot` sizes the marks with axis labels outside the plot. The SVG draws stock and transfers. The table retains node anchors and adds [inventory levels](network-author.md#following-transfers-through-time) and timed link details. |

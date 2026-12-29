@@ -1,7 +1,7 @@
 import { createLinkedDashboard as create, type LinkedDashboardOptions } from "@semiotic-experiment/host-core/core/linked-dashboard.js"
 import { linkViews, type LinkOptions } from "./link-charts.js"
 
-export type { LinkedDashboardOptions }
+export type { GridLayout, GridPanel, LinkedDashboardOptions } from "@semiotic-experiment/host-core/core/linked-dashboard.js"
 
 /**
  * Own the contents of one dashboard container. Build fresh chart mounts in

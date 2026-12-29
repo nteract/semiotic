@@ -153,6 +153,7 @@ mod labels {
         }
     }
 }
+mod flow;
 mod process;
 
 #[derive(Clone, Copy)]
@@ -184,6 +185,8 @@ struct Source {
     edge_style: Option<Value>,
     #[serde(default, rename = "edgeColorBy", deserialize_with = "specified")]
     edge_color_by: Option<Value>,
+    #[serde(default, rename = "edgeStyleBy", deserialize_with = "specified")]
+    edge_style_by: Option<Value>,
     #[serde(default, rename = "padAngle", deserialize_with = "specified")]
     pad_angle: Option<Value>,
     #[serde(default, rename = "groupWidth", deserialize_with = "specified")]
@@ -508,7 +511,7 @@ fn paint_edges(
     edges: &[Value],
     look: &Appearance,
     vertical: bool,
-    edge_color_by: &str,
+    flows: &flow::Styles,
 ) -> Result<(), String> {
     let mut stubs = HashMap::new();
     for edge in edges.iter().filter(|e| e["part"] == "in") {
@@ -521,6 +524,33 @@ fn paint_edges(
             if edge["part"] == "in" {
                 continue;
             }
+            let (source, target) = (text(edge, "source")?, text(edge, "target")?);
+            let key = format!("link:{id}");
+            let rule = look.rule(
+                Datum {
+                    id: &key,
+                    index: drawing.rows.len(),
+                    value: edge["value"].as_f64(),
+                    x: None,
+                    y: None,
+                    category: Some("link"),
+                },
+                MarkKind::Line,
+                0.,
+            );
+            let endpoint = flows
+                .endpoint(source, target)
+                .filter(|_| rule.state == DataState::Settled);
+            // Project inherited bands into screen coordinates before painting.
+            // An SVG transform would also turn the pattern and mask viewport.
+            let transpose = vertical && endpoint.is_some();
+            let point = |x: f64, y: f64| {
+                if transpose {
+                    format!("{y} {x}")
+                } else {
+                    format!("{x} {y}")
+                }
+            };
             let coords = |path: &str| {
                 path.split_whitespace()
                     .filter_map(|s| s.parse::<f64>().ok())
@@ -532,7 +562,13 @@ fn paint_edges(
                     let (x1, y1, x2, y2) = (fit.x(a), fit.y(b), fit.x(c), fit.y(d));
                     let x = (x1 + x2) / 2.;
                     (
-                        format!("M{x1} {y1} C{x} {y1} {x} {y2} {x2} {y2}"),
+                        format!(
+                            "M{} C{} {} {}",
+                            point(x1, y1),
+                            point(x, y1),
+                            point(x, y2),
+                            point(x2, y2)
+                        ),
                         x,
                         (y1 + y2) / 2.,
                         "",
@@ -542,7 +578,11 @@ fn paint_edges(
                     let (x1, y1, x2, y2) = (fit.x(a), fit.y(b), fit.x(h), fit.y(g));
                     let (u, v, y) = (fit.x(c), fit.x(f), fit.y(rail));
                     (
-                        format!("M{x1} {y1} H{u} V{y} H{v} V{y2} H{x2}"),
+                        if transpose {
+                            format!("M{y1} {x1} V{u} H{y} V{v} H{y2} V{x2}")
+                        } else {
+                            format!("M{x1} {y1} H{u} V{y} H{v} V{y2} H{x2}")
+                        },
                         (x1 + x2) / 2.,
                         y,
                         " (return)",
@@ -554,13 +594,10 @@ fn paint_edges(
                             return Err("invalid stub".into());
                         };
                         Ok(format!(
-                            "M{} {} Q{} {} {} {}",
-                            fit.x(x),
-                            fit.y(y),
-                            fit.x(u),
-                            fit.y(y),
-                            fit.x(u),
-                            fit.y(v)
+                            "M{} Q{} {}",
+                            point(fit.x(x), fit.y(y)),
+                            point(fit.x(u), fit.y(y)),
+                            point(fit.x(u), fit.y(v))
                         ))
                     };
                     let other = stubs.get(id).ok_or("missing return")?;
@@ -579,7 +616,7 @@ fn paint_edges(
                 _ => return Err("invalid flow path".into()),
             };
             let (x, y) = if vertical { (y, x) } else { (x, y) };
-            let transform = if vertical {
+            let transform = if vertical && !transpose {
                 r#" transform="matrix(0 1 1 0 0 0)""#
             } else {
                 ""
@@ -591,7 +628,6 @@ fn paint_edges(
                 width,
                 height: width,
             };
-            let (source, target) = (text(edge, "source")?, text(edge, "target")?);
             // An ID that only repeats the two ends adds nothing to read.
             let endpoints = serde_json::to_string(&[source, target]).map_err(|e| e.to_string())?;
             let named = if id == endpoints {
@@ -600,43 +636,67 @@ fn paint_edges(
                 format!("{id} · ")
             };
             let label = format!("{named}{source} → {target}{kind}");
-            let key = format!("link:{id}");
-            let rule = look.rule(
-                Datum {
-                    id: &key,
-                    index: drawing.rows.len(),
-                    value: edge["value"].as_f64(),
-                    x: None,
-                    y: None,
-                    category: Some("link"),
-                },
-                MarkKind::Line,
-                0.,
-            );
-            let color =
-                rule.stroke
-                    .unwrap_or(look.series(text(edge, edge_color_by)?, true, "#829da1"));
+            let color = rule.stroke.clone().unwrap_or_else(|| {
+                endpoint
+                    .and_then(|style| style.fill.clone())
+                    .unwrap_or_else(|| {
+                        look.series(
+                            if flows.by_target { target } else { source },
+                            true,
+                            "#829da1",
+                        )
+                    })
+            });
             let mut ink = color.to_string();
             if let (Some((left, start, end, right)), Some(svg)) = (fade, &mut drawing.svg) {
                 // Both halves belong to the same path and keyboard stop.
                 let gradient = format!("return-{}", drawing.rows.len());
                 let fade_in = (start - left) / (right - left);
                 let fade_out = (end - left) / (right - left);
-                write!(svg, r#"<defs><linearGradient id="{gradient}" gradientUnits="userSpaceOnUse" x1="{left}" x2="{right}" y1="0" y2="0"><stop stop-color="{color}" stop-opacity="0"/><stop offset="{fade_in}" stop-color="{color}"/><stop offset="{fade_out}" stop-color="{color}"/><stop offset="1" stop-color="{color}" stop-opacity="0"/></linearGradient></defs>"#).unwrap();
+                let color = if endpoint.is_some() { "white" } else { &color };
+                let (along, across) = if transpose { ("y", "x") } else { ("x", "y") };
+                write!(svg, r#"<defs><linearGradient id="{gradient}" gradientUnits="userSpaceOnUse" {along}1="{left}" {along}2="{right}" {across}1="0" {across}2="0"><stop stop-color="{color}" stop-opacity="0"/><stop offset="{fade_in}" stop-color="{color}"/><stop offset="{fade_out}" stop-color="{color}"/><stop offset="1" stop-color="{color}" stop-opacity="0"/></linearGradient></defs>"#).unwrap();
                 ink = format!("url(#{gradient})");
             }
-            let opacity = rule.opacity.unwrap_or(1.)
-                * rule
-                    .stroke_opacity
-                    .unwrap_or(if look.theme.is_some() { 0.45 } else { 1. });
+            let mut opacity = rule.opacity.unwrap_or(1.) * rule.stroke_opacity.unwrap_or(1.);
+            let mut mask = String::new();
+            let mut outline = String::new();
+            if let Some((style, svg)) = endpoint.zip(drawing.svg.as_mut()) {
+                opacity *= style.opacity.unwrap_or(1.);
+                let band = flow::Band {
+                    index: drawing.rows.len(),
+                    route: &route,
+                    width,
+                    opacity,
+                    color: &color,
+                };
+                if fade.is_some() {
+                    mask = band.fade(svg, &ink);
+                }
+                outline = band.outline(svg, style, &mask);
+                if let Some(texture) = style.texture.as_ref().filter(|_| color != "none") {
+                    ink =
+                        texture
+                            .tile(style.fill_opacity)
+                            .svg_in(svg, &color, y - width / 2., width);
+                } else {
+                    ink = color;
+                    opacity *= style.fill_opacity.unwrap_or(1.);
+                }
+            } else if rule.stroke_opacity.is_none() && look.theme.is_some() {
+                opacity *= 0.45;
+            }
             drawing.push(
                 key,
                 [json!(label),edge["value"].clone()],
                 shape,
                 json!({"kind":"link","link":relation(edge)}),
                 rule.state,
-                || format!(r##"path d="{route}"{transform} stroke-linejoin="round" fill="none" stroke="{ink}" stroke-opacity="{opacity}" stroke-width="{width}""##)
+                || format!(r##"path d="{route}"{transform}{mask} stroke-linejoin="round" fill="none" stroke="{ink}" stroke-opacity="{opacity}" stroke-width="{width}""##)
             );
+            if let Some(svg) = &mut drawing.svg {
+                svg.push_str(&outline);
+            }
         } else if let Some(svg) = &mut drawing.svg {
             let transform = edge["transform"]
                 .as_str()
@@ -797,6 +857,14 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     let edges = scene["edges"].as_array().ok_or("missing network edges")?;
     // A hierarchy's generated connectors are never source transfers.
     let look = Appearance::new(req.theme, req.rules, nodes)?;
+    let flows = flow::Styles::new(
+        component,
+        edge_color_by,
+        req.edge_style_by.as_ref(),
+        &look,
+        nodes,
+        edges,
+    )?;
     let index = Index::new(nodes, if hierarchy { &[] } else { edges })?;
     let (w, h) = (number(scene, "width")?, number(scene, "height")?);
     let plot = req.plot.unwrap_or(if vertical {
@@ -929,7 +997,7 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
                 edges,
                 &look,
                 vertical,
-                edge_color_by,
+                &flows,
             )?;
         }
         nodes.as_slice()
@@ -1005,7 +1073,12 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         if let (Some(texture), Some(svg), Some(color)) =
             (&rule.texture, &mut drawing.svg, &rule.fill)
         {
-            let (top, height) = if node["shape"] == "rect" {
+            let (top, height) = if vertical && node["shape"] == "rect" {
+                (
+                    fit.x(number(node, "left")?),
+                    number(node, "width")? * fit.sx,
+                )
+            } else if node["shape"] == "rect" {
                 (
                     fit.y(number(node, "top")?),
                     number(node, "height")? * fit.sy,
@@ -1471,6 +1544,59 @@ mod tests {
                 assert_eq!(before["shape"][a], after["shape"][b]);
             }
         }
+        request["styleRules"] = json!([{
+            "when":{"field":"id","in":["node:b","node:c"]},"style":{"dataState":"projected"}
+        }]);
+        let projected = frame(&request);
+        request["edgeStyleBy"] = json!("source");
+        let inherited = frame(&request);
+        assert_eq!(inherited["semanticScene"], projected["semanticScene"]);
+        let svg = inherited["svg"].as_str().unwrap();
+        // Three inherited bands, including the rail and the two-part return.
+        assert_eq!(svg.matches(r#"id="flow-rim-"#).count(), 3);
+        assert_eq!(svg.matches(r#"id="flow-fade-"#).count(), 1);
+        assert_eq!(svg.matches(r#"data-source-id="link:ba""#).count(), 1);
+        assert!(svg.contains(r#"gradientUnits="userSpaceOnUse" y1="#));
+        assert_eq!(svg.matches(r#"transform="matrix(0 1 1 0 0 0)""#).count(), 1);
+    }
+
+    #[test]
+    fn transfer_paint_follows_a_node_but_the_value_and_state_stay_independent() {
+        let mut request = json!({"kind":"sankey", "theme":"light",
+        "nodes":[{"id":"A"},{"id":"B"},{"id":"C"},{"id":"D"}],
+        "edges":[{"id":"ab","source":"A","target":"B","value":11},
+                 {"id":"bc","source":"B","target":"C","value":11},
+                 {"id":"cd","source":"C","target":"D","value":11}],
+        "styleRules":[
+            {"when":{"field":"id","eq":"node:B"},"style":{"dataState":"pending"}},
+            {"when":{"field":"id","eq":"node:C"},"style":{"dataState":"projected"}}
+        ]});
+        let plain = frame(&request);
+        let line = |image: &Value, link: &str| {
+            let svg = image["svg"].as_str().unwrap();
+            let (before, _) = svg
+                .split_once(&format!(r#"data-source-id="link:{link}""#))
+                .unwrap();
+            before.rsplit_once("<path ").unwrap().1.to_owned()
+        };
+        request["edgeStyleBy"] = json!("source");
+        let styled = frame(&request);
+        assert_eq!(styled["semanticScene"], plain["semanticScene"]);
+        assert_eq!(line(&styled, "ab"), line(&plain, "ab"));
+        for id in ["bc", "cd"] {
+            assert!(line(&styled, id).contains(r##"stroke="url(#s4-tile-"##));
+        }
+        assert!(styled["svg"]
+            .as_str()
+            .unwrap()
+            .contains(r##"stroke-dasharray="4 4""##));
+        request["edgeStyleBy"] = json!({"projected":"target"});
+        request["theme"] = json!({"version":1, "dataStates":{"projected":{"fill":{"fill":"#b54727","fillOpacity":0.7}}}});
+        let changed = frame(&request);
+        assert!(line(&changed, "bc").contains(r##"stroke="#b54727""##));
+        assert!(line(&changed, "bc").contains(r##"stroke-opacity="0.7""##));
+        assert!(!line(&changed, "cd").contains("#b54727"));
+        assert!(changed["semanticScene"]["table"]["rows"][1]["details"]["dataState"].is_null());
     }
 
     #[test]
@@ -1482,6 +1608,9 @@ mod tests {
             ("orbit", "branchPlacement", json!("centered")),
             ("sankey", "orientation", json!("radial")),
             ("sankey", "edgeColorBy", json!("gradient")),
+            ("sankey", "edgeStyleBy", json!({"projected":"invalid"})),
+            ("sankey", "edgeStyleBy", json!({"unknown":"target"})),
+            ("tree", "edgeStyleBy", json!("target")),
             ("chord", "colorByDepth", json!(true)),
             ("circlepack", "nodeLabels", json!("yes")),
         ] {

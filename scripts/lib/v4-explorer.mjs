@@ -113,8 +113,18 @@ function samples(component, base) {
       return [solver(data, "Wait by shift (minutes)"), "Compare the middle half of each distribution with its tails."]
     }
     case "GaugeChart": {
-      const frame = value => solver({ rows: measured([["Occupied", value]]), domain: [0, 100] }, "Occupancy (%)")
-      return [frame(72), "Watch the dial move as the afternoon occupancy report arrives.", frame(38)]
+      const frame = value => solver({
+        rows: measured([["Occupied", value]]), domain: [0, 100],
+        sweep: 240, arcWidth: 0.24, cornerRadius: 20, centerLabel: "Occupied (%)",
+        annotations: [
+          { value: 0, label: "0%" }, { value: 50, label: "50%" },
+          { value: 80, label: "Limit 80%", type: "needle", color: "#ad481d" },
+          { value: 100, label: "100%" }
+        ]
+      }, "Occupancy (%)", {
+        theme: { version: 1, colors: { neutral: "#d9e3e6", categorical: ["#d9e3e6", "#16766f"] } }
+      })
+      return [frame(72), "Compare the needle with the dashed 80% limit. Show the afternoon update to see occupancy change.", frame(38)]
     }
     case "FunnelChart": {
       const frame = orientation => solver({ orientation, rows: measured([["Visit", 1230], ["Browse", 986], ["Cart", 570], ["Checkout", 318], ["Order", 247]]) }, "Shop visits", { theme })
@@ -167,7 +177,7 @@ function samples(component, base) {
     case "Histogram": return [counts("histogram"), "How many trips last at least 35 minutes? Each bin spans five minutes."]
     case "Heatmap": return [counts("heatmap"), "Darker cells contain more observations. How does the peak shift across rows?"]
     case "WaterfallChart": return [{ source: { ...base.source, plot, gap: 13, data: measured([["Start", 115], ["Sales", 62], ["Returns", -19],
-      ["Rent", -32], ["Wages", -44], ["Fees", -11], ["Credit", 27]]).map((row, time) => ({ ...row, time })) }, view: { ...base.view, plot } },
+      ["Rent", -32], ["Wages", -44], ["Fees", -11], ["Credit", 27]]).map((row, time) => ({ ...row, time })) }, view: { ...base.view, plot, connectors: true } },
       "Start with the opening balance and follow each credit or expense to the closing balance."]
     case "LineChart": return [{ ...base, plot, rows: [13, 17, 15, 23, 24, 21, 30, 37, 32, 46, 51].map((y, i) => ({ id: String(2015+i), x: 2015+i, y })) }, "Annual circulation in thousands, 2015–2025."]
     case "ConnectedScatterplot": return [{ ...base, plot, direction: true, rows: [[12,8],[17,16],[23,18],[26,13],[21,10],[16,12],[18,21],[24,24],[32,18]]
@@ -194,7 +204,6 @@ export function explorer(component, base, live, enqueue) {
       else {
         const { chart, ...settings } = { ...source.source, ...source.view }
         request = settings
-        if (chart === "waterfall") request.connectors = true
       }
     }
     const transition = Boolean(live && update && ["AreaChart", "GroupedBarChart", "GaugeChart", "CandlestickChart",
