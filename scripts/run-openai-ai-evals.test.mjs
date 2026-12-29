@@ -334,6 +334,55 @@ test("Runcrate paid queues require explicit spend confirmation", async () => {
   }), /--confirm-spend/)
 })
 
+test("MartLLM validation uses strict schema, maker-prefixed model ID and independent credentials", async () => {
+  const calls = []
+  const chunks = []
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, headers: options.headers, body: JSON.parse(options.body) })
+    return jsonResponse("deepseek/deepseek-v4-flash", '{"ok":true}')
+  }
+  await runEvalRun({
+    argv: ["node", "run-openai-ai-evals.mjs", "--provider=martllm", "--validate-only"],
+    env: { MARTLLM_API_KEY: "martllm-test-key", OPENAI_API_KEY: "unrelated-key" },
+    fetchImpl,
+    stdout: { write: (chunk) => chunks.push(String(chunk)) },
+  })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, "https://api.martllm.com/v1/responses")
+  assert.equal(calls[0].headers.Authorization, "Bearer martllm-test-key")
+  assert.equal(calls[0].headers["OpenAI-Project"], undefined)
+  assert.equal(calls[0].body.model, "deepseek/deepseek-v4-flash")
+  assert.equal(calls[0].body.store, false)
+  assert.equal(calls[0].body.reasoning, undefined)
+  assert.equal(calls[0].body.max_output_tokens, 64)
+  assert.equal(calls[0].body.text.format.type, "json_schema")
+  assert.equal(calls[0].body.text.format.strict, true)
+  assert.equal(JSON.parse(chunks.join("")).estimatedUsd, null)
+  assert.equal(chunks.join("").includes("martllm-test-key"), false)
+  assert.equal(AI_EVAL_PROVIDERS.martllm.hasPriceTable, false)
+  assert.equal(AI_EVAL_PROVIDERS.martllm.projectEnv, null)
+})
+
+test("MartLLM does not fall back to OpenAI credentials", async () => {
+  let called = false
+  await assert.rejects(() => runEvalRun({
+    argv: ["node", "run-openai-ai-evals.mjs", "--provider=martllm", "--validate-only"],
+    env: { OPENAI_API_KEY: "unrelated-key" },
+    fetchImpl: async () => { called = true },
+    stdout: { write: () => {} },
+  }), /MARTLLM_API_KEY/)
+  assert.equal(called, false)
+})
+
+test("MartLLM paid queues require explicit spend confirmation", async () => {
+  await assert.rejects(() => runEvalRun({
+    argv: ["node", "run-openai-ai-evals.mjs", "--provider=martllm"],
+    env: { MARTLLM_API_KEY: "martllm-test-key" },
+    fetchImpl: async () => { throw new Error("unexpected request") },
+    stdout: { write: () => {} },
+  }), /--confirm-spend/)
+})
+
 test("providers without a price table report unknown (null) cost", () => {
   assert.equal(calculateResponseCost("orcarouter/auto", {}, null), null)
   assert.equal(requestUpperBoundCost("orcarouter/auto", {}, null), null)
