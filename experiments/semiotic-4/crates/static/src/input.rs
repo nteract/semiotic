@@ -121,7 +121,7 @@ struct Envelope<'a, Name = Chart> {
     #[serde(default, deserialize_with = "present")]
     direction: Option<bool>,
     #[serde(default, deserialize_with = "present")]
-    annotations: Option<Vec<Object<FixedLabel>>>,
+    annotations: Option<Vec<Object<PortableNote>>>,
     #[serde(deserialize_with = "object")]
     plot: Size,
     #[serde(default, deserialize_with = "title")]
@@ -525,17 +525,38 @@ pub fn valid_category(category: &str) -> bool {
     category.chars().count() <= 120 && safe_text(category)
 }
 
-/// The portable subset of the mounted annotation vocabulary. The browser
-/// can also measure type, wrap text and choose a side automatically.
+/// Single-line notes shared by native exports and browser hosts.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Priority {
+    Number(f64),
+    Named(String),
+}
+
+fn automatic() -> String {
+    "auto".into()
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct FixedLabel {
+pub struct PortableNote {
     pub id: String,
     pub label: String,
     #[serde(rename = "type")]
-    kind: String,
-    placement: String,
+    pub kind: String,
+    #[serde(default = "automatic")]
+    pub placement: String,
     no_wrap: bool,
+    #[serde(default, deserialize_with = "present")]
+    priority: Option<Priority>,
+    #[serde(default)]
+    pub allowed_data_overlap: u64,
+    #[serde(default, deserialize_with = "present")]
+    pub radius: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    pub width: Option<f64>,
+    #[serde(default, deserialize_with = "present")]
+    pub height: Option<f64>,
     #[serde(default)]
     pub dx: f64,
     #[serde(default)]
@@ -552,7 +573,19 @@ pub struct FixedLabel {
     pub value: Option<f64>,
 }
 
-impl FixedLabel {
+impl PortableNote {
+    pub fn priority(&self) -> f64 {
+        match &self.priority {
+            Some(Priority::Number(n)) => *n,
+            Some(Priority::Named(s)) => match s.as_str() {
+                "high" => 50.,
+                "low" => -15.,
+                "normal" => 0.,
+                _ => f64::NAN,
+            },
+            None => 0.,
+        }
+    }
     fn valid(&self, chart: Chart) -> bool {
         let anchor = match (&self.point_id, self.x, self.y, &self.category, self.value) {
             (Some(id), None, None, None, None) => valid_id(id),
@@ -563,8 +596,20 @@ impl FixedLabel {
             _ => false,
         };
         anchor
-            && self.kind == "label"
-            && self.placement == "fixed"
+            && matches!(
+                self.kind.as_str(),
+                "label" | "text" | "callout" | "callout-circle" | "callout-rect"
+            )
+            && matches!(self.placement.as_str(), "fixed" | "auto")
+            && self.priority().is_finite()
+            && self.allowed_data_overlap <= (1 << 53) - 1
+            && self.radius.is_none_or(|v| {
+                matches!(self.kind.as_str(), "callout" | "callout-circle") && v > 0. && v <= 16_384.
+            })
+            && [self.width, self.height]
+                .into_iter()
+                .flatten()
+                .all(|v| self.kind == "callout-rect" && v > 0. && v <= 16_384.)
             && self.no_wrap
             && valid_id(&self.id)
             && valid_category(&self.label)
@@ -661,7 +706,7 @@ pub struct Request {
     /// Browser measurement of the visible title, axis labels and legend.
     pub(crate) measured_text: Option<f64>,
     pub(crate) units: Option<Units>,
-    pub annotations: Vec<FixedLabel>,
+    pub annotations: Vec<PortableNote>,
     pub(crate) stream: Option<crate::line_stream::LineStream>,
     pub capacity: Option<usize>,
     pub chart: Chart,

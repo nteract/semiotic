@@ -411,3 +411,185 @@ pub fn solve_layout_json(input: &[u8]) -> Result<LayoutResult<Vec<u8>>, Error> {
     crate::json(&mut out, &geometry)?;
     Ok((out, invariants, telemetry))
 }
+
+// The native scene already has CSS pixel coordinates. Feed the same kernel
+// as the browser without a JSON round trip or a second placement algorithm.
+pub(crate) fn place_export(scene: &mut crate::scene::Scene<'_>) -> Result<(), Error> {
+    let bounds = Rect {
+        x: 0,
+        y: 0,
+        width: (scene.plot.width.floor() as i32).max(1),
+        height: (scene.plot.height.floor() as i32).max(1),
+    };
+    let mut labels = Vec::new();
+    let mut reserved_labels = Vec::new();
+    for note in &scene.annotations {
+        let a = note.source;
+        if a.placement == "fixed" {
+            reserved_labels.push(cover(note.left, note.top, note.width, 24.));
+            continue;
+        }
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        let preferred = match (a.dx.partial_cmp(&0.), a.dy.partial_cmp(&0.)) {
+            (Some(Less), Some(Less)) => Some(Slot::Nw),
+            (Some(Less), Some(Equal)) => Some(Slot::W),
+            (Some(Less), Some(Greater)) => Some(Slot::Sw),
+            (Some(Greater), Some(Less)) => Some(Slot::Ne),
+            (Some(Greater), Some(Equal)) => Some(Slot::E),
+            (Some(Greater), Some(Greater)) => Some(Slot::Se),
+            (Some(Equal), Some(Less)) => Some(Slot::N),
+            (Some(Equal), Some(Greater)) => Some(Slot::S),
+            _ => None,
+        };
+        labels.push(Label {
+            id: note.id.to_owned(),
+            x: note.x.round() as i32,
+            y: note.y.round() as i32,
+            width: note.width.ceil() as i32,
+            height: 24,
+            priority: a.priority(),
+            allowed_data_overlap: a.allowed_data_overlap,
+            previous: None,
+            preferred,
+        });
+    }
+    let placed = layout(Request {
+        bounds,
+        labels,
+        reserved_labels,
+        obstacles: ink(scene),
+        gap: default_gap(),
+        audit: false,
+    })?;
+    for placement in placed.placements {
+        let note = scene
+            .annotations
+            .iter_mut()
+            .find(|a| a.id == placement.id)
+            .ok_or("invalidAnnotationId")?;
+        note.left = placement.winner.rect.x as f64;
+        note.top = placement.winner.rect.y as f64;
+        note.side = match placement.winner.slot {
+            Slot::Nw => "nw",
+            Slot::Ne => "ne",
+            Slot::Se => "se",
+            Slot::Sw => "sw",
+            Slot::N => "n",
+            Slot::S => "s",
+            Slot::E => "e",
+            Slot::W => "w",
+        };
+    }
+    Ok(())
+}
+
+fn cover(x: f64, y: f64, w: f64, h: f64) -> Rect {
+    Rect {
+        x: x.floor() as i32,
+        y: y.floor() as i32,
+        width: ((x + w).ceil() - x.floor()) as i32,
+        height: ((y + h).ceil() - y.floor()) as i32,
+    }
+}
+
+// Merge covered runs on a bounded grid like the browser obstacle layer.
+// Difference arrays keep the work bounded even for long, overlapping paths.
+fn ink(scene: &crate::scene::Scene<'_>) -> Vec<Rect> {
+    if matches!(scene.chart, crate::input::Chart::Bar) {
+        return scene
+            .geometry
+            .bars
+            .iter()
+            .map(|b| {
+                let r = b.paint_rect(scene.plot, scene.horizontal());
+                cover(r.x, r.y, r.width, r.height)
+            })
+            .collect();
+    }
+    let cell = (scene.plot.width.max(scene.plot.height) / 256.)
+        .ceil()
+        .max(3.);
+    let cols = (scene.plot.width / cell).ceil() as usize;
+    let rows = (scene.plot.height / cell).ceil() as usize;
+    let mut grid = vec![0i32; (cols + 1) * rows];
+    let mut span = |x0: f64, y0: f64, x1: f64, y1: f64, pad: f64, extra_width: f64| {
+        let start = ((y0.min(y1) - pad) / cell).floor() as usize;
+        let stop = ((y0.max(y1) + pad) / cell).ceil() as usize;
+        for row in start..stop.min(rows) {
+            let at = |y: f64| x0 + (x1 - x0) * ((y - y0) / (y1 - y0)).clamp(0., 1.);
+            let (a, b) = if y0 == y1 {
+                (x0, x1)
+            } else {
+                (
+                    at(row as f64 * cell - pad),
+                    at((row + 1) as f64 * cell + pad),
+                )
+            };
+            let left = ((a.min(b) - pad - extra_width) / cell).floor() as usize;
+            let right = ((a.max(b) + pad + extra_width) / cell).ceil() as usize;
+            let offset = row * (cols + 1);
+            grid[offset + left.min(cols)] += 1;
+            grid[offset + right.min(cols)] -= 1;
+        }
+    };
+    let pad = (scene.line_width() / 2.).max(1.);
+    for segment in &scene.geometry.segments {
+        for (i, p) in segment.iter().enumerate() {
+            span(p.x, p.y, p.x, p.y, scene.point_radius().max(3.), 0.);
+            if i == 0 {
+                continue;
+            }
+            let q = &segment[i - 1];
+            use crate::input::Curve;
+            let step = match scene.curve {
+                Some(Curve::Step) => Some((p.x + q.x) / 2.),
+                Some(Curve::StepBefore) => Some(q.x),
+                Some(Curve::StepAfter) => Some(p.x),
+                _ => None,
+            };
+            if let Some(x) = step {
+                span(q.x, q.y, x, q.y, pad, 0.);
+                span(x, q.y, x, p.y, pad, 0.);
+                span(x, p.y, p.x, p.y, pad, 0.);
+            } else if let (Some([_, _, ax, ay, bx, by]), Some([cx, cy, dx, dy, _, _])) =
+                (q.spline, p.spline)
+            {
+                // A cubic stays in its control hull. Cover its bounding box.
+                let xs = [q.x, ax, bx, cx, dx, p.x];
+                let ys = [q.y, ay, by, cy, dy, p.y];
+                let mid =
+                    (xs.into_iter().fold(q.x, f64::min) + xs.into_iter().fold(q.x, f64::max)) / 2.;
+                let radius = xs.into_iter().map(|x| (mid - x).abs()).fold(0., f64::max);
+                span(
+                    mid,
+                    ys.into_iter().fold(q.y, f64::min),
+                    mid,
+                    ys.into_iter().fold(q.y, f64::max),
+                    pad,
+                    radius,
+                );
+            } else {
+                span(q.x, q.y, p.x, p.y, pad, 0.)
+            }
+        }
+    }
+    let mut result = Vec::new();
+    for (y, row) in grid.chunks(cols + 1).enumerate() {
+        let (mut depth, mut left) = (0, 0);
+        for (x, change) in row.iter().enumerate() {
+            if depth == 0 {
+                left = x
+            }
+            depth += change;
+            if depth == 0 && x > left {
+                result.push(cover(
+                    left as f64 * cell,
+                    y as f64 * cell,
+                    (x - left) as f64 * cell,
+                    cell,
+                ))
+            }
+        }
+    }
+    result
+}

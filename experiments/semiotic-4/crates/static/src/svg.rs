@@ -459,37 +459,60 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
         }
     }
     if !scene.annotations.is_empty() {
+        let outline = theme.colors.text.attr(mode);
         out.write_str(r#"<g data-layer="annotations" role="group" aria-label="Annotations" pointer-events="none">"#)?;
         for note in &scene.annotations {
             let (x, y) = (note.left, note.top);
             let label = xml(note.label);
             write!(
                 out,
-                r#"<g data-annotation-id="{}" data-annotation-side="fixed" role="img" aria-label="{label}">"#,
-                xml(note.id)
+                r#"<g data-annotation-id="{}" data-annotation-side="{}" role="img" aria-label="{label}">"#,
+                xml(note.id),
+                note.side
             )?;
+            let source = note.source;
+            let (ax, ay) = (num(note.x), num(note.y));
+            match source.kind.as_str() {
+                "callout" | "callout-circle" => write!(
+                    out,
+                    r##"<circle data-annotation-subject="" fill="none" stroke="{outline}" stroke-width="1.5" cx="{ax}" cy="{ay}" r="{}"/>"##,
+                    num(source.radius.unwrap_or(12.))
+                )?,
+                "callout-rect" => write!(
+                    out,
+                    r##"<rect data-annotation-subject="" fill="none" stroke="{outline}" stroke-width="1.5" x="{ax}" y="{ay}" width="{}" height="{}"/>"##,
+                    num(source.width.unwrap_or(12.)),
+                    num(source.height.unwrap_or(12.))
+                )?,
+                _ => (),
+            }
             let end = (note.x.clamp(x, x + note.width), note.y.clamp(y, y + 24.));
-            if end != (note.x, note.y) {
+            let (dx, dy) = (note.x - end.0, note.y - end.1);
+            let distance = dx.hypot(dy);
+            let ring = if matches!(source.kind.as_str(), "callout" | "callout-circle") {
+                source.radius.unwrap_or(12.)
+            } else {
+                0.
+            };
+            if source.kind != "text" && distance > ring {
+                let (u, v) = (dx / distance, dy / distance);
+                let (tip_x, tip_y) = (note.x - u * ring, note.y - v * ring);
                 write!(
                     out,
-                    r##"<line data-annotation-leader="" stroke="#31445a" x1="{}" y1="{}" x2="{}" y2="{}"/>"##,
+                    r##"<line data-annotation-leader="" stroke="{outline}" x1="{}" y1="{}" x2="{}" y2="{}"/>"##,
                     num(end.0),
                     num(end.1),
-                    num(note.x),
-                    num(note.y)
+                    num(tip_x),
+                    num(tip_y)
                 )?;
-                // Match the straight leader in the browser's annotation layer.
-                let (dx, dy) = (note.x - end.0, note.y - end.1);
-                let distance = dx.hypot(dy);
-                let length = 6_f64.min(distance * 0.8);
-                let (u, v) = (dx / distance, dy / distance);
-                let (bx, by) = (note.x - u * length, note.y - v * length);
+                let length = 6_f64.min((distance - ring) * 0.8);
+                let (bx, by) = (tip_x - u * length, tip_y - v * length);
                 let wing = length * 0.55;
                 write!(
                     out,
-                    r##"<path data-annotation-arrow="" fill="#31445a" d="M{} {}L{} {}L{} {}Z"/>"##,
-                    num(note.x),
-                    num(note.y),
+                    r##"<path data-annotation-arrow="" fill="{outline}" d="M{} {}L{} {}L{} {}Z"/>"##,
+                    num(tip_x),
+                    num(tip_y),
                     num(bx - v * wing),
                     num(by + u * wing),
                     num(bx + v * wing),
@@ -498,7 +521,7 @@ pub fn write(out: &mut impl Write, scene: &Scene) -> fmt::Result {
             }
             write!(
                 out,
-                r##"<rect data-annotation-label="" fill="white" stroke="#31445a" rx="3" x="{}" y="{}" width="{}" height="23"/><text data-annotation-text="" font-family="sans-serif" font-size="12" fill="#17212b" x="{}" y="{}">{label}</text></g>"##,
+                r##"<rect data-annotation-label="" fill="white" stroke="{outline}" rx="3" x="{}" y="{}" width="{}" height="23"/><text data-annotation-text="" font-family="sans-serif" font-size="12" fill="#17212b" x="{}" y="{}">{label}</text></g>"##,
                 num(x + 0.5),
                 num(y + 0.5),
                 num(note.width - 1.),
