@@ -28,13 +28,47 @@ function holdout() {
   ]
 }
 
+// No question, prompt example or routing rule uses the private IDs from
+// the two masked ledgers. Both pictures still show the exact totals.
+function challenge() {
+  const clear = ledger("museum", "Hall", "Annex", "visits", 400, after => [
+    { id: "M42", category: "Hall", value: 224 },
+    { id: "M07", category: "Annex", value: 261 },
+    { id: "M63", category: after ? "Annex" : "Hall", value: after ? 23 : 57 }
+  ])
+  const absent = ledger("roast", "Light", "Dark", "bags", 200, after => [
+    { id: "K71", category: "Light", value: 158 },
+    { id: "K32", category: "Dark", value: 157 },
+    { id: "K25", category: "Light", value: after ? -17 : 0 }
+  ])
+  const shared = ledger("sails", "Port", "Starboard", "trips", 200, after => [
+    { id: "S8", category: "Port", value: 78 },
+    { id: "S7", category: "Starboard", value: 118 },
+    { id: "S4", category: "Port", value: after ? 30 : 31 },
+    { id: "S1", category: "Port", value: 30 }
+  ])
+  for (const stage of ["before", "after"]) {
+    const a = absent[stage].evidence, b = shared[stage].evidence
+    a.identity = "redacted"
+    a.records = a.records.map(({ id, ...row }) => row)
+    b.identity = "nonunique"
+    for (const row of b.records) if (["S4", "S1"].includes(row.id)) row.id = "batch"
+  }
+  return [clear, absent, shared]
+}
+
 export function ledgerSuite(set = "original") {
-  assert.ok(set === "original" || set === "holdout", "Expected original or holdout")
-  const ledgers = set === "original" ? readingLedgers() : holdout()
+  assert.ok(["original", "holdout", "challenge"].includes(set), "Expected original, holdout or challenge")
+  const ledgers = set === "original" ? readingLedgers() : set === "holdout" ? holdout() : challenge()
   const jobs = []
   const key = new Map()
   for (const ledger of ledgers) {
     for (const q of readingQuestions(ledger.change)) {
+      if (q.id === "record" && ledger.before.evidence.identity) {
+        q.value = null
+        q.citations = []
+        q.prompt = "Which unique record ID changed the totals? A shared batch label cannot identify an individual record."
+      }
       const fixtureId = ledger.id + "/" + q.id
       key.set(fixtureId, q)
       for (const condition of conditions) {
@@ -61,7 +95,16 @@ function observations(job, stages) {
   assert.equal(categories.length, 2)
   assert.ok(categories.every(nonempty) && new Set(categories).size === 2)
   const [left, right] = categories
-  function trace({ records, revision, unit, totals }) {
+  // Anonymous rows can certify sums but cannot witness identity across editions.
+  const anonymous = first.identity !== undefined
+  function trace({ records, revision, unit, totals, identity }) {
+    assert.equal(identity, first.identity)
+    if (anonymous) {
+      if (identity === "redacted") assert.ok(records.every(r => !Object.hasOwn(r, "id")))
+      else assert.ok(identity === "nonunique" && records.every(r => nonempty(r.id)) &&
+        new Set(records.map(r => r.id)).size < records.length)
+      records = records.map((r, i) => ({ ...r, id: "position-" + i }))
+    }
     assert.ok(nonempty(unit) && Number.isSafeInteger(revision) && revision >= 0)
     const ids = new Set()
     for (const r of records) {
@@ -89,7 +132,15 @@ function observations(job, stages) {
     assert.ok(Number.isSafeInteger(margin))
     return { margin, left, right, citations }
   }
-  const change = explainTotalChange({ before, after: trace(last), left, right })
+  const after = trace(last)
+  if (anonymous) {
+    assert.equal(last.unit, first.unit)
+    const margin = g => g.totals.find(t => t.category === left).value - g.totals.find(t => t.category === right).value
+    const shift = margin(last) - margin(first)
+    assert.ok([margin(first), margin(last), shift].every(Number.isSafeInteger))
+    return { change: { shift, changes: [] }, citations }
+  }
+  const change = explainTotalChange({ before, after, left, right })
   assert.ok(change.status === "answered" && change.residual === 0 &&
     [change.before.margin, change.after.margin, change.shift].every(Number.isSafeInteger))
   return { change, citations }
@@ -111,6 +162,7 @@ export function verifiedLedgerAnswer(job) {
   if (task === "swing") return groundedSwing(job)
   if (task === "record") {
     const { change } = observations(job, ["before", "after"])
+    if (job.grounding[0].identity !== undefined) return abstain
     const rosters = job.grounding.map(g => g.records.map(r => r.id).sort())
     assert.deepEqual(rosters[0], rosters[1], "Record attribution requires a matched roster")
     if (change.changes.length !== 1) return abstain
@@ -168,7 +220,7 @@ export function scoreLedgers({ metadata, responses }, { queue, key } = ledgerSui
     new Date(metadata.date).toISOString().startsWith(metadata.date), "Supply a model, client version and calendar date")
   assert.ok(Array.isArray(responses) && responses.length === queue.jobs.length, "Expected one response per job")
   const pending = new Set(queue.jobs.map(job => job.fixtureId + "/" + job.condition))
-  const counts = {}
+  const counts = {}, repairs = {}
   const results = responses.map(({ fixtureId, condition, attempts }) => {
     assert.ok(key.has(fixtureId) && conditions.includes(condition) && pending.delete(fixtureId + "/" + condition),
       "Unknown or repeated job")
@@ -185,7 +237,19 @@ export function scoreLedgers({ metadata, responses }, { queue, key } = ledgerSui
       row[result.support]++
       return result
     })
+    if (scores.length === 2) {
+      const pair = repairs[condition] ??= {}
+      const [first, repair] = scores
+      const correct = s => ["correctClaim", "correctAbstention"].includes(s.outcome)
+      const supported = s => s.support === "matched" || s.support === "none"
+      for (const [name, pass] of Object.entries({ answer: correct, citation: supported,
+        both: s => correct(s) && supported(s) })) {
+        const row = pair[name] ??= { fixed: 0, regressed: 0, retained: 0, missedBoth: 0 }
+        if (pass(first)) row[pass(repair) ? "retained" : "regressed"]++
+        else row[pass(repair) ? "fixed" : "missedBoth"]++
+      }
+    }
     return { fixtureId, condition, attempts: scores }
   })
-  return { metadata, counts, results }
+  return { metadata, counts, repairs, results }
 }

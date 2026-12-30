@@ -190,3 +190,34 @@ it("reports the guarded replay separately and never invents a winner", () => {
   job.fixtureId = "books/before-lead"
   expect(verifiedLedgerAnswer(job).answer).toBe(0)
 })
+
+it("separates masked identity from verified totals on fresh ledgers", () => {
+  const suite = ledgerSuite("challenge")
+  const jobs = suite.queue.jobs
+  expect(jobs).toHaveLength(63)
+  for (const job of jobs.filter(j => j.grounding)) {
+    const q = suite.key.get(job.fixtureId)
+    expect(verifiedLedgerAnswer(job)).toEqual({ answer: q.value, citations: q.citations })
+  }
+  for (const [name, gap] of [["roast", 17], ["sails", 1]]) {
+    const job = structuredClone(jobs.find(j => j.fixtureId === name + "/record" && j.grounding))
+    expect(JSON.stringify(job)).not.toMatch(/K25|S4|S1"/)
+    expect(verifiedLedgerAnswer(job)).toEqual({ answer: null, citations: [] })
+    job.fixtureId = name + "/swing"
+    expect(groundedSwing(job).answer).toBe(gap)
+    job.grounding[1].identity = "unverified"
+    expect(() => groundedSwing(job)).toThrow()
+  }
+})
+
+it("accounts for repairs that regress an answer or only fix citations", () => {
+  const input = oracle()
+  const a = input.responses.find(r => r.condition === "png-only" && r.fixtureId === "orders/swing")
+  a.attempts.push({ ...a.attempts[0], answer: 7 })
+  const b = input.responses.find(r => r.condition === "png-only" && r.fixtureId === "books/swing")
+  b.attempts.unshift({ ...b.attempts[0], citations: [] })
+  const pair = scoreLedgers(input).repairs["png-only"]
+  expect(pair.answer).toMatchObject({ retained: 1, regressed: 1 })
+  expect(pair.citation).toMatchObject({ fixed: 1, retained: 1 })
+  expect(pair.both).toMatchObject({ fixed: 1, regressed: 1 })
+})

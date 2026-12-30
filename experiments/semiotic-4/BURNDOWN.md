@@ -5,9 +5,9 @@
 | Work | Person-days | What determines the schedule |
 | --- | ---: | --- |
 | [Dashboard candidate](#dashboard-candidate) | 4–8 | Independent participants, a physical phone and a return visit |
-| [Chart choice and reader studies](#chart-choice-and-reader-studies) | 21–42 | Unseen tasks and independent readers |
+| [Chart choice and reader studies](#chart-choice-and-reader-studies) | 8–16 | Independent readers and return visits |
 | [Additional Lean verification](#additional-lean-verification) | 20–40 | Model boundaries and executable counterexamples |
-| **Total including the candidate** | **45–90** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
+| **Total including the candidate** | **32–64** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
 
 These are planning estimates for one experienced contributor, including focused tests and documentation. Count hands-on time only. Scheduling, CI queues and external review add elapsed time. **Low** means a local change or repeatable check. **Medium** spans components or requires a supervised exercise. **High** crosses runtimes, changes state during updates or requires a new model. Only the first section gates the dashboard candidate.
 
@@ -24,11 +24,10 @@ These are planning estimates for one experienced contributor, including focused 
 
 ## Chart choice and reader studies
 
+Use the [study links, assignment schedule and private scorer](READER-STUDIES.md). Independent observations and delayed visits remain open.
+
 | ID | Remaining work | Days | Complexity |
 | --- | --- | ---: | --- |
-| A1 | Extend MCP generation, inspectable answers and editable source to more chart families. Run first attempts from clean installs and check drawn marks, generated code and refusals. | 5–10 | High |
-| A1g | Challenge [ledger answers](../../evals/v4-ledgers.md) with unseen examples, image-only arithmetic and missing or ambiguous IDs. Score claims, citations, abstentions and repairs separately. | 3–6 | Medium |
-| I2 | Rank [view arrangements](contracts/insights.md) as data, intent and reader skill change. Compare answer loss and switching cost on unseen cases before choosing a policy. | 5–10 | High |
 | H1 / I1 | Run a separate reader study on [findings](contracts/insights.md) and [provisional data](ENCODING-REVIEW.md). Compare accuracy, time, confidence and later transfer with and without visual cues. | 3–6 | Medium |
 | I3 | Test whether a [familiar chart](contracts/chart-metaphors.md) helps readers learn a less familiar one. Check for misleading analogies and retry without the teaching example. | 3–6 | Medium |
 | F2 | Compare the watermark, Crucible and distribution examples in motion and at rest. Record which comparisons readers gain or lose during playback. | 2–4 | Medium |

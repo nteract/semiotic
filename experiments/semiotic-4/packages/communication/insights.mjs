@@ -51,11 +51,9 @@ function threshold(item, ranked) {
   return weight <= 10 ? weight : null
 }
 
-export function planInsightViews({ claims, views, visits }) {
+function menusFor(claims, views) {
   const ids = catalog(claims, "/claims")
   catalog(views, "/views")
-  sequence(visits, "/visits")
-  if (!visits.length || visits.length > 100) fail("INVALID_HISTORY", "/visits", "Provide 1 to 100 reader snapshots")
   for (const claim of claims) {
     integer(claim.strength, "/claims/strength", 0, 100)
     memoryKey(claim.key, "/claims/key")
@@ -82,23 +80,66 @@ export function planInsightViews({ claims, views, visits }) {
       supports: claims.filter(c => covers(c, members)).map(c => c.id)
     })
   }
+  return { ids, menus }
+}
+
+function readVisit(visit, path, ids, claims) {
+  const { weights, skills, budget, known = [] } = record(visit, path, ["weights", "skills", "budget", "known"])
+  names(skills, path + "/skills")
+  sequence(known, path + "/known")
+  for (const key of known) memoryKey(key, path + "/known")
+  integer(budget, path + "/budget", 0, 1200)
+  record(weights, path + "/weights", ids)
+  const memory = new Set(known)
+  const tasks = claims.map(({ id, key, strength }, order) => {
+    const weight = integer(Object.hasOwn(weights, id) ? weights[id] : 0, path + "/weights/" + id, 0, 10)
+    const familiar = memory.has(key)
+    const value = Math.floor(strength * weight / (familiar ? 4 : 1))
+    return { id, order, strength, weight, familiar, value }
+  })
+  return { skills, budget, tasks }
+}
+
+// Rank the arrangements a reader can use now. The caller supplies the
+// previous accepted arrangement, so an unchosen proposal never changes it.
+export function rankInsightViews(options) {
+  const { claims, views, visit, previous = [], required = [], switchCost = 0 } =
+    record(options, "", ["claims", "views", "visit", "previous", "required", "switchCost"])
+  const { ids, menus } = menusFor(claims, views)
+  const { skills, budget, tasks } = readVisit(visit, "/visit", ids, claims)
+  names(required, "/required")
+  if (required.some(id => !ids.includes(id))) fail("UNKNOWN_CLAIM", "/required", "Require only declared claims")
+  integer(switchCost, "/switchCost", 0, 10000)
+  const old = new Set(names(previous, "/previous"))
+  if (old.size > 12) fail("INVALID_HISTORY", "/previous", "At most twelve previous views")
+  const ranked = []
+  // An empty display is feasible only when no answer is mandatory.
+  for (const menu of [{ views: [], supports: [], cost: 0, skills: [] }, ...menus]) {
+    if (menu.cost > budget || menu.skills.some(s => !skills.includes(s)) ||
+        required.some(id => !menu.supports.includes(id))) continue
+    const added = menu.views.filter(id => !old.has(id))
+    const removed = previous.filter(id => !menu.views.includes(id))
+    const changes = added.length + removed.length
+    const lost = tasks.filter(task => !menu.supports.includes(task.id))
+    const answerLoss = lost.reduce((sum, task) => sum + task.value, 0)
+    const switching = changes * switchCost
+    ranked.push({ views: menu.views, effort: menu.cost, supported: menu.supports, missing: lost.map(t => t.id),
+      answerLoss, added, removed, changes, switching, loss: answerLoss + switching })
+  }
+  ranked.sort((a, b) => a.loss - b.loss || a.answerLoss - b.answerLoss || a.changes - b.changes ||
+    a.effort - b.effort || a.views.length - b.views.length)
+  return { ranked, best: ranked[0] ?? null }
+}
+
+export function planInsightViews({ claims, views, visits }) {
+  sequence(visits, "/visits")
+  if (!visits.length || visits.length > 100) fail("INVALID_HISTORY", "/visits", "Provide 1 to 100 reader snapshots")
+  const { ids, menus } = menusFor(claims, views)
   menus.sort(cheaper)
   const options = claims.map(c => menus.filter(m => m.supports.includes(c.id)))
   return visits.map((visit, t) => {
     const path = "/visits/" + t
-    const { weights, skills, budget, known = [] } = record(visit, path, ["weights", "skills", "budget", "known"])
-    names(skills, path + "/skills")
-    sequence(known, path + "/known")
-    for (const key of known) memoryKey(key, path + "/known")
-    integer(budget, path + "/budget", 0, 1200)
-    record(weights, path + "/weights", ids)
-    const memory = new Set(known)
-    const tasks = claims.map(({ id, key, strength }, order) => {
-      const weight = integer(Object.hasOwn(weights, id) ? weights[id] : 0, path + "/weights/" + id, 0, 10)
-      const familiar = memory.has(key)
-      const value = Math.floor(strength * weight / (familiar ? 4 : 1))
-      return { id, order, strength, weight, familiar, value }
-    })
+    const { skills, budget, tasks } = readVisit(visit, path, ids, claims)
     function evaluate(learned) {
       const available = m => m.cost <= budget && m.skills.every(s => learned.has(s))
       return tasks.map(task => {

@@ -186,3 +186,18 @@ it("binds built-in network layouts without treating custom browser code as a nat
     expect(nativePlan({ component, nativeSource: { kind, nodes } })).toHaveProperty("error")
   }
 })
+
+it("keeps editable modules independent of column names and cell contents", () => {
+  const field = '"); throw Error("injected") //'
+  const rows = [{ key: "A", [field]: 1 }, { key: "B", [field]: 7 }]
+  const input = { intent: "distribution", rows, fields: { id: "key", value: field } }
+  const plan = nativePlan({ component: "auto", nativeIntent: input })
+  if (!("source" in plan)) throw Error("Expected a chart")
+  expect(plan.choice?.component).toBe("Histogram")
+  expect(plan.choice?.editable?.javascript).toContain("mountHistogram")
+  expect(plan.choice?.editable?.javascript).not.toContain("injected")
+  expect(plan.choice?.editable?.request).toMatchObject({ xField: field })
+  const table = nativePlan({ component: "auto", nativeIntent: { ...input, audience: "agent" } })
+  if (!("table" in table)) throw Error("Expected a table")
+  expect(table.choice.editable).toBeUndefined()
+})

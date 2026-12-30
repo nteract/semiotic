@@ -13,6 +13,7 @@ import { verifyMetaphors } from "./lib/check-v4-metaphors.mjs"
 import { verifyStacks } from "./lib/check-v4-stacks.mjs"
 import { verifyEvidence } from "./lib/check-v4-evidence.mjs"
 import { verifyLedgers } from "./lib/check-v4-ledgers.mjs"
+import { verifyReaderStudy } from "./lib/check-v4-reader-study.mjs"
 import { verifyLiveReading } from "./lib/check-v4-live-reading.mjs"
 import { verifyMotion } from "./lib/check-v4-motion.mjs"
 import { verifyGeo } from "./lib/check-v4-geo.mjs"
@@ -854,6 +855,7 @@ try {
   await verifyDecisions(page)
   await verifyContinuity(page)
   await verifyLiveReading(page)
+  await verifyReaderStudy(page)
   await verifyLineCurves(page)
   await verifyConnectedScatter(page)
   await verifyTransactions(page)

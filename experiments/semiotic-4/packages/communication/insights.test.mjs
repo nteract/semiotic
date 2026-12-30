@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { planInsightViews, suggestChartViews } from "./index.mjs"
+import { planInsightViews, rankInsightViews, suggestChartViews } from "./index.mjs"
 import { long, wide, readers, itinerary, source } from "../../examples/ferries.mjs"
 
 const initial = { weights: { reversal: 10 }, skills: ["bars", "shares"], budget: 3 }
@@ -140,4 +140,44 @@ test("generic planner agrees with independent recursive cover search at every bu
   }
   assert.deepEqual(plans[9].best.plan.views, ["dots", "net"])
   assert.throws(() => planInsightViews({ claims, visits, views: Array(13).fill(views[0]) }))
+})
+
+test("every feasible arrangement matches an independent search across visits", () => {
+  const claims = [
+    { id: "gap", key: "now", requires: ["a", "b"], strength: 7 },
+    { id: "total", key: "volume", requires: ["c"], strength: 3 }
+  ]
+  const views = [
+    { id: "one", shows: ["a"], skills: [], cost: 1 },
+    { id: "two", shows: ["b"], skills: [], cost: 1 },
+    { id: "all", shows: ["a", "b", "c"], skills: ["matrix"], cost: 3 },
+    { id: "sum", shows: ["c"], skills: [], cost: 2 }
+  ]
+  const subsets = views.reduce((xs, v) => xs.concat(xs.map(s => [...s, v])), [[]])
+  for (const budget of [0, 2, 3, 6]) for (const known of [["now"], ["then"]])
+    for (const skills of [[], ["matrix"]]) for (const required of [[], ["total"], ["gap", "total"]])
+      for (const switchCost of [0, 4, 20]) {
+        const previous = ["retired", "sum"]
+        const visit = { skills, known, budget, weights: { gap: 5, total: 4 } }
+        const { ranked, best } = rankInsightViews({ claims, views, visit, previous, required, switchCost })
+        const expected = []
+        for (const set of subsets) {
+          const effort = set.reduce((n, item) => n + item.cost, 0)
+          if (effort > budget || (!skills.length && set.includes(views[2]))) continue
+          const facts = new Set(set.flatMap(v => v.shows))
+          const gap = facts.has("a") && facts.has("b"), total = facts.has("c")
+          if (required.includes("gap") && !gap || required.includes("total") && !total) continue
+          const loss = (gap ? 0 : known[0] === "now" ? 8 : 35) + (total ? 0 : 12)
+          const changes = set.length + 2 - (set.includes(views[3]) ? 2 : 0)
+          expected.push([loss + changes * switchCost, loss, changes, effort, set.length, set.map(v => v.id)])
+        }
+        expected.sort((a, b) => a[0]-b[0] || a[1]-b[1] || a[2]-b[2] || a[3]-b[3] || a[4]-b[4])
+        assert.deepEqual(ranked.map(a => [a.loss, a.answerLoss, a.changes, a.effort, a.views.length, a.views]), expected)
+        assert.equal(best, ranked[0] ?? null)
+        if (best) assert(best.removed.includes("retired"))
+      }
+  const args = { claims, views, visit: { weights: {}, budget: 3, skills: [] } }
+  assert.deepEqual(rankInsightViews(args).best.views, [])
+  for (const bad of [{ switchCost: -1 }, { switchCost: 0.5 }, { previous: ["one", "one"] }, { required: ["unknown"] }])
+    assert.throws(() => rankInsightViews({ ...args, ...bad }))
 })

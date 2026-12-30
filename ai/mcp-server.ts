@@ -199,8 +199,8 @@ function audienceProfileInput(receptionModality?: string) {
 const nativeRowId = z.union([z.string(), z.number().int().nonnegative()])
 const nativeColumn = z.union([z.literal(0), z.literal(1)])
 const nativeIntentInput = z.strictObject({
-  intent: z.enum(["trend", "compare-categories", "correlation", "change-detection", "lookup", "hierarchy", "part-to-whole", "flow"]),
-  fields: ownRecordSchema(z.string()).describe("Bind x/y, category/value, or lookup columns. Add order for change-detection. Bind id/parent for hierarchy, plus value for part-to-whole (null on branches). Flow takes source/target/value and optional edge id."),
+  intent: z.enum(["trend", "compare-categories", "correlation", "change-detection", "lookup", "hierarchy", "part-to-whole", "flow", "distribution"]),
+  fields: ownRecordSchema(z.string()).describe("Use an id column when available. Pick exactly one field set. trend or correlation takes x,y. compare-categories takes category,value. lookup takes requested columns. change-detection takes category,delta for cumulative signed changes in row order or x,y,order for a path. hierarchy takes id,parent. part-to-whole also needs value (null on branches). flow takes source,target,value. distribution takes value alone for numeric ranges or x,y alone for counts by two text categories."),
   rows: z.array(unknownRecordInput),
   plot: z.strictObject({ width: z.number().positive(), height: z.number().positive() }).optional(),
   audience: z.enum(["visual", "screen-reader", "agent"]).optional()
@@ -4548,7 +4548,7 @@ function createServer(
         "Native source for LineChart, BarChart or ConnectedScatterplot (version 4, chart, plot, rows), Scatterplot (version 3, plot, capacity, commands), Histogram, Heatmap or WaterfallChart (matching source and view with source.data). BigNumber/big-number, CalendarHeatmapRecipe/calendar-heatmap, UnitPileChart/unit-pile, Plot/plot use version 1, chart, plot and data without callbacks or styling. Solver charts and GeoFrame use version 1, chart (such as stacked-area, box, choropleth or geo-frame), plot and data. GeoCustomChart also takes layout as identity or { nodes }. Record views use version 1, chart, data and sets, dimensions or stages. Their size follows the schema. These sources accept theme and styleRules. WordCloud requires measured width and height for each word. Network sources require kind and nodes. Use TreeDiagram/tree, Treemap/treemap, CirclePack/circlepack, OrbitDiagram/orbit. Add edges for ChordDiagram/chord, SankeyDiagram/sankey, ForceDirectedGraph/force, Network (arc, radial or force) and ProcessSankey/process. Omit props and contract."
       ),
       nativeIntent: nativeIntentInput.optional().describe(
-        "Use component 'auto' without props, contract or nativeSource. Returns a choice with reasons and caveats. Dense or ambiguous data can return the exact table in structuredContent."
+        "Use component 'auto' without props, contract or nativeSource. A chart choice includes reasons, caveats and choice.editable with JavaScript and a separate request object. Dense or ambiguous data can return the exact table in structuredContent."
       ),
       nativeAnswer: nativeAnswerInput.optional().describe("Ask about the retained observations in the native chart. Columns are zero-based. An answer reports its coverage and citations."),
       nativeView: z.enum(["source", "answer-chart"]).optional().describe("Return the original chart or draw a supported quantitative answer from cited values. An answer without a quantitative view returns text and structured evidence."),

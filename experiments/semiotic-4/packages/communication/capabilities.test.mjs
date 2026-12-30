@@ -89,7 +89,7 @@ test("every intent a view suggestion accepts is a task in the vocabulary", () =>
     .diagnostics.some(d => d.code === "UNSUPPORTED_INTENT")
   assert.equal(refused("explain"), true)
   assert.deepEqual(tasks.filter(intent => !refused(intent)), [
-    "trend", "compare-categories", "part-to-whole", "correlation", "flow", "hierarchy", "change-detection", "lookup"
+    "trend", "compare-categories", "part-to-whole", "distribution", "correlation", "flow", "hierarchy", "change-detection", "lookup"
   ])
   // The audiences it accepts are reception modalities.
   const modalities = intentCapabilities().modalities

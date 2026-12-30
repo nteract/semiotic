@@ -355,3 +355,33 @@ test("subpixel endpoint differences demote bars but exact ties do not", () => {
   assert.equal(choose([999, 1000], 1000).suggestions[0].component, "BarChart")
   assert.equal(choose([-1, 0, 1], 2).suggestions[0].component, "BarChart")
 })
+
+test("count and change choices preserve bindings, identity, order and missing observations", () => {
+  const rows = [{ key: "r1", id: 5, team: "A", shift: "AM" }, { key: "r2", id: -2, team: "B", shift: "PM" }]
+  const suggest = (fields, options) => suggestChartViews({ intent: "distribution", rows, fields: { id: "key", ...fields }, ...options })
+  const bins = suggest({ value: "id" }).suggestions[0]
+  assert.equal(bins.component, "Histogram")
+  assert.equal(bins.request.idField, "_id")
+  assert.deepEqual(bins.request.data, [{ _id: "r1", id: 5 }, { _id: "r2", id: -2 }])
+  const cells = { x: "team", y: "shift" }
+  assert.deepEqual(suggest(cells).suggestions[0].request.y.categories, ["AM", "PM"])
+  for (const [fields, intent, name] of [
+    [cells, "distribution", "Heatmap"],
+    [{ value: "id" }, "distribution", "Histogram"],
+    [{ category: "team", delta: "id" }, "change-detection", "WaterfallChart"]
+  ]) {
+    const choose = opts => suggest(fields, { intent, ...opts }).suggestions[0]
+    assert.equal(choose().component, name)
+    assert.equal(choose({ audience: "screen-reader" }).component, "Table")
+    assert.equal(choose({ plot: { width: 4, height: 4 } }).component, "Table")
+    const missing = choose({ rows: [rows[0], { ...rows[1], [Object.values(fields)[0]]: null }] })
+    assert.equal(missing.component, "Table")
+    assert.equal(missing.table.rows[1].cells[0], null)
+    assert.equal(choose({ rows: [...rows, rows[0]] }), undefined)
+  }
+  assert.equal(suggest({ x: "team", y: "team" }).diagnostics[0].code, "AMBIGUOUS_COLUMN")
+  assert.equal(suggest({ value: "team" }).suggestions[0].component, "Table")
+  assert.equal(suggest({ x: "id", y: "team" }).suggestions[0].component, "Table")
+  const changes = suggest({ category: "team", delta: "id" }, { intent: "change-detection" })
+  assert.deepEqual(changes.suggestions[0].request.data.map(d => d.value), [5, -2])
+})

@@ -16,6 +16,27 @@ export interface ReaderVisit<I extends string = string> {
   budget: number
   known?: readonly string[]
 }
+export interface InsightArrangement {
+  views: string[]
+  effort: number
+  supported: string[]
+  missing: string[]
+  added: string[]
+  removed: string[]
+  changes: number
+  answerLoss: number
+  switching: number
+  loss: number
+}
+export function rankInsightViews(options: {
+  claims: readonly InsightClaim[]
+  views: readonly InsightView[]
+  visit: ReaderVisit
+  required?: readonly string[]
+  previous?: readonly string[]
+  switchCost?: number
+}): { best: InsightArrangement | null; ranked: InsightArrangement[] }
+
 export interface InsightSuggestion<I extends string = string, V extends string = string> {
   id: I
   weight: number

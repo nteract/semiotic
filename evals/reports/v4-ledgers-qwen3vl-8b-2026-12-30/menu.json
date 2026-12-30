@@ -1,0 +1,635 @@
+{
+  "model": "qwen3-vl-8b-instruct-q4-k-m",
+  "instruction": "Return just the nativeIntent intent and fields for renderChart. Bind id to ticket. Use an id column when available. Pick exactly one field set. trend or correlation takes x,y. compare-categories takes category,value. lookup takes requested columns. change-detection takes category,delta for cumulative signed changes in row order or x,y,order for a path. hierarchy takes id,parent. part-to-whole also needs value (null on branches). flow takes source,target,value. distribution takes value alone for numeric ranges or x,y alone for counts by two text categories.",
+  "schema": {
+    "anyOf": [
+      {
+        "type": "object",
+        "required": [
+          "intent",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "trend"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y"
+            ],
+            "properties": {
+              "id": {
+                "const": "ticket"
+              },
+              "x": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              },
+              "y": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "intent",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "compare-categories"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "category",
+              "value"
+            ],
+            "properties": {
+              "id": {
+                "const": "ticket"
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "intent",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "correlation"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y"
+            ],
+            "properties": {
+              "id": {
+                "const": "ticket"
+              },
+              "x": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              },
+              "y": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "intent",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "change-detection"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "category",
+              "delta"
+            ],
+            "properties": {
+              "id": {
+                "const": "ticket"
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              },
+              "delta": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "intent",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "change-detection"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y",
+              "order"
+            ],
+            "properties": {
+              "id": {
+                "const": "ticket"
+              },
+              "x": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              },
+              "y": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              },
+              "order": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "intent",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "lookup"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "value"
+            ],
+            "properties": {
+              "id": {
+                "const": "ticket"
+              },
+              "value": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "intent",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "hierarchy"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "parent"
+            ],
+            "properties": {
+              "id": {
+                "const": "ticket"
+              },
+              "parent": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "intent",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "part-to-whole"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "parent",
+              "value"
+            ],
+            "properties": {
+              "id": {
+                "const": "ticket"
+              },
+              "parent": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "intent",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "flow"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "source",
+              "target",
+              "value"
+            ],
+            "properties": {
+              "id": {
+                "const": "ticket"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "intent",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "distribution"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "value"
+            ],
+            "properties": {
+              "id": {
+                "const": "ticket"
+              },
+              "value": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "object",
+        "required": [
+          "intent",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "distribution"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y"
+            ],
+            "properties": {
+              "id": {
+                "const": "ticket"
+              },
+              "x": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              },
+              "y": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "wait",
+                  "desk",
+                  "shift",
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "entries": [
+    {
+      "ticket": "x07",
+      "wait": 2,
+      "desk": "West",
+      "shift": "AM",
+      "change": 20
+    },
+    {
+      "ticket": "x09",
+      "wait": 3,
+      "desk": "West",
+      "shift": "AM",
+      "change": -6
+    },
+    {
+      "ticket": "x14",
+      "wait": 5,
+      "desk": "East",
+      "shift": "AM",
+      "change": 3
+    },
+    {
+      "ticket": "x22",
+      "wait": 11,
+      "desk": "East",
+      "shift": "PM",
+      "change": 4
+    },
+    {
+      "ticket": "x31",
+      "wait": 3,
+      "desk": "West",
+      "shift": "AM",
+      "change": -9
+    },
+    {
+      "ticket": "x32",
+      "wait": 12,
+      "desk": "East",
+      "shift": "PM",
+      "change": 2
+    }
+  ],
+  "trials": [
+    {
+      "question": "Show how the wait times are distributed across ranges.",
+      "binding": {
+        "intent": "distribution",
+        "fields": {
+          "id": "ticket",
+          "value": "wait"
+        }
+      },
+      "component": "Histogram",
+      "rows": [
+        [
+          "[0, 4)",
+          3
+        ],
+        [
+          "[4, 8)",
+          1
+        ],
+        [
+          "[8, 12]",
+          2
+        ]
+      ]
+    },
+    {
+      "question": "How many tickets were handled for each combination of desk and shift?",
+      "binding": {
+        "intent": "trend",
+        "fields": {
+          "id": "ticket",
+          "x": "desk",
+          "y": "shift"
+        }
+      },
+      "component": "Table"
+    },
+    {
+      "question": "Show the running impact of each ticket's signed change, starting at zero.",
+      "binding": {
+        "intent": "change-detection",
+        "fields": {
+          "id": "ticket",
+          "category": "ticket",
+          "delta": "change"
+        }
+      },
+      "component": "WaterfallChart",
+      "rows": [
+        [
+          "x07",
+          20
+        ],
+        [
+          "x09",
+          -6
+        ],
+        [
+          "x14",
+          3
+        ],
+        [
+          "x22",
+          4
+        ],
+        [
+          "x31",
+          -9
+        ],
+        [
+          "x32",
+          2
+        ]
+      ]
+    }
+  ]
+}

@@ -82,6 +82,29 @@ export function suggestChartViews(options: import("./view-evidence.mjs").Evidenc
 export function suggestChartViews(options: import("./next-view.mjs").MetaphorOptions): import("./next-view.mjs").MetaphorResponse
 export function suggestChartViews(options: import("./insights.mjs").RateOptions): import("./insights.mjs").RateResponse
 export function suggestChartViews<K extends import("./insights.mjs").PatternKind>(options: import("./insights.mjs").PatternOptions<K>): import("./insights.mjs").PatternResponse<K>
+type CountFields = { plot: TransferPlot; idField: string; xField: string; aggregation: "count"
+  data: Record<string, string | number>[] }
+export interface AggregateSuggestionResponse {
+  suggestions: Array<{ reasons: string[]; caveats: string[] } & (
+    | { component: "Histogram"; request: CountFields & { x: { bins: number } } }
+    | { component: "Heatmap"; request: CountFields & { x: { categories: string[] }
+        yField: string; y: { categories: string[] } } }
+    | { component: "WaterfallChart"; request: { plot: TransferPlot; connectors: true
+        data: { id: string; category: string; value: number }[] } }
+    | { component: "Table"; table: SuggestedTable }
+  )>
+  diagnostics: TransferDiagnostic[]
+}
+export function suggestChartViews(options: {
+  rows: readonly Record<string, unknown>[]
+  audience?: "visual" | "screen-reader" | "agent"
+  plot?: TransferPlot
+  decision?: never
+} & (
+  | { intent: "distribution"; fields: { id?: string; value: string } }
+  | { intent: "distribution"; fields: LineFields }
+  | { intent: "change-detection"; fields: { id?: string; category: string; delta: string } }
+)): AggregateSuggestionResponse
 export interface NetworkSuggestionResponse {
   suggestions: Array<{ reasons: string[]; caveats: string[] } & (
     | { component: "TreeDiagram" | "Treemap"; request: {

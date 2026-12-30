@@ -1,0 +1,225 @@
+{
+  "model": "qwen3-vl-8b-instruct-q4-k-m",
+  "instruction": "Return just the nativeIntent intent and fields for renderChart. Bind id to ticket. Bind x/y, category/value, or lookup columns. For change-detection bind x/y/order for a path or category/delta to accumulate signed changes in row order. Bind id/parent for hierarchy, plus value for part-to-whole (null on branches). Flow takes source/target/value and optional edge id. For distribution use value for a numeric histogram or two text categories x/y for counts by pair.",
+  "schema": {
+    "type": "object",
+    "required": [
+      "intent",
+      "fields"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "intent": {
+        "type": "string",
+        "enum": [
+          "trend",
+          "compare-categories",
+          "correlation",
+          "change-detection",
+          "lookup",
+          "hierarchy",
+          "part-to-whole",
+          "flow",
+          "distribution"
+        ]
+      },
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "ticket",
+              "wait",
+              "desk",
+              "shift",
+              "change"
+            ]
+          },
+          "x": {
+            "type": "string",
+            "enum": [
+              "ticket",
+              "wait",
+              "desk",
+              "shift",
+              "change"
+            ]
+          },
+          "y": {
+            "type": "string",
+            "enum": [
+              "ticket",
+              "wait",
+              "desk",
+              "shift",
+              "change"
+            ]
+          },
+          "order": {
+            "type": "string",
+            "enum": [
+              "ticket",
+              "wait",
+              "desk",
+              "shift",
+              "change"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "enum": [
+              "ticket",
+              "wait",
+              "desk",
+              "shift",
+              "change"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "ticket",
+              "wait",
+              "desk",
+              "shift",
+              "change"
+            ]
+          },
+          "delta": {
+            "type": "string",
+            "enum": [
+              "ticket",
+              "wait",
+              "desk",
+              "shift",
+              "change"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ticket",
+              "wait",
+              "desk",
+              "shift",
+              "change"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "ticket",
+              "wait",
+              "desk",
+              "shift",
+              "change"
+            ]
+          },
+          "parent": {
+            "type": "string",
+            "enum": [
+              "ticket",
+              "wait",
+              "desk",
+              "shift",
+              "change"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "entries": [
+    {
+      "ticket": "x07",
+      "wait": 2,
+      "desk": "West",
+      "shift": "AM",
+      "change": 20
+    },
+    {
+      "ticket": "x09",
+      "wait": 3,
+      "desk": "West",
+      "shift": "AM",
+      "change": -6
+    },
+    {
+      "ticket": "x14",
+      "wait": 5,
+      "desk": "East",
+      "shift": "AM",
+      "change": 3
+    },
+    {
+      "ticket": "x22",
+      "wait": 11,
+      "desk": "East",
+      "shift": "PM",
+      "change": 4
+    },
+    {
+      "ticket": "x31",
+      "wait": 3,
+      "desk": "West",
+      "shift": "AM",
+      "change": -9
+    },
+    {
+      "ticket": "x32",
+      "wait": 12,
+      "desk": "East",
+      "shift": "PM",
+      "change": 2
+    }
+  ],
+  "trials": [
+    {
+      "question": "Show how the wait times are distributed across ranges.",
+      "binding": {
+        "intent": "distribution",
+        "fields": {
+          "x": "wait",
+          "y": "change"
+        }
+      },
+      "component": "Table"
+    },
+    {
+      "question": "How many tickets were handled for each combination of desk and shift?",
+      "binding": {
+        "intent": "distribution",
+        "fields": {
+          "x": "desk",
+          "y": "shift",
+          "value": "change"
+        }
+      },
+      "refusal": [
+        {
+          "type": "text",
+          "text": "This field is outside the supported transfer profile"
+        }
+      ]
+    },
+    {
+      "question": "Show the running impact of each ticket's signed change, starting at zero.",
+      "binding": {
+        "intent": "flow",
+        "fields": {
+          "source": "ticket",
+          "target": "ticket",
+          "parent": "ticket"
+        }
+      },
+      "refusal": [
+        {
+          "type": "text",
+          "text": "This field is outside the supported transfer profile"
+        }
+      ]
+    }
+  ]
+}

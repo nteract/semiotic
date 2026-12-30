@@ -170,3 +170,26 @@ The `compare` command retains the raw and swing-only results. Its additional `gu
 | Held out | 31 → 33 | 7 → 8 | 22 → 30 |
 
 Across these two previously collected runs the remaining three wrong answers and eight invalid citation sets are image-only. These are replays with a deterministic policy. The original attempts and model accuracy have not changed. The two corrections in which B12 or B18 moves yield exactly the same four displayed totals. The regression tests change the records while holding the job ID fixed, so an answer derived from a memorized ID fails.
+
+## Unseen arithmetic and ambiguous IDs · 30 December 2026
+
+The [challenge run](reports/v4-ledgers-qwen3vl-8b-2026-12-30/challenge.json) adds a changed museum record that also moves categories, a coffee refund with redacted IDs and two sail records sharing a batch ID. Three ledgers × seven questions × three evidence conditions gave 63 fresh conversations. Each received one neutral request to recheck the same evidence, without feedback or the rubric. The model, localhost client, examples and decoding settings match the 8B protocol above. The archive contains the six PNG hashes, fixture revision, instructions and both answers per job.
+
+| First attempt | Correct / answerable | Wrong claim | Correct abstentions / required | Unsupported claim | Matched / invalid citations | Fully correct including abstentions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| PNG | 12/15 | 3 | 6/6 | 0 | 8 / 7 | 13/21 |
+| PNG with records | 15/16 | 1 | 3/5 | 2 | 9 / 9 | 11/21 |
+| Records | 13/16 | 3 | 4/5 | 1 | 11 / 6 | 13/21 |
+
+No answerable question was skipped and no claim lacked a citation. A correct set of source names can accompany incorrect arithmetic. Rechecking fixed **zero** and regressed **zero** on each of the answer, citation and joint measures. The model missed the museum swing in all three conditions. It also reversed the sailing leader twice when shown only the images.
+
+The deterministic guard got 16/16 claims, 16 matched sets and 5/5 abstentions in each condition with records. Anonymous rows can support arithmetic after checking totals. They cannot establish a unique cross-edition identity. The guard left image arithmetic untouched. These are scripted checks of known task kinds and a single local model, separate from any human observations.
+
+```sh
+jobs=experiments/semiotic-4/target/ledger-eval/challenge
+node scripts/evaluate-v4-ledgers.mjs prepare "$jobs" challenge
+node scripts/run-v4-ledgers-local.mjs "$jobs" "$destination/challenge" 18644 qwen3-vl-8b-instruct-q4-k-m llama.cpp-b13712 examples challenge recheck
+node scripts/evaluate-v4-ledgers.mjs compare evals/reports/v4-ledgers-qwen3vl-8b-2026-12-30/challenge.json challenge
+```
+
+Run just the last line to rescore the archive. Read `raw.repairs` for transitions by condition. Citation success accepts a matched set or no citation on a null answer. Joint success requires the right answer as well. Routed attempts replace the covered trials, so use only raw pairs to assess rechecking.

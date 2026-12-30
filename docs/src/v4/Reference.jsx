@@ -7,6 +7,7 @@ import treemapReview from "../../../experiments/semiotic-4/target/treemap-adapti
 import annotationReview from "../../../experiments/semiotic-4/target/annotations/index.html?url"
 import "./reference.css"
 
+const ReaderStudy = lazy(() => import("./ReaderStudy.jsx"))
 const EncodingExample = lazy(() => import("./EncodingExample.jsx"))
 const CustomChartsExample = lazy(() => import("./CustomChartsExample.jsx"))
 const Transfers = lazy(() => import("./LiveReading.jsx").then(module => ({ default: module.Transfers })))
@@ -168,6 +169,9 @@ function Article({ page, markdown }) {
 }
 
 export default function Reference({ page }) {
+  const { search } = useLocation()
+  if (page.path === "/v4/reference/insights" && new URLSearchParams(search).has("study"))
+    return <Suspense fallback={<p role="status">Loading study…</p>}><ReaderStudy key={search} search={search} /></Suspense>
   const Content = articles.get(page.source)
   if (!Content) throw Error("Missing contract source: " + page.source)
   return (
