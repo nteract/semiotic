@@ -74,10 +74,12 @@ export type FollowedRecord =
 
 export interface WindowTraceOptions<D extends object> {
   /** The frame on screen: `(await line.push([])).scene`. The line needs `aggregate.contributors`. */
-  scene: { chart: string; rows: readonly object[]
+  scene: { chart: string; rows: readonly object[]; series?: readonly string[]
     ingestion?: { latestEventTime: number | null; releasedThrough: number | null; held: number; lateCount: number } }
   /** The observation ID given to the line. Defaults to `id`. */
   id?: Field<D, string>
+  /** Series key on the ledger. Defaults to 'series' for a named line. */
+  series?: Field<D, string>
   /** Milliseconds or a Date, as given to the line. */
   time: Field<D, number | Date | null | undefined>
   value: Field<D, number | null | undefined>

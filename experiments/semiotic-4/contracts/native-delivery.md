@@ -72,6 +72,16 @@ fn main() -> Result<(), String> {
 
 Use `chart.svg` for the standalone image. A reading has an ID, a row index and two cells. Its `attributes` preserve additional fields such as shape, navigation and relationships. The crate accepts native JSON and decodes the renderer's response into typed results. These are local path dependencies in the experiment. They have no published crates.io release.
 
+## Export a bin dashboard
+
+Save the [shared request](chart-updates.md#share-one-revision-across-bins) as JSON. From `experiments/semiotic-4`, run
+
+```sh
+cargo run --locked --release -p semiotic4-static --bin semiotic4-static -- bin-trace < orders.json > trace.json
+```
+
+The native command emits one JSON object with `scope`, `revision` and `views`. Each named view contains the bin trace, including typed IDs, omissions, intervals and weights. It accepts one snapshot at a time. Keep the scope and revision with the file and check them before joining it to a live dashboard. The export includes individual measures and source IDs.
+
 ## A bounded Node server
 
 Build the Node-only `semiotic/server/node` entry point from the v4 checkout to use its native method. Configure the absolute path to a trusted `semiotic4-static`, `semiotic4-scatter` or `semiotic4-network` binary at startup. Share one renderer per engine and send it the matching source format. For a ready-to-run service, use the MCP container below.

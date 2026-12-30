@@ -11,7 +11,7 @@ import { moveNodes, nodePins } from "./move-nodes.mjs"
 import { perspective, tilt } from "./network-perspective.mjs"
 import { home, cameraMove, magnify, project, minZoom, maxZoom } from "./network-camera.mjs"
 import { seriesColor } from "./solver-geometry.mjs"
-import { indexedReadings } from "./readings.mjs"
+import { readingCount, indexedReadings } from "./readings.mjs"
 import { graph, networkOptions, networkPlacement } from "./network-placement.mjs"
 import { plotOptions, plotPlacement } from "./plot-placement.mjs"
 import { draw, emphasize, footprint, pick, svg, svgPainter } from "./drawing.mjs"
@@ -181,7 +181,7 @@ async function open(net, request, options, container) {
   }
   function present(reset = true) {
     if (!reset) motion?.capture()
-    view.present(current.rows, current.rows.length + " readings", around(current, frame), members.source)
+    view.present(current.rows, readingCount(current.rows.length), around(current, frame), members.source)
     layers?.update(current.plot, camera)
     motion?.commit(reset, view.look)
   }

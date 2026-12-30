@@ -328,7 +328,7 @@ export function createContinuity(scope: string, index: (marks: number[][]) => vo
             (next < total && next === offset) || table.nextOffset !== (next < total ? next : null)) stale()
         for (const row of table.rows) {
           if (row.rowIndex !== offset++) stale()
-          if (!isContributorReading(row)) continue
+          if (!isContributorReading(row, typeof members === "function")) continue
           const own = members ? members(row) : lookup.get(row.id)
           if (!own) throw Error("Missing mark contributors")
           if (!Array.isArray(own)) throw TypeError("Expected contributor list")

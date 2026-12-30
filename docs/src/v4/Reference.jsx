@@ -9,6 +9,8 @@ import "./reference.css"
 
 const EncodingExample = lazy(() => import("./EncodingExample.jsx"))
 const CustomChartsExample = lazy(() => import("./CustomChartsExample.jsx"))
+const Transfers = lazy(() => import("./LiveReading.jsx").then(module => ({ default: module.Transfers })))
+const Trend = lazy(() => import("./LiveReading.jsx").then(module => ({ default: module.Trend })))
 const EvidenceExample = lazy(() => import("./EvidenceExample.jsx"))
 const NetworkMotionExample = lazy(() => import("./NetworkMotionExample.jsx"))
 const MotionExample = lazy(() => import("./MotionExample.jsx"))
@@ -109,7 +111,7 @@ function Article({ page, markdown }) {
         <Suspense fallback={<p role="status">Opening the warehouse…</p>}><EncodingExample /></Suspense>
       )}
       {page.path === "/v4/reference/custom-charts" && (
-        <Suspense fallback={<p role="status">Loading library shipments…</p>}><CustomChartsExample /></Suspense>
+        <Suspense fallback={<p role="status">Loading custom charts…</p>}><Trend /><CustomChartsExample /></Suspense>
       )}
       {page.path === "/v4/reference/chart-furniture" && (
         <Suspense fallback={<p role="status">Loading the clinic comparison…</p>}><ShiftExample /></Suspense>
@@ -147,6 +149,7 @@ function Article({ page, markdown }) {
           <p>Compare what two charts can tell you in <Link to={stackStory.path}>{stackStory.title}</Link>.</p>
           <Suspense fallback={<p role="status">Loading the ticket queue…</p>}>
             <ContinuityExample />
+            <Transfers />
           </Suspense>
         </>
       )}

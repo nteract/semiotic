@@ -324,3 +324,27 @@ test("windows can be compared, ranked and followed after a correction", () => {
   assert.deepEqual(first.follow("b").category, "window:5")
   assert.equal(first.follow("e").reason, "belowCut")
 })
+
+test("a linked zero has members, a missing or filtered measurement does not, even across reductions", () => {
+  const data = [{ id: 0, group: "A", v: 0 }, { id: "0", group: "A", v: null },
+    { id: "credit", group: "B", v: 0 }, { id: "ignored", group: "B", v: 0 }]
+  for (const aggregate of ["mean", "min", "max", "median", "sum", "count"]) {
+    const trace = traceRecords(data, { aggregate, unit: "kg", revision: 5, by: "group", value: "v",
+      includeIds: [0, "0", "credit"], rows: ["A", "B", "C"] })
+    const reader = readTrace(trace)
+    const expected = aggregate === "count" ? [0, "0"] : [0]
+    assert.deepEqual(reader.recordsOf("A"), expected)
+    assert.deepEqual(reader.recordsOf("B"), ["credit"])
+    assert.deepEqual(reader.recordsOf("C"), [])
+    assert.equal(reader.follow(0).value, aggregate === "count" ? 1 : 0)
+    assert.equal(reader.follow("0").status, aggregate === "count" ? "counted" : "omitted")
+    assert.equal(reader.follow("ignored").reason, "filtered")
+    assert.throws(() => reader.recordsOf(0), /no row/)
+    assert.throws(() => readTrace({ ...trace, empty: ["B"] }), /Ambiguous/)
+    const outer = traceRecords(trace.groups, { id: "markId", value: "value", unit: "kg", revision: 5, by: () => "total" })
+    assert.deepEqual(readTrace(joinTraces(outer, trace)).recordsOf("total"), [...expected, "credit"])
+    trace.groups[0].sourceIds.push("ignored")
+    assert.deepEqual(reader.recordsOf("A"), expected, "an existing reader keeps its publication")
+    assert.throws(() => readTrace(trace), /disagree/)
+  }
+})

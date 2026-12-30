@@ -104,7 +104,7 @@ export function traceRecords(data, given) {
   return { revision, unit, aggregate, inputs, groups, ...(empty.length && { empty }) }
 }
 
-const windowOptions = new Set(["scene", "id", "time", "value", "aggregate", "unit", "revision", "lateness"])
+const windowOptions = new Set(["scene", "id", "series", "time", "value", "aggregate", "unit", "revision", "lateness"])
 
 /**
  * Read which records a live line counted in each window it draws, and why it
@@ -119,9 +119,11 @@ export function traceWindows(data, given) {
   if (lateness !== undefined && !(finite(lateness, "lateness") >= 0)) throw new TypeError("Expected a nonnegative lateness in milliseconds")
   if (scene?.chart !== "line" || !Array.isArray(scene.rows)) throw new TypeError("Expected the scene of a line chart")
   const readTime = field(time, "time"), read = field(value, "value")
-  const windows = scene.rows.map(({ id, y, window }) => {
+  const named = scene.series?.length || scene.rows.some(row => row.series !== undefined)
+  const seriesOf = named ? field(given.series ?? "series", "series") : () => undefined
+  const windows = scene.rows.filter(row => !(named && row.y === null && !row.window)).map(({ id, y, window, series }) => {
     if (!Array.isArray(window?.sourceIds)) throw new TypeError("Set aggregate.contributors on the line to keep the records behind " + id)
-    return { id, y, ...window }
+    return { id, y, series, ...window }
   }).sort((a, b) => a.start - b.start)
   const marks = new Map()
   for (const window of windows) for (const sourceId of window.sourceIds) {
@@ -129,7 +131,7 @@ export function traceWindows(data, given) {
     marks.get(sourceId).push(window.id)
   }
   // Ends rise with starts, so the windows over one moment are neighbors.
-  function covering(at) {
+  function covering(at, series) {
     let low = 0, high = windows.length
     while (low < high) {
       const middle = (low + high) >> 1
@@ -137,7 +139,7 @@ export function traceWindows(data, given) {
       else high = middle
     }
     const found = []
-    while (low-- && windows[low].end > at) found.unshift(windows[low].id)
+    while (low-- && windows[low].end > at) if (windows[low].series === series) found.unshift(windows[low].id)
     return found
   }
   const { latestEventTime = null, releasedThrough = null, held = 0, lateCount = 0 } = scene.ingestion ?? {}
@@ -150,7 +152,9 @@ export function traceWindows(data, given) {
     const at = moment == null ? null : finite(moment instanceof Date ? moment.getTime() : moment, "time in row " + index)
     const raw = amount(read(row, index), index), measured = aggregate === "count" && raw !== null ? 1 : raw
     if (at !== null && (latest === null || at > latest)) latest = at
-    const own = marks.get(sourceId), covers = at === null ? [] : covering(at)
+    const series = seriesOf(row, index)
+    if (named && (typeof series !== "string" || (scene.series && !scene.series.includes(series)))) throw disagree("unknown series in row " + index)
+    const own = marks.get(sourceId), covers = at === null ? [] : covering(at, series)
     const input = { sourceId, category: null, value: measured }
     inputs.push(input)
     if (own) {
@@ -170,12 +174,12 @@ export function traceWindows(data, given) {
   if (latestEventTime !== null && latest !== latestEventTime) throw disagree("its last record is at " + latest + ", not " + latestEventTime)
   if (held < waiting || held > waiting + maybe) throw disagree(waiting + " of its records would still be held, not " + held)
   if (late > lateCount) throw disagree(late + " of its records are missing from a drawn window, and " + lateCount + " came late")
-  const groups = windows.map(({ id, y, start, end, partial, sourceIds }) => {
+  const groups = windows.map(({ id, y, series, start, end, partial, sourceIds }) => {
     const own = sourceIds.map(id => values.get(id)), found = reduce(aggregate, sourceIds, own, id)
     // Sums and means may round in another order. Nothing else may differ.
     const slack = aggregate === "sum" || aggregate === "mean" ? 1e-9 * barSum(own.map(Math.abs)) / (found.meanDivisor ?? 1) : 0
     if (!(Math.abs(found.value - y) <= slack)) throw disagree("the " + aggregate + " of " + id + " is " + found.value + ", not " + y)
-    return { markId: id, category: id, sourceIds: [...sourceIds], ...found, window: { start, end, partial } }
+    return { markId: id, category: id, ...(named && { series }), sourceIds: [...sourceIds], ...found, window: { start, end, partial } }
   })
   return { revision, unit, aggregate, inputs, groups }
 }
@@ -204,12 +208,15 @@ function index(trace) {
     counted.delete(group.markId)
   }
   if (counted.size) throw new TypeError("Missing group " + counted.keys().next().value)
-  return { inputs, groups, empty: new Set(trace.empty) }
+  const empty = new Set(trace.empty)
+  if (trace.empty !== undefined && (!Array.isArray(trace.empty) || empty.size !== trace.empty.length ||
+      trace.empty.some(id => !identified(id) || groups.has(id)))) throw new TypeError("Ambiguous empty row membership")
+  return { inputs, groups, empty }
 }
 
 /** Look a trace up in either direction. */
 export function readTrace(trace) {
-  const { inputs, groups, empty } = index(trace)
+  const { inputs, groups, empty } = index(structuredClone(trace))
   const { unit, aggregate, revision } = trace
   return {
     /** The records behind one row of a chart. Pass this to `linkCharts` as `records`. */

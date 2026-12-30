@@ -240,21 +240,28 @@ struct Scalars {
     progress: Progress,
     order: u64,
     latest_value: Option<f64>,
+    cells: usize,
+    evicted_through: Option<i64>,
 }
 
+// Time is the eviction key. No series in the oldest bucket gets
+// preferential treatment when the hard row budget is reached.
+type Bucket = BTreeMap<Option<String>, Stats>;
+
 pub(crate) struct Undo(
-    StreamState<Scalars, Saved<HeldKey, LineRow>, Saved<String, ()>, Saved<i64, Stats>>,
+    StreamState<Scalars, Saved<HeldKey, LineRow>, Saved<String, ()>, Saved<i64, Bucket>>,
 );
 
 pub(crate) struct LineStream {
     event: Option<EventTime>,
     aggregate: Option<Aggregate>,
     retain: usize,
+    capacity: usize,
     state: StreamState<
         Scalars,
         Tracked<BTreeMap<HeldKey, LineRow>>,
         Tracked<HashSet<String>>,
-        Tracked<BTreeMap<i64, Stats>>,
+        Tracked<BTreeMap<i64, Bucket>>,
     >,
 }
 impl LineStream {
@@ -285,6 +292,7 @@ impl LineStream {
         Ok(Self {
             event,
             aggregate,
+            capacity: capacity.unwrap_or(LIMIT),
             retain: retain.min(capacity.unwrap_or(LIMIT)),
             state: StreamState {
                 held: Tracked::default(),
@@ -295,7 +303,7 @@ impl LineStream {
         })
     }
     pub(crate) fn empty(&self) -> Self {
-        Self::new(self.event, self.aggregate, Some(self.retain)).expect("validated configuration")
+        Self::new(self.event, self.aggregate, Some(self.capacity)).expect("validated configuration")
     }
     pub(crate) fn progress(&self) -> Progress {
         self.state.scalars.progress
@@ -349,7 +357,7 @@ impl LineStream {
         grid: WindowGrid,
         stat: Stat,
         time: f64,
-        value: f64,
+        row: &LineRow,
         undo: &mut Undo,
         mut counted: impl FnMut(i64),
     ) -> Result<(), Error> {
@@ -360,6 +368,15 @@ impl LineStream {
                 .map_or(time, |t| t.max(time)),
         );
         for key in grid.owners(time)?.rev() {
+            // A late arrival must never recreate a partially forgotten total.
+            if self
+                .state
+                .scalars
+                .evicted_through
+                .is_some_and(|last| key <= last)
+            {
+                continue;
+            }
             let start = grid.start(key);
             let end = grid.end(key);
             if !(start.is_finite()
@@ -380,21 +397,34 @@ impl LineStream {
             {
                 continue;
             }
-            let mut stats = self
+            let mut bucket = self
                 .state
                 .windows
                 .read()
                 .get(&key)
-                .copied()
+                .cloned()
                 .unwrap_or_default();
-            stats.add(value, stat)?;
-            counted(key);
+            let previous = bucket.len();
+            let stats = bucket.entry(row.series.clone()).or_default();
+            if let Some(value) = row.y {
+                stats.add(value, stat)?;
+                counted(key);
+            }
+            self.state.scalars.cells += bucket.len() - previous;
             self.state
                 .windows
-                .write(&mut undo.0.windows, &key, Some(stats));
-            if self.state.windows.read().len() > self.retain {
+                .write(&mut undo.0.windows, &key, Some(bucket));
+            while self.state.windows.read().len() > self.retain
+                || self.state.scalars.cells > self.capacity
+            {
                 let oldest = *self.state.windows.read().keys().next().unwrap();
-                self.state.windows.write(&mut undo.0.windows, &oldest, None);
+                let removed = self
+                    .state
+                    .windows
+                    .write(&mut undo.0.windows, &oldest, None)
+                    .unwrap();
+                self.state.scalars.cells -= removed.len();
+                self.state.scalars.evicted_through = Some(oldest);
             }
         }
         Ok(())
@@ -507,12 +537,15 @@ impl LineStream {
         self.state.scalars.progress.held = self.state.held.read().len();
         if let Some(cfg) = self.aggregate {
             let grid = WindowGrid::new(cfg);
-            let mut arrivals: BTreeMap<i64, Vec<String>> = BTreeMap::new();
+            let mut arrivals: BTreeMap<(i64, Option<String>), Vec<String>> = BTreeMap::new();
             for row in released.drain(..) {
-                if let (Some(t), Some(v)) = (row.x, row.y) {
-                    self.push_window(grid, cfg.stat, t, v, undo, |index| {
+                if let Some(t) = row.x.filter(|_| row.y.is_some() || row.series.is_some()) {
+                    self.push_window(grid, cfg.stat, t, &row, undo, |index| {
                         if contributors {
-                            arrivals.entry(index).or_default().push(row.id.clone());
+                            arrivals
+                                .entry((index, row.series.clone()))
+                                .or_default()
+                                .push(row.id.clone());
                         }
                     })?;
                 }
@@ -532,40 +565,49 @@ impl LineStream {
                 BTreeMap::new()
             };
             let mut published = 0;
-            for (&index, stats) in self.state.windows.read() {
-                let start = grid.start(index);
-                let end = grid.end(index);
-                let id = format!("window:{start}");
-                let source_ids = contributors.then(|| {
-                    let mut ids = earlier
-                        .get(id.as_str())
-                        .map_or_else(Vec::new, |ids| ids.to_vec());
-                    ids.append(&mut arrivals.remove(&index).unwrap_or_default());
-                    ids
-                });
-                published += source_ids.as_ref().map_or(0, Vec::len);
-                if published > LIMIT {
-                    return Err("tooManyContributors");
+            for (&index, bucket) in self.state.windows.read() {
+                for (series, stats) in bucket {
+                    let start = grid.start(index);
+                    let end = grid.end(index);
+                    let id = match series {
+                        Some(name) => format!("window:{start}:{name}"),
+                        None => format!("window:{start}"),
+                    };
+                    let source_ids = contributors.then(|| {
+                        let mut ids = earlier
+                            .get(id.as_str())
+                            .map_or_else(Vec::new, |ids| ids.to_vec());
+                        ids.append(
+                            &mut arrivals
+                                .remove(&(index, series.clone()))
+                                .unwrap_or_default(),
+                        );
+                        ids
+                    });
+                    published += source_ids.as_ref().map_or(0, Vec::len);
+                    if published > LIMIT {
+                        return Err("tooManyContributors");
+                    }
+                    released.push(LineRow {
+                        series: series.clone(),
+                        id,
+                        x: Some(start + (end - start) / 2.),
+                        y: (stats.count > 0).then(|| stats.value(cfg.stat)),
+                        lower_bounds: None,
+                        upper_bounds: None,
+                        window: (stats.count > 0).then_some(WindowInfo {
+                            start,
+                            end,
+                            count: stats.count,
+                            partial: self.state.scalars.latest_value.is_some_and(|t| t < end),
+                            sample_range: SampleRange {
+                                minimum: stats.min,
+                                maximum: stats.max,
+                            },
+                            source_ids,
+                        }),
+                    });
                 }
-                released.push(LineRow {
-                    series: None,
-                    id,
-                    x: Some(start + (end - start) / 2.),
-                    y: Some(stats.value(cfg.stat)),
-                    lower_bounds: None,
-                    upper_bounds: None,
-                    window: Some(WindowInfo {
-                        start,
-                        end,
-                        count: stats.count,
-                        partial: self.state.scalars.latest_value.is_some_and(|t| t < end),
-                        sample_range: SampleRange {
-                            minimum: stats.min,
-                            maximum: stats.max,
-                        },
-                        source_ids,
-                    }),
-                });
             }
         }
         Ok(released)

@@ -226,7 +226,7 @@ async function readView(view: string, { chart, members, records: expand }: Linke
   function collect(rows: Iterable<LinkRow>) {
     for (const row of rows) {
       const { id, shape } = row
-      if (!shape || !isContributorReading(row)) continue
+      if (!shape || !isContributorReading(row, typeof members === "function")) continue
       const own = members === "id" ? [id] : members ? members(row) : lookup.get(id)
       if (!Array.isArray(own)) throw TypeError("Missing contributors for " + view + " mark " + id)
       const ids = expand ? expandMembers(own, expand) : own

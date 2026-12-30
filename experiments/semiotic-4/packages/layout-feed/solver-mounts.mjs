@@ -3,7 +3,7 @@ import { observeSize } from "./observe-size.mjs"
 import { mountGeoLayer } from "./geo-view.mjs"
 import { loadChartSolvers } from "./solvers.mjs"
 import { networkCanvasView } from "./network-canvas-view.mjs"
-import { indexedReadings, strokeBox } from "./readings.mjs"
+import { readingCount, indexedReadings, strokeBox } from "./readings.mjs"
 import { solverGeometry, paintSolverMark, inside, seriesColor } from "./solver-geometry.mjs"
 import { solverObservations } from "./solver-observations.mjs"
 import { canFitWidth, readingFormat, hiddenNote, legendFilter, regionColor, solverFurnished, solverFurniture, solverStack } from "./solver-furniture.mjs"
@@ -412,7 +412,7 @@ function mount(chart, component, frameType) {
       displayed = current
       presentedRevision = revision
       const summary = current.scene.gauge ? gaugeSummary(current)
-        : current.items.length + (current.items.length === 1 ? " mark · " : " marks · ") + current.rows.length + " readings" +
+        : current.items.length + (current.items.length === 1 ? " mark · " : " marks · ") + readingCount(current.rows.length) +
           (hidden().size ? " · " + hiding() : "")
       view.present(current.rows, summary, furniture, members.source)
       motion?.commit(current, reset, view)

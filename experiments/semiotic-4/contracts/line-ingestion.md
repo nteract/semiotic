@@ -119,9 +119,9 @@ The refund sorts before the second sale in South. North has two points separated
 
 A missing `y` keeps its time and sorts with the readings around it. A late reading joins the run on its side of the gap, and no path passes over the missing observation. A row with no `x` has no time to sort by, so it stays where it arrived and readings do not move across it. Semiotic 3 sorts each run between gaps separately and leaves a late reading after the gap. [The converter](v3-react-profile.md#choosing-the-same-order) keeps that picture for a converted chart. [Combined replay](../scripts/check-line-canvas.mjs)
 
-Windowing, event time, automatic direction and fitted annotations require a single series. Calculate a summary separately for each group before joining series if the question calls for it.
+Automatic direction and fitted annotations require a single series.
 
-## Windowing one line
+## Windowing one or more lines
 
 **Source rows.** A flat observation can supply `{x,y}` or `{time,value}`. The presence of `x` and `y` takes precedence on each axis, including an explicit null that marks a gap. Choose other fields with `xField` and `yField`. Numeric strings are accepted, and x can also be a JavaScript Date, an ISO calendar date, or an ISO timestamp with a timezone. A provided string `id` is preserved. An omitted ID becomes `@semiotic:line:<index>`, using the zero-based source position among accepted rows. Use distinct authored IDs outside this generated sequence when mixing both forms. Failed pushes preserve the next index. A successful `clear()` restarts it at zero. The lower-level static owner still expects normalized, identified rows.
 
@@ -147,6 +147,29 @@ chart.dispose()
 **Aggregation.** Tumbling windows partition the time axis into intervals aligned to zero. Hopping windows overlap and advance by `hop`. For example, `{ window: "hopping", size: "1m", hop: "15s", stat: "max" }` includes an event at 30 seconds in the four minute-wide windows beginning at −15, 0, 15 and 30 seconds. Each window includes its lower endpoint and excludes its upper endpoint. The displayed point sits at the midpoint. Its optional `window` field gives the start, end, observation count and partial status. The window also records the minimum and maximum released input values in `sampleRange`, independently of the plotted statistic. Pointer and keyboard tooltips and the data table show that range. The chart-answer API can use it to check any or all contributing samples against a strict threshold. [Window threshold questions](chart-communication.md#did-a-sample-in-this-window-exceed-a-threshold)
 
 The supported statistics are `mean` (default), `sum`, `min`, `max` and `count`. Each uses events with finite numeric `x` and `y`. A window stays partial until a released observation reaches its upper edge. `retain` caps the number of most recent windows by their start time. `capacity`, when set, also caps displayed rows. Both modes accept numeric milliseconds and the existing duration grammar such as `"500ms"` or `"1m 30s"` at the JavaScript entry point.
+
+### Which region gets each reading?
+
+Use one event clock across regions. A new high timestamp from South can release buffered readings from North. IDs must be unique across the ledger. Each window keeps separate statistics, sample ranges and contributors by series.
+
+```js
+const byRegion = mountLine(element, {
+  series: ["North", "South"], seriesField: "region",
+  eventTime: { lateness: 2 },
+  aggregate: { size: 10, stat: "sum", retain: 2, contributors: true },
+  data: [
+    { id: "n", region: "North", x: 12, y: null },
+    { id: "s", region: "South", x: 11, y: 0 }
+  ]
+})
+const { scene } = await byRegion.flush()
+```
+
+South has a measured zero. North has an explicit gap because it supplied a time and no value in an otherwise empty interval. Gaps have no counted members. No points are synthesized for silent regions. Named window IDs include the series, for example `window:10:South`. The single-line ID remains `window:10`.
+
+`retain` counts distinct window starts across the chart. `capacity` counts displayed rows and must fit at least one row per declared series when aggregating. Eviction removes the entire oldest start. Even with `latePolicy: "keep"`, late arrivals cannot rebuild an incomplete total at an evicted start. A hopping observation can still contribute to newer retained windows.
+
+Pass `series: "region"` to `traceWindows` with the same arrivals and lateness. To hide a region, replace the data and replay the visible rows using the same declared series order. Trace the filtered ledger. [Combined replay and recovery test](../scripts/check-live-dashboard.mjs)
 
 ### Which window owns a boundary observation?
 
@@ -184,4 +207,4 @@ readTrace(trace).follow("sample-2") // Its value and window, or the reason below
 
 **Reading progress.** `chart.push([])` returns the current frame. Its `scene.ingestion` fields report held events, late arrivals, the largest event time seen by the reorder buffer, and the last release boundary. A rejected batch preserves the displayed rows, pending observations and all window statistics. `clear()` resets the plot and those counters together. The owner supports up to 50,000 held events, 50,000 retained windows, and 1,000 hopping windows per observation.
 
-**Current coverage.** The implementation supports one series. Session windows, percentile or distinct sketches, uncertainty bands, idle advancement, future-clock checks, and callbacks for individual late observations are open ports from Semiotic 3. Unknown configuration fields fail validation. Direct native JSON requests use numeric milliseconds.
+**Current coverage.** Session windows, percentile or distinct sketches, uncertainty bands, idle advancement, future-clock checks, and callbacks for individual late observations are open ports from Semiotic 3. Unknown configuration fields fail validation. Direct native JSON requests use numeric milliseconds.

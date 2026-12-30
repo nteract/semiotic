@@ -7,6 +7,9 @@ use serde_json::{value::RawValue, Value};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use dashboard::bin_dashboard;
+
 const MAX_ROWS: usize = 50_000;
 const MAX_CELLS: usize = 1_000_000;
 
@@ -1215,8 +1218,225 @@ impl CountFeed {
         self.ingest(bytes, true, false)
     }
 }
+
+// Export the owner's private bin dimensions and membership on native hosts.
+// No separate binning implementation or dashboard code enters the WASM build.
+#[cfg(not(target_arch = "wasm32"))]
+mod dashboard {
+    //! Replay all bin views from a single source edition, using the same
+    //! admission, membership, weights and totals as the browser count owner.
+    use super::*;
+    use semiotic_chart_core::semantic::js_number;
+    use serde_json::json;
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields, rename_all = "camelCase")]
+    struct Dashboard {
+        scope: String,
+        revision: u64,
+        id_field: String,
+        data: Vec<Value>,
+        views: BTreeMap<String, Value>,
+    }
+
+    pub fn bin_dashboard(input: &[u8]) -> Result<Vec<u8>, Error> {
+        if input.len() > MAX_INPUT_BYTES {
+            return Err("inputTooLarge");
+        }
+        let Object(request): Object<Dashboard> =
+            serde_json::from_slice(input).map_err(|_| "invalidDashboard")?;
+        let Dashboard {
+            scope,
+            revision,
+            id_field,
+            data,
+            views,
+        } = request;
+        if scope.trim().is_empty()
+            || id_field.trim().is_empty()
+            || revision > 9_007_199_254_740_991
+            || !(1..=32).contains(&views.len())
+            || data.len() > MAX_ROWS
+        {
+            return Err("invalidDashboard");
+        }
+        let mut traces = BTreeMap::new();
+        for (name, mut config) in views {
+            let view = config.as_object_mut().ok_or("invalidDashboard")?;
+            let unit = view.remove("unit").ok_or("missingUnit")?;
+            if name.trim().is_empty()
+                || unit.as_str().is_none_or(|s| s.trim().is_empty())
+                || ["data", "idField", "capacity"]
+                    .iter()
+                    .any(|key| view.contains_key(*key))
+            {
+                return Err("invalidDashboard");
+            }
+            view.insert("idField".into(), json!(id_field));
+            view.insert("data".into(), json!(data));
+            let feed =
+                CountFeed::open(&serde_json::to_vec(&config).map_err(|_| "invalidDashboard")?)?;
+            traces.insert(name, feed.export(unit)?);
+        }
+        serde_json::to_vec(&json!({"scope":scope,"revision":revision,"views":traces}))
+            .map_err(|_| "writeFailed")
+    }
+
+    impl Axis {
+        fn dimension(
+            &self,
+            field: &str,
+            index: usize,
+            heat: bool,
+            automatic: bool,
+        ) -> (Value, String) {
+            if let Some(labels) = &self.labels {
+                return (
+                    json!({"field":field,"index":index,"category":labels[index]}),
+                    labels[index].clone(),
+                );
+            }
+            let last = index + 1 == self.spec.bins && self.first_bin.is_none();
+            let lower = self.edges[index];
+            let upper = (!(heat && last)).then(|| self.edges[index + 1]);
+            let inclusive = upper.is_some() && last && automatic;
+            let label = match upper {
+                Some(end) => format!(
+                    "[{}, {}{}",
+                    js_number(lower),
+                    js_number(end),
+                    if inclusive { "]" } else { ")" }
+                ),
+                None => format!("≥ {}", js_number(lower)),
+            };
+            (
+                json!({"field":field,"index":index,"lower":lower,"upper":upper,"upperInclusive":inclusive}),
+                label,
+            )
+        }
+    }
+
+    impl CountFeed {
+        fn export(&self, unit: Value) -> Result<Value, Error> {
+            let fields = self.fields.as_ref().ok_or("missingContributorField")?;
+            let heat = self.y.is_some();
+            let auto_x = self.x_domain.is_some();
+            let moving = auto_x || self.y_domain.is_some();
+            let snapshot = self.snapshot();
+            let mut occupied = snapshot.groups.unwrap_or_else(|| {
+                self.counts
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, n)| **n > 0)
+                    .map(|(bin, &count)| Group {
+                        bin,
+                        category: None,
+                        count,
+                        value: self.value(bin),
+                    })
+                    .collect()
+            });
+            let raw: Value =
+                serde_json::from_slice(&self.bin_trace()?).map_err(|_| "invalidBinTrace")?;
+            let entries = |v: &Value| v.as_u64().map(|x| x as usize).ok_or("invalidBinTrace");
+            let mut inputs = vec![Value::Null; snapshot.retained];
+            for row in raw["omitted"].as_array().ok_or("invalidBinTrace")? {
+                inputs[entries(&row[0])?] =
+                    json!({"sourceId":row[1],"value":row[2],"omission":row[3]});
+            }
+            let members = raw["groups"].as_array().ok_or("invalidBinTrace")?;
+            if members.len() != occupied.len() {
+                return Err("invalidBinTrace");
+            }
+            let mut groups = Vec::new();
+            for (group, records) in occupied.drain(..).zip(members) {
+                let Group {
+                    bin,
+                    category,
+                    count,
+                    value,
+                } = group;
+                let (x, x_label) =
+                    self.x
+                        .dimension(&fields.x, bin % self.x.spec.bins, heat, auto_x);
+                let mut dimensions = vec![x];
+                let y_label = self.y.as_ref().map(|axis| {
+                    let (y, label) = axis.dimension(&fields.y, bin / self.x.spec.bins, true, false);
+                    dimensions.push(y);
+                    label
+                });
+                let mark = if moving {
+                    format!("range:{}", json!([x_label, y_label, category]))
+                } else if self.grouped {
+                    format!("group:{}", json!([bin, category]))
+                } else {
+                    format!("bin:{bin}")
+                };
+                let mut ids = Vec::new();
+                for row in records.as_array().ok_or("invalidBinTrace")? {
+                    inputs[entries(&row[0])?] =
+                        json!({"sourceId":row[1],"value":row[2],"markId":mark});
+                    ids.push(&row[1]);
+                }
+                if ids.len() != count as usize {
+                    return Err("invalidBinTrace");
+                }
+                let mut record = json!({"markId":mark,"sourceIds":ids,"dimensions":dimensions,"count":count,"value":value});
+                if self.grouped {
+                    record["group"] = json!({"field":fields.category,"category":category});
+                }
+                if self.aggregation == Aggregation::Mean {
+                    record["meanDivisor"] = json!(count);
+                }
+                groups.push(record);
+            }
+            Ok(
+                json!({"revision":self.revision,"component":if heat {"Heatmap"} else {"Histogram"},"unit":unit,
+           "aggregate":self.aggregation, "inputs":inputs,"groups":groups,
+           "observations":{"retained":snapshot.retained,"counted":snapshot.counted,"omitted":snapshot.omitted}}),
+            )
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn bin_dashboard_requires_a_single_identified_ledger() {
+        let request = json!({
+            "scope":"sales","revision":1,"idField":"id",
+            "data":[{"id":1,"x":0.25},{"id":"1","x":0.5}],
+            "views":{"days":{"unit":"orders","chart":"histogram","x":{"start":0,"step":0.5,"bins":2}}}
+        });
+        let export: Value =
+            serde_json::from_slice(&bin_dashboard(&bytes(&request)).unwrap()).unwrap();
+        assert_eq!(
+            export["views"]["days"]["groups"][0]["sourceIds"],
+            json!([1])
+        );
+        assert_eq!(
+            export["views"]["days"]["groups"][1]["sourceIds"],
+            json!(["1"])
+        );
+        for (path, value) in [
+            ("/scope", json!(" ")),
+            ("/revision", json!(9007199254740992_u64)),
+            ("/views/days/unit", json!("")),
+            ("/data/0/id", json!("1")),
+            ("/views", json!({})),
+        ] {
+            let mut invalid = request.clone();
+            *invalid.pointer_mut(path).unwrap() = value;
+            assert!(bin_dashboard(&bytes(&invalid)).is_err(), "{path}");
+        }
+        for key in ["data", "idField", "capacity"] {
+            let mut invalid = request.clone();
+            invalid["views"]["days"][key] = json!(null);
+            assert!(bin_dashboard(&bytes(&invalid)).is_err(), "{key}");
+        }
+    }
+
     use super::*;
     use serde_json::{json, Value};
 

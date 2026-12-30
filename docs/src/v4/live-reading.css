@@ -1,0 +1,23 @@
+.v4-live-reading {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  color: #14323c;
+  background: white;
+  border: 1px solid #c8d8d6;
+  border-radius: .6rem;
+}
+.v4-live-reading :is(h2, h3) { margin: 0 0 .5rem; }
+.v4-live-reading .v4-quickstart-controls { margin: 1rem 0; }
+.v4-live-reading :is(figure, figcaption) { font-size: .9rem; }
+.v4-live-reading figcaption { font-weight: 600; margin-bottom: .55rem; }
+.v4-live-grid { margin-block: 1.25rem; }
+.v4-live-reading dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: .75rem;
+  border-block: 1px solid #c8d8d6;
+  padding-block: .8rem;
+}
+.v4-live-reading dd { margin: .2rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.v4-live-reading > div, .v4-live-reading figure > div { max-width: 100%; overflow-x: auto; }
+.v4-live-reading [role="alert"] { color: #af3c29; }

@@ -8,7 +8,7 @@ import { compileWasm, encodeJson, engineFault, packagedModule, readOutput, seatE
 import { recordIndex } from "../dist/core/record-index.js"
 import { INPUT_OFFSET, REPLY_OFFSET, trappingEngine, trappingPort } from "./trapping-engine.mjs"
 import { ThemeError } from "../dist/core/theme.js"
-import { observeSemanticPages } from "../dist/core/semantic.js"
+import { isContributorReading, observeSemanticPages } from "../dist/core/semantic.js"
 
 test("the first move after keyboard use can have zero deltas, a stationary redraw cannot take over", () => {
   const move = { type: "pointermove", clientX: 80, clientY: 20, movementX: 0, movementY: 0 }
@@ -633,4 +633,13 @@ test("linked groups share one record index instance, and a group whose index wen
   const partial = await WebAssembly.compile(trappingPort("static", { constants: { static_abi_version: 2,
     static_index_members: 0, static_index_close: 0 } }))
   assert.throws(() => recordIndex("orders", partial), { code: "incompatibleWasm" })
+})
+
+test("an explicit record mapping can explain a collapsed zero but cannot populate a fill", () => {
+  const zero = { cells: ["Gift", 0], shape: { kind: "rect", width: 12, height: 0 } }
+  assert.equal(isContributorReading(zero), false)
+  assert.equal(isContributorReading(zero, true), true)
+  assert.equal(isContributorReading({ ...zero, cells: ["Gift", null] }, true), false)
+  assert.equal(isContributorReading({ ...zero, details: { barTrace: { inputs: [] } } }, true), false)
+  assert.equal(isContributorReading({ ...zero, shape: { kind: "point", radius: 0 } }, true), false)
 })

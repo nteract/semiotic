@@ -587,7 +587,8 @@ function display(element: HTMLElement, frame: StaticFrame, animation?: Animation
         if (!("x" in row)) continue
         const radius = line?.radius(id) ?? radii.get(id) ?? scene.sizes?.pointRadius ?? scene.theme?.marks.line.pointRadius ?? usual.pointRadius
         yield { id, rowIndex, cells: [row.x, row.y], shape: { kind: "point", x, y, radius },
-          ...(row.window ? { details: { window: structuredClone(row.window) } } :
+          ...(row.window ? { details: { window: structuredClone(row.window),
+            ...(row.series !== undefined && { category: row.series }) } } :
             row.series === undefined ? {} : { details: { category: row.series } }) }
       }
     }
@@ -1300,7 +1301,8 @@ export function createStaticMount(element: HTMLElement, request: ChartRequest, o
     const sourceRevision = presentedRevision
     if (chart === "line") {
       // A window's own ID names no record, and neither does a generated arrival position.
-      const marks = rows.map(row => ({ id: row.id, members: "window" in row && row.window ? row.window.sourceIds : [row.id] }))
+      const marks = rows.map(row => ({ id: row.id, members: "window" in row && row.window ? row.window.sourceIds :
+        "y" in row && row.y === null && request.chart === "line" && request.aggregate ? [] : [row.id] }))
       if (marks.some(({ members }) => !members || members.some(id => id.startsWith("@semiotic:line:")))) return
       return () => ({ sourceRevision, marks: marks.map(({ id, members }) => ({ id, members: [...members!] })) })
     }

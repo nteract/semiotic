@@ -58,3 +58,5 @@ export type { DropSpec, PlotView, SettledSpecs, SettledViews } from "./settled-v
 export type { ChartPlaceholder, PlaceholderOptions } from "./placeholder.mjs"
 export type { Range, RangeChange, RangeControl, RangeControlOptions, RangeOptions, RangeRow, RangeView } from "./range-view.mjs"
 export type { ValueDirection, ValueFormat, ValueLevel, ValueOptions, ValueReading, ValueRow, ValueThreshold, ValueView } from "./value-view.mjs"
+
+export * from "./trend-view.mjs"

@@ -461,3 +461,89 @@ fn contributors_need_distinct_ids_and_survive_a_refused_push() {
     spec["rows"] = json!(rows);
     assert_eq!(open(&spec).err(), Some("tooManyContributors"));
 }
+
+#[test]
+fn named_windows_share_time_but_never_values_gaps_or_ids() {
+    let mut spec = config();
+    spec["series"] = json!(["B", "A"]);
+    spec["eventTime"] = json!({"lateness":2,"latePolicy":"keep"});
+    spec["aggregate"] = json!({"size":10,"stat":"sum","contributors":true,"retain":3});
+    spec["capacity"] = json!(4);
+    let a = |id: &str, x, y| json!({"id":id,"series":"A","x":x,"y":y});
+    let b = |id: &str, x, y| json!({"id":id,"series":"B","x":x,"y":y});
+    let (mut feed, _) = RowFeed::open(&serde_json::to_vec(&spec).unwrap(), Mode::Scene).unwrap();
+    apply(
+        &mut feed,
+        json!([a("a", 2, 10), b("b", 1, 3), a("c", 4, 0), b("d", 11, 9)]),
+    );
+    let state = apply(
+        &mut feed,
+        json!([a("back",3,-1),{"id":"gap","series":"A","x":11,"y":null},b("e",21,8)]),
+    );
+    assert_eq!(state["ingestion"]["lateCount"], 1);
+    assert_eq!(state["ingestion"]["held"], 1);
+    assert_eq!(state["rows"][0]["y"], 3.0);
+    assert_eq!(
+        state["rows"][2]["window"]["sourceIds"],
+        json!(["a", "c", "back"])
+    );
+    assert_eq!(state["rows"][2]["y"], 9.0);
+    assert_eq!(state["rows"][3]["y"], Value::Null);
+    assert!(state["rows"][3].get("window").is_none());
+    assert_eq!(
+        feed.push(
+            &serde_json::to_vec(&json!([a("f", 31, 2), b("a", 32, 3)])).unwrap(),
+            Mode::Scene
+        )
+        .err(),
+        Some("duplicateId")
+    );
+    assert_eq!(apply(&mut feed, json!([])), state);
+    let tail = apply(&mut feed, json!({"op":"flush"}));
+    assert_eq!(tail["rows"].as_array().unwrap().len(), 3);
+    let late = apply(&mut feed, json!([a("lost", 5, 19)]));
+    assert_eq!(late["rows"], tail["rows"]);
+    assert_eq!(late["ingestion"]["lateCount"], 2);
+    assert_eq!(apply(&mut feed, json!({"op":"clear"}))["rows"], json!([]));
+}
+
+#[test]
+fn hopping_members_are_independent_of_series_order_and_push_boundaries() {
+    let mut spec = config();
+    spec["series"] = json!(["West", "East"]);
+    spec["eventTime"] = json!({"lateness":3,"latePolicy":"keep"});
+    spec["aggregate"] =
+        json!({"window":"hopping","size":10,"hop":5,"stat":"sum","contributors":true,"retain":2});
+    let inputs = [
+        json!({"id":"a","series":"East","x":5,"y":1}),
+        json!({"id":"b","series":"West","x":5,"y":3}),
+        json!({"id":"c","series":"East","x":10,"y":4}),
+        json!({"id":"d","series":"West","x":10,"y":0}),
+        json!({"id":"late","series":"West","x":6,"y":2}),
+    ];
+    for size in 1..=inputs.len() {
+        let (mut feed, _) =
+            RowFeed::open(&serde_json::to_vec(&spec).unwrap(), Mode::Scene).unwrap();
+        for batch in inputs.chunks(size) {
+            apply(&mut feed, json!(batch));
+        }
+        let scene = apply(&mut feed, json!({"op":"flush"}));
+        let rows = scene["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 4);
+        for (id, value, members) in [
+            ("window:5:West", 5., json!(["b", "late", "d"])),
+            ("window:10:West", 0., json!(["d"])),
+            ("window:5:East", 5., json!(["a", "c"])),
+            ("window:10:East", 4., json!(["c"])),
+        ] {
+            let row = rows.iter().find(|row| row["id"] == id).unwrap();
+            assert_eq!(row["y"], value);
+            assert_eq!(row["window"]["sourceIds"], members);
+        }
+    }
+    spec["capacity"] = json!(1);
+    assert_eq!(
+        RowFeed::open(&serde_json::to_vec(&spec).unwrap(), Mode::Scene).err(),
+        Some("invalidSeries")
+    );
+}

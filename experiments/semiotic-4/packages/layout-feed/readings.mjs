@@ -1,3 +1,5 @@
+export const readingCount = count => count + (count === 1 ? " reading" : " readings")
+
 // A horizontal or vertical path has a one-dimensional centerline but visible
 // ink. Keep its reading inside the plot even when the stroke crosses an edge.
 export function strokeBox({ left, top, width, height }, stroke, plot) {

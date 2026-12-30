@@ -25,6 +25,8 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   if (browserEngine === "chromium") {
     await writeFile(join(consumer, "consumer.mts"), `
       import { mountHeatmap, mountHistogram, type HeatmapRequest, type BinTrace } from "@semiotic-experiment/chart-feeds"
+      import { createBinDashboard } from "@semiotic-experiment/chart-feeds/linked"
+      import { trendView, mountPlot } from "@semiotic-experiment/chart-feeds"
       import type { createCountChart } from "@semiotic-experiment/chart-feeds/counts"
       const request = {
         idField: "id",
@@ -47,6 +49,19 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       }
       inspectBins(chart)
       chart.dispose()
+      const board = createBinDashboard(host)
+      const edition = await board.replace({ scope: "orders", revision: 1, idField: "id",
+        data: [{ id: 1, x: 1 }], views: { Waits: { chart: "histogram", unit: "orders" } } })
+      edition.recordsOf("Waits", edition.snapshot().views.Waits.groups[0].markId)
+      board.dispose()
+      const trend = trendView({ id: "station", label: "Station", unit: "kg",
+        note: { id: "a", text: "Opening" }, data: [{ id: "a", x: 1, y: 1 }, { id: "b", x: 2, y: 4 }] })
+      const parent = await mountPlot(host, { data: [{ id: trend.id, x: 1, y: 3 }], members: () => trend.members,
+        mark: (_, {x, y}) => trend.mark({ x, y, width: 120, height: 40 }) })
+      const detail = await trend.open(host, parent)
+      detail.chart.toSVG()
+      detail.back()
+      parent.dispose()
       const histogram = await mountHistogram(host, { idField: "id" })
       inspectBins(histogram)
       histogram.dispose()
