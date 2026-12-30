@@ -226,7 +226,14 @@ export async function checkSolverMotion(page, name) {
     const { owner, first, next } = window
     owner.push(first)
     const end = owner.animation.finished()
-    await new Promise(requestAnimationFrame)
+    // The first callback can share the commit timestamp. Interrupt only
+    // after the bar has moved away from the value we're returning to.
+    const canvas = document.querySelector("main canvas")
+    const start = canvas.toDataURL()
+    do {
+      await new Promise(requestAnimationFrame)
+      if (!owner.animation.transitioning) throw Error("No intermediate bar frame to interrupt")
+    } while (canvas.toDataURL() === start)
     owner.push(next)
     const retargeted = owner.animation.transitioning
     owner.animation.setReducedMotion("reduce")
