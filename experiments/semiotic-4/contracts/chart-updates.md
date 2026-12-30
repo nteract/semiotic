@@ -533,8 +533,9 @@ const orders = await mountHistogram(element, {
 The browser supplies plain text for visible axes. Rust fits the words,
 reserves room for them and drops overlapping labels. The axes and marks
 scale together on resize. After a resize or font load, the browser checks
-the two axes where they meet and uses spare space to separate tick labels
-if their rendered bounds overlap. Tables, semantic intervals and native exports
+for clipping at the ends of the axes and overlap where they meet. It uses
+spare space between labels to adjust the text while keeping each tick in
+place. Tables, semantic intervals and native exports
 keep the raw data and portable units described above. Leave functions
 out of the serialized request.
 

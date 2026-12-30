@@ -44,7 +44,8 @@ jobs:
           docs=true
           engines="chromium firefox webkit"
           if [[ "$EVENT" == pull_request ]]; then
-            # A pull request runs the jobs its changes can reach, in Chromium.
+            # PRs use Chromium for the full selected jobs. The label check
+            # also exercises Firefox and WebKit's different font metrics.
             engines=chromium
             [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$HEAD" =~ ^[0-9a-f]{40}$ ]]
             git cat-file -e "$BASE^{commit}"
@@ -414,6 +415,11 @@ jobs:
           replay=target/wasm32-unknown-unknown/release/examples/time_plot_replay.wasm
           semiotic-xtask pack stream-updates target/stream-updates/index.html "$replay"
           semiotic-xtask pack chart-updates
+          # Fonts can clip a tick in one engine only. Exercise all three
+          # against the packed charts before merging a browser change.
+          for engine in chromium firefox webkit; do
+            SCATTER_BROWSER="$engine" node scripts/check-chart-labels.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
+          done
           # After packing, each group reads the same artifacts in its own browser
           # and temporary consumer projects. Keep each engine's sequence intact.
           for engine in ${ENGINES:?}; do
@@ -437,7 +443,6 @@ jobs:
               target/semiotic-experiment-snapshot-0.0.0-experiment.tgz target/release/semiotic4-scatter
             SCATTER_BROWSER="$engine" semiotic-xtask check heatmap-cell-values target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check mounted-counts target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
-            SCATTER_BROWSER="$engine" node scripts/check-chart-labels.mjs target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check chord target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check sankey target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
             SCATTER_BROWSER="$engine" semiotic-xtask check leaf-treemap target/semiotic-experiment-chart-feeds-0.0.0-experiment.tgz
