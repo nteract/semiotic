@@ -23,6 +23,7 @@ export function ordinaryComponent<I extends ChartFields, H>(kind: string, name: 
       animation: { type: [Boolean, Object] as PropType<I["animation"]>, default: undefined },
       animationSource: [String, Object] as PropType<I["animationSource"]>,
       tooltip: { type: [Boolean, Function] as PropType<I["tooltip"]>, default: undefined },
+      nodeLabel: Function as PropType<I["nodeLabel"]>,
       format: Object as PropType<I["format"]>,
       annotations: Function as PropType<I["annotations"]>,
     },
@@ -43,7 +44,7 @@ export function ordinaryComponent<I extends ChartFields, H>(kind: string, name: 
       let stopData: (() => void) | undefined
       const failed = (error: unknown) => emit("chartError", error)
       // Read when the chart asks, so it words a reading with the function now given.
-      const words = () => ({ tooltip: props.tooltip, format: toRaw(props.format) })
+      const words = () => ({ tooltip: props.tooltip, nodeLabel: props.nodeLabel, format: toRaw(props.format) })
       function replace(published: H, data: unknown) {
         held = data
         if (data === undefined || !replaceData(published, data, failed)) mount.value++

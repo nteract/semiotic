@@ -32,6 +32,8 @@ export interface ChartFields {
   tooltip?: unknown
   /** The functions that word the numbers on an axis or a value ramp. */
   format?: unknown
+  /** A name for each incoming node on a network mount. */
+  nodeLabel?: unknown
   /** The layer answers are painted with. */
   annotations?: unknown
 }
@@ -40,7 +42,7 @@ export interface ChartFields {
 export interface ChartObserver { onChange?(state: ChartState): void }
 
 /** The mount options an adapter takes as inputs. */
-type Told = "source" | "animation" | "animationSource" | "renderer" | "viewSource" | "tooltip" | "format" | "annotations"
+type Told = "source" | "animation" | "animationSource" | "renderer" | "viewSource" | "tooltip" | "format" | "nodeLabel" | "annotations"
 export type MountInputs<Request extends {data?: unknown}, Options> =
   { request?: Request; data?: Request["data"] } & Pick<Options, Extract<keyof Options, Told>>
 

@@ -6,7 +6,7 @@ export * from "./charts.mjs"
 
 // The attachment hands a mount its owner's source and its animation. What
 // else a mount is told travels beside them.
-const beside = ["renderer", "viewSource", "tooltip", "format", "onChange", "annotations"]
+const beside = ["renderer", "viewSource", "tooltip", "format", "nodeLabel", "onChange", "annotations"]
 
 export function attachFeedChart(element, mount, inputs, changed, failed) {
   const told = {}

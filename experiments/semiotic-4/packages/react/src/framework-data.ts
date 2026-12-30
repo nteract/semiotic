@@ -23,7 +23,7 @@ export function wasDisposed(error: unknown): boolean {
 
 // The attachment hands a mount its owner's source and its animation. What
 // else a mount is told travels beside them.
-const beside = ["renderer", "viewSource", "tooltip", "format", "onChange", "annotations"] as const
+const beside = ["renderer", "viewSource", "tooltip", "format", "nodeLabel", "onChange", "annotations"] as const
 
 /** Bind the requested drawing surface for this mount, including while its WASM loads. */
 export function bindRenderedMount<R extends { data?: unknown }, O extends ChartFields, H extends { dispose(): void }>(
@@ -38,7 +38,7 @@ export function bindRenderedMount<R extends { data?: unknown }, O extends ChartF
 
 type Words = Record<string, unknown>
 // Only a function is replaced: `tooltip: false` and an absent option stay as the adapter gave them.
-type Live<F> = Partial<Pick<F, Extract<keyof F, "tooltip" | "format">>> & ChartObserver
+type Live<F> = Partial<Pick<F, Extract<keyof F, "tooltip" | "format" | "nodeLabel">>> & ChartObserver
 
 /**
  * The part of a chart's options it is mounted with. A different shape mounts
@@ -46,11 +46,11 @@ type Live<F> = Partial<Pick<F, Extract<keyof F, "tooltip" | "format">>> & ChartO
  * mounted chart calls whichever function is current.
  */
 export function optionShape(fields: ChartFields): string {
-  const { tooltip, format } = fields
+  const { tooltip, format, nodeLabel } = fields
   const worded = format !== null && typeof format === "object"
     ? Object.keys(format).filter(key => typeof (format as Words)[key] === "function").sort().join(",")
     : format === undefined ? "" : "refused"
-  return (tooltip === undefined ? "" : tooltip === false ? "off" : typeof tooltip === "function" ? "worded" : "refused") + "|" + worded
+  return (tooltip === undefined ? "" : tooltip === false ? "off" : typeof tooltip === "function" ? "worded" : "refused") + "|" + worded + "|" + typeof nodeLabel
 }
 
 /**
@@ -59,17 +59,21 @@ export function optionShape(fields: ChartFields): string {
  * never mounts the chart again. Spread it over the inputs a chart is attached with.
  */
 export function liveOptions<F extends ChartFields>(read: () => F, changed: (state: ChartState) => void): Live<F> {
-  const { tooltip, format } = read()
+  const { tooltip, format, nodeLabel } = read()
   const options: ChartFields & ChartObserver = { onChange: changed }
   if (typeof tooltip === "function") options.tooltip = (reading: { text: string }) => {
     const word = read().tooltip
     return typeof word === "function" ? word(reading) : reading.text
   }
+  if (typeof nodeLabel === "function") options.nodeLabel = (node: { id: string; label?: string }) => {
+    const name = read().nodeLabel
+    return typeof name === "function" ? name(node) : node.label ?? node.id
+  }
   if (format !== null && typeof format === "object") {
     const live: Words = {}
-    for (const [key, value] of Object.entries(format)) live[key] = typeof value !== "function" ? value : (number: number) => {
+    for (const [key, value] of Object.entries(format)) live[key] = typeof value !== "function" ? value : (coordinate: number | string) => {
       const word = (read().format as Words | null | undefined)?.[key]
-      return typeof word === "function" ? word(number) : String(number)
+      return typeof word === "function" ? word(coordinate) : String(coordinate)
     }
     options.format = live
   }

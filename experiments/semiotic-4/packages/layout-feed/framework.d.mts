@@ -71,7 +71,7 @@ export type ChartRequests<D extends object = Row, E extends object = Row> = { [K
 export type ChartHandles<D extends object = Row, E extends object = Row> = { [K in ChartKind]: Awaited<ReturnType<ChartMounts<D, E>[K]>> }
 
 /** The mount options an adapter may be given as inputs. */
-type Told = "renderer" | "source" | "viewSource" | "animation" | "animationSource" | "tooltip" | "format" | "annotations"
+type Told = "renderer" | "source" | "viewSource" | "animation" | "animationSource" | "tooltip" | "format" | "nodeLabel" | "annotations"
 type Options<K extends ChartKind> = NonNullable<Parameters<ChartMounts[K]>[2]>
 type DataOf<R> = R extends { data?: infer D } ? D : never
 /** A request whose data may arrive as the `data` input instead. */
