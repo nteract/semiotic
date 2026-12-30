@@ -46,6 +46,9 @@ export async function checkEditableCalls(render, inspect = async () => {}) {
     const table = await render({ component: "auto", nativeIntent: fallback })
     assert.equal(table.structuredContent.table.rows.length, entries.length)
     assert(!table.structuredContent.choice.editable)
+    const tiny = await render({ component: "auto", nativeIntent: { ...nativeIntent, plot: { width: 200, height: 0.5 } } })
+    assert.equal(tiny.structuredContent.choice.component, "Table")
+    assert.deepEqual(tiny.structuredContent.table.rows.map(row => row.id), entries.map(row => row.ticket))
     for (const invalid of [fallback, { ...nativeIntent, rows: [entries[0], entries[0]] }]) {
       const denied = await render({ ...args, nativeIntent: invalid })
       assert(denied.isError && !denied.structuredContent?.chartAnswer)

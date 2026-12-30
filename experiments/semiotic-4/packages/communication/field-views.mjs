@@ -229,6 +229,7 @@ function aggregateView(component, table, plot, audience, tabular, diagnostics) {
   const series = i => rows.map(row => row.cells[i])
   const categories = i => [...new Set(series(i))]
   const text = value => typeof value === "string" && value.trim().length > 0
+  if (plot.height < 1) return fallback("UNREADABLE_SCALE", "The plot is less than one CSS pixel tall")
   const sparse = rows.some(r => r.cells.includes(null))
   if (sparse) return fallback("INCOMPLETE_INPUT", "Inspect missing values before counting or accumulating rows")
   let request, reason, caveat
@@ -237,14 +238,20 @@ function aggregateView(component, table, plot, audience, tabular, diagnostics) {
       return fallback("INVALID_CHANGE", "Supply a label and a signed numeric change for each ordered step")
     if (rows.length > plot.width / 3 || rows.length < 2 || !series(1).some(v => v !== 0))
       return fallback("UNREADABLE_STEPS", "Use a table when steps cannot be distinguished")
-    let balance = 0
-    const data = rows.map(({ id, cells: [category, value] }, i) => {
+    let balance = 0, low = 0, high = 0, shortest = Infinity
+    const data = []
+    for (const [i, { id, cells: [category, value] }] of rows.entries()) {
       validText(category, "/rows/" + i)
-      balance += value
-      if (!Number.isFinite(balance)) fail("INVALID_CHANGE", "/rows/" + i, "The balance overflowed")
-      return { id, category, value }
-    })
-
+      const after = balance + value
+      if (!Number.isFinite(after)) return fallback("INVALID_CHANGE", "The running balance overflowed")
+      if (value !== 0) shortest = Math.min(shortest, Math.abs(after - balance))
+      low = Math.min(low, after)
+      high = Math.max(high, after)
+      balance = after
+      data.push({ id, category, value })
+    }
+    if (pixelDelta(0, shortest, low, high, plot.height) < 1)
+      return fallback("UNREADABLE_STEPS", "A nonzero change would span less than one CSS pixel")
     request = { data, plot, connectors: true }
     reason = "Accumulate signed changes from zero in the supplied row order"
     caveat = "Each cited value is a change. Inspect the before and after balances in the row details."
@@ -257,6 +264,9 @@ function aggregateView(component, table, plot, audience, tabular, diagnostics) {
     if (component === "Histogram") {
       if (!series(0).every(Number.isFinite) || categories(0).length < 2)
         return fallback("NO_NUMERIC_SPREAD", "A histogram needs varying finite measurements")
+      // Automatic bins may double their width to align the outer edges.
+      if (rows.some(r => !Number.isFinite(2 * r.cells[0])))
+        return fallback("UNREADABLE_SCALE", "Rescale the measurements to leave room for finite automatic bin edges")
       const bins = Math.min(Math.ceil(Math.sqrt(rows.length)), Math.floor(plot.width / 4), 40)
       if (bins < 2) return fallback("DENSE_GRID", "The plot cannot separate two bins")
 

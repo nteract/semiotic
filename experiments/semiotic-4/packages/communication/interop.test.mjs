@@ -385,3 +385,19 @@ test("count and change choices preserve bindings, identity, order and missing ob
   const changes = suggest({ category: "team", delta: "id" }, { intent: "change-detection" })
   assert.deepEqual(changes.suggestions[0].request.data.map(d => d.value), [5, -2])
 })
+
+test("an automatic chart never swallows a nonzero step or requires an overflowing bin edge", () => {
+  function select(intent, fields, values, height = 100) {
+    const rows = values.map((value, i) => ({ id: "r" + i, value }))
+    return suggestChartViews({ rows, fields: { id: "id", ...fields }, intent, plot: { width: 200, height } }).suggestions[0]
+  }
+  for (const [intent, fields] of [["change-detection", { category: "id", delta: "value" }],
+    ["distribution", { value: "value" }]]) {
+    assert.equal(select(intent, fields, [1, 2], 0.5).component, "Table")
+    assert.equal(select(intent, fields, [1, Number.MAX_VALUE]).component, "Table")
+  }
+  const steps = values => select("change-detection", { category: "id", delta: "value" }, values)
+  assert.equal(steps([1e30, 1]).component, "Table")
+  assert.equal(steps([100, -0.5]).component, "Table")
+  assert.equal(steps([0, 100, -1]).component, "WaterfallChart")
+})

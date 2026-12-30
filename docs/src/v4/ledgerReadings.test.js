@@ -1,4 +1,5 @@
 import { expect, it } from "vitest"
+import challenge from "../../../evals/reports/v4-ledgers-qwen3vl-8b-2026-12-30/challenge.json"
 import { deliveryCase } from "../../../experiments/semiotic-4/examples/ledger-readings.mjs"
 import { verifiedLedgerAnswer, compareRouting, groundedSwing, ledgerSuite, scoreLedgers } from "../../../scripts/lib/v4-ledger-eval.mjs"
 
@@ -220,4 +221,17 @@ it("accounts for repairs that regress an answer or only fix citations", () => {
   expect(pair.answer).toMatchObject({ retained: 1, regressed: 1 })
   expect(pair.citation).toMatchObject({ fixed: 1, retained: 1 })
   expect(pair.both).toMatchObject({ fixed: 1, regressed: 1 })
+})
+
+it("can replay the archived paired trial without a model or private scoring inputs", () => {
+  const { raw, guarded } = compareRouting(challenge, ledgerSuite("challenge"))
+  const count = (report, category) => report.results.filter(r => r.attempts[0].outcome === category).length
+  expect(count(raw, "correctClaim")).toBe(40)
+  expect(count(raw, "correctAbstention")).toBe(13)
+  expect(count(guarded, "correctClaim")).toBe(44)
+  expect(count(guarded, "correctAbstention")).toBe(16)
+  for (const row of Object.values(raw.repairs)) {
+    expect(row.both.retained + row.both.missedBoth).toBe(21)
+    expect(row.answer.fixed + row.answer.regressed).toBe(0)
+  }
 })
