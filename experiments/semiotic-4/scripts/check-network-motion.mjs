@@ -119,45 +119,6 @@ export async function checkNetworkMotion(page, name) {
     }
   })
   assert.deepEqual(labels, [true, true], "A thick route must leave room for the labels at both ends")
-  for (const kind of ["Tree", "Chord", "Sankey"]) {
-    const samples = await page.evaluate(async kind => {
-      const plot = { width: 600, height: 400 }
-      const data = variant => kind === "Tree"
-        ? [{ id: "root" }, ...(variant ? ["C", "B", "A"] : ["A", "B", "C"]).map(id => ({ id, parent: "root" }))]
-        : { nodes: ["A", "B", "C"].map(id => ({ id })), edges: [
-          { id: "ab", source: "A", target: "B", value: variant ? 2 : 8 },
-          { id: "ac", source: "A", target: "C", value: variant ? 4 : 3 },
-          ...(kind === "Chord" ? [{ id: "bc", source: "B", target: "C", value: 4 },
-            { id: "ca", source: "C", target: "A", value: 1 }] : [])
-        ] }
-      const chart = await window.feed["mount" + kind](window.host, { plot, data: data(false),
-        ...(kind === "Tree" && { edgeStyle: "curve" }), animation: { transition: { durationMs: 420, enter: "none" } } })
-      await chart.animation.finished()
-      const point = () => {
-        const rows = chart.semanticScene().table.rows
-        const { x, y, width = 0, height = 0 } = rows.find(r => r.id === (kind === "Sankey" ? "link:ab" : "A")).shape
-        return [x + width / 2, y + height / 2]
-      }
-      const start = point()
-      await chart.reset(data(true))
-      const seen = []
-      while (chart.animation.transitioning && seen.length < 5) {
-        await new Promise(requestAnimationFrame)
-        seen.push(point())
-      }
-      const before = point()
-      await chart.reset(data(false))
-      const after = point()
-      await chart.animation.finished()
-      const end = point()
-      chart.dispose()
-      return { start, seen, before, after, end }
-    }, kind)
-    assert.ok(new Set(samples.seen.map(p => JSON.stringify(p))).size >= 2, kind + " should move " + JSON.stringify(samples))
-    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
-    assert.ok(dist(samples.start, samples.end) < .01 && dist(samples.before, samples.after) < 2,
-      "Interrupting " + kind + " jumped " + JSON.stringify(samples))
-  }
   for (const vertical of [false, true]) {
     const samples = await page.evaluate(async vertical => {
       const chart = window.owner = await window.feed.mountProcess(window.host, {
@@ -244,5 +205,52 @@ export async function checkNetworkMotion(page, name) {
     try { sim.restart() } catch { threw = true }
     if (!threw) throw Error("Disposed simulation restarted")
   })
+  // Retarget between animation frames, holding time fixed during layout.
+  // The first sample must coincide with the last frame actually painted.
+  await page.clock.install({ time: new Date("2030-01-01T00:00:00Z") })
+  await page.clock.pauseAt(new Date("2030-01-01T00:00:02Z"))
+  for (const kind of ["Tree", "Chord", "Sankey"]) {
+    await page.evaluate(async kind => {
+      const plot = { width: 600, height: 400 }
+      const data = variant => kind === "Tree"
+        ? [{ id: "root" }, ...(variant ? ["C", "B", "A"] : ["A", "B", "C"]).map(id => ({ id, parent: "root" }))]
+        : { nodes: ["A", "B", "C"].map(id => ({ id })), edges: [
+          { id: "ab", source: "A", target: "B", value: variant ? 2 : 8 },
+          { id: "ac", source: "A", target: "C", value: variant ? 4 : 3 },
+          ...(kind === "Chord" ? [{ id: "bc", source: "B", target: "C", value: 4 },
+            { id: "ca", source: "C", target: "A", value: 1 }] : [])
+        ] }
+      const chart = await window.feed["mount" + kind](window.host, { plot, data: data(false),
+        ...(kind === "Tree" && { edgeStyle: "curve" }), animation: { transition: { durationMs: 420, enter: "none" } } })
+      const point = () => {
+        const rows = chart.semanticScene().table.rows
+        const { x, y, width = 0, height = 0 } = rows.find(r => r.id === (kind === "Sankey" ? "link:ab" : "A")).shape
+        return [x + width / 2, y + height / 2]
+      }
+      window.transitionTest = { chart, point, data }
+    }, kind)
+    await page.clock.runFor(500)
+    const read = () => page.evaluate(() => window.transitionTest.point())
+    const change = next => page.evaluate(async next => {
+      const { chart, data } = window.transitionTest
+      await chart.reset(data(next))
+    }, next)
+    const start = await read()
+    await change(true)
+    await page.clock.runFor(80)
+    const first = await read()
+    await page.clock.runFor(80)
+    const before = await read()
+    await change(false)
+    const after = await read()
+    await page.clock.runFor(500)
+    const end = await read()
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+    assert.ok(dist(first, start) > .1 && dist(first, before) > .1, kind + " should interpolate")
+    assert.ok(dist(start, end) < .01 && dist(before, after) < .01,
+      "Interrupting " + kind + " jumped " + JSON.stringify({ start, first, before, after, end }))
+    await page.evaluate(() => { window.transitionTest.chart.dispose(); delete window.transitionTest })
+  }
+  await page.clock.resume()
   console.log("Verified mounted flow, seam-safe trails, process picking, orbit and force controls")
 }

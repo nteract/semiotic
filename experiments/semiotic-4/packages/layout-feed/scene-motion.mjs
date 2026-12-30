@@ -35,7 +35,7 @@ export async function sceneMotion(container, spec, source, surfaces, repaint, nu
   let captured, interpolate, particles
   const surface = surfaceMotion(spec)
   let previous, layers, serial = 0, from = 0, position = 0
-  let start, end, value
+  let start, end, value, retarget
   function captureLayers(before) {
     return surfaces().map((canvas, index) => ({
       canvas, before: before?.[index], after: repaint ? undefined : copy(canvas)
@@ -66,6 +66,13 @@ export async function sceneMotion(container, spec, source, surfaces, repaint, nu
       // A replay reopens the clock without another data commit.
       if (!layers && point?.opacity < 1) layers = captureLayers()
       position = point?.x ?? serial
+      // Rust samples an interrupted track at commit time. It can be ahead
+      // of the last frame the reader saw. Map this new origin to the
+      // captured geometry (or pixels or number) before applying any easing.
+      if (retarget) {
+        from = position
+        retarget = false
+      }
       const t = serial === from ? 1 : (position - from) / (serial - from)
       const progress = Math.max(0, Math.min(1, Math.min(t, point?.opacity ?? 1)))
       // The particle engine samples the destination paths. Never put those
@@ -82,6 +89,7 @@ export async function sceneMotion(container, spec, source, surfaces, repaint, nu
   }
   function commit(reset = false, look) {
     from = position
+    retarget = serial > 0 && !reset
     start = reset ? undefined : value
     end = number?.()
     interpolate = network?.commit(captured)
