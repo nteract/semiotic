@@ -39,8 +39,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cases: Vec<Value> = serde_json::from_slice(&input)?;
     for case in cases {
         let source = serde_json::to_vec(&case["input"])?;
-        let (frame, page) = read_chart(case["engine"].as_str().ok_or("Missing engine")?, &source)?;
-        println!("{}", json!({ "frame": frame, "page": page }));
+        match read_chart(case["engine"].as_str().ok_or("Missing engine")?, &source) {
+            Ok((frame, page)) => println!("{}", json!({ "frame": frame, "page": page })),
+            Err(error) => println!("{}", json!({ "error": error })),
+        }
     }
     Ok(())
 }

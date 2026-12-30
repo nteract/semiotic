@@ -27,6 +27,7 @@ if (inputs.length !== count || (previous && (!named || previous.length !== count
   throw Error("Usage: check-v3-upgrade.mjs [<scatter-react> <static-host> <scatter-host> | --packages <react> <migrate> <static-host> <scatter-host> [--from|--from-legacy <old-react> <old-migrate> <old-static-host> <old-scatter-host>]] [--out <new-directory>]")
 }
 const work = await mkdtemp(join(tmpdir(), "semiotic4-upgrade-"))
+const families = fileURLToPath(new URL("./check-migration-families.mjs", import.meta.url))
 const probe = fileURLToPath(new URL("./check-v3-profile.mjs", import.meta.url))
 const dashboard = fileURLToPath(new URL("./check-upgrade-dashboard.mjs", import.meta.url))
 const examples = new URL("../examples/", import.meta.url)
@@ -90,8 +91,10 @@ async function upgrade(packs, plain) {
   const tools = plain ? [] : Object.entries(reactToolchain).map(([name, version]) => name + "@" + version)
   npm("install", ...tools, "semiotic@3.15.2")
   node(probe, "--reference", cwd, "3.15.2")
+  if (!plain) node(families, cwd, "3.15.2")
   npm("install", "semiotic@3.15.3")
   node(probe, "--reference", cwd, "3.15.3")
+  if (!plain) node(families, cwd, "3.15.3")
   // The two hosts depend on the package they share. Its archive sits beside theirs.
   const selected = withDependencies([packs.migrate, packs["static-host"], packs["scatter-host"], ...(plain ? [] : [packs.react])])
   // Two builds can have the same private preview version. Check which tarballs
@@ -127,6 +130,7 @@ async function upgrade(packs, plain) {
   npm("install", ...selected)
   await checkInstall(selected)
   node(probe, "--reference", cwd, "3.15.3")
+  if (!plain) node(families, cwd, "3.15.3", "convert")
   await checkApp()
   if (!plain) await checkSkew(cwd, packs.react)
   npm("uninstall", "semiotic")

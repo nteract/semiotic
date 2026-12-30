@@ -22,7 +22,7 @@ assert.equal((await readdir(join(kit, "author/packages"))).length, 5)
 await writeFile(join(kit, "author/BUILD.txt"), revision + "\n")
 await writeFile(join(kit, "shipment/BUILD.txt"), revision + "\n")
 const { preview } = await import(pathToFileURL(join(kit, "author/serve.mjs")))
-for (const folder of ["reader", "profile", "advanced/vue", "advanced/angular"]) {
+for (const folder of ["reader", "profile", "advanced/vue", "advanced/angular", "advanced/svelte", "advanced/web-components"]) {
   const reader = folder === "reader"
   const server = await preview(join(kit, folder), { reader, port: 0 })
   try {

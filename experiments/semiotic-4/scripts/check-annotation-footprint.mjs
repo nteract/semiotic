@@ -54,4 +54,8 @@ assert.deepEqual(annotationObstacles({
   chart: "bar", plotRect: { width: 30, height: 20 },
   bars: [{ x: 1, y: 20, width: 9, height: 0, value: 0 }, { x: 11, y: 4, width: 9, height: 10, value: -2 }]
 }), [{ x: 1, y: 19, width: 9, height: 1 }, { x: 11, y: 4, width: 9, height: 10 }])
+assert.deepEqual(annotationObstacles({
+  chart: "bar", orientation: "horizontal", plotRect: { width: 30, height: 20 },
+  bars: [{ x: 30, y: 0, width: 0, height: 9, value: 0 }, { x: 1, y: 10, width: 20, height: 9, value: -2 }]
+}), [{ x: 29, y: 0, width: 1, height: 9 }, { x: 1, y: 10, width: 20, height: 9 }])
 console.log(`${checked} sampled stroke locations covered; 320×160 diagonal covers ${occupied} square units. Gaps and zero-bar ink passed.`)

@@ -151,8 +151,8 @@ export const orderingCases = [
   } }
 ]
 
-export const consumerCases = [
-  ...reviewCases,
+// The same correction crosses the binary, Rust, notebook, Node and MCP boundaries.
+export const migrationCases = [
   ...["before", "after"].flatMap(stage => {
     const { flow, bars } = shipments(stage === "after")
     return [
@@ -160,6 +160,36 @@ export const consumerCases = [
       { name: "branches " + stage, component: "StackedBarChart", input: { version: 1, chart: "stacked-bar", plot: bars.plot, data: bars.data } },
     ]
   }),
+  ...[false, true].map(corrected => ({
+    name: "inspection " + (corrected ? "after" : "before"), component: "LineChart",
+    input: { version: 4, chart: "line", plot, rows: [
+      { id: "a", x: 0, y: 1 }, { id: "b", x: 1, y: corrected ? 7 : 4 },
+      { id: corrected ? "d" : "c", x: 2, y: 9 }
+    ], annotations: [
+      { id: "end", type: "callout-circle", label: "Inspection", pointId: "c", noWrap: true, radius: 6 },
+      { id: "start", type: "callout-rect", label: "Start", pointId: "a", placement: "auto", noWrap: true }
+    ] }
+  }))
+]
+export const rejectedCases = migrationCases.filter(sample => sample.name.endsWith(" before")).map(sample => {
+  const input = structuredClone(sample.input)
+  let reason
+  if (input.kind) {
+    input.edges[0].target = "Unknown"
+    reason = "unknown target on edge DG"
+  } else if (input.data) {
+    input.data.rows[1].values.pop()
+    reason = "invalidInput"
+  } else {
+    input.rows[1].id = input.rows[0].id
+    reason = "duplicateId"
+  }
+  return { component: sample.component, input, reason, engine: input.kind ? "network" : "static" }
+})
+
+export const consumerCases = [
+  ...reviewCases,
+  ...migrationCases,
   ...Object.entries(nativeCharts).map(([component, input]) => ({ name: component, component, input })),
   ...styledNativeCharts.map(([component, input]) => ({ name: component + " styled", component, input })),
   ...directionCases,

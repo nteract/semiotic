@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { extname, resolve, sep } from "node:path"
 
-export async function serve(directory) {
+export async function serve(directory, onRead) {
   const mime = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
     ".wasm": "application/wasm", ".css": "text/css", ".json": "application/json" }
   const server = createServer(async (req, res) => {
@@ -12,6 +12,7 @@ export async function serve(directory) {
     try {
       if (!file.startsWith(directory + sep)) throw Error()
       const bytes = await readFile(file)
+      onRead?.(path)
       res.writeHead(200, { "Content-Type": mime[extname(file)] ?? "application/octet-stream" }).end(bytes)
     } catch { res.writeHead(404).end() }
   })

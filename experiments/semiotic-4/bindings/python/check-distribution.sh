@@ -42,6 +42,13 @@ assert scatter.evidence["component"] == "Scatterplot"
 payload = json.loads(compile_snapshot(fixture("snapshot-compile.json")))
 assert len(payload["payload"]["variants"]) == 2
 
+for rejected in json.loads(Path(sys.argv[1]).with_name("rejections.json").read_text()):
+    try:
+        render(rejected["input"])
+    except ValueError as error:
+        assert rejected["reason"] in str(error), error
+    else:
+        raise AssertionError(rejected["component"])
 cases = json.loads(Path(sys.argv[1]).read_text())
 for case in cases:
     name = case["name"]

@@ -108,7 +108,8 @@ export async function buildFrameworkConsumer(kind, experiment, work, hostTarball
       ...(options.staticTarball && { [staticHost]: "file:" + staticTarball }),
       ...(options.migrationTarball && { "@semiotic/migrate": "file:" + options.migrationTarball }),
       ...(options.feedsTarball && { [feeds]: "file:" + options.feedsTarball }), typescript: "6.0.3", ...versions[kind] } })
-  install(app)
+  if (options.upgrade) await options.upgrade(app)
+  else install(app)
   if (options.checkInstalled) await options.checkInstalled(app, kind)
   const assets = { [host]: "engine", [shared]: "shared-engine", ...(options.staticTarball && { [staticHost]: "static-engine" }) }
   // A second consumer can reuse the installed dependencies and packed adapter.

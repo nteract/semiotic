@@ -42,7 +42,8 @@ try {
 } finally { await browser.close() }
 
 async function checkClient(url, plain) {
-  const disabled = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 360, height: 820 } })
+  const deviceScaleFactor = artifact ? 2 : 1
+  const disabled = await browser.newPage({ deviceScaleFactor, javaScriptEnabled: false, viewport: { width: 360, height: 820 } })
   disabled.setDefaultTimeout(8000)
   await disabled.goto(url)
   await checkReport(disabled, "fallback", false)
@@ -50,7 +51,7 @@ async function checkClient(url, plain) {
   await checkDownload(disabled, false)
   await disabled.close()
 
-  const page = await browser.newPage({ viewport: { width: 960, height: 960 } })
+  const page = await browser.newPage({ deviceScaleFactor, viewport: { width: 960, height: 960 } })
   page.setDefaultTimeout(8000)
   const errors = []
   const engines = new Set()
@@ -137,12 +138,29 @@ async function checkReport(page, mode, corrected, selected = corrected) {
   assert.deepEqual(await rows(daily), amounts.map((value, i) => ["day-" + (i + 1), "2026-03-0" + (i + 1), "USD " + value + ".00"]))
   assert.deepEqual(await rows(regional), totals.map(([id, value]) => [id, id, "USD " + value + ".00"]))
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Report fits the viewport")
+  const note = server.daily.fallback.scene.annotations[0]
+  assert.equal(note.pointId, corrected ? "day-3" : "day-2")
+  assert.ok(["n", "s", "w", "e", "nw", "ne", "sw", "se"].includes(note.side))
   if (mode === "fallback") {
+    const image = await daily.locator("img").getAttribute("src")
+    assert.ok(decodeURIComponent(image).includes('data-annotation-id="refund-day"'))
     for (const root of [daily, regional, posted]) {
       assert.ok(await root.locator("img").evaluate(img => img.complete && img.naturalWidth > 0))
     }
     return
   }
+  const callout = daily.locator('[data-annotation-id="refund-day"]')
+  await callout.locator("[data-annotation-subject]").waitFor()
+  assert.equal(await callout.count(), 1)
+  assert.equal(await callout.locator("[data-annotation-text]").textContent(), "Refund day")
+  const alignment = await daily.evaluate(async (root, id) => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const point = root.querySelector('circle[data-source-id="' + id + '"]').getBoundingClientRect()
+    const ring = root.querySelector('[data-annotation-id="refund-day"] circle').getBoundingClientRect()
+    return [point.x + point.width / 2, point.y + point.height / 2, ring.x + ring.width / 2, ring.y + ring.height / 2]
+  }, note.pointId)
+  const [px, py, x, y] = alignment
+  assert.ok(Math.hypot(px - x, py - y) < 1, "Refund callout after hydration, resize and correction " + alignment)
   assert.equal(await posted.locator("circle[data-source-id]").count(), 11)
   if (selected) {
     assert.deepEqual(await daily.locator("tbody button[aria-pressed=true]").allTextContents(), ["day-2"],

@@ -11,3 +11,6 @@ output { margin-left: .8rem }
 section > p { color: #405e59; max-width: 38ch; min-height: 3em; margin: 0 0 1rem }
 ul { display: flex; flex-wrap: wrap; gap: .65rem; padding: 0; margin: .35rem 0; font-size: .8rem; list-style: none }
 li { border-left: .65rem solid; padding-left: .28rem }
+
+delivery-flow, branch-volumes { display: block }
+output { margin-right: .8rem }

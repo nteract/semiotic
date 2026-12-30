@@ -1,8 +1,10 @@
 # A delivery correction in two views
 
-In the review kit run `node preview.mjs vue` or `node preview.mjs angular`. Use a route and a stack segment to explain the change. Try the same task with the tables. Identify the supplier, the affected branches and the change in total volume. Can these aggregates identify an individual shipment?
+In the review kit run `node preview.mjs vue`, `node preview.mjs angular`, `node preview.mjs svelte` or `node preview.mjs web-components`. Use a route and a stack segment to explain the change. Try the same task with the tables. Identify the supplier, the affected branches and the change in total volume. Can these aggregates identify an individual shipment?
 
-The two apps derive both views from [routes.json](routes.json) using [shipments.mts](shipments.mts). The route IDs identify supplier–branch pairs. The entries are already grouped. No per-book or shipment ID is available. In the source checkout, `semiotic-xtask check framework-chart-feeds` builds both apps from the packed adapters.
+All four apps derive both views from [routes.json](routes.json) using [shipments.mts](shipments.mts). The route IDs identify supplier–branch pairs. The entries are already grouped. No per-book or shipment ID is available. In the source checkout, `semiotic-xtask check framework-chart-feeds` builds the four apps from the packed adapters. Preview the output with `python3 -m http.server 8090 --directory target/shipment-review` from `experiments/semiotic-4`, then open the corresponding folder at http://localhost:8090/.
+
+Try a narrow screen. Apply the correction and compare both views, then undo it. Close both views, change the data, and open the views again. Both must show the current version. If an engine download fails, use **Retry views** after the connection returns. The [browser rehearsal](../../../scripts/shipment-review.mjs) exercises this failure on purpose. It installs the v3 server in each consumer, renders the original and corrected routes, replaces the dependencies and checks an offline clean reinstall. Vue and Angular hydrate their application shells. Svelte and Web Components mount on the client. The charts in all four use the v4 browser engine.
 
 ## Python author exercise
 

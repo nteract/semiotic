@@ -38,7 +38,9 @@ function convert(corrected) {
   { plot, aggregate: "sum", trace: { revision: corrected ? 2 : 1, unit: "USD", publishContributors: true } })
   return {
     posted: points(scatter, plot),
-    daily: chart({ ...trend, units: { x: { time: "utc" }, y: usd } }),
+    daily: chart({ ...trend, units: { x: { time: "utc" }, y: usd },
+      annotations: [{ type: "callout-circle", id: "refund-day", label: "Refund day",
+        pointId: "day-" + refund.day, radius: 7, placement: "auto", noWrap: true }] }),
     regional: chart({ ...request, units: { value: usd } }),
     refund: "Refund of " + valueFormat(Math.abs(refund.amount)) + " in " + refund.region + " on March " + refund.day,
     pending: trace.inputs.filter(row => row.omission === "missingValue").map(row => row.sourceId)

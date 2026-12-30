@@ -30,7 +30,14 @@ export async function checkDashboardImports(work, packs) {
     }
     const specifier = convert ? "@semiotic/migrate/v3" : "@semiotic/react/" + entry
     const member = convert ? "fromV3Chart" : entry === "static" ? "StaticChart" : "Scatterplot"
-    await writeFile(join(cwd, "entry.mts"), 'import { ' + member + ' } from "' + specifier + '"\nexport { ' + member + ' }\n')
+    await writeFile(join(cwd, "entry.mts"), 'import { ' + member + ' } from "' + specifier + '"\nexport { ' + member + ' }\n' + (convert ? `
+      const data = [{ id: "r", category: "A", value: 1, x: 1, y: 2 }]
+      fromV3Chart("BoxPlot", { data }).data.groups[0].samples[0].value
+      fromV3Chart("ViolinPlot", { data }).data.orientation
+      fromV3Chart("Histogram", { data }).source.x.categories
+      fromV3Chart("Heatmap", { data }).view.x.categories
+      fromV3Chart("ConnectedScatterplot", { data }).rows[0].id
+    ` : ""))
     execFileSync("tsc", ["--strict", "--target", "es2022", "--module", "nodenext", "--noEmit", "entry.mts"],
       { cwd, stdio: "inherit" })
     const absent = convert ? ["react", "@semiotic/static-host", "@semiotic/scatter-host"]
