@@ -102,7 +102,7 @@ function commits(input) {
 export async function mountSankey(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
   const { nodes, edges, data, routing, plot: given, title = "Sankey", description, animation, perspective,
-    nodeLabels = false, orientation = "horizontal", edgeColorBy = "source",
+    nodeLabels = options.nodeLabel !== undefined, orientation = "horizontal", edgeColorBy = "source",
     edgeStyleBy = "none", edgePulseBy = "none", ...unknown } = own
   checkLabels(nodeLabels)
   let follow = direction(edgePulseBy, "edgePulseBy")

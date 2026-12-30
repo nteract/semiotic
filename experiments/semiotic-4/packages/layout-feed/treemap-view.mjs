@@ -34,7 +34,7 @@ function ruled(style) {
 export async function mountTreemap(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
   const { nodes, data, tiling, goals, plot: stated, title = "Treemap", description, animation,
-    nodeLabels = false, colorByDepth = false, ...unknown } = own
+    nodeLabels = options.nodeLabel !== undefined, colorByDepth = false, ...unknown } = own
   checkLabels(nodeLabels, colorByDepth)
   if (Object.keys(unknown).length) throw TypeError("Unknown treemap option " + Object.keys(unknown)[0])
   const { intent, ...appearance } = shared
@@ -53,7 +53,7 @@ export async function mountTreemap(container, request = {}, options = {}) {
   }
   const create = input => createNetworkChart({ kind: "treemap", ...input, ...(intent !== undefined && { intent }),
     ...(goals !== undefined && { goals }), ...(policy && { tiling: policy }) },
-    { source: options.source })
+    { source: options.source, nodeLabel: options.nodeLabel })
   let [frame, owner] = await openTogether(openChartFrame("treemap", appearance, options, { plot }),
     create({ ...(nodes !== undefined && { nodes }), ...(data !== undefined && { data }) }))
   /** Where the layout of one report is drawn. A leaf's area keeps its share of the whole when each axis is stretched. */

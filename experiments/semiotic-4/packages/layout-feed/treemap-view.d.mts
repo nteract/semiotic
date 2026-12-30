@@ -1,3 +1,4 @@
+import type { NodeLabelOptions } from "./index.mjs"
 import type { CountViewOptions } from "./count-view.mjs"
 import type { AnimationSpec, AnimationController } from "./index.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
@@ -49,7 +50,7 @@ export interface TreemapRequest extends ChartFrameRequest {
   description?: string
   animation?: AnimationSpec
 }
-export function mountTreemap(container: HTMLElement, request?: TreemapRequest, options?: Omit<CountViewOptions, "plot" | "title" | "description">): Promise<Omit<ChartFrameHandle<TreemapNode | TreemapNode[]>, "reset"> & {
+export function mountTreemap(container: HTMLElement, request?: TreemapRequest, options?: NodeLabelOptions<TreemapNode> & Omit<CountViewOptions, "plot" | "title" | "description" | "format">): Promise<Omit<ChartFrameHandle<TreemapNode | TreemapNode[]>, "reset"> & {
   readonly animation?: AnimationController
   readonly presentationError: unknown
   push(nodes: TreemapNode | TreemapNode[]): Record<string, unknown> | null

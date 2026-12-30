@@ -100,6 +100,15 @@ pub extern "C" fn view_present(handle: u32) -> u32 {
     reply(|host| Ok(opened(&mut host.views, handle, "uninitializedView")?.present()))
 }
 
+/// Text for the raw coordinates requested by the last presentation.
+#[no_mangle]
+pub extern "C" fn view_format_ticks(handle: u32) -> u32 {
+    reply(|host| {
+        let Host { views, input, .. } = host;
+        opened(views, handle, "uninitializedView")?.format_ticks(input)
+    })
+}
+
 /// One page of the presented marks.
 #[no_mangle]
 pub extern "C" fn view_semantics(handle: u32, offset: u32, limit: u32) -> u32 {

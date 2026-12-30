@@ -63,7 +63,7 @@ An unknown request member still throws. A request with `axes: false`, `legend: f
 | Option | Meaning |
 | --- | --- |
 | `tooltip` | `false` shows no tooltip. The keyboard cursor still moves and the reading is still spoken. A function receives `{ id, cells, columns, text }` and what it returns is shown as text. |
-| `format` | Choose the callback by the number being labeled. Bubble and quadrant coordinates use `x` and `y`. A grouped bar uses `value` on its vertical axis, and a Likert chart uses `value` on its horizontal axis. A color ramp also uses `value`. Rust fits the formatted labels. Categories and ranks keep their own text. |
+| `format` | Choose the callback by the number being labeled. Bubble and quadrant coordinates use `x` and `y`. A grouped bar uses `value` on its vertical axis, and a Likert chart uses `value` on its horizontal axis. A color ramp also uses `value`. Rust fits the formatted labels. Heatmap categories and waterfall step names can also be formatted. Ranks keep their own text. |
 | `onChange` | Called with `state()` after the hovered, focused or selected mark, what is brushed, what the legend hides, or the data, changed. |
 | `annotations` | The layer answers are painted with. Without one a chart answers in text only. |
 | `viewSource` | The drawing module, when it is not fetched from the package's `dist/rect-view.wasm`. |
@@ -230,13 +230,15 @@ A bitmap follows neither the pixel ratio nor forced colors by itself, so each mo
 
 On the scatterplot the keyboard cursor is the engine's selection, so `selected` follows the arrow keys. `select(id)` sends the request to the engine and returns whether it was sent: false for an unknown point and while the chart is paused. Its `generation` stays zero, because its data is replaced through commands that the revision already counts.
 
-A histogram, heatmap or waterfall does not take `format`. Its ticks are worded where its bins are. A heatmap has no value-ramp legend.
+A histogram, heatmap or waterfall takes [browser tick formatters](chart-updates.md#custom-browser-tick-labels) for `x` and `y`. They receive the raw number, category or step name. Use `units` to word portable ticks and the heatmap’s value legend.
 
 ## Framework components
 
 [Build a framework adapter](adapters.md) covers the Svelte action, the Web Components registration helper and the lifecycle for adding another host. Both helpers accept a mount directly.
 
 The React, Vue and Angular adapters export all 51 chart-feeds components from `./charts`. These include [Network and Plot](custom-charts.md) alongside familiar Semiotic 3 names such as `BumpChart`, `GroupedBarChart`, `SankeyDiagram` and `Treemap`. `frameworkCharts` from `@semiotic-experiment/chart-feeds/framework` lists each kind with its mount and component. Each component hands its own mount to `attachFeedChart(element, mount, inputs, changed, failed)`, so an application [carries only the charts it imports](api-boundaries.md#what-a-page-carries).
+
+Network components that support [custom names](network-author.md#naming-nodes) take `nodeLabel`. The current callback names each new batch or replacement.
 
 A component takes `request`, `data`, `tooltip`, `format` and `annotations` as inputs, beside the sources it took before. It reports the chart's state through `onChartState` in React, the `chart-state` event in Vue and the `chartState` output in Angular. A `tooltip`, `format` or state function written inline is a new function on every render. The chart is not mounted again for it: the mounted chart calls whichever function the latest render gave. Changing between a function, `false` and nothing does mount the chart again, as does another `annotations` layer. New `data` goes to the mounted chart's `reset`.
 

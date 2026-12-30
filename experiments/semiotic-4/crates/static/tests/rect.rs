@@ -1111,6 +1111,35 @@ fn a_hidden_change_breaks_the_waterfall_connector_after_a_push() {
 }
 
 #[test]
+fn browser_words_change_only_the_axis_packet() {
+    let (source, mut view) = histogram();
+    view["units"] = json!({"x":{"currency":"GBP"}});
+    let snapshot = Owner::open(&source).unwrap().snapshot();
+    let mut custom = RectView::open(&bytes(&json!({
+        "view":view, "snapshot":snapshot, "format":[true,true], "axes":{"y":false}
+    })))
+    .unwrap();
+    let packet = read(&custom.present());
+    assert_eq!(packet["tickValues"], json!({"x":[0.,1.,3.,4.]}));
+    assert!(custom.format_ticks(br#"{"x":["missing"]}"#).is_err());
+    let words = read(
+        &custom
+            .format_ticks(br#"{"x":["<start>","one","","end"]}"#)
+            .unwrap(),
+    );
+    let chrome = words["chrome"].as_str().unwrap();
+    assert!(chrome.contains("&lt;start&gt;") && chrome.contains(">end<"));
+    assert!(!chrome.contains("GBP"));
+    let job = json!({"source":source,"view":view,"axes":{"y":false}});
+    let portable = read(&render(&bytes(&job), Output::Scene).unwrap());
+    assert_eq!(packet["upsert"], portable["upsert"]);
+    assert!(portable["chrome"].as_str().unwrap().contains("GBP"));
+    assert!(portable.get("tickValues").is_none());
+    let svg = String::from_utf8(render(&bytes(&job), Output::Svg).unwrap()).unwrap();
+    assert!(svg.contains("GBP") && !svg.contains("start&gt;"));
+}
+
+#[test]
 fn money_and_time_are_display_units_not_bin_identity() {
     let (mut source, mut view) = heatmap();
     let day = 86_400_000;

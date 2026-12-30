@@ -21,7 +21,7 @@ function disksOf(report, fit) {
 export async function mountCirclePack(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
   const { nodes, data, plot: stated, title = "Circle pack", description, animation, perspective,
-    nodeLabels = false, colorByDepth = false, ...unknown } = own
+    nodeLabels = options.nodeLabel !== undefined, colorByDepth = false, ...unknown } = own
   checkLabels(nodeLabels, colorByDepth)
   if (Object.keys(unknown).length) throw TypeError("Unknown circle pack option " + Object.keys(unknown)[0])
   const { plot } = networkPlot(shared, stated)

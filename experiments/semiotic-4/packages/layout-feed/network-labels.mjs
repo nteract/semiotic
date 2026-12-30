@@ -18,6 +18,17 @@ export function checkLabels(nodeLabels, colorByDepth = false) {
   if (typeof colorByDepth !== "boolean") throw TypeError("Expected colorByDepth to be a boolean")
 }
 
+/** Shared with delivery.rs for the 12px sans-serif labels. Give wide letters
+ * and non-ASCII glyphs room even when the renderer has no font metrics. */
+export function nodeLabelWidth(text, context, leaf = false) {
+  let width = 0
+  for (const c of text) width += c > "\x7f" ? 16 : "MW@%".includes(c) ? 12 :
+    leaf ? 7 : (c >= "A" && c <= "Z") || "mw&".includes(c) ? 10 : 8
+  // A leaf has four pixels of padding on each side. Allow the actual font
+  // to use half that padding before dropping an otherwise legible name.
+  return context ? Math.max(width, context.measureText(text).width - (leaf ? 4 : 0)) : width
+}
+
 /** Use the same conservative label boxes as the snapshot. Keep every name
  * in the reading and table even when it has no room in the plot. */
 export function drawNodeLabels(context, look, marks, name, width, height) {
@@ -42,7 +53,7 @@ export function drawNodeLabels(context, look, marks, name, width, height) {
   context.strokeStyle = look.ink("surface", "#ffffff")
   for (const [i, node] of nodes.entries()) {
     const { x, y, label } = node
-    const half = Array.from(label).length * 4
+    const half = nodeLabelWidth(label, context) / 2
     if (packed && (enclosing.has(node.id) || Math.hypot(half + 3, 9) > node.r)) continue
     const { w, h } = occupied[i] ?? { w: 0, h: 0 }
     const dx = half + w + 5, dy = h + 12

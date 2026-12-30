@@ -205,7 +205,7 @@ fn stroke_width(width: f64) -> String {
 
 /// The `<g>` a host places under its marks.
 #[inline]
-pub fn chrome(frame: &Frame) -> String {
+pub fn chrome(frame: &Frame, corner_gap: f64) -> String {
     let Frame {
         look,
         plot,
@@ -237,7 +237,7 @@ pub fn chrome(frame: &Frame) -> String {
                 out,
                 r#"<text x="{}" y="{}" text-anchor="middle" dominant-baseline="auto">{}</text>"#,
                 js_number(tick.at),
-                js_number(plot.height + 17.0),
+                js_number(plot.height + 17.0 + corner_gap),
                 label(&tick.label)
             )
             .expect("string write");
@@ -326,7 +326,7 @@ pub fn chrome(frame: &Frame) -> String {
         write!(
             out,
             r#"<text x="{at}" y="{}" text-anchor="middle" dominant-baseline="auto">{}</text>"#,
-            js_number(plot.height + length + 3.0 + type_.tick_size),
+            js_number(plot.height + length + 3.0 + type_.tick_size + corner_gap),
             label(&tick.label)
         )
         .expect("string write");
@@ -401,7 +401,7 @@ pub fn document(
         xml(title),
         xml(description)
     );
-    out.push_str(&chrome(frame).replacen(r#" xmlns="http://www.w3.org/2000/svg""#, "", 1));
+    out.push_str(&chrome(frame, 0.).replacen(r#" xmlns="http://www.w3.org/2000/svg""#, "", 1));
     let mut connectors = scene.waterfall_connectors().peekable();
     if connectors.peek().is_some() {
         out.push_str(r##"<g data-layer="connectors" aria-hidden="true" pointer-events="none" stroke="#355c66" stroke-width="1">"##);

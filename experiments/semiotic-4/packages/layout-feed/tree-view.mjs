@@ -20,7 +20,7 @@ function nodesOf(report, fit) {
 export async function mountTree(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
   const { nodes, data, plot: stated, title = "Tree", description, animation, perspective, layout = "tree",
-    nodeLabels = false, colorByDepth = false, orientation = "vertical", edgeStyle = "line", branchPlacement, ...unknown } = own
+    nodeLabels = options.nodeLabel !== undefined, colorByDepth = false, orientation = "vertical", edgeStyle = "line", branchPlacement, ...unknown } = own
   checkLabels(nodeLabels, colorByDepth)
   if (Object.keys(unknown).length) throw TypeError("Unknown tree option " + Object.keys(unknown)[0])
   if (layout !== "tree" && layout !== "cluster") throw TypeError("Expected a tree or cluster layout")

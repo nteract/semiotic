@@ -54,7 +54,7 @@ function commits(input) {
 export async function mountChord(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
   const { nodes, edges, data, plot: stated, title = "Chord", description, animation, perspective,
-    nodeLabels = false, padAngle, groupWidth, ...unknown } = own
+    nodeLabels = options.nodeLabel !== undefined, padAngle, groupWidth, ...unknown } = own
   checkLabels(nodeLabels)
   if (Object.keys(unknown).length) throw TypeError("Unknown chord option " + Object.keys(unknown)[0])
   if (padAngle !== undefined && !(Number.isFinite(padAngle) && padAngle > 0 && padAngle < 2 * Math.PI))

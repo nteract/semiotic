@@ -40,8 +40,22 @@ function initialize(source, fields, primary, data) {
 }
 
 async function owner(request, source, fields, primary, options, family) {
+  const nodeLabel = family === "network" ? options.nodeLabel : undefined
+  if (nodeLabel !== undefined && (typeof nodeLabel !== "function" || primary !== "nodes"))
+    throw TypeError("Expected a nodeLabel function on a network with nodes")
+  // Materialize each name once at ingress, before committing any part of the
+  // batch. Restyles, animations, readings and resets all use the owner's text.
+  function named(batch) {
+    if (!nodeLabel || !batch.nodes) return batch
+    const nodes = batch.nodes.map(node => {
+      const label = nodeLabel(Object.freeze({ ...record(node, "node") }))
+      if (typeof label !== "string" || !label.trim()) throw TypeError("Expected nonempty text from nodeLabel")
+      return { ...node, label }
+    })
+    return { ...batch, nodes }
+  }
   // Serialize before the first await so a caller may immediately reuse its arrays.
-  const initial = encode(request)
+  const initial = encode(named(request))
   const reading = { kind: request.kind, width: request.width, height: request.height,
     suppliedCandidates: fields.includes("candidates"),
     ...(request.recipe && { recipe: { chart: request.recipe.chart } }) }
@@ -73,7 +87,7 @@ async function owner(request, source, fields, primary, options, family) {
       transaction.active()
       const batch = collections(value, primary, fields)
       if (Object.values(batch).some(rows => rows.length)) {
-        transaction.commit(batch)
+        transaction.commit(named(batch))
         revision++
         if (bodyIds && batch.bodies) for (const row of batch.bodies) bodyIds.push(row.id)
         if (bodies && batch.bodies) for (const row of batch.bodies) bodies.push(structuredClone(row))

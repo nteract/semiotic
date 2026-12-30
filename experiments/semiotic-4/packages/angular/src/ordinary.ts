@@ -22,6 +22,7 @@ export abstract class OrdinaryChart<I extends ChartFields, H> implements OnDestr
   readonly animation = input<I["animation"]>()
   readonly animationSource: InputSignal<I["animationSource"]> = input<I["animationSource"]>()
   readonly tooltip: InputSignal<I["tooltip"]> = input<I["tooltip"]>()
+  readonly nodeLabel: InputSignal<I["nodeLabel"]> = input<I["nodeLabel"]>()
   readonly format: InputSignal<I["format"]> = input<I["format"]>()
   readonly annotations: InputSignal<I["annotations"]> = input<I["annotations"]>()
   readonly chartChange = output<H | null>()
@@ -38,8 +39,8 @@ export abstract class OrdinaryChart<I extends ChartFields, H> implements OnDestr
   private readonly mount = signal(0)
   private readonly requestKey = computed(() => valueKey(this.request()))
   private readonly animationKey = computed(() => valueKey(this.animation()))
-  private readonly optionKey = computed(() => optionShape({ tooltip: this.tooltip(), format: this.format() }))
-  private readonly words = () => untracked(() => ({ tooltip: this.tooltip(), format: this.format() }))
+  private readonly optionKey = computed(() => optionShape({ tooltip: this.tooltip(), nodeLabel: this.nodeLabel(), format: this.format() }))
+  private readonly words = () => untracked(() => ({ tooltip: this.tooltip(), nodeLabel: this.nodeLabel(), format: this.format() }))
   private readonly failed = (error: unknown) => this.chartError.emit(error)
 
   private replace(published: H, data: unknown) {

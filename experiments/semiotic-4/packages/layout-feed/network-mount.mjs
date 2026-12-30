@@ -19,7 +19,7 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
   const { intent, ...look } = shared
   const given = Object.fromEntries(Object.entries(initial).filter(([, value]) => value !== undefined))
   const create = data => createNetworkChart({ ...config, ...data, ...(intent !== undefined && { intent }) },
-    { source: options.source })
+    { source: options.source, nodeLabel: options.nodeLabel })
   let [frame, owner] = await openTogether(openChartFrame(chart, look, options, { plot, furnished, interaction }), create(given))
   let members, motion, revision = 0, disposed = false
   let indexedRevision = -1, relationships

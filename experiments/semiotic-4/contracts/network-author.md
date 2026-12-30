@@ -6,6 +6,38 @@ On browser mounts and native snapshots, set `nodeLabels: true` to name tree, orb
 
 `mountSankey` draws horizontal or vertical flows, with optional circular returns. Arrow keys and the pointer inspect nodes and links. [Initial nodes and pushes](chart-updates.md)
 
+## Naming nodes
+
+Use `label` on each node when the source already has the name you want to
+show. To derive names as data arrives, pass a `nodeLabel` function in the
+third argument to `mountTree` (including clusters), `mountOrbit`,
+`mountCirclePack`, `mountTreemap`, `mountChord` or `mountSankey`.
+
+```js
+const nodes = [{ id: "all" }, { id: "nw", parent: "all", value: 24 }]
+const names = { all: "All depots", nw: "Northwest", se: "Southeast" }
+const nodeLabel = node => names[node.id] ?? node.label ?? node.id
+const tree = await mountTree(host, { nodes }, { nodeLabel })
+tree.push({ id: "se", parent: "all", value: 18 })
+```
+
+The function receives a read-only node on admission, including pushes and
+resets. Return nonempty text. A bad name rejects the batch. Links, pins
+and selections keep using the ID. The full text stays in the table and
+keyboard reading even when the name would collide or run off the plot.
+With a callback, names draw by default. Set `nodeLabels: false` to keep
+only the reading and table names.
+
+For a portable snapshot, save the names with the data before serialization.
+Include all the nodes in the edition you intend to export.
+
+```js
+const snapshot = {
+  kind: "tree", nodeLabels: true,
+  nodes: nodes.map(node => ({ ...node, label: nodeLabel(node) }))
+}
+```
+
 ## Opening a network before its rows arrive
 
 A retained network can receive edges before nodes, or an authored candidate ID and measures before a ranking pool. Its snapshot stays `null` until the first valid batch of nodes or candidates. The owner checks options, edge IDs, values and process times as they arrive. It checks endpoint membership once it has nodes. A rejected batch leaves the previous source intact.

@@ -88,6 +88,7 @@ function App() {
   if (view.worded) {
     // Functions written inline are new ones on every render.
     if (view.kind === "area") fresh.format = { y: value => "Currency " + render + " = " + value }
+    if (view.kind === "treemap") fresh.nodeLabel = node => "Edition " + render + " " + node.id
     fresh.tooltip = reading => "Render " + render + " · " + reading.text
     events.onChartState = state => harness.states.push([render, state.hovered?.id ?? null, state.selected?.id ?? null, state.generation, state.focused?.id ?? null])
   }
@@ -293,6 +294,11 @@ try {
     await page.waitForFunction(() => window.harness.chart?.state().generation > 0)
     await settle()
     const replaced = await report(parts)
+    if (kind === "treemap") {
+      const latest = await page.evaluate(() => window.harness.renders)
+      assert.ok((await chart.locator("table").textContent()).includes("Edition " + latest + " C"),
+        "Replacement names use the current callback")
+    }
     assert.deepEqual({ same: replaced.same, log: replaced.log }, { same: { surface: true, table: true }, log: [] },
       kind + " given new data keeps its mounted chart")
     assert.ok((await page.evaluate(() => window.harness.states.slice())).some(entry => entry[3] > 0), kind + " reports the replaced data")

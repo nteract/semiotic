@@ -5,13 +5,12 @@
 | Work | Person-days | What determines the schedule |
 | --- | ---: | --- |
 | [Dashboard candidate](#dashboard-candidate) | 4–8 | Independent participants, a physical phone and a return visit |
-| [Next chart changes](#next-chart-changes) | 6–12 | Three independently shippable features |
 | [Migration and rendering](#migration-and-rendering) | 22–42 | Clean upgrades and agreement across runtimes |
 | [Networks, maps and motion](#networks-maps-and-motion) | 31–58 | Matching geometry, interaction and still output during updates |
 | [Live data and linked views](#live-data-and-linked-views) | 25–50 | Keeping records, selections and exports consistent |
 | [Chart choice and reader studies](#chart-choice-and-reader-studies) | 21–42 | Unseen tasks and independent readers |
 | [Additional Lean verification](#additional-lean-verification) | 20–40 | Model boundaries and executable counterexamples |
-| **Total including the candidate** | **129–252** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
+| **Total including the candidate** | **123–240** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
 
 These are planning estimates for one experienced contributor, including focused tests and documentation. Count hands-on time only. Scheduling, CI queues and external review add elapsed time. **Low** means a local change or repeatable check. **Medium** spans components or requires a supervised exercise. **High** crosses runtimes, changes state during updates or requires a new model. Only the first section gates the dashboard candidate.
 
@@ -25,14 +24,6 @@ These are planning estimates for one experienced contributor, including focused 
 | M4 | Review the observations privately. Add anonymized findings and limits to the [decision](RELEASE-CANDIDATE.md) and candidate PR. Reconsider the hold after retesting any blockers. | 0.5–1 | Low |
 
 **If a session exposes a wrong reading, lost data or focus, inaccessible recovery, blocked install or reproducible slowdown, hold the candidate.** Budget 1–3 additional days per local fix or 3–10 per cross-runtime fix. Rebuild and repeat affected checks and sessions.
-
-## Next chart changes
-
-| ID | Remaining work | Days | Complexity |
-| --- | --- | ---: | --- |
-| C2n | Add a fixed-width context panel beside the main chart with independent above/below positioning on phones. Keep [reading order and keyboard focus](contracts/interaction.md#responsive-small-multiples) through resize. | 2–4 | Medium |
-| O6 | Allow custom browser tick labels on histogram, heatmap and waterfall axes. Check collisions after resize and preserve [raw intervals and portable export labels](contracts/chart-updates.md#dates-and-currency-on-bins-and-balances). | 2–4 | Medium |
-| F1 | Support custom node labels on chord, tree and hierarchy charts. Check long names, overlap, keyboard access and the text available to static renderers. | 2–4 | Medium |
 
 ## Migration and rendering
 

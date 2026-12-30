@@ -67,8 +67,15 @@ function assertBesideNode(canvasBox, tipBox, node) {
 await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   if (browserEngine === "chromium") {
     await writeFile(join(consumer, "consumer.mts"), `
-      import { mountTree } from "@semiotic-experiment/chart-feeds"
+      import { mountTree, mountChord, mountHeatmap } from "@semiotic-experiment/chart-feeds"
       declare const host: HTMLElement
+      await mountTree(host, {}, { nodeLabel: node => node.parent ?? node.id })
+      await mountChord(host, {}, { nodeLabel: node => node.group ?? node.id })
+      await mountHeatmap(host, {}, { format: { x: value => String(value), y: value => "Row " + value } })
+      // @ts-expect-error Labels are text, not HTML elements.
+      await mountTree(host, {}, { nodeLabel: () => host })
+      // @ts-expect-error Heatmap color is not a position axis.
+      await mountHeatmap(host, {}, { format: { value: String } })
       const chart = await mountTree(host, {
         nodeLabels: true, orientation: "radial", edgeStyle: "curve", branchPlacement: "centered", colorByDepth: true,
         animation: false,

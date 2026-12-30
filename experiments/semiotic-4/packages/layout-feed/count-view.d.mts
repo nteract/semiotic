@@ -76,6 +76,8 @@ export interface RectIntentReport {
 export interface CountViewOptions extends Pick<AnimatedEngineOptions<CountFrame>,
   "source" | "animation" | "animationSource" | "onAnimation" | "onAnimationError">,
   Pick<ChartFrameOptions, "tooltip" | "onChange" | "annotations"> {
+  /** Browser tick text from a raw coordinate, category or step name. Portable output uses units. */
+  format?: { x?(value: number | string): string; y?(value: number | string): string }
   /** The rect presentation module, when it is not fetched from this package's `dist/rect-view.wasm`. */
   renderer?: "canvas" | "svg"
   viewSource?: AnimatedEngineOptions<CountFrame>["source"]

@@ -40,7 +40,7 @@ function draw(slot, item) {
   return { chart, members: "id" }
 }
 
-const initial = { counted: false, ranked: false }
+const initial = { counted: false, ranked: false, beside: false, below: false }
 export default function SmallMultiples({ overview }) {
   const root = useRef(null)
   const status = useRef(null)
@@ -81,6 +81,8 @@ export default function SmallMultiples({ overview }) {
         const day = surface?.markId(focused) ?? surface?.tableFocus?.read(focused)
         group = await dashboard.replaceGrid("depot-days", panels, draw, {
           minWidth: 330, gap: 12,
+          context: next.beside ? { panel: "All depots", width: 310, side: "end",
+            narrow: next.below ? "below" : "above" } : undefined,
           resume: removed ? undefined : saved,
           onChange({ highlight }) {
             const index = dates.indexOf(highlight?.source.id)
@@ -146,8 +148,12 @@ export default function SmallMultiples({ overview }) {
     <section className="v4-depots" aria-labelledby="depot-title" onKeyDown={shortcut}>
       <h2 id="depot-title">Which depot leads this week?</h2>
       <p>Saturday’s count is pending. Sunday is projected. Compare the full week with the five counted days.
-        Each depot uses the same 0–100 scale.{overview && " The first chart sums the four depots on a 0–400 scale."}</p>
+        Each depot uses the same 0–100 scale.{overview && " All depots sums the four depots on a 0–400 scale."}</p>
       <div className="depot-controls">
+        {overview && <button aria-pressed={filters.beside} aria-disabled={busy}
+          onClick={() => change.current("beside")}>Overview beside grid</button>}
+        {filters.beside && <button aria-pressed={filters.below} aria-disabled={busy}
+          onClick={() => change.current("below")}>Overview below on phones</button>}
         <button aria-pressed={filters.counted} aria-disabled={busy} aria-keyshortcuts="Alt+C"
           onClick={() => change.current("counted")}>Counted days only</button>
         <button aria-pressed={filters.ranked} aria-disabled={busy} aria-keyshortcuts="Alt+R"
