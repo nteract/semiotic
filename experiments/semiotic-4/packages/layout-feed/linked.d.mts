@@ -23,3 +23,30 @@ export function linkCharts(scope: string, views: Record<string, LinkedView>, opt
  * A failed build or link leaves the previous mounts and checkpoints live.
  */
 export function createLinkedDashboard(container: HTMLElement, options?: LinkedDashboardOptions): ReturnType<typeof sharedDashboard<LinkOptions>>
+
+import type { BinTrace, CountRequest, Sample } from "./count.mjs"
+import type { CountViewOptions, mountCountChart } from "./count-view.mjs"
+
+type BinPanel<C = CountRequest> = C extends CountRequest
+  ? Omit<C, "data" | "idField" | "capacity" | "animation"> & { unit: string } : never
+export interface BinDashboardRequest {
+  scope: string
+  revision: number
+  idField: string
+  data: Sample[]
+  views: Record<string, BinPanel>
+}
+export interface BinDashboardSnapshot {
+  scope: string
+  revision: number
+  views: Record<string, BinTrace>
+}
+export function createBinDashboard(container: HTMLElement, options?: LinkedDashboardOptions): {
+  replace(request: BinDashboardRequest, presentation?: Record<string, CountViewOptions>): Promise<{
+    links: Awaited<ReturnType<typeof linkCharts>>
+    views: Record<string, { chart: Awaited<ReturnType<typeof mountCountChart>> }>
+    snapshot(): BinDashboardSnapshot
+    recordsOf(view: string, markId: string): (string | number)[]
+  }>
+  dispose(): void
+}

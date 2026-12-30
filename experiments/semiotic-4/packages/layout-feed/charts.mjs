@@ -56,3 +56,5 @@ export { mountGeoCustomChart } from "./geo-view.mjs"
 export { createGeoFrame, geoAreas } from "./geo-frame.mjs"
 export { mountRadar } from "./radar-view.mjs"
 export { mountCandlestick } from "./candlestick-view.mjs"
+
+export { trendView } from "./trend-view.mjs"

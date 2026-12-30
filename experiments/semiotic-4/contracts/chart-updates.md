@@ -18,7 +18,7 @@ Choose the chart by the question the reader wants to answer. When adding a chart
 | --- | --- | --- |
 | RealtimeHistogram and its temporal profile | `mountHistogram` | Bin a measurement or a timestamp using `xField`. Count raw observations, or use `valueField` to sum pre-counted rows. `categoryField` stacks categories in a bin and `categoryLayout: "grouped"` places them side by side. |
 | RealtimeHeatmap | `mountHeatmap` | Bin two dimensions. Color each cell by count, sum or mean. A categorical axis preserves the order of its supplied labels. |
-| RealtimeLineChart | `mountLine` | Use `series` and `seriesField` to keep each group’s path and gaps separate. On a single line, set `eventTime` to reorder late readings or `aggregate` to plot summaries over tumbling or hopping windows. [Line ingestion options](line-ingestion.md) |
+| RealtimeLineChart | `mountLine` | Use `series` and `seriesField` to keep each group’s path and gaps separate. Set `eventTime` to reorder late readings or `aggregate` to plot summaries over tumbling or hopping windows. [Line ingestion options](line-ingestion.md) |
 | GroupedBarChart and StackedBarChart | `mountGroupedBar`, `mountStackedBar` | Pass `data.series` and one `data.rows` entry per category with values in series order. Set `data.orientation` to `"horizontal"` for horizontal groups or stacks. Use [prepareV3Bars](v3-react-profile.md) for long tables and the IDs behind each cell. |
 | ConnectedScatterplot | `mountConnectedScatterplot` | Draw one series in arrival order or by `orderField`. Each point has a unique string ID and finite `x` and `y`. A later point may move left. The path shares the line host’s `axes.y.extent`, `annotations`, title control and frozen direction cue. Function accessors and automatic order coloring remain separate. |
 | Chord | `mountChord` | Paint one arc for each group with outgoing value, and a dot for a group with none. One ribbon collects both directions between a pair. The network owner retains the graph. This mount has no separate capacity window and does not evict nodes or edges. |
@@ -475,6 +475,39 @@ In the scatterplot example, the heatmap receives only drawn points. The pending 
 * A string ID and a numeric ID stay distinct. Use `reset` to correct an existing ID. A duplicate ID in one replacement or a push that reuses a live ID fails without changing the trace. Read a fresh trace after each accepted edit. Only share the result with readers allowed to see the IDs and measures, including omissions.
 
 The [regional bar trace](v3-react-profile.md#tracing-a-correction) uses the same input and group fields for following IDs. Its revision belongs to the supplied ledger. For a lighter list of IDs without weights or omission reasons, use [contributorFrame()](continuity.md).
+
+### Share one revision across bins
+
+Use the same `orders` as above. Pass the data once and give each panel a unit. Choose the aggregate explicitly when switching between counts and weighted measures.
+
+```js
+import { createBinDashboard } from "@semiotic-experiment/chart-feeds/linked"
+
+const dashboard = createBinDashboard(element)
+const request = {
+  scope: "fulfillment", revision: 1, idField: "id", data: orders,
+  views: {
+    Days: { chart: "histogram", unit: "orders", xField: "day", x: { bins: 2 } },
+    Items: {
+      chart: "heatmap", unit: "orders", aggregation: "count",
+      xField: "day", x: { start: 1, step: 1, bins: 4 },
+      yField: "items", y: { start: 1, step: 2, bins: 3 }
+    }
+  }
+}
+const current = await dashboard.replace(request)
+const saved = current.snapshot()
+const ids = current.recordsOf("Items", saved.views.Items.inputs[0].markId)
+const updated = await dashboard.replace({
+  ...request, revision: 2, data: [{ ...orders[0], day: 3 }, orders[1]]
+})
+// saved remains a historical copy. Only updated can answer new questions.
+dashboard.dispose()
+```
+
+Use increasing safe integer revisions within one scope, including when only the bin edges change. Pass optional display settings by panel name as the second argument to `replace`. The shared request owns the data, ID field and retention. Every replacement stages all charts and their links before the swap. A failure leaves the prior edition live. Use `updated.links` for linked selection. Replacing, disposing or independently editing a panel invalidates the old live reader.
+
+[Export the same request natively](native-delivery.md#export-a-bin-dashboard) for a browser-free check. Compare the outer dashboard revision. Each newly mounted count owner starts at its own revision zero.
 
 ## Dates and currency on bins and balances
 

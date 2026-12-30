@@ -79,7 +79,15 @@ A motif braid uses each complete trajectory’s source ID and the solver’s lis
 
 Pass these charts directly to `linkCharts` or `reader.read`. Use one namespace for the same records and a fresh scope when replacing them with an unrelated dataset. Explicit mappings take precedence.
 
+### Follow a corrected shipment
+
+In the [four-view example](../examples/connection-history.mjs), P17 changes from eight crates out of Seattle to eleven out of Oakland. Chicago remains its destination. The bar changes segment, the Sankey reroutes the same link, the map changes its origin and the tree places the same leaf under a different sender. Joining on coordinates, parents or the old segment ID would lose the shipment.
+
+The example measures movement in plot pixels between the centers of the old and new bounding boxes. With 300 × 190 plots, the correction moved the stack, flow, route and leaf by about 17, 73, 17 and 136 pixels respectively. The center of a curved route’s bounds may lie outside the route. Appending P20 can change the scale and branch spacing again. When P21 displaces P17 from the four-record ledger, the dashboard removes the pin. [Browser checks](../scripts/check-live-dashboard.mjs)
+
 ## Following a total to its records
+
+A mean, median, minimum or maximum alone cannot identify its contributors. Supply a `members(row)` mapping from the semantic mark to the correct aggregate ID and use the trace reader’s `recordsOf` to expand it. Equal values can belong to disjoint groups. A measured zero can be pinned even if its rectangle has no height. A missing value stays in the omission list, and a published empty fill has no contributors. Both linked views and continuity readers use this distinction.
 
 A chart can say which of its rows a mark stands for. If each row is already a total, only the ledger knows the records behind it. `traceRecords` reduces the ledger and keeps that knowledge. `joinTraces` follows a total of totals down to the same records.
 

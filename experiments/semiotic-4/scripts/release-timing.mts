@@ -136,17 +136,27 @@ type Mode = Control | Probe
 // A trace uses real base and candidate modules, never an injected delay.
 // Keep both snapshots so their scheduling matches the control that warned.
 type Replay = { base: string, ids: string[] }
+type Diagnostic = { budget: 320 | 4096, ids: string[], delay?: { id: string, expanded: boolean } }
 
-export function measure(dir: string, trial: number, mode: Mode, candidateFirst: boolean, replay?: Replay) {
+export function measure(dir: string, trial: number, mode: Mode, candidateFirst: boolean, experiment?: Replay | Diagnostic) {
+  const replay = experiment && "base" in experiment ? experiment : undefined
+  const diagnostic = experiment && "budget" in experiment ? experiment : undefined
+  if (diagnostic) {
+    assert.ok(!replay, "A real comparison cannot inject delays")
+    assert.equal(mode, "same")
+    assert.ok([320, 4096].includes(diagnostic.budget))
+    if (diagnostic.delay) assert.ok(diagnostic.ids.includes(diagnostic.delay.id))
+  }
   const { expandedFirst } = order(trial)
   if (replay) assert.equal(mode, "same", "Cannot inject delays during a release comparison")
-  const selected = selectedFixtures(replay?.ids)
+  const selected = selectedFixtures(experiment?.ids)
   const directories = [replay?.base ?? dir, dir]
   const engines = selected.some(f => f.family === "chart-solvers") ? directories.map(chartSolver) : []
   return selected.flatMap(({ id, family, input, inspectChart, control }) => {
     const probe = Object.hasOwn(probes, mode) ? probes[mode as Probe] : null
     if (probe && id !== probe.target && id !== probe.neighbor) return []
-    const schedule = sampling(family, control)
+    const schedule = diagnostic ? sampling(undefined, diagnostic.budget === 4096) : sampling(family, control)
+    const delay = diagnostic?.delay
     const frames = [expandedFirst, !expandedFirst]
     const inputs = frames.map(input)
     const runs = (family === "chart-solvers" ? engines : directories.map(path => wasm(path, family)))
@@ -173,7 +183,7 @@ export function measure(dir: string, trial: number, mode: Mode, candidateFirst: 
             const side = (i + k + Number(candidateFirst)) % 2
             const solve = runs[side][fi]
             let ns = solve(expected[fi]) as number
-            const behavior = probe ? (id === probe.target && frames[fi] === probe.expanded ? "sparse" : "same") : mode as Control
+            const behavior = delay?.id === id && delay.expanded === frames[fi] ? "sparse" : probe ? (id === probe.target && frames[fi] === probe.expanded ? "sparse" : "same") : mode as Control
             if (side === 1 && repeatSolve(behavior, trial, i)) {
               ns += solve(expected[fi]) as number
               if (timed) repeated[fi]++
@@ -191,7 +201,7 @@ export function measure(dir: string, trial: number, mode: Mode, candidateFirst: 
       return { id, expanded, input: digest(JSON.stringify(inputs[fi])), output: digest(expected[fi]),
         aboveBaseP99: { base: aboveCutoff(samples[0][fi], base.p99), candidate: aboveCutoff(samples[1][fi], base.p99) },
         samples: schedule.samplesPerFrame, repeated: repeated[fi], base, candidate,
-        ...(replay && { rawNs: { base: samples[0][fi], candidate: samples[1][fi] } }) }
+        ...(experiment && { rawNs: { base: samples[0][fi], candidate: samples[1][fi] } }) }
     })
   })
 }

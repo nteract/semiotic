@@ -1062,8 +1062,7 @@ fn finish<const CONNECTED: bool>(
                 .collect::<std::collections::BTreeSet<_>>()
                 .len()
                 != series.len()
-            || req.event_time.is_some()
-            || req.aggregate.is_some()
+            || (req.aggregate.is_some() && req.capacity.is_some_and(|n| n < series.len()))
             || req.forecast_steps.is_some()
             || req.direction == Some(true)
         {

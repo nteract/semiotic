@@ -469,6 +469,7 @@ jobs:
             node scripts/check-chart-capacity.mjs "$feeds" "$static" "$scatter"
             node scripts/check-brush.mjs "$feeds" "$static" "$scatter"
             node scripts/check-insights.mjs "$feeds" "$static" "$scatter" "$communication"
+            node scripts/check-live-dashboard.mjs "$feeds" "$static" "$communication"
             node scripts/check-live-traces.mjs "$feeds" "$static" "$communication"
             node scripts/check-trace-joins.mjs "$feeds" "$static" "$communication"
             for check in legend-filter link-keys node-moves perspective calendar placeholder process range-view settled-views value-view; do

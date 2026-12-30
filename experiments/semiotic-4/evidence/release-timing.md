@@ -166,7 +166,7 @@ At 1.50% the three unchanged warnings were the expanded layered DAG and both cir
 
 The isolated violin and matrix delays repeated on all four trials without a confirmed neighbor. The isolated expanded grouped bar repeated on none. The delayed counts in its four order pairs were (122, 41), (75, 53), (58, 62) and (38, 48) out of 4,096 calls per order. The pooled rate of 497 in 32,768 exceeds 1.50%, yet no pair reaches 62 on both sides. Pooling would hide that disagreement.
 
-Keep this warning advisory. Repeat the same missed and falsely flagged frames at both budgets, checking raw timings for order effects. Reproduce any suspected regression against the actual base and candidate modules before treating it as a release blocker.
+The [matched replay](#matched-replay-on-30-december) repeats these cases at both budgets. Reproduce any suspected regression against the actual base and candidate modules before treating it as a release blocker.
 
 ## Dashboard replay
 
@@ -200,4 +200,37 @@ do
   node "$root/scripts/measure-release-timing.mts" trace "$out/base" "$out/candidate" \
     "$trial" "$out/trace-$trial.json" layered-dag circular axis-labels
 done
+```
+
+## Matched replay on 30 December
+
+[Run 52788907884](https://github.com/nteract/semiotic/actions/runs/52788907884) tested the diagnostic change at `aec805574` on four fresh Ubuntu machines with Node 22.23.2. Each machine used identical modules, inputs and answers in both orders at both budgets. In a separate process per case, only the target snapshot repeats a candidate solve every 49 calls. The opposite snapshot stays unchanged. The grouped bar also has a stacked bar neighbor. These controls measure detection reliability. They use the pre-dashboard build.
+
+The table counts machines where **both** starting orders exceeded 1.5% above the paired base p99. Two votes confirm a warning. Each entry has four opportunities.
+
+| Isolated delay | 320 samples | 4,096 samples |
+| --- | ---: | ---: |
+| Initial layered DAG | 4 | 4 |
+| Initial circular | 4 | 4 |
+| Initial axis labels | 2 | 3 |
+| Initial bump | 3 | 2 |
+| Expanded grouped bar | 1 | 1 |
+
+Neither budget confirmed any of the 12 unchanged snapshots or seven undelayed neighbors. The three earlier unchanged warnings did not recur. At 320 samples, 10 of 48 unchanged pairs exceeded the threshold only with base first, 12 only with candidate first and two in both orders. At 4,096 the split was two, two and zero. Each budget detected four of the five delays. More samples reduced one-sided false signals here. They did not resolve the grouped bar miss.
+
+Grouped bar counts, in trial order as (base first, candidate first), were (10, 6), (5, 4), (3, 7), (4, 8) at 320 and (116, 130), (43, 71), (83, 45), (60, 124) at 4,096. The cutoffs were 5 and 62. Of the 83 injected calls in the last trial at 4,096, only 18 exceeded the base cutoff in one order and 82 in the other. The faster side varied by trial. Keep the warning advisory and the graduation limits unchanged.
+
+The [compact archive](release-tails-2026-12-30.json.gz) retains each machine, hashes, ranks, counts and paired timings for every injected call, every base call at or above p99 and every candidate overrun. Each `tailNs` row gives the zero-based call, base ns, candidate ns and whether a solve was added. The full `timing-repeat.json` in CI has SHA-256 `cf8e5ba266bbe19e02d0e0c918e9d2e9df7be160d076861f259f22c7f69bf3d1`. Recomputing from raw samples matched the workflow report byte for byte.
+
+To reproduce with the WASM directory from [Reproduction](#reproduction), run these commands from the repository root. Use the workflow to obtain independent machines.
+
+```sh
+script=experiments/semiotic-4/scripts/repeat-release-timing.mts
+for trial in 0 1 2 3
+do
+  node "$script" trial "$out" "$trial" "$out/repeat-$trial.json"
+done
+node "$script" summary "$out/timing-repeat.json" "$out"/repeat-*.json
+node "$script" archive "$out/tails.json" "$out"/repeat-*.json
+gzip -9nc "$out/tails.json" > "$out/tails.json.gz"
 ```

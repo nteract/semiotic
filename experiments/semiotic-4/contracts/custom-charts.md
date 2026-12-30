@@ -366,6 +366,32 @@ const links = await linkCharts("shipments", {
 
 Set `colorBy` and `legend: { interaction: "highlight" }` to preview a series or lock multiple entries. Nodes use their own series and edges use their source's series. Dispose the link group and then both charts when removing the views.
 
+## Open an annotated trend
+
+Use `trendView` when one custom mark needs a full chart on demand. Keep the parent mounted. The [dock example](../examples/annotated-trend.mjs) draws a diamond at the start of the second shift in both views.
+
+```js
+import { mountPlot, renderPlot, trendView } from "@semiotic-experiment/chart-feeds"
+
+const trend = trendView({
+  id: "dock", label: "Dock throughput", xLabel: "Hour", unit: "crates",
+  data: [8, 11, 7, 16, 13, 20].map((y, x) => ({ id: "h" + x, x, y })),
+  note: { id: "h3", text: "Second shift" }
+})
+const parent = await mountPlot(summaryElement, {
+  plot: { width: 280, height: 88 }, axes: false, label: "label", members: "members",
+  data: [{ id: trend.id, x: 5, y: 20, label: trend.label, members: trend.members }],
+  mark: (_, { x, y }) => trend.mark({ x, y, width: 242, height: 68 })
+})
+parent.select(trend.id)
+const detail = await trend.open(detailElement, parent)
+const svg = (await renderPlot(trend.request())).svg
+// On the return action
+const restored = detail.back()
+```
+
+Supply at least two distinct sample IDs with finite values and strictly increasing x coordinates. The note names one of those IDs. Use `symbol(row, { x, y, small, annotated })` to draw custom glyphs. The whole compact rectangle accepts hits. The large chart has a target per sample, focuses the note and includes it in accessible text and SVG. Returning disposes the detail and focuses the original mark without redrawing it. If the parent data has changed or the parent has been unmounted since opening, `back()` returns false and leaves focus recovery to the application.
+
 ## Moving from Semiotic 3
 
 | V3 workflow | Semiotic 4 destination | Boundary |

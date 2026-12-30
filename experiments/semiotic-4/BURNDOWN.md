@@ -5,10 +5,9 @@
 | Work | Person-days | What determines the schedule |
 | --- | ---: | --- |
 | [Dashboard candidate](#dashboard-candidate) | 4–8 | Independent participants, a physical phone and a return visit |
-| [Live data and linked views](#live-data-and-linked-views) | 25–50 | Keeping records, selections and exports consistent |
 | [Chart choice and reader studies](#chart-choice-and-reader-studies) | 21–42 | Unseen tasks and independent readers |
 | [Additional Lean verification](#additional-lean-verification) | 20–40 | Model boundaries and executable counterexamples |
-| **Total including the candidate** | **70–140** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
+| **Total including the candidate** | **45–90** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
 
 These are planning estimates for one experienced contributor, including focused tests and documentation. Count hands-on time only. Scheduling, CI queues and external review add elapsed time. **Low** means a local change or repeatable check. **Medium** spans components or requires a supervised exercise. **High** crosses runtimes, changes state during updates or requires a new model. Only the first section gates the dashboard candidate.
 
@@ -22,17 +21,6 @@ These are planning estimates for one experienced contributor, including focused 
 | M4 | Review the observations privately. Add anonymized findings and limits to the [decision](RELEASE-CANDIDATE.md) and candidate PR. Reconsider the hold after retesting any blockers. | 0.5–1 | Low |
 
 **If a session exposes a wrong reading, lost data or focus, inaccessible recovery, blocked install or reproducible slowdown, hold the candidate.** Budget 1–3 additional days per local fix or 3–10 per cross-runtime fix. Rebuild and repeat affected checks and sessions.
-
-## Live data and linked views
-
-| ID | Remaining work | Days | Complexity |
-| --- | --- | ---: | --- |
-| O4b / C1b | Bind [histogram and heatmap contributors](contracts/chart-updates.md#tracing-a-bin) to one dashboard snapshot. Export the trace natively and reject stale records after correction or rebinning. | 4–8 | High |
-| S1 | Follow one corrected connection through stacked bars, Sankey, map and tree under bounded retention. Measure movement, preserve identity and explain when the layout must change. | 6–12 | High |
-| O2 / S1 | Extend event-time windows to multiple series. Test late and duplicate arrivals, gaps, hidden series, eviction and replay together. | 5–10 | High |
-| C2 | Test linked totals against additional aggregate inputs. Distinguish an omitted record from a zero and require explicit mappings when membership is ambiguous. | 2–4 | Medium |
-| P2 | Repeat missed and falsely flagged timing cases at both sample sizes on fresh runners. Check order effects and intermittent single-frame regressions before proposing any change to graduation limits. | 3–6 | Medium |
-| C3 | Let an annotated trend open as a chart and return to the original mark. Preserve evidence, custom geometry, hit area, selection, accessible text and export. | 5–10 | High |
 
 ## Chart choice and reader studies
 

@@ -36,7 +36,10 @@ fn run(input: &mut Vec<u8>) -> Result<(), Error> {
         (Some("scene"), None) => Some(Mode::Scene),
         (Some("svg"), None) => Some(Mode::Svg),
         (Some("frame"), None) => Some(Mode::Frame),
-        (Some("frames" | "annotation-placement" | "evidence" | "semantics"), None) => None,
+        (
+            Some("bin-trace" | "frames" | "annotation-placement" | "evidence" | "semantics"),
+            None,
+        ) => None,
         _ => return Err("usage"),
     };
     io::stdin()
@@ -49,6 +52,10 @@ fn run(input: &mut Vec<u8>) -> Result<(), Error> {
         (Some(mode), _) => render(input, mode)?,
         (None, Some((offset, limit))) => {
             service::render(input, service::Output::Semantics { offset, limit })?
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        (None, None) if command.as_deref() == Some("bin-trace") => {
+            semiotic4_static::count::bin_dashboard(input)?
         }
         (None, None) if command.as_deref() == Some("evidence") => {
             service::render(input, service::Output::Evidence)?
