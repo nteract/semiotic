@@ -27,11 +27,12 @@ function tail(ctx, points, { x, y }, length) {
 }
 
 export function routeTrails(spec) {
-  const paths = new Map()
+  const paths = new Map(), directions = new Set()
   let frame
   return {
     bind(marks, target) {
       paths.clear()
+      directions.clear()
       frame = undefined
       if (!spec.flow) return
       const routes = new Map((target.scene.data?.lines ?? target.data ?? []).map(row => [row.id, row]))
@@ -41,7 +42,7 @@ export function routeTrails(spec) {
         const route = routes.get(group)
         const id = "route/" + paths.size
         const path = mark.points
-        paths.set(id, path)
+        paths.set(id, mark)
         const source = route?.source ?? route?.from
         const destination = route?.target ?? route?.to
         marks.push({ id, group, kind: "path", x: path[0][0], y: path[0][1], path,
@@ -49,7 +50,12 @@ export function routeTrails(spec) {
           targetGroup: typeof destination === "string" ? destination : group })
       }
     },
-    sample(next) { frame = next },
+    sample(next) {
+      frame = next
+      directions.clear()
+      for (const p of next.particles) if (p.stationary) directions.add(paths.get(p.id))
+    },
+    hasDirection(mark) { return directions.has(mark) },
     paint(ctx, look) {
       if (!frame?.particles.length) return
       const { radius = 2, opacity = .7, color = look.ink("text", "#16323d") } = spec.flow
@@ -60,7 +66,7 @@ export function routeTrails(spec) {
       for (const p of frame.particles) {
         if (p.stationary || !paths.has(p.id)) continue
         ctx.strokeStyle = frame.flowColors?.get(p.id) ?? color
-        tail(ctx, paths.get(p.id), p, 8 * radius)
+        tail(ctx, paths.get(p.id).points, p, 8 * radius)
       }
       ctx.restore()
       paintAnimationOverlay(ctx, frame, spec, color)

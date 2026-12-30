@@ -95,6 +95,30 @@ export async function checkNetworkMotion(page, name) {
   await hover(mid, /ferry.*10/i)
   await page.evaluate(() => window.owner.dispose())
 
+  const labels = await page.evaluate(async () => {
+    const labels = new Set(), proto = CanvasRenderingContext2D.prototype
+    const fill = proto.fillText
+    let map
+    try {
+      proto.fillText = function(text, ...args) {
+        labels.add(text)
+        return fill.call(this, text, ...args)
+      }
+      const points = [{ id: "Tokyo", position: [139.7, 35.7] }, { id: "Seattle", position: [-122.3, 47.6] }]
+      map = await window.feed.mountFlowMap(window.host, {
+        geo: { view: { center: [180, 37], zoom: 2 }, pointLabels: true, context: { points } },
+        data: [{ id: "link", source: "Tokyo", target: "Seattle", value: 24 }], animation: window.flow
+      })
+      labels.clear()
+      map.animation.setReducedMotion("reduce")
+      await window.waitTick()
+      return points.map(p => labels.has(p.id))
+    } finally {
+      proto.fillText = fill
+      map?.dispose()
+    }
+  })
+  assert.deepEqual(labels, [true, true], "A thick route must leave room for the labels at both ends")
   for (const kind of ["Tree", "Chord", "Sankey"]) {
     const samples = await page.evaluate(async kind => {
       const plot = { width: 600, height: 400 }
@@ -204,6 +228,8 @@ export async function checkNetworkMotion(page, name) {
     if (!refused || sim.iteration !== 6) throw Error("Invalid step accepted")
     sim.restart()
   })
+  await page.waitForFunction(() => window.owner.simulation.paused, null, { timeout: 3000 })
+  await host.getByRole("button", { name: "Restart simulation", exact: true }).click()
   await page.waitForFunction(() => window.owner.simulation.paused, null, { timeout: 3000 })
   await hover([.35, .6], /North/)
   await page.evaluate(async () => {

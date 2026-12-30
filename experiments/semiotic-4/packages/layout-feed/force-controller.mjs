@@ -15,7 +15,7 @@ export function forceController(container, config, read, render, blocked) {
   const clock = liveLayout(container, "simulation", paused, () => {
     try { step() } catch (reason) { error = reason; return false }
     return iteration < iterations
-  }, blocked)
+  }, blocked, { finished: () => iteration === iterations, restart })
 
   function step(count = 1) {
     clock.active()
@@ -61,6 +61,12 @@ export function forceController(container, config, read, render, blocked) {
     iteration = 0
     velocity.clear()
     error = undefined
+    clock.sync()
+  }
+  function restart() {
+    clock.active()
+    reset()
+    clock.setPaused(false)
   }
   return {
     dispose: clock.dispose, reset,
@@ -69,7 +75,7 @@ export function forceController(container, config, read, render, blocked) {
       get paused() { return clock.paused },
       get iteration() { return iteration },
       get error() { return error },
-      restart() { clock.active(); reset(); clock.setPaused(false) }
+      restart
     }
   }
 }

@@ -1,5 +1,6 @@
 .network-motion {
-  margin: 1.5rem 0;
+  max-width: 42rem;
+  margin: 1.5rem auto;
   padding: 1rem;
   border: 1px solid #b8ccc8;
   border-radius: .6rem;

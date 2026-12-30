@@ -107,5 +107,5 @@ export function keyedMotion(container, spec, source, draw, resume, { key: identi
     retiring.clear()
     target = undefined
   }
-  return { controller, commit, dispose, flow: routes?.paint }
+  return { controller, commit, dispose, flow: routes?.paint, hasDirection: routes?.hasDirection }
 }

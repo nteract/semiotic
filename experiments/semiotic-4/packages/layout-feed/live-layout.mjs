@@ -1,6 +1,6 @@
 // A live layout changes the positions themselves. The transition player
 // remains responsible for entrances and whole-scene changes.
-export function liveLayout(container, label, initial, advance, blocked) {
+export function liveLayout(container, label, initial, advance, blocked, replay) {
   const doc = container.ownerDocument, win = doc.defaultView
   const media = win.matchMedia("(prefers-reduced-motion: reduce)")
   const button = doc.createElement("button")
@@ -22,7 +22,8 @@ export function liveLayout(container, label, initial, advance, blocked) {
     if (frame !== undefined) win.cancelAnimationFrame(frame)
     frame = previous = undefined
     button.disabled = media.matches
-    button.textContent = media.matches ? label + " paused for reduced motion" : (paused ? "Resume " : "Pause ") + label
+    button.textContent = media.matches ? label + " paused for reduced motion"
+      : (replay?.finished() ? "Restart " : paused ? "Resume " : "Pause ") + label
     if (!doc.hidden && !media.matches && !paused) frame = win.requestAnimationFrame(tick)
   }
   function setPaused(value) {
@@ -31,12 +32,12 @@ export function liveLayout(container, label, initial, advance, blocked) {
     paused = value
     sync()
   }
-  button.onclick = () => setPaused(!paused)
+  button.onclick = () => replay?.finished() ? replay.restart() : setPaused(!paused)
   media.addEventListener("change", sync)
   doc.addEventListener("visibilitychange", sync)
   sync()
   return {
-    active, setPaused,
+    active, setPaused, sync,
     get paused() { return paused || media.matches },
     dispose() {
       disposed = true

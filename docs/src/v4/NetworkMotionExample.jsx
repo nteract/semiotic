@@ -19,7 +19,7 @@ const tree = changed => [
   { id: "Orders" }, ...(changed ? ["Dock", "Mill"] : ["Mill", "Dock"]).map(id => ({ id, parent: "Orders" })),
   { id: "Press", parent: "Mill" }, { id: "Shop", parent: "Dock" }
 ]
-const flow = { speed: 38, spacing: 35, radius: 2.5, color: "#172f47" }
+const flow = { speed: 38, spacing: 35, radius: 3.5, color: "#172f47" }
 const transition = { durationMs: 850 }
 const examples = {
   Sankey: {
@@ -61,7 +61,17 @@ const examples = {
       { id: "Tokyo to Seattle", from: [139.7, 35.7], to: [-122.3, 47.6], value: 24 },
       { id: "Honolulu to Tokyo", from: [-157.9, 21.3], to: [139.7, 35.7], value: 12 }
     ],
-    settings: { geo: { view: { center: [180, 37], zoom: 1 }, zoomable: true, graticule: true }, animation: { flow } },
+    settings: {
+      geo: {
+        view: { center: [180, 37], zoom: 2 }, zoomable: true, pointLabels: true,
+        context: { points: [
+          { id: "Tokyo", position: [139.7, 35.7] },
+          { id: "Seattle", position: [-122.3, 47.6] },
+          { id: "Honolulu", position: [-157.9, 21.3] }
+        ] }
+      },
+      animation: { flow }
+    },
     note: "Pan across the date line or zoom in. The trails follow each visible part of the shipping routes."
   }
 }
