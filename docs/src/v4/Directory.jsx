@@ -29,6 +29,7 @@ const authorGuides = new Set(
     "physics-frame",
     "browser-host",
     "v3-react-profile",
+    "migration-measurements",
   ].map((slug) => "/v4/reference/" + slug),
 )
 const sectionIcon = {

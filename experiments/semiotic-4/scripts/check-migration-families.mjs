@@ -64,6 +64,9 @@ if (stage === "convert") {
       assert.throws(() => make(rows.slice(1)), /emptyCell/)
       assert.throws(() => make([...rows, { ...rows[0], id: "repeat" }]), /aggregate/)
     } else {
+      // Strict browser solvers reject explicit undefined properties. The
+      // in-memory request must be the same one a native consumer receives.
+      assert.deepEqual(request, JSON.parse(JSON.stringify(request)))
       const changed = rows.map((r, i) => i ? r : { ...r, value: 7, y: name === "Heatmap" ? r.y : 7 })
       assert.notEqual(evidence(make(changed)).svg, chart.svg, name)
       const missing = rows.map((r, i) => i ? r : { ...r, y: undefined, value: undefined })

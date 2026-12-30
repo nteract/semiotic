@@ -61,7 +61,7 @@ describe("chart report", () => {
   })
   it("counts browser destinations separately from migration work for each tool", () => {
     expect(report.migration).toEqual({
-      tools: 61, browserTools: 52, browserViews: 45, conversions: 5, requests: 47, prepared: 9, archived: 4
+      tools: 61, browserTools: 52, browserViews: 45, conversions: 10, requests: 42, prepared: 9, archived: 4
     })
     for (const c of charts) {
       expect(c.migrations.map(r => r.name)).toEqual(c.v3Names)
@@ -82,7 +82,9 @@ describe("chart report", () => {
     expect(chart("scatter").migrations.find(r => r.name === "RealtimeSwarmChart")).toMatchObject({
       action: "request", api: "mountScatterplot", module: "@semiotic/scatter-host"
     })
-    expect(chart("histogram").migrations.map(r => r.api)).toEqual(Array(3).fill("mountHistogram"))
+    expect(Object.fromEntries(chart("histogram").migrations.map(r => [r.name, r.api]))).toEqual({
+      Histogram: "fromV3Chart", RealtimeHistogram: "mountHistogram", TemporalHistogram: "mountHistogram"
+    })
   })
   it("only recommends still views of the recipes whose projection they are compared with", () => {
     const physics = physicsCases.map(c => c.source.recipe.chart)
@@ -100,11 +102,14 @@ describe("chart report", () => {
     expect(routes.some(route => "wrapper" in route)).toBe(false)
     for (const { name, action, module } of routes) {
       if (action === "convert") expect(module).toBe("@semiotic/migrate/v3")
-      const props = { data }
+      const props = { data: name === "Histogram" ? [{ id: "a", value: 2 }] : data }
       if (name === "GroupedBarChart") props.groupBy = "series"
       if (name === "StackedBarChart") props.stackBy = "series"
       const convert = () => fromV3Chart(name, props, options)
-      if (action === "convert") expect(convert().plot).toEqual(options.plot)
+      if (name === "Histogram" || name === "Heatmap") {
+        expect(action).toBe("convert")
+        expect(convert().view.plot).toEqual(options.plot)
+      } else if (action === "convert") expect(convert().plot).toEqual(options.plot)
       else expect(convert).toThrow(/at component:/)
     }
   })

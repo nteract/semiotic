@@ -528,7 +528,7 @@ function convertReadings(component: "ConnectedScatterplot" | "BoxPlot" | "Violin
   if (orientation !== "vertical" && orientation !== "horizontal") fail("orientation", "use horizontal or vertical")
   const valueExtent = extent(p.valueExtent, "valueExtent", rows, row => row.read("value"), false)
   return { version: 1 as const, chart: component === "BoxPlot" ? "box" as const : "violin" as const,
-    plot, ...title, data: { orientation: orientation as "horizontal" | "vertical", valueExtent,
+    plot, ...title, data: { orientation: orientation as "horizontal" | "vertical", ...(valueExtent && { valueExtent }),
       groups: Array.from(groups, ([id, samples]) => ({ id, samples })) } }
 }
 
