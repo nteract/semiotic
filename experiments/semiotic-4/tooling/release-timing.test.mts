@@ -27,6 +27,12 @@ test("a release trace cannot silently skip a fixture or inject a positive contro
   for (const ids of [[], ["matrix", "matrix"], ["missing-solver"]]) {
     assert.throws(() => measure(".", 0, "same", false, { base: ".", ids }), /fixture/)
   }
+  assert.throws(() => measure(".", 0, "same", false, {
+    base: ".", ids: ["matrix"], budget: 320, delay: { id: "matrix", expanded: true }
+  }), /inject delays/)
+  assert.throws(() => measure(".", 0, "same", false, {
+    ids: ["matrix"], budget: 4096, delay: { id: "circular", expanded: true }
+  }))
   for (const mode of ["doubleSolve", "sparse", "isolated"] as const)
     assert.throws(() => measure(".", 0, mode, false, { base: ".", ids: ["matrix"] }), /inject delays/)
 })
