@@ -1,0 +1,29 @@
+.reader-study {
+  max-width: 940px;
+  margin: 1rem auto;
+  padding: clamp(.5rem, 2vw, 1.5rem);
+  line-height: 1.55;
+  color: #183534;
+  background: #fffefa;
+}
+.reader-study h2 { font-size: 1.35rem; scroll-margin-top: 6rem; }
+.reader-study label { display: inline-block; margin: .5rem .9rem .5rem 0; }
+.reader-study form > label { display: block; }
+.reader-study button, .reader-study select {
+  font: inherit;
+  border: 1px solid #14615c;
+  border-radius: .4rem;
+  padding: .55rem .85rem;
+  color: #144a46;
+  background: #fff;
+  margin: .3rem;
+  cursor: pointer;
+}
+.reader-study button:hover, .reader-study button[type="submit"] { background: #145e58; color: white; }
+.reader-study :focus-visible { outline: 3px solid #c74c1a; outline-offset: 2px; }
+.reader-study fieldset { border: 0; margin: 1rem 0; padding: 0; }
+.reader-study table { border-collapse: collapse; }
+.reader-study td, .reader-study th { padding: .4rem 1rem; border-bottom: 1px solid #9bb7b4; }
+.study-panels { display: flex; flex-wrap: wrap; gap: .5rem; }
+.study-panels > div { max-width: 100%; overflow: auto; }
+.study-note { border-left: 3px solid #126561; padding-left: .8rem; }

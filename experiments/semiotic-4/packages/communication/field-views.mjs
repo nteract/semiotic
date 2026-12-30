@@ -220,18 +220,95 @@ function structuralViews(intent, table, plot, audience, tabular, diagnostics) {
   return { suggestions: audience === "visual" && !crowded ? [visual, tabular] : [tabular, visual], diagnostics }
 }
 
+function aggregateView(component, table, plot, audience, tabular, diagnostics) {
+  const { rows, columns } = table
+  const fallback = (code, message) => ({ suggestions: [tabular], diagnostics: [...diagnostics,
+    { code, severity: "warning", path: "/rows", message }] })
+  if (new Set(columns).size !== columns.length)
+    fail("AMBIGUOUS_COLUMN", "/fields", "Use different columns for the two roles")
+  const series = i => rows.map(row => row.cells[i])
+  const categories = i => [...new Set(series(i))]
+  const text = value => typeof value === "string" && value.trim().length > 0
+  if (plot.height < 1) return fallback("UNREADABLE_SCALE", "The plot is less than one CSS pixel tall")
+  const sparse = rows.some(r => r.cells.includes(null))
+  if (sparse) return fallback("INCOMPLETE_INPUT", "Inspect missing values before counting or accumulating rows")
+  let request, reason, caveat
+  if (component === "WaterfallChart") {
+    if (!series(0).every(text) || !series(1).every(Number.isFinite))
+      return fallback("INVALID_CHANGE", "Supply a label and a signed numeric change for each ordered step")
+    if (rows.length > plot.width / 3 || rows.length < 2 || !series(1).some(v => v !== 0))
+      return fallback("UNREADABLE_STEPS", "Use a table when steps cannot be distinguished")
+    let balance = 0, low = 0, high = 0, shortest = Infinity
+    const data = []
+    for (const [i, { id, cells: [category, value] }] of rows.entries()) {
+      validText(category, "/rows/" + i)
+      const after = balance + value
+      if (!Number.isFinite(after)) return fallback("INVALID_CHANGE", "The running balance overflowed")
+      if (value !== 0) shortest = Math.min(shortest, Math.abs(after - balance))
+      low = Math.min(low, after)
+      high = Math.max(high, after)
+      balance = after
+      data.push({ id, category, value })
+    }
+    if (pixelDelta(0, shortest, low, high, plot.height) < 1)
+      return fallback("UNREADABLE_STEPS", "A nonzero change would span less than one CSS pixel")
+    request = { data, plot, connectors: true }
+    reason = "Accumulate signed changes from zero in the supplied row order"
+    caveat = "Each cited value is a change. Inspect the before and after balances in the row details."
+  } else {
+    const [xField, yField] = columns
+    let idField = "id"
+    while (columns.includes(idField)) idField = "_" + idField
+    const data = rows.map(({ id, cells }) => Object.fromEntries([[idField, id],
+      ...columns.map((key, i) => [key, cells[i]])]))
+    if (component === "Histogram") {
+      if (!series(0).every(Number.isFinite) || categories(0).length < 2)
+        return fallback("NO_NUMERIC_SPREAD", "A histogram needs varying finite measurements")
+      // Automatic bins may double their width to align the outer edges.
+      if (rows.some(r => !Number.isFinite(2 * r.cells[0])))
+        return fallback("UNREADABLE_SCALE", "Rescale the measurements to leave room for finite automatic bin edges")
+      const bins = Math.min(Math.ceil(Math.sqrt(rows.length)), Math.floor(plot.width / 4), 40)
+      if (bins < 2) return fallback("DENSE_GRID", "The plot cannot separate two bins")
+
+      request = { data, plot, idField, xField, x: { bins }, aggregation: "count" }
+      reason = "Count measurements in equal-width intervals across the observed range"
+      caveat = "Bin edges depend on the data. Look up a record in the source table."
+    } else {
+      const x = categories(0), y = categories(1)
+      if (![...x, ...y].every(text)) return fallback("INVALID_CATEGORY", "Use two categorical text columns")
+      if (x.length < 2 || y.length < 2 || x.length * y.length > 20000 ||
+          x.length * 8 > plot.width || y.length * 8 > plot.height)
+        return fallback("DENSE_GRID", "Use the table unless both dimensions vary and cells fit the plot")
+      for (const label of [...x, ...y]) validText(label, "/rows")
+
+      request = { data, plot, idField, xField, yField, x: { categories: x }, y: { categories: y }, aggregation: "count" }
+      reason = "Count the observations at each pair of categories in first-seen order"
+      caveat = "Repeated pairs increase the count. An empty cell has no observed pair."
+    }
+  }
+  checkBytes(JSON.stringify(request))
+  const visual = { component, request, reasons: [reason], caveats: [caveat] }
+  return { suggestions: audience === "visual" ? [visual, tabular] : [tabular, visual], diagnostics }
+}
+
 export function suggestFields(options) {
   const diagnostics = []
   try {
     record(options, "", ["rows", "fields", "intent", "audience", "plot"])
     const { fields, intent, audience = "visual" } = options
+    const aggregate = intent === "distribution"
+      ? Object.hasOwn(fields ?? {}, "value") ? "Histogram" : "Heatmap"
+      : intent === "change-detection" && Object.hasOwn(fields ?? {}, "delta") ? "WaterfallChart" : null
     const ordered = intent === "change-detection"
     const paired = ordered || intent === "correlation"
     const hierarchy = intent === "hierarchy" || intent === "part-to-whole"
-    if (!paired && !hierarchy && !["flow", "trend", "compare-categories", "lookup"].includes(intent))
-      fail("UNSUPPORTED_INTENT", "/intent", "Expected trend, compare-categories, correlation, change-detection, hierarchy, part-to-whole, flow or lookup")
+    if (!aggregate && !paired && !hierarchy && !["flow", "trend", "compare-categories", "lookup"].includes(intent))
+      fail("UNSUPPORTED_INTENT", "/intent", "Expected trend, compare-categories, correlation, change-detection, hierarchy, part-to-whole, flow, distribution or lookup")
     if (!["visual", "screen-reader", "agent"].includes(audience)) fail("UNSUPPORTED_AUDIENCE", "/audience", "Expected visual, screen-reader or agent")
-    const roles = intent === "lookup" ? Object.keys(record(fields, "/fields", ["id", "x", "y", "category", "value"])).filter(k => k !== "id")
+    const roles = aggregate === "WaterfallChart" ? ["category", "delta"]
+      : aggregate === "Histogram" ? ["value"]
+      : aggregate === "Heatmap" ? ["x", "y"]
+      : intent === "lookup" ? Object.keys(record(fields, "/fields", ["id", "x", "y", "category", "value"])).filter(k => k !== "id")
       : hierarchy ? (intent === "part-to-whole" || Object.hasOwn(fields ?? {}, "value") ? ["parent", "value"] : ["parent"])
       : intent === "flow" ? ["source", "target", "value"]
       : ordered ? ["x", "y", "order"] : chartRoles(intent === "trend" || paired ? "line" : "bar")
@@ -262,6 +339,7 @@ export function suggestFields(options) {
     checkBytes(JSON.stringify(table))
     const tabular = { component: "Table", table, reasons: ["Exact lookup of each selected value, including missing values"], caveats: [] }
     if (intent === "lookup" || !tableRows.length) return { suggestions: [tabular], diagnostics }
+    if (aggregate) return aggregateView(aggregate, table, plot, audience, tabular, diagnostics)
     if (hierarchy || intent === "flow") return structuralViews(intent, table, plot, audience, tabular, diagnostics)
     if (paired) {
       if (new Set(columns).size !== columns.length) fail("AMBIGUOUS_COLUMN", "/fields", "Bind different columns for each measurement and order")

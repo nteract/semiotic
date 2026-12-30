@@ -230,6 +230,8 @@ Read `structuredContent.choice` for the selected component, reasons, caveats and
 
 ### Supplying a chart in a current checkout
 
+The automatic choices include interval counts, counts by two categories and cumulative signed steps. See [editable source and field bindings](chart-communication.md#edit-a-generated-chart) for the response shape, an example and table fallback.
+
 For explicit `nativeSource` requests, supply a matching component and omit `nativeIntent`. All three engines accept `svg`, `semantics`, `evidence` and `serve`. The bounded Node renderer also accepts these sources when configured with the corresponding executable.
 
 | Component | Engine | Source |

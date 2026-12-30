@@ -1,11 +1,12 @@
-// One independent first attempt per job against an already running local llama.cpp server.
+// Independent conversations with an optional second turn against an already running local llama.cpp server.
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { ledgerSuite, scoreLedgers } from "./lib/v4-ledger-eval.mjs"
 
-const [fixtures, destination, port, modelId, clientVersion, variant = "original", set, ...extra] = process.argv.slice(2)
+const [fixtures, destination, port, modelId, clientVersion, variant = "original", set, retry, ...extra] = process.argv.slice(2)
+assert.ok(!retry || retry === "recheck", "Optional last argument must be recheck")
 assert.ok(!extra.length && ["original", "examples"].includes(variant), "Use original or examples")
 // Hold the observations, questions and scoring key fixed. Use names absent
 // from both ledgers to demonstrate the response format without disclosing answers.
@@ -40,27 +41,39 @@ const schema = {
   }
 }
 await mkdir(destination)
+if (retry) output.metadata.recheck = "Recheck your answer, arithmetic and citations against the same evidence. Return the entire JSON answer again, even if unchanged."
 for (const job of queue.jobs) {
   const content = [{ type: "text", text: instruction + "\n" + job.prompt }]
   for (const name of job.images ?? []) content.push({ type: "image_url", image_url: { url: images.get(name) } })
   if (job.grounding) content.push({ type: "text", text: JSON.stringify(job.grounding) })
-  const start = performance.now()
-  const response = await fetch("http://127.0.0.1:" + port + "/v1/chat/completions", {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(120000),
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: modelId, messages: [{ role: "user", content }], temperature: 0, seed: 42,
-      cache_prompt: false, max_tokens: output.metadata.maxTokens,
-      response_format: { type: "json_schema", json_schema: { name: "reading", strict: true, schema } }
+  const messages = [{ role: "user", content }]
+  const row = { fixtureId: job.fixtureId, condition: job.condition, attempts: [], timing: [] }
+  for (let i = 0; i < (retry ? 2 : 1); i++) {
+    const start = performance.now()
+    const response = await fetch("http://127.0.0.1:" + port + "/v1/chat/completions", {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(120000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: modelId, messages, temperature: 0, seed: 42,
+        cache_prompt: false, max_tokens: output.metadata.maxTokens,
+        response_format: { type: "json_schema", json_schema: { name: "reading", strict: true, schema } }
+      })
     })
-  })
-  const raw = await response.text()
-  await writeFile(join(destination, "attempt-" + output.responses.length + ".json"), raw)
-  assert.ok(response.ok, raw)
-  const { choices, usage } = JSON.parse(raw)
-  assert.equal(choices[0].finish_reason, "stop", raw)
-  output.responses.push({ fixtureId: job.fixtureId, condition: job.condition,
-    attempts: [JSON.parse(choices[0].message.content)], milliseconds: Math.round(performance.now() - start), usage })
+    const raw = await response.text()
+    await writeFile(join(destination, "attempt-" + output.responses.length + (i ? "-repair" : "") + ".json"), raw)
+    assert.ok(response.ok, raw)
+    const { choices, usage } = JSON.parse(raw)
+    assert.equal(choices[0].finish_reason, "stop", raw)
+    const text = choices[0].message.content
+    row.attempts.push(JSON.parse(text))
+    row.timing.push({ milliseconds: Math.round(performance.now() - start), usage })
+    if (retry && !i) messages.push({ role: "assistant", content: text }, { role: "user", content: output.metadata.recheck })
+  }
+  if (!retry) {
+    Object.assign(row, row.timing[0])
+    delete row.timing
+  }
+  output.responses.push(row)
 }
 await writeFile(join(destination, "responses.json"), JSON.stringify(output, null, 2) + "\n")
 const report = scoreLedgers(output, suite)

@@ -285,6 +285,45 @@ const plans = planInsightViews({
 
 You supply the detector, evidence keys and the truth of every `shows` declaration in a custom catalog. Give facts from different scopes or transformations distinct names. Only combine panels that can be linked on the same evidence. A map of stations from another year cannot witness this year’s links. The built-in detectors cover the two-by-two count profile and the eight kinds above.
 
+## Keep the useful panels as a visit changes
+
+`rankInsightViews` ranks whole arrangements. Pass the current claims, views and **one** visit, plus the IDs of the panels the reader actually kept. Recompute when the data, intent, available panels or skills change. Keep an ID stable only while its panel means the same thing. Change a claim’s evidence key when its facts change.
+
+```js
+import { rankInsightViews } from "@semiotic-experiment/communication"
+
+const result = rankInsightViews({
+  claims: [{ id: "hub", key: "april/v2", strength: 8, requires: ["volume", "links"] }],
+  views: [
+    { id: "rank", cost: 1, skills: ["bars"], shows: ["volume"] },
+    { id: "map", cost: 1, skills: ["map"], shows: ["links"] },
+    { id: "network", cost: 1, skills: ["nodes"], shows: ["volume", "links"] }
+  ],
+  visit: { weights: { hub: 7 }, budget: 2, skills: ["bars", "map", "nodes"] },
+  previous: ["rank", "map"], required: ["hub"]
+})
+// result.best.views is ["rank", "map"]. Reducing the budget to one leaves ["network"].
+```
+
+The planner tests every subset, including the empty display. It drops arrangements that exceed the effort budget, assume an unavailable skill or omit **any** required claim. No feasible arrangement gives `best: null` and an empty `ranked` list. Without required claims the empty display is available. Previous panels can disappear from the catalog. Nothing updates the accepted selection automatically.
+
+Each missing claim costs its strength times the visit weight, divided by four and rounded down if its evidence key is already known. Each panel added or removed costs `switchCost` (a whole number from 0 through 10,000). Replacing a panel counts twice. Sort by total loss, then missing-answer loss, number of changes, effort, panel count and catalog bit mask. Inspect `supported`, `missing`, `added`, `removed`, `answerLoss`, `switching` and `loss` before accepting a suggestion. With no previous selection, opening each panel counts as an addition.
+
+### How much stability to buy
+
+Run `node scripts/compare-arrangements.mjs` from the experiment directory. This held-out synthetic catalog generator uses 128 sessions of eight visits, with changing evidence, goals, skill, budget and panel availability. Each policy accepts its own last proposal. All see the same inputs. In 95 visits no arrangement covers the required answers. Those visits clear the display, count removals and incur no scored answer loss. The effort comparison breaks equal answer scores by effort and panel count first.
+
+| Policy | Weighted answer loss | Panel changes | Total effort | Visits giving up a better answer score |
+| --- | ---: | ---: | ---: | ---: |
+| Effort breaks ties | 47,969 | 1,476 | 2,788 | 0 |
+| 0, continuity breaks ties | 47,969 | 1,315 | 2,937 | 0 |
+| 1 per change | 47,974 | 1,305 | 2,932 | 4 |
+| 5 | 48,130 | 1,249 | 2,891 | 40 |
+| 10 | 48,724 | 1,166 | 2,787 | 101 |
+| 20 | 51,243 | 1,015 | 2,605 | 214 |
+
+The default is zero. Keeping panels on ties saved 161 changes at the cost of 149 effort units with the same answer loss. Every positive price gave up answer quality on some visits. These units measure declared evidence and priorities. They cannot tell us how much a reader values stability. The search optimizes a single visit and makes no guarantee about the best sequence of future choices.
+
 ## Where Lean helps
 
 The companion math lab checks an independent specification of complete, least-effort coverage, the preservation of a feasible plan when skills grow and the exclusion of a costlier plan after a cheaper complete chart becomes readable. For a previously positive score, each saved unit adds exactly ten points at fixed value. Another theorem shows that two strict advantages survive every common mixture with nonnegative whole weights of positive total. This includes rational proportions by clearing denominators.

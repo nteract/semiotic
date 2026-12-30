@@ -11,7 +11,7 @@ import { exportVega, importVega } from "./interop-vega.mjs"
 
 import { rateSuggestions } from "./rates.mjs"
 import { patternSuggestions } from "./patterns.mjs"
-export { planInsightViews } from "./insights.mjs"
+export { planInsightViews, rankInsightViews } from "./insights.mjs"
 
 const formats = ["semiotic-static", "semiotic-json", "vega-lite"]
 

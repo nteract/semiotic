@@ -72,7 +72,7 @@ const supportExports = new Set([
   "DataTable", "TableBar", "Membership", "MarkChart", "Mark", "MarkShape", "MarkLabel",
   "IconGrid", "IconKey", "StackDifference", "StackFlow", "Bipartite",
   // Stateless geometry has no mounted or retained communication owner.
-  "assessMetaphor", "tripleWeightRange", "loadChartSolvers", "geoAreas", "planInsightViews",
+  "assessMetaphor", "tripleWeightRange", "loadChartSolvers", "geoAreas", "planInsightViews", "rankInsightViews",
   "composeMarks", "arrowHead", "arrowPath", "motionPaths", "mountMotionAnnotations", "physicsMotionRequest", "annotateMark", "partitionMarks", "revisitPartition", "defineBindings",
   // Indexes membership supplied by existing owners. Opens no chart.
   "loadContinuity", "linkCharts",

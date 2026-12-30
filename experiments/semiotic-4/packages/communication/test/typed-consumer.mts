@@ -1,5 +1,5 @@
 import {
-  annotateChartAnswer, answerChart, bindExternalFinding, chartCapabilities, createChartConversation,
+  rankInsightViews, annotateChartAnswer, answerChart, bindExternalFinding, chartCapabilities, createChartConversation,
   describeFrameReadings, frameCapabilities, observeChartAnswer, resolveAnswerAnnotation, verifyChartAnswer,
   type AnswerScene, type ChartAnswerRequest
 } from "@semiotic-experiment/communication"
@@ -48,4 +48,13 @@ export async function readWarehouse(
   return { serialized, suggestedRows, finding, annotations, notes: resolveAnswerAnnotation(answer, page, request.sourceId),
     verified: verifyChartAnswer(local, page, request.sourceId), charts: chartCapabilities(), frames: frameCapabilities(),
     readings: describeFrameReadings({ version: 1, origin: "declared", layers: [], matches: [] }) }
+}
+
+export function rankPanels() {
+  const result = rankInsightViews({
+    claims: [{ id: "sales", key: "April", requires: ["value"], strength: 4 }],
+    views: [{ id: "bars", cost: 2, shows: ["value"], skills: [] }],
+    visit: { weights: { sales: 5 }, skills: [], budget: 3 }, previous: ["line"], required: ["sales"]
+  })
+  return result.best?.answerLoss
 }

@@ -50,5 +50,5 @@ if (command === "prepare" && path) {
   const evaluate = command === "score" ? scoreLedgers : compareRouting
   console.log(JSON.stringify(evaluate(results, suite), null, 2))
 } else {
-  throw new Error("Use prepare <directory> or score|compare <responses.json> [original|holdout]")
+  throw new Error("Use prepare <directory> or score|compare <responses.json> [original|holdout|challenge]")
 }

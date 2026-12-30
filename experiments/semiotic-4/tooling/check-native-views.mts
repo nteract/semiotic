@@ -1,3 +1,4 @@
+import { checkEditableCalls } from "../scripts/editable-tasks.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createRequire } from "node:module"
@@ -309,6 +310,7 @@ export async function checkNativeViews(bin: string) {
       assert.equal(fallback.structuredContent.view, "table")
       assert.equal(fallback.structuredContent.table.rows.length, nativeIntent.rows.length)
     }
+    await checkEditableCalls(render)
     const pairs = { intent: "correlation", rows, fields: { id: "id", x: "x", y: "y" } }
     const lookup = await render({ component: "auto", format: "png", nativeIntent: { ...pairs, intent: "lookup" } })
     assert.equal(lookup.structuredContent.view, "table")

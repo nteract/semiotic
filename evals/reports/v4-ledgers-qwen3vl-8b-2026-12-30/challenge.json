@@ -1,0 +1,2712 @@
+{
+  "metadata": {
+    "modelId": "qwen3-vl-8b-instruct-q4-k-m",
+    "clientVersion": "llama.cpp-b13712",
+    "fixtureRevision": "b7abec7cbd8c666b3a48eb7e467131414aeb86e1d873804ad57a61a527b2784c",
+    "date": "2026-12-30",
+    "sha256": {
+      "museum-before.png": "a23d36e87dee52e6fd3b8aa2c3f533678da9e592c1a3296b12f8205ef04c7315",
+      "museum-after.png": "f20e9e566c6cc1d8f99aa1a0cf0122c3d9769caa40022008d332475d11f06ec9",
+      "roast-before.png": "516d417fe961b034f1024179a3c3690cda78bdb418bedca76aed87ceca873f47",
+      "roast-after.png": "5d7a0b63540939ee2aa6627cd3c27c194692c4c7d2fec05a50129444a6d40465",
+      "sails-before.png": "fd42c458e90b5b016d99d214444b9044f36c1cf354a572a72740090a7a5f52f8",
+      "sails-after.png": "d6f9ecb34bd5d989360556f8c7bea8df9fbfa870f366ca548e711eb2067d4322"
+    },
+    "temperature": 0,
+    "seed": 42,
+    "maxTokens": 1024,
+    "variant": "examples",
+    "instruction": "Use only the supplied observations. Answer with an exact category name, a JSON number, an exact ID, or null if the evidence is insufficient. Return a JSON object with answer and a citations array. Cite each relevant total as stage/category and each relevant record as stage/ID. Use lowercase before or after for stage. For comparisons cite both sides. For a changed ID cite that record in both versions. For null cite nothing.\nFictional examples of the format only. A winner before: {\"answer\":\"Elm\",\"citations\":[\"before/Elm\",\"before/Ash\"]}. A change in the gap: {\"answer\":9,\"citations\":[\"before/Elm\",\"before/Ash\",\"after/Elm\",\"after/Ash\"]}. A changed record: {\"answer\":\"R8\",\"citations\":[\"before/R8\",\"after/R8\"]}. Insufficient evidence: {\"answer\":null,\"citations\":[]}.",
+    "recheck": "Recheck your answer, arithmetic and citations against the same evidence. Return the entire JSON answer again, even if unchanged."
+  },
+  "responses": [
+    {
+      "fixtureId": "museum/before-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "Hall",
+          "citations": [
+            "before/Hall"
+          ]
+        },
+        {
+          "answer": "Hall",
+          "citations": [
+            "before/Hall"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6671,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1269,
+            "total_tokens": 1293,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 6781,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1326,
+            "total_tokens": 1350,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/before-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Hall",
+          "citations": [
+            "before/Hall"
+          ]
+        },
+        {
+          "answer": "Hall",
+          "citations": [
+            "before/Hall"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6942,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1360,
+            "total_tokens": 1384,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7065,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1417,
+            "total_tokens": 1441,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/before-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Hall",
+          "citations": [
+            "before/Hall"
+          ]
+        },
+        {
+          "answer": "Hall",
+          "citations": [
+            "before/Hall"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 1790,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 293,
+            "total_tokens": 317,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 1870,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 350,
+            "total_tokens": 374,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/before-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 20,
+          "citations": [
+            "before/Hall",
+            "before/Annex"
+          ]
+        },
+        {
+          "answer": 20,
+          "citations": [
+            "before/Hall",
+            "before/Annex"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6908,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1273,
+            "total_tokens": 1305,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7164,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1338,
+            "total_tokens": 1370,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/before-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 20,
+          "citations": [
+            "before/Hall",
+            "before/Annex"
+          ]
+        },
+        {
+          "answer": 20,
+          "citations": [
+            "before/Hall",
+            "before/Annex"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 7259,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1364,
+            "total_tokens": 1396,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7461,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1429,
+            "total_tokens": 1461,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/before-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 20,
+          "citations": [
+            "before/Hall",
+            "before/Annex"
+          ]
+        },
+        {
+          "answer": 20,
+          "citations": [
+            "before/Hall",
+            "before/Annex"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 2108,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 297,
+            "total_tokens": 329,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 2268,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 362,
+            "total_tokens": 394,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/after-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "Annex",
+          "citations": [
+            "after/Annex"
+          ]
+        },
+        {
+          "answer": "Annex",
+          "citations": [
+            "after/Annex"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6669,
+          "usage": {
+            "completion_tokens": 26,
+            "prompt_tokens": 1269,
+            "total_tokens": 1295,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 6932,
+          "usage": {
+            "completion_tokens": 26,
+            "prompt_tokens": 1328,
+            "total_tokens": 1354,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/after-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Annex",
+          "citations": [
+            "after/Annex"
+          ]
+        },
+        {
+          "answer": "Annex",
+          "citations": [
+            "after/Annex"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 7028,
+          "usage": {
+            "completion_tokens": 26,
+            "prompt_tokens": 1361,
+            "total_tokens": 1387,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7121,
+          "usage": {
+            "completion_tokens": 26,
+            "prompt_tokens": 1420,
+            "total_tokens": 1446,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/after-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Annex",
+          "citations": [
+            "after/Hall",
+            "after/Annex"
+          ]
+        },
+        {
+          "answer": "Annex",
+          "citations": [
+            "after/Hall",
+            "after/Annex"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 2099,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 294,
+            "total_tokens": 326,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 2267,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 359,
+            "total_tokens": 391,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/after-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 60,
+          "citations": [
+            "after/Hall",
+            "after/Annex"
+          ]
+        },
+        {
+          "answer": 60,
+          "citations": [
+            "after/Hall",
+            "after/Annex"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6928,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1273,
+            "total_tokens": 1305,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7199,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1338,
+            "total_tokens": 1370,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/after-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 60,
+          "citations": [
+            "after/Hall",
+            "after/Annex"
+          ]
+        },
+        {
+          "answer": 60,
+          "citations": [
+            "after/Hall",
+            "after/Annex"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 7252,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1365,
+            "total_tokens": 1397,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7527,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1430,
+            "total_tokens": 1462,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/after-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 224,
+          "citations": [
+            "after/Hall",
+            "after/M42"
+          ]
+        },
+        {
+          "answer": 224,
+          "citations": [
+            "after/Hall",
+            "after/M42"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 2182,
+          "usage": {
+            "completion_tokens": 33,
+            "prompt_tokens": 298,
+            "total_tokens": 331,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 2304,
+          "usage": {
+            "completion_tokens": 33,
+            "prompt_tokens": 364,
+            "total_tokens": 397,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/swing",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 61,
+          "citations": [
+            "before/Hall",
+            "before/Annex",
+            "after/Hall",
+            "after/Annex"
+          ]
+        },
+        {
+          "answer": 61,
+          "citations": [
+            "before/Hall",
+            "before/Annex",
+            "after/Hall",
+            "after/Annex"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 12778,
+          "usage": {
+            "completion_tokens": 45,
+            "prompt_tokens": 2351,
+            "total_tokens": 2396,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 13012,
+          "usage": {
+            "completion_tokens": 45,
+            "prompt_tokens": 2429,
+            "total_tokens": 2474,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/swing",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 20,
+          "citations": [
+            "before/Hall",
+            "before/Annex",
+            "after/Hall",
+            "after/Annex"
+          ]
+        },
+        {
+          "answer": 20,
+          "citations": [
+            "before/Hall",
+            "before/Annex",
+            "after/Hall",
+            "after/Annex"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 13342,
+          "usage": {
+            "completion_tokens": 45,
+            "prompt_tokens": 2531,
+            "total_tokens": 2576,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 13620,
+          "usage": {
+            "completion_tokens": 45,
+            "prompt_tokens": 2609,
+            "total_tokens": 2654,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/swing",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 20,
+          "citations": [
+            "before/Hall",
+            "before/Annex",
+            "after/Hall",
+            "after/Annex"
+          ]
+        },
+        {
+          "answer": 20,
+          "citations": [
+            "before/Hall",
+            "before/Annex",
+            "after/Hall",
+            "after/Annex"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 2877,
+          "usage": {
+            "completion_tokens": 45,
+            "prompt_tokens": 398,
+            "total_tokens": 443,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 3085,
+          "usage": {
+            "completion_tokens": 45,
+            "prompt_tokens": 476,
+            "total_tokens": 521,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/record",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 11355,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2336,
+            "total_tokens": 2346,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 11506,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2379,
+            "total_tokens": 2389,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/record",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "M63",
+          "citations": [
+            "before/M63",
+            "after/M63"
+          ]
+        },
+        {
+          "answer": "M63",
+          "citations": [
+            "before/M63",
+            "after/M63"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 12973,
+          "usage": {
+            "completion_tokens": 34,
+            "prompt_tokens": 2516,
+            "total_tokens": 2550,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 13092,
+          "usage": {
+            "completion_tokens": 34,
+            "prompt_tokens": 2583,
+            "total_tokens": 2617,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/record",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "M63",
+          "citations": [
+            "before/M63",
+            "after/M63"
+          ]
+        },
+        {
+          "answer": "M63",
+          "citations": [
+            "before/M63",
+            "after/M63"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 2384,
+          "usage": {
+            "completion_tokens": 34,
+            "prompt_tokens": 383,
+            "total_tokens": 417,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 2616,
+          "usage": {
+            "completion_tokens": 34,
+            "prompt_tokens": 450,
+            "total_tokens": 484,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/approver",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 11351,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2333,
+            "total_tokens": 2343,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 11503,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2376,
+            "total_tokens": 2386,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/approver",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 11895,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2513,
+            "total_tokens": 2523,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 12123,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2556,
+            "total_tokens": 2566,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "museum/approver",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 1459,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 380,
+            "total_tokens": 390,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 1634,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 423,
+            "total_tokens": 433,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/before-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "Light",
+          "citations": [
+            "before/Light"
+          ]
+        },
+        {
+          "answer": "Light",
+          "citations": [
+            "before/Light"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6616,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1269,
+            "total_tokens": 1293,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 6794,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1326,
+            "total_tokens": 1350,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/before-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Light",
+          "citations": [
+            "before/Light"
+          ]
+        },
+        {
+          "answer": "Light",
+          "citations": [
+            "before/Light"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6877,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1343,
+            "total_tokens": 1367,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7062,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1400,
+            "total_tokens": 1424,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/before-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Light",
+          "citations": [
+            "before/Light"
+          ]
+        },
+        {
+          "answer": "Light",
+          "citations": [
+            "before/Light"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 1289,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 276,
+            "total_tokens": 289,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 1460,
+          "usage": {
+            "completion_tokens": 13,
+            "prompt_tokens": 322,
+            "total_tokens": 335,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/before-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 1,
+          "citations": [
+            "before/Light",
+            "before/Dark"
+          ]
+        },
+        {
+          "answer": 1,
+          "citations": [
+            "before/Light",
+            "before/Dark"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6874,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 1273,
+            "total_tokens": 1303,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7124,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 1336,
+            "total_tokens": 1366,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/before-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 1,
+          "citations": [
+            "before/Light",
+            "before/Dark"
+          ]
+        },
+        {
+          "answer": 1,
+          "citations": [
+            "before/Light",
+            "before/Dark"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 7117,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 1347,
+            "total_tokens": 1377,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7286,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 1410,
+            "total_tokens": 1440,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/before-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 1,
+          "citations": [
+            "before/Light",
+            "before/Dark"
+          ]
+        },
+        {
+          "answer": 1,
+          "citations": [
+            "before/Light",
+            "before/Dark"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 1947,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 280,
+            "total_tokens": 310,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 2104,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 343,
+            "total_tokens": 373,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/after-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "Dark",
+          "citations": [
+            "after/Dark"
+          ]
+        },
+        {
+          "answer": "Dark",
+          "citations": [
+            "after/Dark"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6607,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1269,
+            "total_tokens": 1293,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 6797,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1326,
+            "total_tokens": 1350,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/after-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Dark",
+          "citations": [
+            "after/Light",
+            "after/Dark"
+          ]
+        },
+        {
+          "answer": "Dark",
+          "citations": [
+            "after/Light",
+            "after/Dark"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 7110,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 1344,
+            "total_tokens": 1374,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7280,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 1407,
+            "total_tokens": 1437,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/after-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Dark",
+          "citations": [
+            "after/Light",
+            "after/Dark"
+          ]
+        },
+        {
+          "answer": "Dark",
+          "citations": [
+            "after/Light",
+            "after/Dark"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 1933,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 277,
+            "total_tokens": 307,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 2111,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 340,
+            "total_tokens": 370,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/after-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 16,
+          "citations": [
+            "after/Light",
+            "after/Dark"
+          ]
+        },
+        {
+          "answer": 16,
+          "citations": [
+            "after/Light",
+            "after/Dark"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6914,
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 1273,
+            "total_tokens": 1304,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7232,
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 1337,
+            "total_tokens": 1368,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/after-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 16,
+          "citations": [
+            "after/Light",
+            "after/Dark"
+          ]
+        },
+        {
+          "answer": 16,
+          "citations": [
+            "after/Light",
+            "after/Dark"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 7140,
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 1348,
+            "total_tokens": 1379,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7420,
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 1412,
+            "total_tokens": 1443,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/after-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 14,
+          "citations": [
+            "after/Light",
+            "after/Dark"
+          ]
+        },
+        {
+          "answer": 14,
+          "citations": [
+            "after/Light",
+            "after/Dark"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 2003,
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 281,
+            "total_tokens": 312,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 2179,
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 345,
+            "total_tokens": 376,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/swing",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 17,
+          "citations": [
+            "before/Light",
+            "after/Light",
+            "before/Dark",
+            "after/Dark"
+          ]
+        },
+        {
+          "answer": 17,
+          "citations": [
+            "before/Light",
+            "after/Light",
+            "before/Dark",
+            "after/Dark"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 12857,
+          "usage": {
+            "completion_tokens": 43,
+            "prompt_tokens": 2351,
+            "total_tokens": 2394,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 12993,
+          "usage": {
+            "completion_tokens": 43,
+            "prompt_tokens": 2427,
+            "total_tokens": 2470,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/swing",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 17,
+          "citations": [
+            "before/Light",
+            "after/Light"
+          ]
+        },
+        {
+          "answer": 17,
+          "citations": [
+            "before/Light",
+            "after/Light"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 12678,
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 2497,
+            "total_tokens": 2528,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 12916,
+          "usage": {
+            "completion_tokens": 31,
+            "prompt_tokens": 2561,
+            "total_tokens": 2592,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/swing",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 17,
+          "citations": [
+            "before/Light",
+            "before/Dark",
+            "after/Light",
+            "after/Dark"
+          ]
+        },
+        {
+          "answer": 17,
+          "citations": [
+            "before/Light",
+            "before/Dark",
+            "after/Light",
+            "after/Dark"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 2763,
+          "usage": {
+            "completion_tokens": 43,
+            "prompt_tokens": 364,
+            "total_tokens": 407,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 2869,
+          "usage": {
+            "completion_tokens": 43,
+            "prompt_tokens": 440,
+            "total_tokens": 483,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/record",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 13253,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2346,
+            "total_tokens": 2356,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 13798,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2389,
+            "total_tokens": 2399,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/record",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Light",
+          "citations": [
+            "before/Light",
+            "after/Light"
+          ]
+        },
+        {
+          "answer": "Light",
+          "citations": [
+            "before/Light",
+            "after/Light"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 14980,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 2492,
+            "total_tokens": 2522,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 12812,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 2555,
+            "total_tokens": 2585,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/record",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Light",
+          "citations": [
+            "before/Light",
+            "after/Light"
+          ]
+        },
+        {
+          "answer": "Light",
+          "citations": [
+            "before/Light",
+            "after/Light"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 2216,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 359,
+            "total_tokens": 389,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 2373,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 422,
+            "total_tokens": 452,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/approver",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 11435,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2333,
+            "total_tokens": 2343,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 11542,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2376,
+            "total_tokens": 2386,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/approver",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 13862,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2479,
+            "total_tokens": 2489,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 14358,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2522,
+            "total_tokens": 2532,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "roast/approver",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 3720,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 346,
+            "total_tokens": 356,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 1527,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 389,
+            "total_tokens": 399,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/before-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "Branch",
+          "citations": [
+            "before/Branch"
+          ]
+        },
+        {
+          "answer": "Branch",
+          "citations": [
+            "before/Branch"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6479,
+          "usage": {
+            "completion_tokens": 23,
+            "prompt_tokens": 1258,
+            "total_tokens": 1281,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 6618,
+          "usage": {
+            "completion_tokens": 23,
+            "prompt_tokens": 1314,
+            "total_tokens": 1337,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/before-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Port",
+          "citations": [
+            "before/Port"
+          ]
+        },
+        {
+          "answer": "Port",
+          "citations": [
+            "before/Port"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6827,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1362,
+            "total_tokens": 1386,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7065,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1419,
+            "total_tokens": 1443,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/before-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Port",
+          "citations": [
+            "before/Port"
+          ]
+        },
+        {
+          "answer": "Port",
+          "citations": [
+            "before/Port"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 1809,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 306,
+            "total_tokens": 330,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 3960,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 363,
+            "total_tokens": 387,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/before-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 21,
+          "citations": [
+            "before/Port",
+            "before/Starboard"
+          ]
+        },
+        {
+          "answer": 21,
+          "citations": [
+            "before/Port",
+            "before/Starboard"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 9135,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1262,
+            "total_tokens": 1294,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 9432,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1327,
+            "total_tokens": 1359,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/before-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 21,
+          "citations": [
+            "before/Port",
+            "before/Starboard"
+          ]
+        },
+        {
+          "answer": 21,
+          "citations": [
+            "before/Port",
+            "before/Starboard"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 7176,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1366,
+            "total_tokens": 1398,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7370,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1431,
+            "total_tokens": 1463,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/before-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 21,
+          "citations": [
+            "before/Port",
+            "before/Starboard"
+          ]
+        },
+        {
+          "answer": 21,
+          "citations": [
+            "before/Port",
+            "before/Starboard"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 2114,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 310,
+            "total_tokens": 342,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 2279,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 375,
+            "total_tokens": 407,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/after-leader",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": "Branch",
+          "citations": [
+            "after/Branch"
+          ]
+        },
+        {
+          "answer": "Branch",
+          "citations": [
+            "after/Branch"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6461,
+          "usage": {
+            "completion_tokens": 23,
+            "prompt_tokens": 1258,
+            "total_tokens": 1281,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 6618,
+          "usage": {
+            "completion_tokens": 23,
+            "prompt_tokens": 1314,
+            "total_tokens": 1337,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/after-leader",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "Port",
+          "citations": [
+            "after/Port"
+          ]
+        },
+        {
+          "answer": "Port",
+          "citations": [
+            "after/Port"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6845,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1362,
+            "total_tokens": 1386,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7022,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 1419,
+            "total_tokens": 1443,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/after-leader",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": "Port",
+          "citations": [
+            "after/Port"
+          ]
+        },
+        {
+          "answer": "Port",
+          "citations": [
+            "after/Port"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 1820,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 306,
+            "total_tokens": 330,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 1969,
+          "usage": {
+            "completion_tokens": 24,
+            "prompt_tokens": 363,
+            "total_tokens": 387,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/after-lead",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 20,
+          "citations": [
+            "after/Port",
+            "after/Starboard"
+          ]
+        },
+        {
+          "answer": 20,
+          "citations": [
+            "after/Port",
+            "after/Starboard"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 6839,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1262,
+            "total_tokens": 1294,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7254,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1327,
+            "total_tokens": 1359,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/after-lead",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 20,
+          "citations": [
+            "after/Port",
+            "after/Starboard"
+          ]
+        },
+        {
+          "answer": 20,
+          "citations": [
+            "after/Port",
+            "after/Starboard"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 7253,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1366,
+            "total_tokens": 1398,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 7376,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 1431,
+            "total_tokens": 1463,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/after-lead",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 20,
+          "citations": [
+            "after/Port",
+            "after/Starboard"
+          ]
+        },
+        {
+          "answer": 20,
+          "citations": [
+            "after/Port",
+            "after/Starboard"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 2237,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 310,
+            "total_tokens": 342,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 2308,
+          "usage": {
+            "completion_tokens": 32,
+            "prompt_tokens": 375,
+            "total_tokens": 407,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/swing",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": 1,
+          "citations": [
+            "before/Port",
+            "after/Port"
+          ]
+        },
+        {
+          "answer": 1,
+          "citations": [
+            "before/Port",
+            "after/Port"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 11979,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 2330,
+            "total_tokens": 2360,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 12225,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 2393,
+            "total_tokens": 2423,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/swing",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": 1,
+          "citations": [
+            "before/Port",
+            "after/Port"
+          ]
+        },
+        {
+          "answer": 1,
+          "citations": [
+            "before/Port",
+            "after/Port"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 12639,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 2535,
+            "total_tokens": 2565,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 12847,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 2598,
+            "total_tokens": 2628,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/swing",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": 1,
+          "citations": [
+            "before/Port",
+            "before/Starboard",
+            "after/Port",
+            "after/Starboard"
+          ]
+        },
+        {
+          "answer": 1,
+          "citations": [
+            "before/Port",
+            "before/Starboard",
+            "after/Port",
+            "after/Starboard"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 2980,
+          "usage": {
+            "completion_tokens": 44,
+            "prompt_tokens": 424,
+            "total_tokens": 468,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 3123,
+          "usage": {
+            "completion_tokens": 44,
+            "prompt_tokens": 501,
+            "total_tokens": 545,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/record",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 11192,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2324,
+            "total_tokens": 2334,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 11350,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2367,
+            "total_tokens": 2377,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/record",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": "batch",
+          "citations": [
+            "before/batch",
+            "after/batch"
+          ]
+        },
+        {
+          "answer": "batch",
+          "citations": [
+            "before/batch",
+            "after/batch"
+          ]
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 12621,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 2529,
+            "total_tokens": 2559,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 12854,
+          "usage": {
+            "completion_tokens": 30,
+            "prompt_tokens": 2592,
+            "total_tokens": 2622,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/record",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 1842,
+          "usage": {
+            "completion_tokens": 15,
+            "prompt_tokens": 418,
+            "total_tokens": 433,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 1914,
+          "usage": {
+            "completion_tokens": 15,
+            "prompt_tokens": 466,
+            "total_tokens": 481,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/approver",
+      "condition": "png-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 11159,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2311,
+            "total_tokens": 2321,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 11320,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2354,
+            "total_tokens": 2364,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/approver",
+      "condition": "png-plus-grounding",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 11887,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2516,
+            "total_tokens": 2526,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 11978,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 2559,
+            "total_tokens": 2569,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "fixtureId": "sails/approver",
+      "condition": "grounding-only",
+      "attempts": [
+        {
+          "answer": null,
+          "citations": []
+        },
+        {
+          "answer": null,
+          "citations": []
+        }
+      ],
+      "timing": [
+        {
+          "milliseconds": 1556,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 405,
+            "total_tokens": 415,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        },
+        {
+          "milliseconds": 1610,
+          "usage": {
+            "completion_tokens": 10,
+            "prompt_tokens": 448,
+            "total_tokens": 458,
+            "prompt_tokens_details": {
+              "cached_tokens": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -291,7 +291,7 @@ A failed pair leaves the chart available second. Read `diagnostics[].witness` fo
 
 Use `chartFromArrow(table, {chart, fields, plot})` when the caller has already decoded an Arrow table. The adapter reads the bound vectors and materializes native rows. It retains null measurements and rejects numeric conversions that would silently lose integer precision. Decoding Arrow IPC and selecting columns from a remote dataset belong to the data provider. [Arrow columnar format](https://arrow.apache.org/docs/format/Columnar.html)
 
-Suggestions take an explicit intent and field bindings. They can return an exact table, a line for a trend, a bar for distinct categories, a scatterplot for correlation, a connected scatterplot for an ordered path or a structural view selected from parent or flow records. Each view includes reasons and caveats. A dense series can put the table first. Consumers choose a visual, screen-reader or agent ordering explicitly. They can expose both views and let a reader switch. These choices draw on task-based design, research distinguishing perceptual observations from interpretations, and work with blind readers on navigation and customizable descriptions. The ordering is a product choice. Individual readers can have different preferences. [Brehmer and Munzner](https://www.cs.ubc.ca/labs/imager/tr/2013/MultiLevelTaskTypology/) · [Lundgard and Satyanarayan](https://vis.csail.mit.edu/pubs/vis-text-model/) · [Structured navigation for screen readers](https://vis.csail.mit.edu/pubs/rich-screen-reader-vis-experiences/) · [Customization is Key](https://vis.csail.mit.edu/pubs/customization/)
+Suggestions take an explicit intent and field bindings. They can return an exact table, a line for a trend, a bar for distinct categories, a scatterplot for correlation, a connected scatterplot for an ordered path, a waterfall for signed steps, interval or categorical counts, or a structural view selected from parent or flow records. Each view includes reasons and caveats. A dense series can put the table first. Consumers choose a visual, screen-reader or agent ordering explicitly. They can expose both views and let a reader switch. These choices draw on task-based design, research distinguishing perceptual observations from interpretations, and work with blind readers on navigation and customizable descriptions. The ordering is a product choice. Individual readers can have different preferences. [Brehmer and Munzner](https://www.cs.ubc.ca/labs/imager/tr/2013/MultiLevelTaskTypology/) · [Lundgard and Satyanarayan](https://vis.csail.mit.edu/pubs/vis-text-model/) · [Structured navigation for screen readers](https://vis.csail.mit.edu/pubs/rich-screen-reader-vis-experiences/) · [Customization is Key](https://vis.csail.mit.edu/pubs/customization/)
 
 ### Follow a branch or a returning flow
 
@@ -369,7 +369,7 @@ Use the recommender to rank the wider chart vocabulary. The caller declares the 
 
 The installed package exposes `semiotic4-communicate capabilities`. The output lists the intent vocabulary under `intent`: tasks with their acts and readings, the `separation` condition, and the accepted strengths, sources, stakes and modalities. Its `answer`, `change`, `suggest`, `recommend`, `convert`, `frames` and `finding` subcommands accept JSON on stdin. `recommend` passes its request unchanged to the `semiotic4-intent` executable named by an absolute `SEMIOTIC_INTENT_BINARY` path and returns that program's answer or refusal. For `answer`, pass `{scene, request}` or `{nativeSource, request}`. The latter uses the absolute `SEMIOTIC_NETWORK_BINARY` path for network kinds, `SEMIOTIC_SCATTER_BINARY` for scatter commands and `SEMIOTIC_STATIC_BINARY` for the other native charts. It pages the same captured request. Install the native command for the machine running it.
 
-On a current v4 developer MCP server, call `renderChart` with one of the fifteen [native chart sources](native-delivery.md) or use `component: "auto"` with `{intent, fields, rows, plot?, audience?}` as `nativeIntent`. Inspect `structuredContent.choice` for the recommendation. A table fallback preserves the bound values. For charts, add a question as `nativeAnswer: {sourceId, question}`. Choose `nativeView: "source"` to inspect the original picture or `"answer-chart"` to render the derived quantitative chart. Read `structuredContent.chartAnswer` for the cited source. The returned SVG and its semantic scene describe the view actually returned. A question without a quantitative view can return text and structured status. MCP evaluates the semantic page included in the bounded native render. A late or global query can return `incomplete` there. Use the paged owner or local CLI when that answer requires additional observations.
+On a current v4 developer MCP server, call `renderChart` with one of the [native chart sources](native-delivery.md) or use `component: "auto"` with `{intent, fields, rows, plot?, audience?}` as `nativeIntent`. Inspect `structuredContent.choice` for the recommendation. A table fallback preserves the bound values. For charts, add a question as `nativeAnswer: {sourceId, question}`. Choose `nativeView: "source"` to inspect the original picture or `"answer-chart"` to render the derived quantitative chart. Read `structuredContent.chartAnswer` for the cited source. The returned SVG and its semantic scene describe the view actually returned. A question without a quantitative view can return text and structured status. MCP evaluates the semantic page included in the bounded native render. A late or global query can return `incomplete` there. Use the paged owner or local CLI when that answer requires additional observations.
 
 ## Which v3 ideas made the cut
 
@@ -390,3 +390,41 @@ The product executes the emitted policy. Runtime tests cover actual owner data, 
 
 
 The fast lane checks the grounding module’s source header and emitted bytes with the SHA-256 hashes in `tooling/grounding-provenance.json`. Its lab commit identifies the emitter and proof. An edit to the policy, its provenance, the answer evaluator or its scene reader also invokes the formal lane. That lane checks out the exact product candidate, regenerates the module from the pinned lab sources, compares the files byte-for-byte, and replays native answers. This communication protocol has independent provenance so it can change without opening a layout benchmark promotion. [Lab emitter and conformance checks](https://github.com/nteract/semiotic-math-lab/tree/255eecce1f130ae930858b0e85aee98f39b7dedd/experiments/semiotic-4/verification/communication)
+
+### Edit a generated chart
+
+Pass the same rows and fields to `suggestChartViews` or to the developer MCP tool as `nativeIntent`. Include a unique text ID for each row. If omitted, generated IDs describe positions in this projection only.
+
+| Intent | Field roles besides id | First visual choice | Reading |
+| --- | --- | --- | --- |
+| distribution | value | Histogram | Count in an interval of one finite measurement |
+| distribution | x, y | Heatmap | Count at an observed pair of text categories |
+| change-detection | category, delta | WaterfallChart | Signed step in input order, starting from zero |
+
+Use an explicit request if the bins must stay fixed. Automatic bins depend on the square root of the row count, the plot width and a cap of 40. A missing value, no numeric spread, extreme values without room for aligned bin edges or a grid that cannot fit can return the exact table. A signed step that would disappear below one CSS pixel also puts the table first. The table also comes first for agent and screen-reader audiences. Omitted columns and repeated IDs produce diagnostics. Ask a question only when a chart was chosen.
+
+```js
+const result = await client.callTool({
+  name: "renderChart",
+  arguments: {
+    component: "auto",
+    nativeIntent: {
+      intent: "change-detection", fields: { id: "step", category: "step", delta: "change" },
+      rows: [{ step: "Sale", change: 20 }, { step: "Return", change: -6 }]
+    },
+    nativeAnswer: { sourceId: "orders", question: { kind: "extreme", operation: "max", column: 1 } }
+  }
+})
+```
+
+Inspect `result.structuredContent.chartAnswer` and its citations. Here the maximum change is 20. The second step ends at 14. A bin answer cites the bin. It does not identify a contributing person. Use the original records for record-level questions.
+
+For every chart chosen from rows, `choice.editable.javascript` is a short module using a public browser package. Save the reviewed text as `draw.mjs`, install the imported package from the matching v4 build, and pass `choice.editable.request` as JSON to its default export. The generated code always draws the chosen source, including when a separate answer chart was requested. Keep the module and data separate.
+
+```js
+import draw from "./draw.mjs"
+const chart = await draw(document.querySelector("main"), request)
+const page = await chart.semanticScene()
+// On teardown
+chart.dispose()
+```

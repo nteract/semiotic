@@ -4,6 +4,7 @@ import type { PointSuggestionResponse, SuggestedTable, TransferDiagnostic } from
 
 export interface NativeChoice {
   component: string
+  editable?: { javascript: string; request: object }
   reasons: string[]
   caveats: string[]
   diagnostics: TransferDiagnostic[]
@@ -92,6 +93,31 @@ function explicit(component: string, source: Source): Plan {
   return { source, component }
 }
 
+// Only the selected public mount and package can enter executable text.
+// Keep even hostile column names and values in a separate JSON argument.
+const mounts = new Map([
+  ["LineChart", "mountChart"], ["BarChart", "mountChart"],
+  ["ConnectedScatterplot", "mountConnectedScatterplot"], ["Scatterplot", "mountScatterplot"],
+  ["TreeDiagram", "mountTree"], ["Treemap", "mountTreemap"],
+  ["SankeyDiagram", "mountSankey"], ["ChordDiagram", "mountChord"],
+  ["Histogram", "mountHistogram"], ["Heatmap", "mountHeatmap"], ["WaterfallChart", "mountWaterfall"]
+])
+
+function editable(component: string, request: object) {
+  const mount = mounts.get(component)
+  if (!mount) throw Error("Missing editable mount for " + component)
+  const pkg = charts.has(component) ? "static-host" : component === "Scatterplot" ? "scatter-host" : "chart-feeds"
+  const javascript = [
+    'import { ' + mount + ' } from "@semiotic-experiment/' + pkg + '"',
+    'export default async function draw(element, request) {',
+    '  const chart = await ' + mount + '(element, request)',
+    '  await chart.ready',
+    '  return chart',
+    '}'
+  ].join("\n")
+  return { javascript, request }
+}
+
 /** Bind exactly the same field roles and apply the same fallback as the browser. */
 export function nativePlan(args: Source): Plan {
   if (args.props !== undefined || args.contract !== undefined)
@@ -118,6 +144,21 @@ export function nativePlan(args: Source): Plan {
     return { table: view.table, choice: { ...choice, caveats: alternative?.caveats ?? caveats } }
   }
   const { request } = view
+  choice.editable = editable(component, request)
+  if ("aggregation" in request) {
+    const { data, plot, idField, ...fields } = request
+    const chart = rectangles.get(component)
+    return { component, choice, source: {
+      source: { chart, ...fields, idField, data }, view: { chart, ...fields, plot }
+    } }
+  }
+  if ("connectors" in request) {
+    const { plot, data, connectors } = request
+    return { component, choice, source: {
+      source: { chart: "waterfall", plot, capacity: data.length, data: data.map((row, time) => ({ ...row, time })) },
+      view: { chart: "waterfall", plot, connectors, x: "step" }
+    } }
+  }
   if ("rows" in request) return { component, source: request, choice }
   if ("nodes" in request) {
     const networkKind = networks.get(component)
