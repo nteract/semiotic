@@ -639,6 +639,7 @@ test("an explicit record mapping can explain a collapsed zero but cannot populat
   const zero = { cells: ["Gift", 0], shape: { kind: "rect", width: 12, height: 0 } }
   assert.equal(isContributorReading(zero), false)
   assert.equal(isContributorReading(zero, true), true)
+  assert.equal(isContributorReading({ shape: zero.shape }, true), false)
   assert.equal(isContributorReading({ ...zero, cells: ["Gift", null] }, true), false)
   assert.equal(isContributorReading({ ...zero, details: { barTrace: { inputs: [] } } }, true), false)
   assert.equal(isContributorReading({ ...zero, shape: { kind: "point", radius: 0 } }, true), false)

@@ -86,7 +86,7 @@ export function isContributorReading(row: Pick<SemanticRow, "shape" | "cells" | 
   if (shape.width > 0 && shape.height > 0) return true
   if (!(shape.width === 0 && shape.height > 0 || shape.height === 0 && shape.width > 0)) return false
   const { details } = row
-  if (row.cells[1] !== 0) return false
+  if (row.cells?.[1] !== 0) return false
   // A declared mapping can supply the evidence behind an untraced zero.
   // An explicit fill from the solver always stays empty.
   return details && "barTrace" in details ? details.barTrace.inputs.length > 0 : explicitMembership
