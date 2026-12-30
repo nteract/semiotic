@@ -20,6 +20,29 @@ import { linkViews } from "../dist/core/link-charts.js"
 import { createLinkedDashboard } from "../dist/core/linked-dashboard.js"
 
 const { JSDOM } = createRequire(import.meta.url)("jsdom")
+test("context placement is validated before staging and has a stable reading order", async () => {
+  const { document } = new JSDOM("<main/>").window
+  const host = document.querySelector("main")
+  const dashboard = createLinkedDashboard(host, {}, async (_, views, options) => {
+    assert.equal("context" in options, false)
+    return { dispose() {} }
+  })
+  const panels = ["a", "key", "b"].map(id => ({ id, label: id }))
+  const fixed = { panel: "key", width: 284 }
+  for (const context of [null, { ...fixed, panel: "other" }, { ...fixed, width: Infinity },
+    { ...fixed, width: 0 }, { ...fixed, side: "above" }, { ...fixed, narrow: "end" }]) {
+    await assert.rejects(dashboard.replaceGrid("s", panels, () => assert.fail(), { context }), /context/)
+  }
+  await assert.rejects(dashboard.replaceGrid("s", [panels[1]], () => assert.fail(), { context: fixed }), /main panel/)
+  for (const side of ["start", "end"]) for (const narrow of ["above", "below"]) {
+    await dashboard.replaceGrid("s", panels, () => ({ chart: { dispose() {} } }),
+      { context: { ...fixed, side, narrow } })
+    assert.equal(host.textContent, narrow === "above" ? "keyab" : "abkey")
+    assert.equal(host.firstChild.style.flexDirection, (side === "start") === (narrow === "above") ? "row" : "row-reverse")
+  }
+  dashboard.dispose()
+})
+
 test("a failed or cancelled grid releases registered charts and stops mounting panels", async () => {
   const { document } = new JSDOM("<main>Initial</main>").window
   const container = document.querySelector("main")

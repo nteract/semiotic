@@ -190,7 +190,7 @@ const treemap = await mountTreemap(element, {
 const snapshot = treemap.push({ id: "C", parent: "root", label: "C", value: 2 })
 ```
 
-`mountTreemap` paints leaf rectangles from the treemap owner. A root with children stays hidden. A lone root paints as a leaf. [Adaptive treemaps](treemap-adaptive.md) can compare additional layouts for a reading task. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous leaves in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict leaves. Nested child accessors, custom labels, padding and the interactive legend remain in v3.
+`mountTreemap` paints leaf rectangles from the treemap owner. A root with children stays hidden. A lone root paints as a leaf. [Adaptive treemaps](treemap-adaptive.md) can compare additional layouts for a reading task. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous leaves in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict leaves. Nested child accessors, padding and the interactive legend remain in v3.
 
 ```js
 import { mountCirclePack } from "@semiotic-experiment/chart-feeds"
@@ -205,7 +205,7 @@ const packed = await mountCirclePack(element, {
 const packedSnapshot = packed.push({ id: "C", parent: "root", label: "C", value: 2 })
 ```
 
-`mountCirclePack` paints every disk from the circle-pack owner on Canvas. Leaf disk area follows the leaf value, and each parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous disks in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict nodes. Custom label callbacks, the interactive legend and motion remain in v3.
+`mountCirclePack` paints every disk from the circle-pack owner on Canvas. Leaf disk area follows the leaf value, and each parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous disks in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict nodes. The interactive legend and motion remain in v3.
 
 ```js
 import { mountBubble } from "@semiotic-experiment/chart-feeds"
@@ -263,7 +263,7 @@ const tree = await mountTree(element, {
 const treeSnapshot = tree.push({ id: "C", parent: "root", label: "C" })
 ```
 
-`mountTree` paints a tree or a cluster from the network owner on Canvas. Pass `layout: "cluster"` to place every leaf on one level; omission paints the depth tree. The default is a vertical tree with straight branches. Set `orientation` to `"horizontal"` or `"radial"` to change the direction. Set `edgeStyle` to `"curve"` for smooth branches. `branchPlacement` accepts `"shortest-horizontal"` (default) or `"centered"`. The distance guarantee concerns the original vertical layout before projection. The plot is one tab stop; arrow keys move a cursor over the nodes. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous nodes and branches in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict nodes. Custom label callbacks, perspective and motion remain outside this mount.
+`mountTree` paints a tree or a cluster from the network owner on Canvas. Pass `layout: "cluster"` to place every leaf on one level; omission paints the depth tree. The default is a vertical tree with straight branches. Set `orientation` to `"horizontal"` or `"radial"` to change the direction. Set `edgeStyle` to `"curve"` for smooth branches. `branchPlacement` accepts `"shortest-horizontal"` (default) or `"centered"`. The distance guarantee concerns the original vertical layout before projection. The plot is one tab stop; arrow keys move a cursor over the nodes. Push one node, such as `{ id, parent, label, value }`, or an array of nodes. The same chart accepts the initial hierarchy and later pushes. A rejected push, including a duplicate id, leaves the previous nodes and branches in place. The network owner retains the hierarchy up to its existing limit of 64 nodes. This mount has no separate capacity window and does not evict nodes. Use the [node label option](network-author.md#naming-nodes) for custom names.
 
 ```js
 import { mountOrbit } from "@semiotic-experiment/chart-feeds"
@@ -368,7 +368,7 @@ const touching = chord.relations("A")
 const chordSnapshot = chord.push({ edges: [{ id: "ac", source: "A", target: "C", value: 4 }], nodes: [{ id: "C", label: "C" }] })
 ```
 
-`mountChord` paints the chord from the chord owner on Canvas. Each group's arc follows its outgoing value, a group with no outgoing amount is a dot, and one ribbon collects both directions between a pair. `relations(id)` lists every directed transfer that touches that group: `touching` contains `ab` from A to B with value 2 and `ba` from B to A with value 3. An unknown ID returns `not-found`. The next push advances `sourceRevision` on both that reading and `semanticScene()`. The plot is one tab stop; arrow keys move a cursor over the groups. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous arcs and ribbons in place. The network owner retains the graph up to its existing limit of 64 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Set `padAngle` in radians per group (default 0.025) and `groupWidth` in layout units (default 15). A positive gap must leave room for the groups. The ring thickness must be positive and less than 165. Custom labels, the legend and flow particles remain outside this mount.
+`mountChord` paints the chord from the chord owner on Canvas. Each group's arc follows its outgoing value, a group with no outgoing amount is a dot, and one ribbon collects both directions between a pair. `relations(id)` lists every directed transfer that touches that group: `touching` contains `ab` from A to B with value 2 and `ba` from B to A with value 3. An unknown ID returns `not-found`. The next push advances `sourceRevision` on both that reading and `semanticScene()`. The plot is one tab stop; arrow keys move a cursor over the groups. Push a node, an array of nodes, or `{ nodes, edges }`. The same chart accepts the initial graph and later pushes. A rejected push, including a duplicate id, leaves the previous arcs and ribbons in place. The network owner retains the graph up to its existing limit of 64 nodes and 256 edges. This mount has no separate capacity window and does not evict nodes or edges. Set `padAngle` in radians per group (default 0.025) and `groupWidth` in layout units (default 15). A positive gap must leave room for the groups. The ring thickness must be positive and less than 165. The legend and flow particles remain outside this mount.
 
 ```js
 import { mountSankey } from "@semiotic-experiment/chart-feeds"
@@ -507,11 +507,43 @@ chart.push({ x: start + day, y: "West", paid: 42 })
 
 Ticks, scale labels, tables, chart descriptions of a change and default tooltips use the display units. On a [heatmap update](animation.md#heatmap-color-changes), color can change while the cells stay in place. A live heatmap with `showValues` only writes a formatted amount inside a cell when it fits. Its five legend stops wrap so the highest amount stays visible. Changing units leaves scale positions, counts, record membership, arithmetic and bin identities intact. `semanticScene()` and linked records keep exact interval strings and numeric measures. Brush extents stay in data coordinates.
 
+### Custom browser tick labels
+
+Pass `format.x` and `format.y` in the mount options. The functions receive
+raw numeric coordinates (including epoch milliseconds), category names or
+waterfall step names. Histogram heights and waterfall balances use `y`.
+To suppress a label, return an empty string.
+If a callback throws, the chart shows that revision with portable labels
+and reports the error in `chart.presentationError`. The next successful
+axis update clears the error.
+
+```js
+const weekday = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" })
+const orders = await mountHistogram(element, {
+  x: { start, step: day, bins: 7 }, units: { x: { time: "utc" } },
+  data: [{ x: start }, { x: start + day }]
+}, {
+  format: {
+    x: ms => weekday.format(new Date(ms)),
+    y: n => n === 1 ? "1 order" : n + " orders"
+  }
+})
+```
+
+The browser supplies plain text for visible axes. Rust fits the words,
+reserves room for them and drops overlapping labels. The axes and marks
+scale together on resize. Tables, semantic intervals and native exports
+keep the raw data and portable units described above. Leave functions
+out of the serialized request.
+
 ## Rectangle presentation
 
 A mounted histogram, heatmap or waterfall is drawn from two Rust modules. The chart owner (`count-feed.wasm` or `time-plot.wasm`) retains the observations and counts or accumulates them. The view module (`rect-view.wasm`) reads the owner's snapshot and each later receipt and decides everything a reader sees: rectangle geometry, tick positions and labels, fills, accessible labels, table cells, the summary sentence and the semantic pages. The host applies the result to the DOM. Its tooltip, keys, single tab stop and paged data table are the ones every chart has. [Shared host behaviour](host-core.md)
 
-The module never hands a host a drawn chart to swap in. Each presentation is one packet of keyed changes:
+The host applies keyed changes. For custom browser ticks, a packet with
+`tickValues` requests text for the named axes. The host returns one string
+per value through `view_format_ticks` and uses the resulting viewport and
+axis group for the same revision. A standard packet looks like this.
 
 ```json
 {

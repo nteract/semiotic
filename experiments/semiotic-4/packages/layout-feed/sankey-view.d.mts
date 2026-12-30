@@ -1,3 +1,4 @@
+import type { NodeLabelOptions } from "./index.mjs"
 import type { LayoutPerspective } from "./author-view.mjs"
 import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
@@ -42,7 +43,7 @@ export interface SankeyRequest extends ChartFrameRequest {
   perspective?: LayoutPerspective
   animation?: SolverAnimation
 }
-export function mountSankey(container: HTMLElement, request?: SankeyRequest, options?: ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<SankeyRequest["data"]>>, "reset"> & TransitionHandle & {
+export function mountSankey(container: HTMLElement, request?: SankeyRequest, options?: NodeLabelOptions<SankeyNode> & ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<SankeyRequest["data"]>>, "reset"> & TransitionHandle & {
   setPerspective(perspective?: LayoutPerspective): void
   /** Change the state styling in place. */
   setEdgeStyleBy(value: EdgeStyleBy): void

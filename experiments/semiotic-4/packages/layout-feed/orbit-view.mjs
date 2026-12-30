@@ -41,7 +41,7 @@ function ringsOf(report, fit) {
 export async function mountOrbit(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
   const { nodes, data, plot: stated, title = "Orbit", description, animation, perspective,
-    nodeLabels = false, colorByDepth = false, ...unknown } = own
+    nodeLabels = options.nodeLabel !== undefined, colorByDepth = false, ...unknown } = own
   checkLabels(nodeLabels, colorByDepth)
   if (Object.keys(unknown).length) throw TypeError("Unknown orbit option " + Object.keys(unknown)[0])
   const { plot } = networkPlot(shared, stated)

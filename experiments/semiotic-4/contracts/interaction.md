@@ -438,6 +438,23 @@ A panel with `fullWidth: true` takes a whole row, useful for an overview. The
 grid defaults to a minimum column width of 260 CSS pixels and a gap of 16.
 In narrower containers the column shrinks with its parent.
 
+To keep one chart beside the others, name its panel in `context`.
+
+```js
+await board.replaceGrid("days", [overview, ...depots], draw, {
+  minWidth: 330, gap: 12,
+  context: { panel: overview.id, width: 310, side: "end", narrow: "above" }
+})
+```
+
+Here the overview stays 310 CSS pixels wide at the inline end. When the
+container has less than 652 pixels (310 + 12 + 330), the overview wraps
+above the main grid and shrinks if necessary. Choose `start` (default) or
+`end` independently of `above` (default) or `below`. The narrow choice
+puts the overview first or last in reading and tab order at every size.
+The remaining panels keep array order and `fullWidth` spans their grid.
+Resizing reflows the same elements, preserving keyboard focus and pins.
+
 One replacement publishes the group together. Budget for the displayed and
 staged panels. Invalid panel names, duplicate IDs and insufficient capacity
 are rejected before the first chart mounts. A failed mount leaves the old

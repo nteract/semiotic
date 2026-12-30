@@ -31,7 +31,7 @@ export async function mountCountChart(container, request, options = {}) {
   try {
     if (![plot.width, plot.height].every(n => Number.isFinite(n) && n > 0)) throw new RangeError("Expected a positive plot width and height")
     await Promise.all([loadBrushes(asked.brushes), loadRectAnimation(animation)])
-    presentation = await loadRectPresentation(options.viewSource)
+    presentation = await loadRectPresentation(options.viewSource, options.format)
     presentation.open(given({ chart, plot, title, description, theme, styleRules, categoryLayout, categoryField,
       xField, yField, valueField, aggregation, x, y, intent, units: units === undefined ? undefined : plainJson(units) }), frame, furniture)
     frame = undefined
@@ -92,7 +92,7 @@ export async function mountCountChart(container, request, options = {}) {
       reading.evidence.presentation = view.readingPresentation
       return reading
     },
-    get presentationError() { return view.presentationError },
+    get presentationError() { return presentation.formatError ?? view.presentationError },
     /** What the view did with the request's intent. Undefined without one. */
     intent: receipt,
     push(rows) {

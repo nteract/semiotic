@@ -103,7 +103,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
   try {
     if (![plot.width, plot.height].every(n => Number.isFinite(n) && n > 0)) throw new RangeError("Expected a positive plot width and height")
     await Promise.all([loadBrushes(asked.brushes), loadRectAnimation({ animation, ...options }.animation)])
-    presentation = await loadRectPresentation(options.viewSource)
+    presentation = await loadRectPresentation(options.viewSource, options.format)
     const initial = owner.snapshot()
     presentation.open(given({ chart: "waterfall", plot, title, description, x, positiveColor, negativeColor, theme, styleRules, intent,
       units: units === undefined ? undefined : plainJson(units) }),
@@ -166,7 +166,7 @@ export async function mountWaterfall(container, request = {}, options = {}) {
         return { sourceRevision: observations.state().sourceRevision,
           marks: Array.from(view.highlightSurface().readMarks().rows, ({ id }) => ({ id, members: [id] })) }
       } }),
-      get presentationError() { return view.presentationError },
+      get presentationError() { return presentation.formatError ?? view.presentationError },
       /** What the view did with the request's intent. Undefined without one. */
       intent: receipt,
       semanticScene(offset, limit) {

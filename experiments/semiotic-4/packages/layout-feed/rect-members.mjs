@@ -1,7 +1,7 @@
 import { chartObservations } from "@semiotic-experiment/host-core/core/observations.js"
 import { plainJson } from "@semiotic-experiment/host-core/core/theme.js"
 import { chartAnswers } from "./chart-answers.mjs"
-import { readAxes, readLegend, requestBrushes, readUpdate } from "./chart-frame.mjs"
+import { readAxes, readLegend, readOptions, requestBrushes, readUpdate } from "./chart-frame.mjs"
 
 /**
  * What a rect presentation opens with besides its chart: the request's
@@ -61,11 +61,8 @@ export function rectFit(view, setting) {
  * Check the options every mount shares, and open the store a rect view
  * reports its hovered, focused and selected mark to.
  */
-export function rectObservations({ tooltip, onChange, annotations }) {
-  if (tooltip !== undefined && tooltip !== false && typeof tooltip !== "function")
-    throw TypeError("Expected tooltip to be false or a function")
-  if (onChange !== undefined && typeof onChange !== "function") throw TypeError("Expected onChange to be a function")
-  if (annotations !== undefined && typeof annotations !== "function") throw TypeError("Expected annotations to be a function")
+export function rectObservations(options) {
+  const { onChange } = readOptions(options, ["x", "y"])
   return chartObservations(onChange)
 }
 

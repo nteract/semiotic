@@ -42,7 +42,11 @@ export interface NetworkChart extends LayoutChart {
   containment(id: string): { sourceRevision: number; id: string; status: "answered" | "not-found" | "unsupported";
     parent: string | null; children: string[] }
 }
-export function createNetworkChart(request: LayoutSource, options?: AnimatedEngineOptions<ReturnType<LayoutChart["snapshot"]>>): Promise<NetworkChart>
+export interface NodeLabelOptions<Node> {
+  /** Name each incoming node once, including pushes and resets. The view draws names unless nodeLabels is false. */
+  nodeLabel?(node: Readonly<Node>): string
+}
+export function createNetworkChart(request: LayoutSource, options?: AnimatedEngineOptions<ReturnType<LayoutChart["snapshot"]>> & NodeLabelOptions<SourceRow>): Promise<NetworkChart>
 export function createPhysicsChart(request: LayoutSource, options?: AnimatedEngineOptions<ReturnType<LayoutChart["snapshot"]>>): Promise<LayoutChart>
 
 export { createCountChart } from "./count.mjs"

@@ -822,6 +822,9 @@ pub struct Mark {
     /// bounds have units. IDs and change detection always use these bounds.
     #[serde(rename = "rawDimensions", skip_serializing_if = "Option::is_none")]
     pub raw_dimensions: Option<Vec<String>>,
+    /// Original coordinate of a timed change, before applying a time unit.
+    #[serde(skip)]
+    time: Option<f64>,
     /// Marks that move together when a category enters or leaves.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
@@ -862,6 +865,8 @@ impl Mark {
 #[derive(Clone, PartialEq)]
 pub struct Tick {
     pub at: f64,
+    /// Categories and named steps use the label itself as their raw value.
+    pub number: Option<f64>,
     pub label: String,
 }
 
@@ -874,6 +879,36 @@ pub struct Ticks {
 }
 
 impl Ticks {
+    /// The host supplies only text, never positions. Fit the new words with
+    /// the same interval solver used for the portable labels.
+    pub fn format(
+        &mut self,
+        look: &Look,
+        x: Option<Vec<String>>,
+        y: Option<Vec<String>>,
+    ) -> Result<(), Error> {
+        if x.as_ref().is_some_and(|v| v.len() != self.x.len())
+            || y.as_ref().is_some_and(|v| v.len() != self.y.len())
+        {
+            return Err("invalidTickLabels");
+        }
+        let replace = |ticks: &mut Vec<Tick>, labels: Vec<String>| {
+            let mut ticks = std::mem::take(ticks);
+            for (tick, label) in ticks.iter_mut().zip(labels) {
+                tick.label = label;
+            }
+            ticks.retain(|t| !t.label.is_empty());
+            ticks
+        };
+        if let Some(labels) = x {
+            self.x = thin_across(replace(&mut self.x, labels), look.tick_scale(), false);
+        }
+        if let Some(labels) = y {
+            self.y = thin_down(replace(&mut self.y, labels), look.tick_scale());
+        }
+        Ok(())
+    }
+
     /// Horizontal ticks are centered, even at the edges. A left-hand tick
     /// needs the whole label plus the theme's tick length.
     pub fn fit_units(&self, margin: &mut Margin, look: &Look, width: f64, x: bool, y: bool) {
@@ -1163,7 +1198,14 @@ impl Axis {
     /// Let the label solver place short category names more densely than
     /// numeric boundaries, which must also leave room for the final edge.
     #[inline]
-    fn ticks(&self, size: f64, reverse: bool, scale: f64, unit: Option<Unit>) -> Vec<Tick> {
+    fn ticks(
+        &self,
+        size: f64,
+        reverse: bool,
+        scale: f64,
+        unit: Option<Unit>,
+        custom: bool,
+    ) -> Vec<Tick> {
         let bins = self.bins as f64;
         let spacing = match (&self.categories, reverse) {
             (None, _) => 88.,
@@ -1182,6 +1224,7 @@ impl Axis {
                     };
                     Tick {
                         at: place(size * (index + 0.5) / bins),
+                        number: None,
                         label: categories[index as usize].clone(),
                     }
                 })
@@ -1189,14 +1232,18 @@ impl Axis {
             None => (0..=steps)
                 .map(|i| {
                     let index = js_round(i as f64 * bins / steps as f64);
+                    let value = self.edge(index as usize);
                     Tick {
                         at: place(size * index / bins),
-                        label: tick_text(unit, self.edge(index as usize)),
+                        number: Some(value),
+                        label: tick_text(unit, value),
                     }
                 })
                 .collect(),
         };
-        if reverse {
+        if custom {
+            ticks
+        } else if reverse {
             thin_down(ticks, scale)
         } else {
             thin_across(ticks, scale, self.categories.is_none() && unit.is_none())
@@ -1781,6 +1828,7 @@ impl CountScene {
             *labels.last_mut().unwrap() = unit.label(record.value);
         }
         let mut mark = Mark {
+            time: None,
             raw_dimensions,
             id,
             bin: Some(bin),
@@ -1873,13 +1921,14 @@ impl CountScene {
     }
 
     #[inline]
-    fn ticks(&self, look: &Look, plot: Size) -> Ticks {
+    fn ticks(&self, look: &Look, plot: Size, custom: [bool; 2]) -> Ticks {
         let scale = look.tick_scale();
         let x = self.x.ticks(
             plot.width,
             false,
             scale,
             self.units.x.as_ref().map(Coordinate::unit),
+            custom[0],
         );
         if let Some(y) = self.y.as_ref().filter(|_| self.heat) {
             return Ticks {
@@ -1889,6 +1938,7 @@ impl CountScene {
                     true,
                     scale,
                     self.units.y.as_ref().map(Coordinate::unit),
+                    custom[1],
                 ),
                 zero: None,
             };
@@ -1906,15 +1956,18 @@ impl CountScene {
                 Tick {
                     at: plot.height,
                     label: tick_text(self.units.money(), minimum),
+                    number: Some(minimum),
                 },
                 Tick {
                     at: 0.0,
                     label: tick_text(self.units.money(), maximum),
+                    number: Some(maximum),
                 },
             ];
             ends.extend(zero.map(|at| Tick {
                 at,
                 label: tick_text(self.units.money(), 0.0),
+                number: Some(0.),
             }));
             ends
         };
@@ -1965,6 +2018,7 @@ fn value_ticks(domain: [f64; 2], height: f64, unit: Option<Unit>) -> Vec<Tick> {
     .map(|tick| Tick {
         at: tick.pixel,
         label: tick_text(unit, tick.value),
+        number: Some(tick.value),
     })
     .collect()
 }
@@ -2182,6 +2236,7 @@ impl WaterfallScene {
                     value: mark.delta,
                     fill: look.change(gain, &mark.fill, authored),
                     raw_dimensions: None,
+                    time: self.timed.then_some(row.time),
                     fingerprint: format!(
                         "[{name},{},{}]",
                         js_number(mark.delta),
@@ -2220,7 +2275,7 @@ impl WaterfallScene {
     }
 
     #[inline]
-    fn ticks(&self, look: &Look, plot: Size) -> Ticks {
+    fn ticks(&self, look: &Look, plot: Size, custom: [bool; 2]) -> Ticks {
         let mut x = Vec::new();
         if !self.marks.is_empty() {
             let room = (plot.width / (8. * look.tick_scale() + 10.))
@@ -2234,9 +2289,12 @@ impl WaterfallScene {
                 .map(|mark| Tick {
                     at: mark.x + mark.width / 2.0,
                     label: mark.cells[0].clone(),
+                    number: mark.time,
                 })
                 .collect();
-            x = thin_across(x, look.tick_scale(), self.timed && self.units.x.is_none());
+            if !custom[0] {
+                x = thin_across(x, look.tick_scale(), self.timed && self.units.x.is_none());
+            }
         }
         let amount = |n| {
             self.units
@@ -2251,15 +2309,18 @@ impl WaterfallScene {
             Some([lo, hi]) if lo == hi => vec![Tick {
                 at: plot.height / 2.0,
                 label: amount(lo),
+                number: Some(lo),
             }],
             Some([lo, hi]) => vec![
                 Tick {
                     at: plot.height,
                     label: amount(lo),
+                    number: Some(lo),
                 },
                 Tick {
                     at: 0.0,
                     label: amount(hi),
+                    number: Some(hi),
                 },
             ],
         };
@@ -2438,10 +2499,10 @@ impl Scene {
     }
 
     #[inline]
-    pub fn ticks(&self, look: &Look, plot: Size) -> Ticks {
+    pub fn ticks(&self, look: &Look, plot: Size, custom: [bool; 2]) -> Ticks {
         match self {
-            Self::Count(scene) => scene.ticks(look, plot),
-            Self::Waterfall(scene) => scene.ticks(look, plot),
+            Self::Count(scene) => scene.ticks(look, plot, custom),
+            Self::Waterfall(scene) => scene.ticks(look, plot, custom),
         }
     }
 

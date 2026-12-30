@@ -25,6 +25,19 @@ mod labels {
         h: f64,
     }
 
+    // Same 12px sans-serif envelope as nodeLabelWidth in network-labels.mjs.
+    fn label_width(name: &str, leaf: bool) -> f64 {
+        name.chars()
+            .map(|c| match c {
+                'M' | 'W' | '@' | '%' => 12.,
+                c if leaf && c.is_ascii() => 7.,
+                'A'..='Z' | 'm' | 'w' | '&' => 10.,
+                c if c.is_ascii() => 8.,
+                _ => 16.,
+            })
+            .sum()
+    }
+
     pub(super) fn leaf(svg: &mut String, shape: ir::Shape, name: &str, fill: &str) {
         let ir::Shape::Rect {
             x,
@@ -35,7 +48,7 @@ mod labels {
         else {
             return;
         };
-        if width < (name.encode_utf16().count() * 7 + 8) as f64 || height < 20. {
+        if width < label_width(name, true) + 8. || height < 20. {
             return;
         }
         let ink = if Color::parse(fill).is_some_and(|c| !c.is_dark()) {
@@ -95,7 +108,7 @@ mod labels {
             .unwrap_or_else(|| ("#182831".into(), "#ffffff".into()));
         for (row, Bounds { x, y, w, h }) in nodes {
             let name = row.cells[0].as_str().unwrap_or(&row.id);
-            let half = name.chars().count() as f64 * 4.;
+            let half = label_width(name, false) / 2.;
             if component == "circlepack"
                 && (index.children.contains_key(row.id.as_str()) || (half + 3.).hypot(9.) > w)
             {
@@ -1620,6 +1633,29 @@ mod tests {
             .unwrap()
             .iter()
             .any(|row| row["cells"][0] == "A & B"));
+    }
+
+    #[test]
+    fn long_names_survive_in_every_reading_even_when_the_plot_omits_them() {
+        let long = "WW界".repeat(8);
+        for kind in ["tree", "cluster", "orbit", "circlepack", "treemap", "chord"] {
+            let mut request = json!({"kind":kind, "nodeLabels":true, "plot":{"width":240,"height":180},
+                "nodes":[{"id":"r"},{"id":"a","parent":"r","label":long,"value":2},{"id":"b","parent":"r","label":"R&D","value":3}]});
+            if kind == "chord" {
+                request["nodes"] = json!([{"id":"a","label":long},{"id":"b","label":"R&D"}]);
+                request["edges"] = json!([{"id":"ab","source":"a","target":"b","value":2},
+                    {"id":"ba","source":"b","target":"a","value":3}]);
+            }
+            let result = frame(&request);
+            let svg = result["svg"].as_str().unwrap();
+            assert!(!svg.contains(&format!(">{long}</text>")), "{kind}");
+            assert!(svg.contains(&long) && svg.contains("R&amp;D"), "{kind}");
+            let rows = result["semanticScene"]["table"]["rows"].as_array().unwrap();
+            assert!(
+                rows.iter().any(|r| r["id"] == "a" && r["cells"][0] == long),
+                "{kind}"
+            );
+        }
     }
 
     #[test]

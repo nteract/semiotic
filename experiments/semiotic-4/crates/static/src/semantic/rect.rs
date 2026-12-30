@@ -46,6 +46,9 @@ struct Packet<'a> {
     /// The axis group as SVG, when it differs from the one last sent.
     #[serde(skip_serializing_if = "Option::is_none")]
     chrome: Option<&'a str>,
+    /// When present, the browser supplies labels before painting this packet.
+    #[serde(rename = "tickValues", skip_serializing_if = "Option::is_none")]
+    tick_values: Option<Value>,
     /// The resolved theme, or null without one. It is sent with the first
     /// packet and after a restyle, for what a host paints itself.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -68,6 +71,7 @@ pub struct RectView {
     look: Look,
     scene: Scene,
     ticks: Ticks,
+    custom: [bool; 2],
     /// The chrome a host holds.
     chrome: Option<String>,
     restyled: bool,
@@ -167,7 +171,10 @@ impl RectView {
     /// margin, and a label is the title of the axis it names.
     #[inline]
     pub fn open(input: &[u8]) -> Result<Self, Refusal> {
-        let members = object(input, &["view", "snapshot", "legend", "axes", "labels"])?;
+        let members = object(
+            input,
+            &["view", "snapshot", "legend", "axes", "labels", "format"],
+        )?;
         let legend: Option<bool> = member(&members, "legend").map_err(|()| "invalidInput")?;
         let axes: Option<Axes> = member(&members, "axes").map_err(|()| "invalidInput")?;
         let labels: Option<Labels> = member(&members, "labels").map_err(|()| "invalidInput")?;
@@ -176,6 +183,10 @@ impl RectView {
             y: axes.as_ref().and_then(|axes| axes.y).unwrap_or(true),
             labels: labels.unwrap_or_default(),
         };
+        let [x, y] = member(&members, "format")
+            .map_err(|()| "invalidInput")?
+            .unwrap_or([false; 2]);
+        let custom = [x && around.x, y && around.y];
         let view = Request::parse(raw(&members, "view")?)?;
         let snapshot = raw(&members, "snapshot")?;
         let (default_plot, default_title) = match view.chart {
@@ -221,6 +232,7 @@ impl RectView {
             placed: Vec::new(),
             scene,
             ticks: Ticks::default(),
+            custom,
             chrome: None,
             restyled: false,
             themed: false,
@@ -295,6 +307,16 @@ impl RectView {
         margin
     }
 
+    /// The two independently fitted rows of labels can meet at the origin.
+    /// Leave half a line between them, including at fractional SVG scales.
+    fn corner_gap(&self) -> f64 {
+        if self.custom.contains(&true) && self.around.x && self.around.y {
+            (6. * self.look.tick_scale()).ceil()
+        } else {
+            0.
+        }
+    }
+
     /// The room the tick labels of the drawn axes take. With neither axis
     /// the plot is the whole chart.
     #[inline]
@@ -320,12 +342,13 @@ impl RectView {
             },
         };
         let (x, y) = self.scene.unit_axes();
+        bands.bottom += self.corner_gap();
         self.ticks.fit_units(
             &mut bands,
             &self.look,
             self.plot.width,
-            self.around.x && x,
-            self.around.y && y,
+            self.around.x && (x || self.custom[0]),
+            self.around.y && (y || self.custom[1]),
         );
         bands
     }
@@ -417,16 +440,19 @@ impl RectView {
 
     #[inline]
     fn chrome(&self) -> String {
-        chrome(&Frame {
-            look: &self.look,
-            plot: self.plot,
-            margin: self.margin(),
-            ticks: &self.ticks,
-            grid: !matches!(&self.scene, Scene::Count(scene) if scene.heat()),
-            legend: &self.placed,
-            axes: (self.around.x, self.around.y),
-            titles: self.titles(),
-        })
+        chrome(
+            &Frame {
+                look: &self.look,
+                plot: self.plot,
+                margin: self.margin(),
+                ticks: &self.ticks,
+                grid: !matches!(&self.scene, Scene::Count(scene) if scene.heat()),
+                legend: &self.placed,
+                axes: (self.around.x, self.around.y),
+                titles: self.titles(),
+            },
+            self.corner_gap(),
+        )
     }
 
     /// What changed since the last presentation, as one packet. The first
@@ -466,14 +492,34 @@ impl RectView {
             .0;
         }
         if delta.axes || restyled {
-            self.ticks = self.scene.ticks(&self.look, self.plot);
+            self.ticks = self.scene.ticks(&self.look, self.plot, self.custom);
         }
         // Native SVG and evidence read the retained marks directly. They need
         // neither incremental DOM patches nor a second copy of the chrome.
         if !packet {
             return Vec::new();
         }
-        if delta.axes || restyled || rekeyed {
+        let mut tick_values = None;
+        if (delta.axes || restyled) && self.custom.contains(&true) {
+            let mut values = json!({});
+            for (key, enabled, ticks) in [
+                ("x", self.custom[0], &self.ticks.x),
+                ("y", self.custom[1], &self.ticks.y),
+            ] {
+                if enabled {
+                    values[key] = Value::Array(
+                        ticks
+                            .iter()
+                            .map(|t| {
+                                t.number
+                                    .map_or_else(|| Value::String(t.label.clone()), Value::from)
+                            })
+                            .collect(),
+                    );
+                }
+            }
+            tick_values = Some(values);
+        } else if delta.axes || restyled || rekeyed {
             let next = self.chrome();
             if self.chrome.as_ref() != Some(&next) {
                 self.chrome = Some(next);
@@ -494,6 +540,7 @@ impl RectView {
             viewport: self.viewport(),
             columns: &self.columns,
             chrome: changed,
+            tick_values,
             intent: theme.as_ref().and(self.intent.as_ref()),
             theme,
             upsert: self.scene.upserts(&delta),
@@ -502,6 +549,33 @@ impl RectView {
             summary: self.scene.summary(),
         };
         serde_json::to_vec(&packet).expect("a packet is JSON")
+    }
+
+    /// Complete the host packet without advancing the owner or reapplying its delta.
+    pub fn format_ticks(&mut self, input: &[u8]) -> Result<Vec<u8>, Refusal> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Words {
+            x: Option<Vec<String>>,
+            y: Option<Vec<String>>,
+        }
+        let words: Option<Words> =
+            serde_json::from_slice(input).map_err(|_| "invalidTickLabels")?;
+        if let Some(words) = words {
+            if self.custom != [words.x.is_some(), words.y.is_some()] {
+                return Err("invalidTickLabels".into());
+            }
+            self.ticks.format(&self.look, words.x, words.y)?;
+        } else {
+            // The owner already admitted the batch. If the browser cannot
+            // name the new ticks, finish this revision with portable labels.
+            self.ticks = self.scene.ticks(&self.look, self.plot, [false; 2]);
+        }
+        self.chrome = Some(self.chrome());
+        Ok(
+            serde_json::to_vec(&json!({ "viewport": self.viewport(), "chrome": self.chrome }))
+                .expect("axis packet"),
+        )
     }
 
     /// One page of the presented marks, with the evidence for the whole chart.

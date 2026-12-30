@@ -18,6 +18,8 @@ const shared = tableSelection + " The request takes a theme, style rules and an 
 const small = tableSelection + " Axes, the legend and the drawn title can each be left out, radii and strokes follow the plot, and mode: \"sparkline\" sets the chart inside a line of text."
 // What tree, chord, sankey, circle pack, orbit and treemap add.
 const placed = " The request takes a plot, and the mount places the owner's layout in it."
+const tickWords = " Supply format.x or format.y in the browser options to name ticks. Use units for portable output."
+const nodeWords = " Set nodeLabel in the browser options to name incoming nodes. For snapshots supply label on each node."
 
 function partial(evidence, available, remaining, related) {
   return { status: "partial", available, remaining, evidence: experiment + evidence, related }
@@ -83,13 +85,13 @@ export const chartSupport = {
   ),
   "/charts/heatmap": partial(
     chartUpdates,
-    "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell. With idField, binTrace reports each cell’s source IDs, values and omitted inputs. A selected cell follows both intervals as a trailing grid moves. The chart draws both axes, and a theme sets the color ramp. With legend: true it lists all five stops above the plot, wrapping when needed. Use units for dates or currency on numeric bins and currency on summed or averaged values. On numeric bins, brush: true on both axes marks whole cells." + shared,
-    "Cell values can be shown with showValues. A continuous ramp legend, arbitrary tick callbacks and the other archived label options stay in v3.",
+    "mountHeatmap draws numeric bins or named categories on each axis. Supply initial records or push more to count observations, sum values or show their mean per cell. With idField, binTrace reports each cell’s source IDs, values and omitted inputs. A selected cell follows both intervals as a trailing grid moves. The chart draws both axes, and a theme sets the color ramp. With legend: true it lists all five stops above the plot, wrapping when needed. Use units for dates or currency on numeric bins and currency on summed or averaged values. On numeric bins, brush: true on both axes marks whole cells." + tickWords + shared,
+    "Cell values can be shown with showValues. A continuous ramp legend and the other archived label options stay in v3.",
   ),
   "/charts/waterfall-chart": partial(
     chartUpdates,
-    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors on the mount or view.connectors in a native request to join adjacent bars at their shared balance. Set units.value for a common currency on changes and balances and units.x for UTC or local times on timed steps. Set axes.y.brush to brush the running total, and axes.x.brush when the steps are times." + shared,
-    "Custom connector color and width, time-axis orientations and custom tick callbacks of the archived examples use v3.",
+    "mountWaterfall draws signed changes at successive steps or observation times from initial records and later pushes. When a bounded window drops a row, its change remains in the starting balance. Set connectors on the mount or view.connectors in a native request to join adjacent bars at their shared balance. Set units.value for a common currency on changes and balances and units.x for UTC or local times on timed steps. Set axes.y.brush to brush the running total, and axes.x.brush when the steps are times." + tickWords + shared,
+    "Custom connector color and width and additional time-axis orientations use v3.",
   ),
   "/charts/scatterplot-matrix": partial(
     chartUpdates,
@@ -127,8 +129,8 @@ export const chartSupport = {
     "computes grouped quartiles, a median and Tukey whiskers with configurable outliers. Use prepareBoxPlot to trace each reading. The solver accepts horizontal or radial orientation and fixed value limits"),
   "/charts/histogram": partial(
     chartUpdates,
-    "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin. With idField, binTrace links each bar to its contributing rows and reports omissions. On a moving grid, selection follows the same interval and group until it leaves the chart. The chart draws both axes and a legend for its categories. Set units.x to show dates or currency on bins, or units.value for summed or averaged amounts. Set axes.x.brush to brush along the bins, with the ends on their edges." + shared,
-    "Faceting, relative-frequency axes, custom tick callbacks and different bin widths along one time axis (xZones) remain available in v3.",
+    "mountHistogram bins numeric values or timestamps, with optional grouped or stacked categories. Initial data and pushes can count observations, sum a field or compute a mean in each bin. With idField, binTrace links each bar to its contributing rows and reports omissions. On a moving grid, selection follows the same interval and group until it leaves the chart. The chart draws both axes and a legend for its categories. Set units.x to show dates or currency on bins, or units.value for summed or averaged amounts. Set axes.x.brush to brush along the bins, with the ends on their edges." + tickWords + shared,
+    "Faceting, relative-frequency axes and different bin widths along one time axis (xZones) remain available in v3.",
   ),
   "/charts/violin-plot": solverMount("mountViolin",
     "computes a mirrored Gaussian density in each category with optional quartile and median overlays, fixed value limits and horizontal or radial orientation"),
@@ -160,13 +162,13 @@ export const chartSupport = {
   ),
   "/charts/chord-diagram": partial(
     network,
-    "mountChord paints grouped arcs and ribbons on Canvas. Use padAngle for the gap in radians, groupWidth for ring thickness and nodeLabels for names. An arc's angle follows outgoing value, and one ribbon collects both directions. relations(id) lists each directed transfer that touches a group. The plot is one tab stop; arrow keys move a cursor over the groups. L steps through a group's transfers and N goes to the group at the other end. Set animation: true to crossfade complete drawings on a push." + shared + placed,
-    "Custom label callbacks, a legend and flow particles still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
+    "mountChord paints grouped arcs and ribbons on Canvas. Use padAngle for the gap in radians, groupWidth for ring thickness and nodeLabels for names. An arc's angle follows outgoing value, and one ribbon collects both directions. relations(id) lists each directed transfer that touches a group. The plot is one tab stop; arrow keys move a cursor over the groups. L steps through a group's transfers and N goes to the group at the other end. Set animation: true to crossfade complete drawings on a push." + nodeWords + shared + placed,
+    "A legend and flow particles still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
     animationGuide,
   ),
   "/charts/sankey-diagram": partial(
     flows,
-    "mountSankey draws horizontal or vertical flows. Set orientation, nodeLabels and edgeColorBy (source or target) to guide reading. Pass routing to include circular returns. After routing.maxFullLinks full returns (four by default), matching ends fade out and back in. The plot is one tab stop; arrow keys move a cursor over the nodes and links. Set animation: true to crossfade complete drawings on a push." + shared + placed,
+    "mountSankey draws horizontal or vertical flows. Set orientation, nodeLabels and edgeColorBy (source or target) to guide reading. Pass routing to include circular returns. After routing.maxFullLinks full returns (four by default), matching ends fade out and back in. The plot is one tab stop; arrow keys move a cursor over the nodes and links. Set animation: true to crossfade complete drawings on a push." + nodeWords + shared + placed,
     "Alignment, gradient link colors and flow particles still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
     animationGuide,
   ),
@@ -186,23 +188,23 @@ export const chartSupport = {
   ),
   "/charts/tree-diagram": partial(
     network,
-    "mountTree paints a tree or a cluster on Canvas. Pass layout: \"cluster\" to align every leaf; omission paints the depth tree. Set orientation to vertical, horizontal or radial and edgeStyle to line or curve. branchPlacement chooses centered or shortest-horizontal before projection. Turn on nodeLabels and colorByDepth to trace generations. The plot is one tab stop; arrow keys move a cursor over the nodes. L steps through a node's parent and children and N goes there. Set animation: true to crossfade complete drawings on a push." + shared + placed,
-    "Custom label callbacks and perspective still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
+    "mountTree paints a tree or a cluster on Canvas. Pass layout: \"cluster\" to align every leaf; omission paints the depth tree. Set orientation to vertical, horizontal or radial and edgeStyle to line or curve. branchPlacement chooses centered or shortest-horizontal before projection. Turn on nodeLabels and colorByDepth to trace generations. The plot is one tab stop; arrow keys move a cursor over the nodes. L steps through a node's parent and children and N goes there. Set animation: true to crossfade complete drawings on a push." + nodeWords + shared + placed,
+    "The mounted marks use Canvas. The archived SVG example uses v3.",
   ),
   "/charts/treemap": partial(
     network,
-    "mountTreemap paints leaf rectangles. Use nodeLabels to name leaves where they fit and colorByDepth to distinguish levels. The treemap layout returns rectangles proportional to leaf values. Set tiling.mode to \"adaptive\" to compare binary cuts, strips and windmills for a reading task in the requested plot. networkStability() measures how far matching leaves move and how much their areas change between layouts." + shared + placed,
-    "Nested child accessors, custom labels, padding and the interactive legend still use v3.",
+    "mountTreemap paints leaf rectangles. Use nodeLabels to name leaves where they fit and colorByDepth to distinguish levels. The treemap layout returns rectangles proportional to leaf values. Set tiling.mode to \"adaptive\" to compare binary cuts, strips and windmills for a reading task in the requested plot. networkStability() measures how far matching leaves move and how much their areas change between layouts." + nodeWords + shared + placed,
+    "Nested child accessors, padding and the interactive legend still use v3.",
     { href: "/v4/reference/temporal-stability", label: "Measure change between treemaps" },
   ),
   "/charts/circle-pack": partial(
     network,
-    "mountCirclePack paints every disk from the circle-pack owner on Canvas. Set colorByDepth to distinguish levels and nodeLabels to name leaves where they fit. Leaf area follows the leaf value, and a parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks. L steps through a disk's parent and children and N goes there. Set animation: true to crossfade complete drawings on a push." + shared + placed,
-    "Custom label callbacks and the interactive legend still use v3. The mounted marks are not SVG elements.",
+    "mountCirclePack paints every disk from the circle-pack owner on Canvas. Set colorByDepth to distinguish levels and nodeLabels to name leaves where they fit. Leaf area follows the leaf value, and a parent disk encloses its children. The plot is one tab stop; arrow keys move a cursor over the disks. L steps through a disk's parent and children and N goes there. Set animation: true to crossfade complete drawings on a push." + nodeWords + shared + placed,
+    "The interactive legend still uses v3. The mounted marks are not SVG elements.",
   ),
   "/charts/orbit-diagram": partial(
     network,
-    "mountOrbit paints an orbit on Canvas. Set nodeLabels to name disks and colorByDepth to distinguish levels. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The plot is one tab stop; arrow keys move a cursor over the nodes. L steps through a node's parent and children and N goes there. Set animation: true to crossfade complete drawings on a push." + shared + placed,
+    "mountOrbit paints an orbit on Canvas. Set nodeLabels to name disks and colorByDepth to distinguish levels. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The plot is one tab stop; arrow keys move a cursor over the nodes. L steps through a node's parent and children and N goes there. Set animation: true to crossfade complete drawings on a push." + nodeWords + shared + placed,
     "Continuous orbital rotation, perspective and disk-clearance scaling still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
   ),
   "/charts/choropleth-map": mapMount("mountChoropleth",

@@ -12,7 +12,7 @@ type Links = Awaited<ReturnType<typeof linkViews>>
 export type JoinViews<Options extends LinkOptions> = (scope: string, views: Views, options: Options, legends: Map<string, Legend>) => Promise<Links>
 type Focus = { view: string; kind: "legend" | "table" | "mark"; id: string | number; preview?: boolean }
 
-/** The order of the array is the reading order. The id is stable across replacements. */
+/** Main panels follow array order. The id is stable across replacements. */
 export interface GridPanel {
   id: string
   label: string
@@ -25,6 +25,16 @@ export interface GridLayout {
   minWidth?: number
   /** Space between panels in CSS pixels. */
   gap?: number
+  /** Reserve a panel beside the grid. Its narrow placement sets its reading order at every size. */
+  context?: {
+    panel: string
+    /** CSS pixels, capped at the container width. */
+    width: number
+    /** Inline side on wide screens. Defaults to start. */
+    side?: "start" | "end"
+    /** Position when the two columns cannot fit. Defaults to above. */
+    narrow?: "above" | "below"
+  }
 }
 
 export interface LinkedDashboardOptions {
@@ -207,7 +217,7 @@ export function createLinkedDashboard<Options extends LinkOptions>(container: HT
     build: (slot: HTMLElement, panel: P) => V | Promise<V>,
     options: Options & GridLayout = {} as Options
   ) {
-    const { minWidth = 260, gap = 16, ...linkOptions } = options
+    const { minWidth = 260, gap = 16, context, ...linkOptions } = options
     if (!Number.isFinite(minWidth) || minWidth <= 0 || !Number.isFinite(gap) || gap < 0)
       throw RangeError("Expected a positive grid minWidth and a nonnegative gap")
     if (!Array.isArray(panels) || !panels.length) throw TypeError("Expected at least one grid panel")
@@ -222,24 +232,57 @@ export function createLinkedDashboard<Options extends LinkOptions>(container: HT
       names.add(id)
       return { id, label, fullWidth, panel }
     })
+    const { panel: contextId, width, side = "start", narrow = "above" } = context ?? {}
+    if (context !== undefined) {
+      const index = plan.findIndex(item => item.id === contextId)
+      if (index < 0 || plan.length < 2) throw TypeError("Expected a context panel and at least one main panel")
+      if (typeof width !== "number" || !Number.isFinite(width) || width <= 0)
+        throw RangeError("Expected a positive context width")
+      if ((side !== "start" && side !== "end") || (narrow !== "above" && narrow !== "below"))
+        throw TypeError("Expected context side start or end and narrow placement above or below")
+      const [item] = plan.splice(index, 1)
+      if (narrow === "above") plan.unshift(item)
+      else plan.push(item)
+    }
     return replace(scope, async (root, keep) => {
       if (plan.length > keep.remaining) throw RangeError("Dashboard mount budget exceeded")
-      root.style.display = "grid"
-      root.style.gridTemplateColumns = `repeat(auto-fit, minmax(min(100%, ${minWidth}px), 1fr))`
-      root.style.gap = gap + "px"
       const views: Record<string, V> = Object.create(null)
       const doc = root.ownerDocument
+      const grid = context ? doc.createElement("div") : root
+      grid.style.display = "grid"
+      grid.style.gridTemplateColumns = `repeat(auto-fit, minmax(min(100%, ${minWidth}px), 1fr))`
+      grid.style.gap = gap + "px"
+      if (context) {
+        // Reverse the inline axis only. Wrapped lines, tab stops and the DOM
+        // always follow the same reading order, including during resize.
+        root.style.display = "flex"
+        root.style.flexDirection = (side === "start") === (narrow === "above") ? "row" : "row-reverse"
+        root.style.flexWrap = "wrap"
+        root.style.alignItems = "flex-start"
+        root.style.justifyContent = "center"
+        root.style.gap = gap + "px"
+        grid.style.flex = `1 1 ${minWidth}px`
+        grid.style.minWidth = "0"
+        root.append(grid)
+      }
       for (const { id, label, fullWidth, panel } of plan) {
         const figure = doc.createElement("figure")
         figure.dataset.panel = id
         figure.style.minWidth = "0"
         figure.style.margin = "0"
-        if (fullWidth) figure.style.gridColumn = "1 / -1"
         const caption = doc.createElement("figcaption")
         caption.textContent = label
         const slot = doc.createElement("div")
         figure.append(caption, slot)
-        root.append(figure)
+        if (id === contextId) {
+          figure.style.boxSizing = "border-box"
+          figure.style.flex = `0 1 ${width}px`
+          if (narrow === "above") root.prepend(figure)
+          else root.append(figure)
+        } else {
+          if (fullWidth) figure.style.gridColumn = "1 / -1"
+          grid.append(figure)
+        }
         const view = await build(slot, panel)
         await keep(view.chart).ready
         if (disposed) throw Error("Dashboard disposed during replacement")

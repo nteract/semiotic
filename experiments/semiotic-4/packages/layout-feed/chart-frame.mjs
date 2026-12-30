@@ -78,13 +78,13 @@ export function requestBrushes(asked, labels, format, ground, observations) {
   return openRequestBrushes(asked, labels, format, ground, (brushed, brushing) => { observations.update({ brushed, brushing }) })
 }
 
-function readOptions({ tooltip, format, onChange, annotations }) {
+export function readOptions({ tooltip, format, onChange, annotations }, keys = formatKeys) {
   if (tooltip !== undefined && tooltip !== false && typeof tooltip !== "function")
     throw TypeError("Expected tooltip to be false or a function")
   if (format !== undefined) {
-    if (format === null || typeof format !== "object") throw TypeError("Expected format to be an object")
+    if (format === null || Array.isArray(format) || typeof format !== "object") throw TypeError("Expected format to be an object")
     for (const [key, value] of Object.entries(format)) {
-      if (!formatKeys.includes(key)) throw TypeError("Unknown format option " + key)
+      if (!keys.includes(key)) throw TypeError("Unknown format option " + key)
       if (value !== undefined && typeof value !== "function") throw TypeError("Expected format." + key + " to be a function")
     }
   }

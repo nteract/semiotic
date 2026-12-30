@@ -1,5 +1,6 @@
 import { svgInterior } from "@semiotic-experiment/host-core/core/interior.js"
 import { observeSize } from "./observe-size.mjs"
+import { nodeLabelWidth } from "./network-labels.mjs"
 import { plotLayers } from "./plot-layers.mjs"
 import { HostError } from "@semiotic-experiment/host-core/core/errors.js"
 import { hasRectFill, hasRectStroke, rectCanvas } from "@semiotic-experiment/host-core/core/rect-canvas.js"
@@ -75,13 +76,16 @@ export async function loadRectAnimation(animation) {
  * receipts into keyed rectangles, the axis group and reader pages, under the
  * theme and style rules it was opened with.
  */
-export async function loadRectPresentation(source = new URL("./dist/rect-view.wasm", import.meta.url)) {
+export async function loadRectPresentation(source = new URL("./dist/rect-view.wasm", import.meta.url), { x, y } = {}) {
+  const format = { x, y }
+  let formatError = null
   const seat = await seatEngine(source, {
     what: "rect chart",
     lane: "view_close",
     fault: message => new HostError({ error: "engineFault" }, message),
     check(wasm) {
       if (wasm.view_abi?.() !== 2) throw new HostError({ error: "incompatibleWasm" }, "Unsupported rect presentation module")
+      if ((x || y) && !wasm.view_format_ticks) throw new HostError({ error: "incompatibleWasm" }, "This rect module lacks tick formatting")
     }
   })
   function call(operation, input, ...numbers) {
@@ -106,11 +110,30 @@ export async function loadRectPresentation(source = new URL("./dist/rect-view.wa
      * categories, `axes: { x, y }` for the axes drawn, and `labels` for
      * their titles.
      */
-    open(view, snapshot, furniture = {}) { return call("view_open", { view, snapshot, ...furniture }) },
+    open(view, snapshot, furniture = {}) {
+      return call("view_open", { view, snapshot, ...furniture, ...(x || y ? { format: [!!x, !!y] } : {}) })
+    },
     /** Take a count owner's receipt, or a waterfall owner's new scene. */
     apply(receipt) { return call("view_apply", receipt) },
+    get formatError() { return formatError },
     /** Everything that changed since the last presentation, as one packet. */
-    present() { return call("view_present") },
+    present() {
+      const packet = call("view_present")
+      if (packet.tickValues) {
+        try {
+          const labels = {}
+          for (const [axis, values] of Object.entries(packet.tickValues)) {
+            labels[axis] = values.map(value => String(format[axis](value)))
+          }
+          Object.assign(packet, call("view_format_ticks", labels))
+          formatError = null
+        } catch (error) {
+          Object.assign(packet, call("view_format_ticks", null))
+          formatError = error
+        }
+      }
+      return packet
+    },
     semantics(offset = 0, limit = 100) {
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > 0xffffffff ||
           !Number.isInteger(limit) || limit < 1 || limit > 512) throw RangeError("Invalid semantic page")
@@ -371,7 +394,8 @@ export function createRectView(container, options) {
     ctx.lineWidth = 3
     for (const id of order) {
       const mark = committed.get(id), box = bitmap.visible(id, false), text = directText(mark)
-      if (box && box.width >= text.length * 7 + 8 && box.height >= 20) {
+      const width = mark.directLabel === undefined ? text.length * 7 : nodeLabelWidth(text, ctx, true)
+      if (box && box.width >= width + 8 && box.height >= 20) {
         const ink = labelInk(bitmap.visibleFill(mark), motionColor)
         const x = box.x + box.width / 2, y = box.y + box.height / 2
         if ((undimmedId !== null && id !== undimmedId) || needsOutline(mark)) {
@@ -389,7 +413,8 @@ export function createRectView(container, options) {
   let labelLayer, showValues = options.showValues === true, refreshLabels = false
   function valueLabel(entry, mark) {
     const text = directText(mark)
-    if (!showValues || mark.width < text.length * 7 + 8 || mark.height < 20) {
+    const width = mark.directLabel === undefined ? text.length * 7 : nodeLabelWidth(text, undefined, true)
+    if (!showValues || mark.width < width + 8 || mark.height < 20) {
       entry.label?.remove()
       entry.label = undefined
       return
@@ -400,7 +425,7 @@ export function createRectView(container, options) {
     }
     if (!entry.label) {
       entry.label = svg("text", { "aria-hidden": "true", "pointer-events": "none", "text-anchor": "middle",
-        "dominant-baseline": "middle", "font-size": 12 })
+        "dominant-baseline": "middle", "font-size": 12, "font-family": "sans-serif" })
       labelLayer.append(entry.label)
     }
     entry.label.setAttribute("x", String(mark.x + mark.width / 2))
