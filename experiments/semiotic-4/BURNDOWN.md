@@ -5,11 +5,10 @@
 | Work | Person-days | What determines the schedule |
 | --- | ---: | --- |
 | [Dashboard candidate](#dashboard-candidate) | 4–8 | Independent participants, a physical phone and a return visit |
-| [Networks, maps and motion](#networks-maps-and-motion) | 31–58 | Matching geometry, interaction and still output during updates |
 | [Live data and linked views](#live-data-and-linked-views) | 25–50 | Keeping records, selections and exports consistent |
 | [Chart choice and reader studies](#chart-choice-and-reader-studies) | 21–42 | Unseen tasks and independent readers |
 | [Additional Lean verification](#additional-lean-verification) | 20–40 | Model boundaries and executable counterexamples |
-| **Total including the candidate** | **101–198** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
+| **Total including the candidate** | **70–140** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
 
 These are planning estimates for one experienced contributor, including focused tests and documentation. Count hands-on time only. Scheduling, CI queues and external review add elapsed time. **Low** means a local change or repeatable check. **Medium** spans components or requires a supervised exercise. **High** crosses runtimes, changes state during updates or requires a new model. Only the first section gates the dashboard candidate.
 
@@ -23,19 +22,6 @@ These are planning estimates for one experienced contributor, including focused 
 | M4 | Review the observations privately. Add anonymized findings and limits to the [decision](RELEASE-CANDIDATE.md) and candidate PR. Reconsider the hold after retesting any blockers. | 0.5–1 | Low |
 
 **If a session exposes a wrong reading, lost data or focus, inaccessible recovery, blocked install or reproducible slowdown, hold the candidate.** Budget 1–3 additional days per local fix or 3–10 per cross-runtime fix. Rebuild and repeat affected checks and sessions.
-
-## Networks, maps and motion
-
-| ID | Remaining work | Days | Complexity |
-| --- | --- | ---: | --- |
-| F1 | Add Sankey node alignment and source-to-target gradients. Verify return links and static exports. | 3–5 | Medium |
-| F1i | Add vertical time and tapered transfers to [Process Sankey](contracts/network-author.md#following-transfers-through-time). Check stock, gap boundaries and edge picking in both orientations. | 4–7 | High |
-| F1 | Expose flow particles on mounted chord, Sankey and process charts. Keep direction and amount readable with motion disabled. | 4–8 | High |
-| F1f | Add geographic flow trails that follow projections through zoom, pan, resizing and the date line. | 4–8 | High |
-| F1 / S1 | Interpolate tree branches, chord ribbons and rerouted links between layouts. Keep endpoints attached during interruptions and use [whole-scene transitions](contracts/animation.md#complete-scenes) when correspondence is ambiguous. | 6–12 | High |
-| F1 | Add continuous orbit rotation with pause, reduced motion and accurate hit testing. | 3–5 | Medium |
-| F1 | Expose force simulation controls for [custom networks](examples/network-recipes/README.md). Check restart, drag, iteration limits and disposal on a physical device. | 4–8 | High |
-| S2 | Test [still motion cues](contracts/motion-annotations.md) for speed, direction, trajectory and rotation. Suppress or simplify cues that hide dense marks. | 3–5 | Medium |
 
 ## Live data and linked views
 

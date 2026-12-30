@@ -22,6 +22,24 @@ const nativeSolve = (input) =>
       maxBuffer: 16 * 1024 * 1024
     })
   )
+// The short side branch has two columns of slack. Explicit layers lock
+// authors to their columns, so combining them with alignment is ambiguous.
+const branch = { kind: "sankey", nodes: ["a","b","c","d","e","f"].map(id => ({ id })),
+  edges: ["ab","bc","cd","ef"].map(id => ({ id, source: id[0], target: id[1], value: 3 })) }
+for (const [nodeAlign, expected] of Object.entries({ left: [0,1], center: [1,2], right: [2,3], justify: [0,3] })) {
+  const request = { ...branch, nodeAlign }
+  assert.ok(validate(request))
+  const result = solve(request)
+  const scene = result.candidates[result.ranking.selected].scene
+  assert.deepEqual(scene, nativeSolve(request).candidates[result.ranking.selected].scene)
+  const x = id => scene.nodes.find(node => node.id === id).left
+  assert.deepEqual([x("e"), x("f")], expected.map(i => x("abcd"[i])))
+}
+for (const request of [{ ...branch, nodeAlign: "middle" }, { ...branch, kind: "dag", nodeAlign: "left" },
+  { ...branch, nodeAlign: "right", nodes: branch.nodes.map((n, layer) => ({ ...n, layer })) }]) {
+  assert.equal(validate(request), false)
+  assert.throws(() => solve(request))
+}
 const folder = "fixtures/network-author/"
 const examples = readdirSync(folder)
   .filter((n) => n.endsWith(".json"))

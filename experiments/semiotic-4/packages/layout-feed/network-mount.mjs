@@ -18,8 +18,10 @@ import { chartMembers, openChartFrame, openTogether } from "./chart-frame.mjs"
 export async function openNetwork(chart, config, initial, shared, options, plot, furnished = false, interaction) {
   const { intent, ...look } = shared
   const given = Object.fromEntries(Object.entries(initial).filter(([, value]) => value !== undefined))
+  const animated = options.animation
+  const motionRoutes = chart === "chord" && !!animated || chart === "sankey" && !!animated?.flow
   const create = data => createNetworkChart({ ...config, ...data, ...(intent !== undefined && { intent }) },
-    { source: options.source, nodeLabel: options.nodeLabel })
+    { source: options.source, nodeLabel: options.nodeLabel, motionRoutes })
   let [frame, owner] = await openTogether(openChartFrame(chart, look, options, { plot, furnished, interaction }), create(given))
   let members, motion, revision = 0, disposed = false
   let indexedRevision = -1, relationships
@@ -64,21 +66,21 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
       }
       return { ...members?.place, relationships }
     },
-    /**
-     * The handle of the mounted chart. `present(report)` reads a layout
-     * report and draws it; `commits(input)` says whether a push changed the
-     * chart; `extra` holds the members only this chart has.
-     */
-    async prepareMotion(container, view, animation, perspective) {
+    flow(context, look) { motion?.flow(context, look) },
+    async prepareMotion(container, view, animation, perspective, drawing) {
       if (perspective !== undefined) {
         view.setFloor(solvedFloor(perspective, view.plotSize), true)
       }
       const spec = selectAnimation(options.animation, animation, frame.authored.styleRules)
       if (!spec) return
       const { sceneMotion } = await import("./scene-motion.mjs")
-      motion = await sceneMotion(container, spec, options.animationSource, () => [view.canvas], view.repaint)
+      const tracks = drawing && (await import("./network-motion.mjs")).networkMotion(chart,
+        () => selectedNetworkScene(owner.snapshot()), drawing, spec)
+      motion = await sceneMotion(container, spec, options.animationSource, () => [view.canvas], view.repaint, undefined, tracks)
     },
-    handle(view, present, commits, extra = {}) {
+    get controller() { return motion?.controller },
+    /** The layout supplies its drawing, the commits that change it and any extra controls. */
+    handle(view, present, commits, extra = {}, stopMotion) {
       members = chartMembers(frame, view, () => revision, () => {
         active()
         present(owner.snapshot())
@@ -115,7 +117,7 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
           if (!commits(input)) return report
           revision++
           members.changed()
-          motion?.capture()
+          motion?.capture(true)
           present(report)
           motion?.commit(false, view.look)
           return report
@@ -138,14 +140,17 @@ export async function openNetwork(chart, config, initial, shared, options, plot,
           revision++
           members.changed(true)
           const report = owner.snapshot()
+          const transition = ["tree", "chord", "sankey"].includes(chart)
+          if (transition) motion?.capture(true)
           present(report)
-          motion?.commit(true, view.look)
+          motion?.commit(!transition, view.look)
           return report
         },
         snapshot() { return owner.snapshot() },
         dispose() {
           if (disposed) return
           disposed = true
+          stopMotion?.()
           motion?.dispose()
           view.dispose()
           owner.dispose()

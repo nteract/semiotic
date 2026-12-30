@@ -42,7 +42,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     const animated = await mountProcess(main, { nodes, edges, animation: true })
     const entrance = await animated.animation.finished()
     animated.dispose()
-    for (const request of [{ orientation: "vertical" }, { animation: { flow: true } }, { legend: { interaction: "filter" } }]) {
+    for (const request of [{ orientation: "diagonal" }, { taper: 1.01 }, { legend: { interaction: "filter" } }]) {
       try { await mountProcess(main, { nodes, edges, ...request }) } catch (error) { refused.push(error.message) }
     }
     for (const edge of [{ ...edges[0], endTime: 1006 }, { ...edges[0], startTime: undefined }]) {
@@ -72,7 +72,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
       summary: [...main.querySelectorAll("p")].at(-1).textContent }
   }, { nodes, edges, pkg })
   assert.deepEqual(first.entrance, { reason: "done", entrance: true })
-  assert.deepEqual(first.refused.slice(0, 3), ["Unknown process option orientation", "Expected animation channels transition, texture or stale", "This chart's legend highlights and does not filter"])
+  assert.deepEqual(first.refused.slice(0, 3), ["Invalid process orientation", "Expected taper between 0 and 1", "This chart's legend highlights and does not filter"])
   assert.match(first.refused[3], /startTime < endTime/)
   assert.equal(first.refused.length, 5)
   assert.equal(first.left, false, "a refused request paints nothing")

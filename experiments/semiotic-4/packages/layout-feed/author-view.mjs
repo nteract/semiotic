@@ -122,6 +122,8 @@ async function open(net, request, options, container) {
   const animate = selectAnimation(options.animation, own.animation, container && options.renderer !== "svg" ? shared.styleRules : undefined)
   if (!["canvas", "svg"].includes(options.renderer ?? "canvas") || (animate && (!container || options.renderer === "svg")))
     throw TypeError("Animation requires a mounted Canvas renderer")
+  if (own.simulation !== undefined && own.simulation !== false && (!network || !container))
+    throw TypeError("Simulation requires a mounted network")
   const initial = structuredClone(network ? net.graph(data) : rows(data === undefined ? [] : data, "data"))
   const plot = framePlot(shared, own.plot, { width: 600, height: 400 })
   const owner = network ? net.placement(own, options.source) : plotPlacement(own, readAxes(shared.axes))
@@ -131,6 +133,7 @@ async function open(net, request, options, container) {
   let tilted = network ? net.perspective(own.perspective) : null
   const [frame, placement] = await openTogether(openChartFrame(chart, shared, options,
     { furnished: !network || own.colorBy !== undefined, plot, interaction: legendInteraction, extents: !network }), owner)
+  let simulation, positions
   let laid, solved, camera = home, stop, hold, layers
   let current, view, motion, members, disposed = false, revision = 0, busy = false
   const Path = container?.ownerDocument.defaultView.Path2D
@@ -140,6 +143,7 @@ async function open(net, request, options, container) {
     disposed = true
     stop?.()
     hold?.dispose()
+    simulation?.dispose()
     motion?.dispose()
     layers?.dispose()
     view?.dispose()
@@ -183,7 +187,8 @@ async function open(net, request, options, container) {
   }
   /** Lay the data out, or draw the last layout again when only the pins changed. */
   function stage(data, plot, held = pins, seen = tilted, layout = placement.place(structuredClone(data), Object.freeze(plot), frame.sizes(plot))) {
-    const placed = network ? layout(held.on(plot)) : layout
+    const placed = network ? layout(layout === laid && positions
+      ? new Map([...positions, ...held.on(plot)]) : held.on(plot)) : layout
     const proposed = prepare(placed, data, plot, own, Path, current?.furniture.series,
       seen && (compiled => net.tilt(seen, compiled, plot)), legendInteraction !== undefined)
     // Resolve the style rules before clipping, and before committing the source.
@@ -329,6 +334,8 @@ async function open(net, request, options, container) {
       replace(projected, look, resized)
       solved = proposed
       laid = layout
+      positions = undefined
+      simulation?.reset()
       if (resized) view.resize(plot.width, plot.height)
       if (operation !== "resize") {
         revision++
@@ -381,7 +388,28 @@ async function open(net, request, options, container) {
     // A plot's request has neither option, so only a network reaches these.
     if (draggable && frame.reading) hold = net.moveNodes(view.canvas, nodes, () => current.plot, zoomable ? "grab" : "")
     if (zoomable && frame.reading) stop = net.navigatePlot(view.canvas, navigation, () => current.plot, "nodes", hold?.holds)
+    if (own.simulation !== undefined && own.simulation !== false) {
+      const { forceController } = await import("./force-controller.mjs")
+      simulation = forceController(container, own.simulation, () => ({
+        nodes: solved.nodes, edges: solved.rows.filter(r => r.kind === "link").map(r => r.source),
+        pins: pins.on(current.plot), plot: current.plot
+      }), next => {
+        if (busy) throw Error("Cannot step during layout")
+        busy = true
+        const previous = positions
+        try {
+          positions = next
+          const { proposed, projected, look } = stage(current.data, current.plot, pins, tilted, laid)
+          replace(projected, look)
+          solved = proposed
+          view.sample(current.rows)
+          frame.observations.geometryChanged()
+        } catch (error) { positions = previous; throw error }
+        finally { busy = false }
+      }, () => motion?.controller.transitioning || motion?.controller.paused)
+    }
     const handle = members.handle({
+      ...(simulation && { simulation: simulation.handle }),
       snapshot, semanticScene, dispose, toSVG: render,
       get animation() { return motion?.controller },
       get presentationError() { return motion?.controller.error ?? null },

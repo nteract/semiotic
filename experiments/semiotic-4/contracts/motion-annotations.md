@@ -22,6 +22,7 @@ Use `chart.annotationScene()` for the placed overlay. A visible cue has `origin:
 | How fast? | A horizontal bar with two end caps | Length represents speed over a common time scale. A horizontal bar carries no heading. |
 | Which way and how fast? | A straight arrow ending at the latest mark | The last two samples give the velocity. The tail scales with the time horizon. It need not be a previously observed location. |
 | How did it get here? | A path through sampled positions, with a final arrowhead | The order follows event time. A pause leaves a trace even when current speed reaches zero. |
+| How is the wheel spinning? | A circular arrow for the measured rotation | Supply signed degrees per second. Positive is counterclockwise. The reading retains the rate even if a nearby mark hides the arrow. |
 | Which way would this force turn the gate? | A curved arrow around the hinge | The sign of the torque determines direction. Read the number for magnitude. |
 
 A bend in a path can tell you that the heading changed. Torque requires more information. Supply an arm from the pivot to the application point in metres and a force in newtons, both in Cartesian coordinates with positive y up. The signed moment is `arm.x * force.y - arm.y * force.x`. A perpendicular 3 N force at 2 m gives 6 N·m. A parallel force gives zero. This calculation describes a contribution to torque, not the resulting rotation of the whole gate.
@@ -42,6 +43,7 @@ const scene = reader.motionAnnotations({
         { atMs: 1000, x: 80, y: 100 },
         { atMs: 3000, x: 80, y: 60 }
       ] },
+    { id: "wheel", kind: "rotation", at: { x: 310, y: 70 }, degreesPerSecond: -20 },
     { id: "gate", kind: "torque", at: { x: 180, y: 50 },
       armMetres: { x: 2, y: 0 }, forceNewtons: { x: 0, y: 3 } }
   ]

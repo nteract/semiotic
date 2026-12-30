@@ -21,6 +21,7 @@ export type SolverAnimation = boolean | (Pick<AnimationOptions, "stale" | "textu
     exit?: "fade" | "none"
   })
 })
+export type FlowAnimation = boolean | (Exclude<SolverAnimation, boolean> & Pick<AnimationOptions, "flow">)
 export interface MountedSolverRequest<K extends MountedSolverKey> extends ChartFrameRequest {
   /** Fit the inner plot after measuring axis and legend margins. Swarms need a fixed packing width. */
   fitWidth?: K extends Exclude<SeriesKey, "pie" | "donut" | "funnel"> | "dot" | "box" | "violin" ? boolean : never
@@ -36,7 +37,7 @@ export interface MountedSolverRequest<K extends MountedSolverKey> extends ChartF
   data: MountedSolverData<K>
   title?: TitleRequest
   description?: string
-  animation?: SolverAnimation
+  animation?: K extends "flow-map" ? FlowAnimation : SolverAnimation
 }
 export type MountedSolverSnapshot<K extends MountedSolverKey> = SolverScene & {
   chart: K
@@ -48,8 +49,8 @@ export interface TransitionHandle {
     "replay" | "setPaused" | "paused" | "setReducedMotion" | "error">
   readonly presentationError?: unknown
 }
-export interface TransitionOptionsForMount {
-  animation?: SolverAnimation
+export interface TransitionOptionsForMount<A = SolverAnimation> {
+  animation?: A
   animationSource?: AnimationSource
 }
 export interface MountedSolverChart<K extends MountedSolverKey> extends ChartFrameHandle<MountedSolverData<K>>, TransitionHandle {

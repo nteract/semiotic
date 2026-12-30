@@ -6,6 +6,12 @@ On browser mounts and native snapshots, set `nodeLabels: true` to name tree, orb
 
 `mountSankey` draws horizontal or vertical flows, with optional circular returns. Arrow keys and the pointer inspect nodes and links. [Initial nodes and pushes](chart-updates.md)
 
+### Aligning flows
+
+On `mountSankey`, a native Sankey or the `sankey` and `circular` author inputs, choose either explicit layers for every node or `nodeAlign`. The default `"left"` keeps the inferred columns. `"right"` moves nodes as late as the forward and return constraints allow. `"center"` takes the midpoint of each feasible interval, rounding down. `"justify"` moves sinks toward the last column while keeping nodes with forward outputs in their original columns. Return targets must stay at or before their sources. In vertical views the same choices run from top to bottom.
+
+On browser and native views `edgeColorBy: "gradient"` blends the source and target colors along the flow axis, including a full return rail. Each overflow stub fades from its own endpoint color. The light palette supplies distinct colors if the theme is omitted. An explicit edge stroke or inherited data-state treatment takes precedence. See [endpoint styles](theming.md#style-sankey-flows-by-endpoint).
+
 ## Naming nodes
 
 Use `label` on each node when the source already has the name you want to
@@ -146,13 +152,13 @@ In this example, Picking receives 40 orders at minute 4. It sends 38 at minute 5
 
 Hover the solid band to read the amount held at that time. Keyboard focus gives opening, peak and closing stock. The table keeps transfer rows in departure order followed by lane totals, where a lane's value is the larger of the incoming and outgoing totals. The lane's time columns span its incident transfers. In `semanticScene()`, `row.details.inventory.levels` gives pairs of time and stock after all events at that time. Use `format.x` to word times as dates. A pointer can reach four pixels beyond a thin transfer.
 
-[Browser checks](../scripts/check-process.mjs) cover the curve hit test, resize and live updates. [Native comparisons](../scripts/check-chart-answers.mjs) check painted colors, profiles and inventory. The native SVG has accessible labels on transfers. Its table keeps the original node keys, with timed links in `details.relationships`. A vertical time axis and moving particles remain separate features.
+[Browser checks](../scripts/check-process.mjs) cover the curve hit test, resize and live updates. [Native comparisons](../scripts/check-chart-answers.mjs) check painted colors, profiles and inventory. The native SVG has accessible labels on transfers. Its table keeps the original node keys, with timed links in `details.relationships`. Pass `orientation: "vertical"` for time increasing downward with labels on the left. Use `format.y` for these times. Set `taper` from 0 to 1 to remove that fraction of the width by arrival. At 0.6, a transfer starts at full width and arrives at 40% width. This changes only the drawing and its hit region. Read amount from the departure width or the table. Both orientations support [flow particles](animation.md#complete-scenes) in a browser.
 
 ### What the inventory layout optimizes
 
 The [Rust plan](../crates/network/src/process_inventory.rs) reserves a quarter of the plot height for space between lanes. The remaining height is proportional to each station's peak, including simultaneous arrivals before departures. That gives the largest common thickness per unit that fits these fixed lanes. At each event the planner packs the connections in opposite-lane order and can slide the stack within the unused height. Across each continuous stretch of stock it minimizes the sum of absolute vertical shifts of the retained blocks, in whole units.
 
-The sweep starts and ends horizontally. Its vertical displacement at fraction `t` of the elapsed time follows `3t² − 2t³`. The two sides stay the same vertical distance apart, so a vertical slice measures the amount in flight. For fixed endpoints this sweep minimizes integrated squared vertical acceleration over finite, continuously differentiable piecewise cubic paths with rational data and horizontal end tangents. The math lab's `ProcessInventory.lean` models the balances, placement and sweep. Pixel rounding, the choice of spacing and human readability are outside that model.
+The sweep starts and ends horizontally. Its vertical displacement at fraction `t` of the elapsed time follows `3t² − 2t³`. With the default zero taper the distance between the sides is constant, so a slice perpendicular to time measures the amount in flight. Taper uses the same cubic fraction to reduce width. The optimization applies to the centerline. For fixed endpoints this sweep minimizes integrated squared vertical acceleration over finite, continuously differentiable piecewise cubic paths with rational data and horizontal end tangents. The math lab's `ProcessInventory.lean` models the balances, placement and sweep. Pixel rounding, the choice of spacing and human readability are outside that model.
 
 ## Scope of the comparisons
 

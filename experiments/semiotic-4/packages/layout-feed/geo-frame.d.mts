@@ -1,4 +1,4 @@
-import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
+import type { FlowAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest } from "./chart-frame.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { ReadingBindings, ReadingFact } from "@semiotic-experiment/host-core/core/marks.js"
@@ -53,9 +53,9 @@ export interface GeoFrameRequest extends GeoRequest, ChartFrameRequest {
   zoomable?: boolean
   tileURL?: string
   tileAttribution?: string
-  animation?: SolverAnimation
+  animation?: FlowAnimation
 }
-export interface GeoFrameOptions extends ChartFrameOptions, TransitionOptionsForMount { source?: Source }
+export interface GeoFrameOptions extends ChartFrameOptions, TransitionOptionsForMount<FlowAnimation> { source?: Source }
 export interface GeoReading {
   id: string
   label: string

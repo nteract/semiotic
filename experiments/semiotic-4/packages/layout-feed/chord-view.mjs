@@ -64,7 +64,7 @@ export async function mountChord(container, request = {}, options = {}) {
   const { plot } = networkPlot(shared, stated)
   const { width, height } = plot
   const network = await openNetwork("chord", { kind: "chord", ...(padAngle !== undefined && { padAngle }),
-    ...(groupWidth !== undefined && { groupWidth }) }, { nodes, edges, data }, shared, options, plot)
+    ...(groupWidth !== undefined && { groupWidth }) }, { nodes, edges, data }, shared, { ...options, animation: options.animation ?? animation }, plot)
   // A chord is a circle, so the layout keeps its shape and is centred.
   const fit = networkFit(layoutSpace, plot, "contain", network.frame.sizes(plot).point)
   let view
@@ -116,6 +116,7 @@ export async function mountChord(container, request = {}, options = {}) {
   function draw(context, cursor, { look }) {
     const places = new Map(groups.map((group, index) => [group.id, index]))
     for (const band of ribbons) ribbon(context, band, look, places)
+    network.flow(context, look)
     for (const index of groups.keys()) arc(context, index, look, index === cursor && "cursor")
   }
   function emphasize(context, index, kind, look) {
@@ -151,9 +152,12 @@ export async function mountChord(container, request = {}, options = {}) {
       if (groups[cursor]) arc(context, cursor, look, "cursor")
     }
   }
-  function present(report) {
+  function geometry(report) {
     groups = groupsOf(report, container.ownerDocument.defaultView.Path2D, fit, groupWidth)
     ribbons = ribbonsOf(report, container.ownerDocument.defaultView.Path2D, fit)
+  }
+  function present(report) {
+    geometry(report)
     view.present(groups, groups.length + (groups.length === 1 ? " node" : " nodes"), {
       series: groups.map(group => ({ label: String(group.label), fill: nodeFill })),
       records: ruledRecords(network.frame, () => groups.map(group => ({ id: group.id, value: group.value,
@@ -163,7 +167,10 @@ export async function mountChord(container, request = {}, options = {}) {
   try {
     view = networkCanvasView(container, { name: "chord", nodeLabels, title, description, width, height, semantics, draw, emphasize,
       contains, frame: network.frame, relations: id => network.place.relationships?.(id), links })
-    await network.prepareMotion(container, view, animation, perspective)
+    await network.prepareMotion(container, view, animation, perspective, {
+      project: ([x, y]) => [fit.x(x), fit.y(y)],
+      sample(scene) { geometry({ scene }); view.sample(groups) }
+    })
     return network.handle(view, present, commits, {
       semanticScene: semantics, contributorFrame: () => network.transferFrame(groups),
       relations(id) { return network.owner.relations(id) }

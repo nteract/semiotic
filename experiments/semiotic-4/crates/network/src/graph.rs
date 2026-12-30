@@ -230,6 +230,62 @@ pub(crate) fn indexed_edges(r: &Request) -> Result<Vec<(usize, usize)>, Refusal>
     Ok(ends)
 }
 
+/// Slide inferred nodes within their feasible layer interval. A return
+/// constrains its target to be no later than its source, including ties.
+/// Compute latest feasible columns by propagating upper bounds backwards.
+pub(crate) fn align_sankey(r: &mut Request, alignment: &str) -> Result<(), String> {
+    if !matches!(alignment, "left" | "right" | "center" | "justify") {
+        return Err("nodeAlign must be left, right, center or justify".into());
+    }
+    if r.nodes.iter().any(|node| node.layer.is_some()) {
+        return Err("choose nodeAlign or explicit layers".into());
+    }
+    if r.nodes.is_empty() || alignment == "left" {
+        return Ok(());
+    }
+    let ends = indexed_edges(r)?;
+    let (early, blocks) = layer_blocks(r, &ends, true)?;
+    let mut late = vec![blocks.len() - 1; early.len()];
+    let mut outgoing = vec![false; early.len()];
+    for &(a, b) in &ends {
+        outgoing[a] |= early[a] < early[b];
+    }
+    if alignment == "justify" {
+        for (i, bound) in late.iter_mut().enumerate() {
+            if outgoing[i] {
+                *bound = early[i];
+            }
+        }
+    }
+    // Each constraint can only lower an upper bound. Early is feasible,
+    // so subtracting one on a forward edge can never underflow.
+    for _ in 0..early.len() {
+        let mut changed = false;
+        for &(a, b) in &ends {
+            let (from, to, gap) = if early[a] < early[b] {
+                (a, b, 1)
+            } else {
+                (b, a, 0)
+            };
+            if late[from] > late[to] - gap {
+                late[from] = late[to] - gap;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    for (i, node) in r.nodes.iter_mut().enumerate() {
+        node.layer = Some(if alignment == "center" {
+            (early[i] + late[i]) / 2
+        } else {
+            late[i]
+        } as u32);
+    }
+    Ok(())
+}
+
 /// Resolve and validate columns without preparing every pair of segments.
 pub(crate) fn layer_blocks(
     r: &Request,

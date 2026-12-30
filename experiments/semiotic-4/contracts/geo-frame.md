@@ -38,6 +38,8 @@ Use `createGeoFrame(request, { source })` for a headless owner. Pass the compile
 
 ## Motion between frames
 
+Set `animation: { flow: { speed: 42, spacing: 30 } }` on a flow map or geographic frame to animate the routes. Short trails trace the actual projected polyline behind each particle and stop at the boundary of each visible piece. Camera changes and resize rebuild the routes. A date-line split cannot draw a trail through the intervening ocean. Reduced motion replaces particles with stationary arrows.
+
 Set `animation: true` or supply `animation: { transition: { durationMs: 500, easing: "easeInOut" } }` on a browser map, GeoFrame or GeoCustomChart. Keep source IDs stable. An application can `await chart.animation.finished()` after a push. A named map takes the complete next layer. GeoFrame and GeoCustomChart take patches, including `remove` for IDs that left the data.
 
 Symbols move and change radius on a shared clock. A large horizontal jump across a wrapped world fades between copies. Changed land boundaries and routes fade as complete pieces so a hole never closes up and a line never cuts across a seam. For a named tile layer, pushing a new viewport changes the camera without adding a data revision. Panning, direct zoom and resizing reproject immediately. Native snapshots display the accepted destination.

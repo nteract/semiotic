@@ -344,6 +344,7 @@ function mount(chart, component, frameType) {
         if (item.bands) for (const band of item.bands) paintSolverMark(context, band, false, family, look, opacity(item))
         else paintSolverMark(context, item, false, family, look, opacity(item))
       }
+      motion?.flow?.(context, look)
       if (chart === "gauge" || chart === "funnel") guides(context, displayed, look, family)
       for (const row of displayed.rows) if (row.point && row.style && row.style.fill !== "none") {
         context.globalAlpha = opacity(row.item) * (row.style.opacity ?? 1) * (row.style.fillOpacity ?? 1)
@@ -445,7 +446,7 @@ function mount(chart, component, frameType) {
           if (!displayed) return
           present(true)
           frame.observations.geometryChanged()
-        })
+        }, chart === "flow-map")
         await motion.controller.ready
       }
       view = networkCanvasView(container, { name: chart.replace(/-([a-z])/g, (_, c) => c.toUpperCase()),

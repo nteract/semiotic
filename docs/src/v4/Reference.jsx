@@ -10,6 +10,7 @@ import "./reference.css"
 const EncodingExample = lazy(() => import("./EncodingExample.jsx"))
 const CustomChartsExample = lazy(() => import("./CustomChartsExample.jsx"))
 const EvidenceExample = lazy(() => import("./EvidenceExample.jsx"))
+const NetworkMotionExample = lazy(() => import("./NetworkMotionExample.jsx"))
 const MotionExample = lazy(() => import("./MotionExample.jsx"))
 const RuntimeGallery = lazy(() => import("./runtime/ChartRuntime.jsx").then(module => ({ default: module.RuntimeGallery })))
 const GeoExample = lazy(() => import("./GeoExample.jsx"))
@@ -99,7 +100,10 @@ function Article({ page, markdown }) {
         <Suspense fallback={<p role="status">Loading chart samples…</p>}><RuntimeGallery /></Suspense>
       )}
       {page.path === "/v4/reference/animation" && (
-        <p><Link to="/v4/reference/theming">Try pending textures and live stock updates in the warehouse notebook</Link></p>
+        <>
+          <Suspense fallback={<p role="status">Loading network layouts…</p>}><NetworkMotionExample /></Suspense>
+          <p><Link to="/v4/reference/theming">Try pending textures and live stock updates in the warehouse notebook</Link></p>
+        </>
       )}
       {page.path === "/v4/reference/theming" && (
         <Suspense fallback={<p role="status">Opening the warehouse…</p>}><EncodingExample /></Suspense>

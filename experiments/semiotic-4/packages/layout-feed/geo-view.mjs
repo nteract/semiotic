@@ -47,6 +47,9 @@ function siteLabels(ctx, items, visible, scene, look) {
   const sites = items.filter(i => i.mark.shape === "point" && i.index !== undefined)
   if (sites.length > 256 || Math.min(scene.width, scene.height) < 100) return
   const routes = items.filter(i => i.mark.shape === "path" && i.mark.role !== "graticule")
+  // A thick route ending at a tiny dot can block every label candidate
+  // inside the route's clearance, even on an otherwise empty map.
+  const clearance = routes.reduce((gap, item) => Math.max(gap, item.mark.stroke ?? 0), 0)
   const occupied = sites.map(i => i.box)
   ctx.save()
   ctx.font = "600 13px " + look.font("sans-serif")
@@ -61,7 +64,7 @@ function siteLabels(ctx, items, visible, scene, look) {
     const row = visible[index]
     const label = scene.origin ? row.label + " · " + row.value : row.label
     const w = ctx.measureText(label).width + 8
-    const pad = radius + 3
+    const pad = Math.max(radius + 3, clearance + 2)
     const choices = [[x + pad, y - 10], [x - w - pad, y - 10]]
     if (x < scene.width / 2) choices.reverse()
     choices.push([x - w / 2, y - pad - 20], [x - w / 2, y + pad],
@@ -141,13 +144,14 @@ export async function mountGeography(container, request, options, component, cus
   const Path = container.ownerDocument.defaultView.Path2D
   const listeners = new Set()
   let owner, view, members, scene, drawing, images, stop, motion, presentedRevision
+  const fixedArrow = item => item.arrow && !motion?.hasDirection?.(item.mark)
   function paint(ctx, item, kind, look, retiring = false) {
     const { mark, index } = item
     const row = drawing.visible[index]
     const style = row && look.style(row.index)
     if (!retiring) styleItem(item, mark, style, look)
     paintSolverMark(ctx, item, kind, "sans-serif", look, item.opacity)
-    if (item.arrow) {
+    if (fixedArrow(item)) {
       ctx.save()
       ctx.fillStyle = ctx.strokeStyle
       ctx.globalAlpha = (item.opacity ?? 1) * (item.style?.opacity ?? 1)
@@ -204,6 +208,7 @@ export async function mountGeography(container, request, options, component, cus
     ctx.globalAlpha = 1
     for (const item of drawing.exits ?? []) paint(ctx, item, false, look, true)
     for (const item of drawing.items) paint(ctx, item, false, look)
+    motion?.flow?.(ctx, look)
     if (pointLabels) siteLabels(ctx, drawing.items, drawing.visible, scene, look)
     if (cursor >= 0) emphasize(ctx, cursor, "cursor", look)
   }
@@ -216,7 +221,7 @@ export async function mountGeography(container, request, options, component, cus
         if (item.index === undefined || item.opacity === 0) continue
         if (item.mark.shape === "path") {
           ctx.lineWidth = Math.max(6, item.style.strokeWidth)
-          if (ctx.isPointInStroke(item.path, x, y) || (item.arrow && ctx.isPointInPath(item.arrow, x, y))) return item.index
+          if (ctx.isPointInStroke(item.path, x, y) || (fixedArrow(item) && ctx.isPointInPath(item.arrow, x, y))) return item.index
         } else if (inside(ctx, item, x, y)) return item.index
       }
       return -1
@@ -301,7 +306,7 @@ export async function mountGeography(container, request, options, component, cus
         if (!drawing) return
         present(true)
         frame.observations.geometryChanged()
-      })
+      }, !rest.origin)
       await motion.controller.ready
     }
     view = networkCanvasView(container, { name: "geoFrame", title, description, ...plot, frame,
