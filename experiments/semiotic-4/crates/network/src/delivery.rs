@@ -176,6 +176,7 @@ mod flow {
 
     pub(super) struct Styles {
         pub by_target: bool,
+        pub colors: HashMap<String, String>,
         nodes: HashMap<String, (String, Painted)>,
     }
 
@@ -190,9 +191,11 @@ mod flow {
         ) -> Result<Self, String> {
             let mut styles = Self {
                 by_target: color == "target",
+                colors: HashMap::new(),
                 nodes: HashMap::new(),
             };
-            let Some(given) = given else {
+            let none = serde_json::json!("none");
+            let Some(given) = given.or_else(|| (color == "gradient").then_some(&none)) else {
                 return Ok(styles);
             };
             let error = "edgeStyleBy requires Sankey endpoints none, source, target or either";
@@ -226,6 +229,20 @@ mod flow {
                     MarkKind::Fill,
                     0.,
                 );
+                if color == "gradient" {
+                    let fill = style
+                        .fill
+                        .clone()
+                        .unwrap_or_else(|| look.series(id, true, "#267582"));
+                    styles.colors.insert(
+                        id.into(),
+                        if fill == "none" {
+                            "transparent".into()
+                        } else {
+                            fill
+                        },
+                    );
+                }
                 if style.state == DataState::Settled {
                     continue;
                 }
@@ -340,6 +357,10 @@ struct Source {
     edge_style: Option<Value>,
     #[serde(default, rename = "edgeColorBy", deserialize_with = "specified")]
     edge_color_by: Option<Value>,
+    #[serde(default, rename = "nodeAlign", deserialize_with = "specified")]
+    node_align: Option<Value>,
+    #[serde(default, deserialize_with = "specified")]
+    taper: Option<Value>,
     #[serde(default, rename = "edgeStyleBy", deserialize_with = "specified")]
     edge_style_by: Option<Value>,
     #[serde(default, rename = "padAngle", deserialize_with = "specified")]
@@ -712,8 +733,9 @@ fn paint_edges(
                     .collect::<Vec<_>>()
             };
             let mut fade = None;
-            let (route, x, y, kind) = match coords(path).as_slice() {
-                &[a, b, c, d] => {
+            let points = coords(path);
+            let (route, x, y, kind) = match *points.as_slice() {
+                [a, b, c, d] => {
                     let (x1, y1, x2, y2) = (fit.x(a), fit.y(b), fit.x(c), fit.y(d));
                     let x = (x1 + x2) / 2.;
                     (
@@ -729,7 +751,7 @@ fn paint_edges(
                         "",
                     )
                 }
-                &[a, b, c, rail, f, g, h] => {
+                [a, b, c, rail, f, g, h] => {
                     let (x1, y1, x2, y2) = (fit.x(a), fit.y(b), fit.x(h), fit.y(g));
                     let (u, v, y) = (fit.x(c), fit.x(f), fit.y(rail));
                     (
@@ -743,7 +765,7 @@ fn paint_edges(
                         " (return)",
                     )
                 }
-                &[a, b, _, _, c, d] if edge["part"] == "out" => {
+                [a, b, _, _, c, d] if edge["part"] == "out" => {
                     let stub = |points: Vec<f64>| -> Result<String, String> {
                         let &[x, y, _, _, u, v] = points.as_slice() else {
                             return Err("invalid stub".into());
@@ -803,14 +825,32 @@ fn paint_edges(
                     })
             });
             let mut ink = color.to_string();
+            let gradient_colors = flows
+                .colors
+                .get(source)
+                .zip(flows.colors.get(target))
+                .filter(|_| endpoint.is_none() && rule.stroke.is_none());
             if let (Some((left, start, end, right)), Some(svg)) = (fade, &mut drawing.svg) {
                 // Both halves belong to the same path and keyboard stop.
                 let gradient = format!("return-{}", drawing.rows.len());
                 let fade_in = (start - left) / (right - left);
                 let fade_out = (end - left) / (right - left);
                 let color = if endpoint.is_some() { "white" } else { &color };
+                let (outgoing, incoming) = gradient_colors
+                    .map(|(a, b)| (a.as_str(), b.as_str()))
+                    .unwrap_or((color, color));
                 let (along, across) = if transpose { ("y", "x") } else { ("x", "y") };
-                write!(svg, r#"<defs><linearGradient id="{gradient}" gradientUnits="userSpaceOnUse" {along}1="{left}" {along}2="{right}" {across}1="0" {across}2="0"><stop stop-color="{color}" stop-opacity="0"/><stop offset="{fade_in}" stop-color="{color}"/><stop offset="{fade_out}" stop-color="{color}"/><stop offset="1" stop-color="{color}" stop-opacity="0"/></linearGradient></defs>"#).unwrap();
+                write!(svg, r#"<defs><linearGradient id="{gradient}" gradientUnits="userSpaceOnUse" {along}1="{left}" {along}2="{right}" {across}1="0" {across}2="0"><stop stop-color="{incoming}" stop-opacity="0"/><stop offset="{fade_in}" stop-color="{incoming}"/><stop offset="{fade_out}" stop-color="{outgoing}"/><stop offset="1" stop-color="{outgoing}" stop-opacity="0"/></linearGradient></defs>"#).unwrap();
+                ink = format!("url(#{gradient})");
+            } else if let (Some((a, b)), Some(svg)) = (gradient_colors, &mut drawing.svg) {
+                let x1 = fit.x(points[0]);
+                let x2 = fit.x(if points.len() == 7 {
+                    points[6]
+                } else {
+                    points[2]
+                });
+                let gradient = format!("flow-{}", drawing.rows.len());
+                write!(svg,r#"<defs><linearGradient id="{gradient}" gradientUnits="userSpaceOnUse" x1="{x1}" x2="{x2}" y1="0" y2="0"><stop stop-color="{a}"/><stop offset="1" stop-color="{b}"/></linearGradient></defs>"#).unwrap();
                 ink = format!("url(#{gradient})");
             }
             let mut opacity = rule.opacity.unwrap_or(1.) * rule.stroke_opacity.unwrap_or(1.);
@@ -926,25 +966,35 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         return Err("invalid title".into());
     }
     let mut request = json!({"kind":req.kind});
-    let vertical =
-        component == "sankey" && req.orientation.as_ref().is_some_and(|v| v == "vertical");
+    let vertical = matches!(component, "sankey" | "process")
+        && req.orientation.as_ref().is_some_and(|v| v == "vertical");
     let radial_tree =
         component == "tree" && req.orientation.as_ref().is_some_and(|v| v == "radial");
     let edge_color_by = match &req.edge_color_by {
         None => "source",
         Some(v) if component == "sankey" && v == "target" => "target",
         Some(v) if component == "sankey" && v == "source" => "source",
-        _ => return Err("edgeColorBy requires sankey and source or target".into()),
+        Some(v) if component == "sankey" && v == "gradient" => "gradient",
+        _ => return Err("edgeColorBy requires sankey and source, target or gradient".into()),
+    };
+    let taper = match req.taper {
+        None => 0.,
+        Some(v) if component == "process" => v
+            .as_f64()
+            .filter(|n| (0.0..=1.0).contains(n))
+            .ok_or("invalid taper")?,
+        _ => return Err("taper requires process".into()),
     };
     if let Some(orientation) = req.orientation {
         match component {
-            "sankey" if vertical || orientation == "horizontal" => (),
+            "sankey" | "process" if vertical || orientation == "horizontal" => (),
             "tree" => request["orientation"] = orientation,
             _ => return Err("invalid orientation".into()),
         }
     }
     let group_width = req.group_width.as_ref().and_then(Value::as_f64);
     for (name, kind, value) in [
+        ("nodeAlign", "sankey", req.node_align),
         ("branchPlacement", "tree", req.branch_placement),
         ("edgeStyle", "tree", req.edge_style),
         ("padAngle", "chord", req.pad_angle),
@@ -1011,7 +1061,12 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
     let nodes = scene["nodes"].as_array().ok_or("missing network nodes")?;
     let edges = scene["edges"].as_array().ok_or("missing network edges")?;
     // A hierarchy's generated connectors are never source transfers.
-    let look = Appearance::new(req.theme, req.rules, nodes)?;
+    let look = Appearance::new(
+        req.theme
+            .or_else(|| (edge_color_by == "gradient").then(|| json!("light"))),
+        req.rules,
+        nodes,
+    )?;
     let flows = flow::Styles::new(
         component,
         edge_color_by,
@@ -1081,7 +1136,11 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
             .map(|s| s.chars().count())
             .max()
             .unwrap_or(0);
-        let left = (label as f64 * 8. + 14.).max(48.);
+        let left = if vertical {
+            90.
+        } else {
+            (label as f64 * 8. + 14.).max(48.)
+        };
         (left, 6., width + left + 44., height + 30.)
     } else {
         (0., 0., width, height)
@@ -1137,7 +1196,15 @@ pub fn render(input: &[u8], output: Output) -> Result<Vec<u8>, String> {
         }
     }
     let ordinary = if component == "process" {
-        process::draw(&mut drawing, scene, &plot, &look, &index)?;
+        process::draw(
+            &mut drawing,
+            scene,
+            if vertical { &swapped } else { &plot },
+            &look,
+            &index,
+            vertical,
+            taper,
+        )?;
         &[][..]
     } else {
         if req.directed {
@@ -1687,6 +1754,57 @@ mod tests {
     }
 
     #[test]
+    fn align_and_shade_flows_without_losing_return_stubs() {
+        let mut request = json!({"kind":"sankey","nodeAlign":"justify","edgeColorBy":"gradient",
+            "nodes":[{"id":"a"},{"id":"b"},{"id":"c"},{"id":"d"}],
+            "edges":[{"id":"ab","source":"a","target":"b","value":10},
+              {"id":"bc","source":"b","target":"c","value":8},
+              {"id":"ad","source":"a","target":"d","value":3}]});
+        let aligned = frame(&request);
+        let rows = &aligned["semanticScene"]["table"]["rows"];
+        assert_eq!(rows[5]["shape"]["x"], rows[6]["shape"]["x"]);
+        assert_ne!(rows[4]["shape"]["x"], rows[6]["shape"]["x"]);
+        request["routing"] = json!({"maxFullLinks":0});
+        request["edges"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"ca","source":"c","target":"a","value":2}));
+        let vertical = frame(&request);
+        let svg = vertical["svg"].as_str().unwrap();
+        assert_eq!(svg.matches("<linearGradient").count(), 4);
+        assert!(svg.contains("stop-opacity=\"0\""));
+        assert!(svg.contains("stop-color=\"#ff7f0e\""));
+    }
+
+    #[test]
+    fn vertical_process_transposes_stock_anchors_and_only_tapers_transfers() {
+        let mut request = json!({"kind":"process","nodes":[{"id":"a"},{"id":"b"}],
+            "edges":[{"id":"ab","source":"a","target":"b","startTime":1,"endTime":3,"value":10}]});
+        let horizontal = frame(&request);
+        request["orientation"] = json!("vertical");
+        request["taper"] = json!(0.75);
+        let vertical = frame(&request);
+        let rows = &vertical["semanticScene"]["table"]["rows"];
+        assert_eq!(
+            rows[0]["cells"][0],
+            horizontal["semanticScene"]["table"]["rows"][0]["cells"][1]
+        );
+        let svg = vertical["svg"].as_str().unwrap();
+        assert!(svg.contains("matrix(0 1 1 0 0 0)"));
+        assert!(svg.contains("data-axis=\"y\" x=\"-6\""));
+        let paths = |s: &str| {
+            s.split(" d=\"")
+                .skip(1)
+                .map(|s| s.split('"').next().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let a = paths(horizontal["svg"].as_str().unwrap());
+        let b = paths(svg);
+        assert_ne!(a[1], b[1]);
+        assert_eq!(a[2..], b[2..]);
+    }
+
+    #[test]
     fn vertical_flows_transpose_semantic_boxes_and_both_return_halves() {
         let mut request = json!({"kind":"sankey","nodeLabels":true,"theme":"light",
             "plot":{"width":480,"height":300},"routing":{"maxFullLinks":1},
@@ -1785,7 +1903,7 @@ mod tests {
             ("tree", "orientation", json!("diagonal")),
             ("orbit", "branchPlacement", json!("centered")),
             ("sankey", "orientation", json!("radial")),
-            ("sankey", "edgeColorBy", json!("gradient")),
+            ("sankey", "edgeColorBy", json!("random")),
             ("sankey", "edgeStyleBy", json!({"projected":"invalid"})),
             ("sankey", "edgeStyleBy", json!({"unknown":"target"})),
             ("tree", "edgeStyleBy", json!("target")),

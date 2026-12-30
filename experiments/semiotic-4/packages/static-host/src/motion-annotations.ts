@@ -19,6 +19,7 @@ export type MotionItem = {
 } & (
   | { kind: MotionEncoding; samples: readonly MotionSample[] }
   | { kind: "arrow"; from: Point; to: Point }
+  | { kind: "rotation"; at: Point; degreesPerSecond: number }
   | { kind: "torque"; at: Point; armMetres: Point; forceNewtons: Point }
 )
 
@@ -69,6 +70,8 @@ export interface MotionReading {
   meanSpeed?: number
   /** Last heading change in degrees, positive counterclockwise. */
   turn?: number
+  /** Signed angular speed. Positive turns counterclockwise. */
+  degreesPerSecond?: number
   torqueNm?: number
   samples?: MotionSample[]
 }
@@ -126,19 +129,25 @@ function measure(item: MotionItem, horizon: number) {
     span = checked(length(reading.from, anchor))
     shapes.push(arrow(item.from, anchor))
     reading.description += " · authored arrow"
-  } else if (item.kind === "torque") {
+  } else if (item.kind === "torque" || item.kind === "rotation") {
     anchor = point(item.at)
-    const r = point(item.armMetres), f = point(item.forceNewtons)
-    reading.armMetres = r
-    reading.forceNewtons = f
-    const torque = reading.torqueNm = checked(r.x * f.y - r.y * f.x)
-    reading.description += " · " + format(torque) + " N·m" + (torque === 0 ? "" :
-      torque > 0 ? " counterclockwise" : " clockwise")
+    let signed: number
+    if (item.kind === "rotation") {
+      signed = reading.degreesPerSecond = checked(item.degreesPerSecond)
+      reading.description += " · " + format(signed) + "°/s"
+    } else {
+      const r = point(item.armMetres), f = point(item.forceNewtons)
+      reading.armMetres = r
+      reading.forceNewtons = f
+      signed = reading.torqueNm = checked(r.x * f.y - r.y * f.x)
+      reading.description += " · " + format(signed) + " N·m"
+    }
     // The circular arrow encodes sign only. Never infer force from a curve.
-    if (torque !== 0) {
+    if (signed !== 0) {
+      reading.description += signed > 0 ? " counterclockwise" : " clockwise"
       const arc = (i: number) => {
         const angle = i * Math.PI / 8
-        return { x: anchor.x + 14 * Math.cos(angle), y: anchor.y - Math.sign(torque) * 14 * Math.sin(angle) }
+        return { x: anchor.x + 14 * Math.cos(angle), y: anchor.y - Math.sign(signed) * 14 * Math.sin(angle) }
       }
       for (let i = 0; i < 10; i++) shapes.push(line(arc(i), arc(i + 1)))
       shapes.push(arrow(arc(10), arc(12)))

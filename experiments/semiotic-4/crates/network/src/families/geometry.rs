@@ -416,6 +416,16 @@ impl Geometry {
                 }
                 points
             });
+            // Ports are angular intervals. Interpolating the Cartesian ends
+            // of an arc cuts inside its ring when the layout changes.
+            if mark.get("motionPath").is_some() {
+                mark["ports"] = if reverse {
+                    json!([b0, b1, a0, a1])
+                } else {
+                    json!([a0, a1, b0, b1])
+                };
+                mark["innerRadius"] = json!(inner);
+            }
             mark["direction"] = json!(if a != b
                 && values.contains_key(&(a, b))
                 && values.contains_key(&(b, a))

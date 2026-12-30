@@ -1,3 +1,4 @@
+import { checkNetworkMotion } from "./check-network-motion.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { writeFile } from "node:fs/promises"
@@ -386,6 +387,7 @@ await withPackedBrowser(tarball, async ({ page, consumer, wasmRequests }) => {
   await checkSpecializedMotion(page, name)
   await checkSceneMotion(page, name)
   await checkPatternPaint(page, name)
+  await checkNetworkMotion(page, name)
   assert.equal(wasmRequests.filter(r => r.file.endsWith("semiotic_motion.wasm")).length, 1)
 }, name, [], { deviceScaleFactor: 2 })
 console.log("Verified source readings, Canvas pixels, real hover, resize, keyboard and replacement for all 27 mounts")

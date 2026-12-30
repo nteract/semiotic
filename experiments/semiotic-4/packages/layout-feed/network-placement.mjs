@@ -6,7 +6,7 @@ import { networkFit } from "./network-fit.mjs"
 import { relationshipReader, selectedNetworkScene } from "./readings.mjs"
 
 export const networkOptions = ["source", "target", "value", "edgeId", "edgeLabel", "edgeMembers", "edgeWidth",
-  "layout", "directed", "nodeLabels", "nodeMark", "edgeMark", "goals", "zoomable", "draggable", "pins", "perspective"]
+  "layout", "directed", "nodeLabels", "nodeMark", "edgeMark", "goals", "zoomable", "draggable", "simulation", "pins", "perspective"]
 
 export function graph(batch = {}) {
   fields(batch, ["nodes", "edges"], "data")
@@ -14,6 +14,8 @@ export function graph(batch = {}) {
 }
 
 function graphRows(data, request) {
+  if (request.simulation && (data.nodes.length > 256 || data.edges.length > 2048))
+    throw RangeError("Simulation supports up to 256 nodes and 2048 edges")
   const nodes = records(data.nodes, request)
   const byId = new Map(nodes.map(n => [n.id, n]))
   const incident = new Map(nodes.map(n => [n.id, new Set()]))
@@ -104,7 +106,7 @@ export async function networkPlacement(request, source) {
         points = graph.nodes.map(({ datum, index, id }) => ({ id, x: getX(datum, index), y: getY(datum, index) }))
       } else points = layout({ ...structuredClone(graph), plot: { ...plot } })
       if (points && !Array.isArray(points) && Object.hasOwn(points, "marks")) {
-        if (request.draggable) throw TypeError("Moving a node needs a layout that returns positions")
+        if (request.draggable || request.simulation) throw TypeError("Moving a node needs a layout that returns positions")
         const drawn = networkScene(points, graph, request)
         return moved => {
           if (moved?.size) throw TypeError("Moving a node needs a layout that returns positions")

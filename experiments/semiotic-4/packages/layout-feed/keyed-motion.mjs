@@ -2,10 +2,10 @@ import { attachAnimation } from "@semiotic-experiment/host-core/animation.js"
 
 // All vertices of a boundary need the same clock. Per-vertex staggering
 // could split a shared boundary or fold a band over itself.
-export function validateMotion(spec) {
+export function validateMotion(spec, flow = false) {
   if (spec === true) return
   if (!spec || typeof spec !== "object" || Array.isArray(spec) ||
-      Object.keys(spec).some(key => !["transition", "texture", "stale"].includes(key)) || !Object.keys(spec).length)
+      Object.keys(spec).some(key => !(flow && key === "flow") && !["transition", "texture", "stale"].includes(key)) || !Object.keys(spec).length)
     throw TypeError("Expected animation channels transition, texture or stale")
   const t = spec.transition
   if (t === undefined || typeof t === "boolean") return
@@ -42,13 +42,14 @@ export function surfaceMotion(spec) {
 
 // One stable track for each mark. All of its vertices enter, move and
 // retire together. A new shape with the same source ID gets its own track.
-export function keyedMotion(container, spec, source, draw, resume, { key: identity, project, interpolate, render }) {
-  validateMotion(spec)
+export function keyedMotion(container, spec, source, draw, resume, { key: identity, project, interpolate, render, routes }) {
+  validateMotion(spec, routes !== undefined)
   const paint = surfaceMotion(spec)
   const retiring = new Map()
   let tracks = new Map(), serial = 0, target
   function sample(frame) {
     if (!target || controller.error) return
+    routes?.sample(frame)
     paint.sample(frame, [target.view.canvas])
     if (!frame.marks.length) {
       retiring.clear()
@@ -96,6 +97,7 @@ export function keyedMotion(container, spec, source, draw, resume, { key: identi
     }
     tracks = upcoming
     target = { ...next, view }
+    routes?.bind(marks, next)
     paint.bind(marks, view.look)
     controller.commit(marks, { reset, sourceChanged: !reset })
   }
@@ -105,5 +107,5 @@ export function keyedMotion(container, spec, source, draw, resume, { key: identi
     retiring.clear()
     target = undefined
   }
-  return { controller, commit, dispose }
+  return { controller, commit, dispose, flow: routes?.paint }
 }

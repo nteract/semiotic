@@ -4,6 +4,24 @@ import { expect } from "@playwright/test"
 export async function verifyMotion(page) {
   const original = page.viewportSize()
   const wasReduced = await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)
+  await page.goto("/v4/reference/animation")
+  const panel = page.getByRole("region", { name: "Network motion" })
+  const select = panel.getByRole("combobox")
+  for (const kind of ["Sankey", "Process Sankey", "Chord", "Tree", "Orbit", "Force", "Pacific routes"]) {
+    await select.selectOption(kind)
+    await expect(panel.getByRole("group", { name: kind, exact: true })).toBeVisible()
+    await expect(panel.locator("canvas").first()).toBeVisible()
+    if (["Sankey", "Chord", "Tree"].includes(kind)) {
+      await panel.getByRole("button", { name: /Change volumes|Swap branches/ }).click()
+      await panel.getByRole("button", { name: "Restore", exact: true }).click()
+    }
+    if (["Sankey", "Process Sankey", "Chord", "Pacific routes"].includes(kind)) {
+      await panel.getByRole("button", { name: "Show still arrows" }).click()
+      await panel.getByRole("button", { name: "Use system motion" }).click()
+    }
+    if (kind === "Force") await panel.getByRole("button", { name: "Restart", exact: true }).click()
+    await expect(panel.getByRole("alert")).toHaveCount(0)
+  }
   await page.goto("/v4/reference/motion-annotations")
   const story = page.locator(".motion-tank")
   const click = name => story.getByRole("button", { name, exact: true }).click()

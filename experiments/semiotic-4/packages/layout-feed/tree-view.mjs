@@ -59,13 +59,16 @@ export async function mountTree(container, request = {}, options = {}) {
   }
   function emphasize(context, index, kind, look) { disk(context, index, look, kind) }
   const family = parentLinks({ drawn: () => nodesDrawn, relationships: id => network.place.relationships?.(id) })
-  function present(report) {
+  function geometry(report) {
     nodesDrawn = nodesOf(report, fit)
     branches.clear()
     for (const edge of selectedNetworkScene(report)?.edges ?? []) {
       branches.set(edge.target, fit.path(container.ownerDocument.defaultView.Path2D, edge.path))
     }
     if (colorByDepth) depth = depthColors(nodesDrawn)
+  }
+  function present(report) {
+    geometry(report)
     view.present(nodesDrawn, nodesDrawn.length + (nodesDrawn.length === 1 ? " node" : " nodes"), {
       series: [{ label: title, fill: nodeFill }],
       records: ruledRecords(network.frame, () => nodesDrawn.map(node => ({ id: node.id, value: node.value,
@@ -76,7 +79,9 @@ export async function mountTree(container, request = {}, options = {}) {
     view = networkCanvasView(container, { name: "tree", nodeLabels, title, description, width, height, semantics, draw, emphasize,
       frame: network.frame, relations: family.relations, links: { read: family.read,
         paint: (context, link, look, cursor) => paintBranch(context, link, nodesDrawn, look, cursorStroke, disk, cursor, branches.get(link.target)) } })
-    await network.prepareMotion(container, view, animation, perspective)
+    await network.prepareMotion(container, view, animation, perspective, {
+      sample(scene) { geometry({ scene }); view.sample(nodesDrawn) }
+    })
     return network.handle(view, present, input => !(Array.isArray(input) && !input.length), { semanticScene: semantics })
   } catch (error) {
     view?.dispose()

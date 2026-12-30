@@ -8,6 +8,25 @@ export async function checkMotionAnnotations(page) {
     const { loadInteraction, mountChart, motionPaths, mountMotionAnnotations } =
       await import("@semiotic-experiment/static-host")
     const reader = await loadInteraction()
+    const items = ["speed", "velocity", "trajectory"].map((kind, i) => ({
+      id: kind, kind, samples: [0, 1, 2].map(j => ({ atMs: j * 500, x: 20 + j * 30, y: 40 + i * 60 }))
+    }))
+    items.push({ id: "wheel", kind: "rotation", degreesPerSecond: -20, at: { x: 160, y: 100 } })
+    const request = { items, width: 240, height: 200 }
+    const cues = reader.motionAnnotations(request)
+    if (motionPaths(cues).length !== 4 || cues.readings.some(r => r.glyph !== r.kind) ||
+        cues.readings[0].speed !== 60 || cues.readings[1].velocity.x !== 60 ||
+        cues.readings[3].torqueNm !== undefined || !cues.readings[3].description.endsWith(" clockwise"))
+      throw Error("Distinct still cues " + JSON.stringify(cues.readings))
+    const dense = reader.motionAnnotations({ ...request, obstacles: [
+      { x: 40, y: 10, width: 10, height: 180 }, { x: 130, y: 70, width: 60, height: 60 }
+    ] })
+    if (motionPaths(dense).length || dense.readings.some(r => r.status !== "obstacle"))
+      throw Error("A cue hid protected data " + JSON.stringify(dense.readings))
+    const wheel = items.at(-1)
+    const report = degreesPerSecond => reader.motionAnnotations({ ...request, items: [{ ...wheel, degreesPerSecond }] })
+    if (report(0).visible.length || !report(30).readings[0].description.endsWith(" counterclockwise") ||
+        motionPaths(report(30))[0].d === motionPaths(report(-30))[0].d) throw Error("Rotation sign lost")
     const container = document.createElement("div")
     document.body.append(container)
     const plot = { width: 400, height: 200 }

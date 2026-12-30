@@ -213,7 +213,7 @@ const entries = {
     "Function-valued easing, mixOklab and ChartContainer swaps use the v3 API. In v4 the application can draw a custom cursor from chart state and style a tooltip entrance with its data-semiotic-hover-run attribute.",
   ),
   "/features/motion-encodings": motionSupport(
-    "The v4 animation API uses stable mark IDs for transitions, position trails, route flow and stationary change cues. The motion annotation reader can also limit overlapping arrows and replay measured paths.",
+    "The v4 animation API uses stable mark IDs for transitions, position trails, route flow and stationary change cues. The motion annotation reader can also limit overlapping arrows, mark rotation and replay measured paths.",
     "Event-time replay, process history and simulation clocks depend on the source or physics model. The field-level v3 motion accessors on this page need adaptation. The Canvas scatterplot paints transitions, age, staleness, highlights, trails, change markers and data-state outlines. The shared painter also supports flow on directed paths and texture on rectangles.",
   ),
   "/features/physics-encoding": activities,
@@ -622,8 +622,8 @@ const entries = {
     "scripts/check-connected-scatterplot.mjs",
   ),
   "/playground/force-directed-graph": partial(
-    "The network engine returns force layouts and can assess clearance and movement against authored goals.",
-    "The force simulation UI and v3 component configuration in this playground still use v3.",
+    "The network engine returns force layouts. On a mounted network, use simulation to tune link distance, repulsion, strength and iteration count.",
+    "The archive uses the v3 control panel. The v4 handle exposes restart, step and pause.",
     "crates/network/src/families/geometry.rs",
   ),
   "/playground/sankey-diagram": mountedChart(

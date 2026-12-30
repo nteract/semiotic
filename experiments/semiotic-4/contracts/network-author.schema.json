@@ -86,6 +86,9 @@
         "goals": {
           "$ref": "#/$defs/goals"
         },
+        "nodeAlign": {
+          "enum": ["left", "right", "center", "justify"]
+        },
         "routing": {
           "$ref": "#/$defs/routing"
         },
@@ -111,6 +114,15 @@
       ],
       "additionalProperties": false,
       "allOf": [
+        {
+          "if": { "required": ["nodeAlign"] },
+          "then": {
+            "properties": {
+              "kind": { "enum": ["sankey", "circular"] },
+              "nodes": { "items": { "not": { "required": ["layer"] } } }
+            }
+          }
+        },
         {
           "if": {
             "properties": {

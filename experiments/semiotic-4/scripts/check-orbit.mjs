@@ -177,7 +177,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
     try { await mountOrbit(main, { capacity: 4, nodes: hierarchy }) }
     catch (error) { unknown = error.message }
     let rotation
-    try { await mountOrbit(main, { rotation: true, nodes: hierarchy }) }
+    try { await mountOrbit(main, { rotation: { degreesPerSecond: Infinity }, nodes: hierarchy }) }
     catch (error) { rotation = error.message }
     const unknownPainted = main.querySelector("canvas") !== null
     const fromData = await mountOrbit(document.createElement("div"), { data: hierarchy, animation: false })
@@ -218,7 +218,7 @@ await withPackedBrowser(tarball, async ({ page, browserEngine, consumer }) => {
   }, { hierarchy, added })
 
   assert.equal(result.unknown, "Unknown orbit option capacity")
-  assert.equal(result.rotation, "Unknown orbit option rotation")
+  assert.equal(result.rotation, "Invalid orbit rotation")
   assert.equal(result.unknownPainted, false)
   assert.equal(result.duplicate, "invalid or duplicate node identity, label or group")
   assert.equal(result.preserved, true)

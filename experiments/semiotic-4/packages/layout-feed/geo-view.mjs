@@ -204,6 +204,7 @@ export async function mountGeography(container, request, options, component, cus
     ctx.globalAlpha = 1
     for (const item of drawing.exits ?? []) paint(ctx, item, false, look, true)
     for (const item of drawing.items) paint(ctx, item, false, look)
+    motion?.flow?.(ctx, look)
     if (pointLabels) siteLabels(ctx, drawing.items, drawing.visible, scene, look)
     if (cursor >= 0) emphasize(ctx, cursor, "cursor", look)
   }
@@ -301,7 +302,7 @@ export async function mountGeography(container, request, options, component, cus
         if (!drawing) return
         present(true)
         frame.observations.geometryChanged()
-      })
+      }, !rest.origin)
       await motion.controller.ready
     }
     view = networkCanvasView(container, { name: "geoFrame", title, description, ...plot, frame,

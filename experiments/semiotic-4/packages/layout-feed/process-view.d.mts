@@ -1,4 +1,4 @@
-import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
+import type { FlowAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
@@ -33,11 +33,14 @@ export interface ProcessRequest extends ChartFrameRequest {
   data?: ProcessLane[] | { nodes?: ProcessLane[], edges?: ProcessTransfer[] }
   title?: TitleRequest
   description?: string
-  animation?: SolverAnimation
+  orientation?: "horizontal" | "vertical"
+  /** Fraction of transfer width removed at arrival. Stock is unaffected. */
+  taper?: number
+  animation?: FlowAnimation
   /** `{ interaction: "highlight" }` turns the key of groups into controls that dim the others. */
   legend?: boolean | { interaction?: "highlight"; draw?: boolean }
 }
-export function mountProcess(container: HTMLElement, request?: ProcessRequest, options?: ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<ProcessRequest["data"]>>, "reset"> & TransitionHandle & {
+export function mountProcess(container: HTMLElement, request?: ProcessRequest, options?: ChartFrameOptions & TransitionOptionsForMount<FlowAnimation> & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<ProcessRequest["data"]>>, "reset"> & TransitionHandle & {
   /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
   reset(data?: NonNullable<ProcessRequest["data"]>): Promise<Record<string, unknown> | null>
   push(input: ProcessLane | ProcessLane[] | { nodes?: ProcessLane[], edges?: ProcessTransfer[] }): Record<string, unknown> | null

@@ -40,8 +40,9 @@ function ringsOf(report, fit) {
 
 export async function mountOrbit(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, data, plot: stated, title = "Orbit", description, animation, perspective,
+  const { nodes, data, plot: stated, title = "Orbit", description, animation, perspective, rotation = false,
     nodeLabels = options.nodeLabel !== undefined, colorByDepth = false, ...unknown } = own
+  if (typeof rotation !== "boolean" && (!rotation || typeof rotation !== "object")) throw TypeError("Invalid orbit rotation")
   checkLabels(nodeLabels, colorByDepth)
   if (Object.keys(unknown).length) throw TypeError("Unknown orbit option " + Object.keys(unknown)[0])
   const { plot } = networkPlot(shared, stated)
@@ -49,7 +50,7 @@ export async function mountOrbit(container, request = {}, options = {}) {
   const network = await openNetwork("orbit", { kind: "orbit" }, { nodes, data }, shared, options, plot)
   // Orbits are circles, so the layout keeps its shape and is centred.
   const fit = networkFit(layoutSpace, plot, "contain", network.frame.sizes(plot).point)
-  let view, depth
+  let view, depth, clock, base
   let nodesDrawn = []
   let edges = []
   let rings = []
@@ -83,10 +84,28 @@ export async function mountOrbit(container, request = {}, options = {}) {
   }
   function emphasize(context, index, kind, look) { disk(context, index, look, kind) }
   const family = parentLinks({ drawn: () => nodesDrawn, relationships: id => network.place.relationships?.(id) })
+  function rotate(degrees) {
+    const rad = -degrees * Math.PI / 180, c = Math.cos(rad), s = Math.sin(rad)
+    function turn(x, y) {
+      const dx = x - width / 2, dy = y - height / 2
+      return { x: width / 2 + c * dx - s * dy, y: height / 2 + s * dx + c * dy }
+    }
+    const point = item => ({ ...item, ...turn(item.x, item.y) })
+    nodesDrawn = base.nodes.map(point)
+    rings = base.rings.map(point)
+    edges = base.edges.map(edge => {
+      const from = turn(edge.x1, edge.y1), to = turn(edge.x2, edge.y2)
+      return { ...edge, x1: from.x, y1: from.y, x2: to.x, y2: to.y }
+    })
+  }
   function present(report) {
     nodesDrawn = nodesOf(report, fit)
     edges = edgesOf(report, fit)
     rings = ringsOf(report, fit)
+    if (clock) {
+      base = { nodes: nodesDrawn, rings, edges }
+      rotate(clock.handle.degrees)
+    }
     if (colorByDepth) depth = depthColors(nodesDrawn)
     view.present(nodesDrawn, nodesDrawn.length + (nodesDrawn.length === 1 ? " node" : " nodes"), {
       series: [{ label: title, fill: nodeFill }],
@@ -99,8 +118,17 @@ export async function mountOrbit(container, request = {}, options = {}) {
       frame: network.frame, relations: family.relations, links: { read: family.read,
         paint: (context, link, look, cursor) => paintBranch(context, link, nodesDrawn, look, cursorStroke, disk, cursor) } })
     await network.prepareMotion(container, view, animation, perspective)
-    return network.handle(view, present, input => !(Array.isArray(input) && !input.length), { semanticScene: semantics })
+    if (rotation !== false) {
+      const { orbitClock } = await import("./live-layout.mjs")
+      clock = orbitClock(container, rotation, angle => {
+        rotate(angle)
+        view.sample(nodesDrawn)
+      }, () => network.controller?.transitioning || network.controller?.paused)
+    }
+    return network.handle(view, present, input => !(Array.isArray(input) && !input.length),
+      { semanticScene: semantics, rotation: clock?.handle }, clock?.stop)
   } catch (error) {
+    clock?.stop()
     view?.dispose()
     network.dispose()
     throw error

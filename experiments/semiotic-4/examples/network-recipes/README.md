@@ -21,6 +21,10 @@ The [test configuration](vite.config.mjs) swaps the frame imported by V3's Netwo
 
 For a new chart start with [Dispatch ports](../../../../docs/src/v4/CustomChartsExample.jsx). A small layout can expose several readings for an edge. No V3 code or imports are needed. A port and its wire can have different labels and geometry and still identify the same shipment in a linked Plot.
 
+## Force controls
+
+For layouts that return positions, use [the mounted simulation](../../contracts/custom-charts.md#running-a-force-simulation). The [browser checks](../../scripts/check-network-motion.mjs) exercise a custom layout, hover a link, drag a node, check the pin during a restart and dispose a running solver. The same checks ran on an Apple M3 Pro Mac in Chromium, Firefox and WebKit with automated pointer input. Phone and assistive technology sessions remain separate.
+
 ## Coverage
 
 [The route list](routes.spec.mts) names the expected layouts on **38 pages in 49 states**. It checks the V4 surface, visible content, keyboard reading and dismissal for each expected chart. One literal GoFish diagram has no datum and must expose no targets. The route list includes both Gestalt chapters, six network visualization chapters including a matrix switch, all six GoFish displays, the Atlas acceptance lab, the network view of Plane Day, and the tool path in Insight Forge. Add new mounted examples here, including controls needed to reach them.
@@ -29,4 +33,4 @@ The [adapter tests](activation.spec.mts) verify that edges with `interactive: fa
 
 The same run includes [16 original browser suites](playwright.config.mts) with 57 scenarios. These check real node and edge tooltips, selection and layout changes, responsive and mobile layouts, focus retention, accessible alternatives and the pages' existing exports. A mention of NetworkCustomChart in a code block or a static SVG alone does not count as a mounted example.
 
-This exercises compatibility at the page boundary. It does not port V3's layout algorithms, perspective projection, gesture controller, SVG serializers or HTML virtualization into the V4 package. The page's existing server exports still use V3. V4 standalone export includes authored drawings and decoration. DOM controls and pointer-only regions have no exported ink. The adapter accepts translated path targets. Bake scale into coordinates before handing it an externally scaled path. Production deployments, arbitrary V3 imperative refs, simulation controls, visual equality at every state, and physical-device or assistive-technology sessions are separate checks.
+This exercises compatibility at the page boundary. It does not port V3's layout algorithms, perspective projection, gesture controller, SVG serializers or HTML virtualization into the V4 package. The page's existing server exports still use V3. V4 standalone export includes authored drawings and decoration. DOM controls and pointer-only regions have no exported ink. The adapter accepts translated path targets. Bake scale into coordinates before handing it an externally scaled path. Production deployments, arbitrary V3 imperative refs, visual equality at every state, and physical-device or assistive-technology sessions are separate checks.

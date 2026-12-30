@@ -101,6 +101,26 @@ Use unique node IDs and reference them in each edge's `source` and `target`. Sup
 
 Use the `zoomable` option to enable wheel zoom, pointer dragging, + and −, Alt with the arrow keys, and 0 to fit. The handle offers `pan(dx, dy)`, `zoomBy(delta, [x, y])` and `fit()`. One zoom step doubles the scale. Pan and zoom transform the solved paths without invoking the layout. Offscreen records remain in the table. They return to keyboard navigation when a mark comes back into the plot. A linked pin stays on the original contributors while the node is out of view. Call `select(null)` to clear it, even while it is hidden. Call `resize({ width, height })` to lay out at a different logical size.
 
+## Running a force simulation
+
+A browser network can relax any layout that returns node positions. Start from the built-in solver, supplied coordinates or a custom function. Pins stay fixed. The source data and its revision stay unchanged. Custom marks receive the new positions on each step.
+
+```js
+const chart = await mountNetwork(element, {
+  data, draggable: true,
+  simulation: { paused: true, iterations: 120, distance: 70, strength: 0.08, repulsion: 450 }
+})
+chart.simulation.step(10)
+chart.simulation.restart()
+chart.simulation.setPaused(true)
+chart.unpin()
+chart.dispose()
+```
+
+Each step attracts linked nodes toward the requested distance in plot pixels and repels node pairs with a softened inverse-square force. The run cools to its iteration limit. `simulation: true` uses the settings above and starts running. Dragging pins a node. Restart begins a new run at the displayed positions, with fresh velocities. A new layout clears the iteration count. Check `simulation.iteration`, `paused` and `error`. Reduced motion stops automatic steps. Manual steps still work.
+
+Choose 1–1,000 iterations, distance above 0 through 16,384, strength from 0 to 1 and repulsion from 0 to 100,000. Simulations allow 256 nodes and 2,048 edges, subject to the chosen layout's own limits. A layout that supplies a complete drawing owns its own motion.
+
 ## Following links
 
 Arrow keys read a network in source order. To ask where a link goes, use the letter keys. On `mountNetwork`, `mountSankey` and `mountProcess`, where each link is a reading of its own, they move the cursor onto it.
@@ -350,7 +370,7 @@ Set `colorBy` and `legend: { interaction: "highlight" }` to preview a series or 
 
 | V3 workflow | Semiotic 4 destination | Boundary |
 | --- | --- | --- |
-| ForceDirectedGraph or a NetworkCustomChart | `mountNetwork` or `Network`. Map `nodeIDAccessor`, `sourceAccessor` and `targetAccessor` to `id`, `source` and `target`. | Use the V3 simulation for force tuning. In V3 Enter follows an edge. Here Enter selects, and [L and N](#following-links) follow links. V3 has no option to drag a node. Here, set [`draggable`](#moving-nodes). |
+| ForceDirectedGraph or a NetworkCustomChart | `mountNetwork` or `Network`. Map `nodeIDAccessor`, `sourceAccessor` and `targetAccessor` to `id`, `source` and `target`. | Tune the [simulation](#running-a-force-simulation) on a layout that supplies positions. In V3 Enter follows an edge. Here Enter selects, and [L and N](#following-links) follow links. V3 has no option to drag a node. Here, set [`draggable`](#moving-nodes). |
 | XYCustomChart or OrdinalCustomChart | `mountPlot` or `Plot`. Map the horizontal field to `x` and the vertical field to `y`. | Use the dedicated distribution mounts for summaries or radial projection. |
 | BigNumber | [`valueView`](#value) with `mountPlot` or `Plot`. The options keep their V3 names. | State `direction` to color a change, and write a comparison label without "vs". Slots, counting up, staleness and card styling stay with the application. |
 | MinimapChart | [`rangeView`](#range) with two `mountPlot` calls and `view.control`. `brushExtent` becomes `range`, `onBrush` and `onBrushEnd` become `onChange` and `onChangeEnd`, and `minimap.minSpan` becomes `minSpan`. | The detail holds the readings in range and does not clip a line at the range's edge. An emptied brush was `null`. Here it is the whole range, with `whole` set. A brush along `y`, `renderHandle`, extent labels and brush styles beyond two colors stay with the application. |

@@ -1,0 +1,26 @@
+.network-motion {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border: 1px solid #b8ccc8;
+  border-radius: .6rem;
+  background: #fff;
+  color: #183839;
+}
+.network-motion-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+}
+.network-motion-tools :is(select, button) {
+  font: inherit;
+  color: inherit;
+  background: #eff6f4;
+  border: 1px solid #94b7b3;
+  padding: .4rem .6rem;
+  border-radius: .35rem;
+  cursor: pointer;
+}
+.network-motion-tools :is(select, button):hover {
+  background: #d9eeeb;
+}

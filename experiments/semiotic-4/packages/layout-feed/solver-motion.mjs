@@ -1,3 +1,4 @@
+import { routeTrails } from "./route-trails.mjs"
 import { keyedMotion } from "./keyed-motion.mjs"
 import { solverGeometry } from "./solver-geometry.mjs"
 import { strokeBox } from "./readings.mjs"
@@ -55,7 +56,7 @@ function geometry(mark, at) {
   }
 }
 
-export function solverMotion(container, spec, source, sizes, draw, resume) {
+export function solverMotion(container, spec, source, sizes, draw, resume, flows = false) {
   const Path = container.ownerDocument.defaultView.Path2D
   function project(item, next, previous) {
     const m = item.mark
@@ -94,5 +95,6 @@ export function solverMotion(container, spec, source, sizes, draw, resume) {
     return { ...item, ...shape, visible }
   }
   return keyedMotion(container, spec, source, draw, resume, { project, render, interpolate,
+    routes: flows && spec.flow !== undefined ? routeTrails(spec) : undefined,
     key: item => [item.mark.role, item.mark.key] })
 }

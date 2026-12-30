@@ -1,6 +1,6 @@
 import type { NodeLabelOptions } from "./index.mjs"
 import type { LayoutPerspective } from "./author-view.mjs"
-import type { SolverAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
+import type { FlowAnimation, TransitionHandle, TransitionOptionsForMount } from "./solver-mounts.mjs"
 import type { SemanticScene } from "@semiotic-experiment/host-core/core/semantic.js"
 import type { ChartFrameHandle, ChartFrameOptions, ChartFrameRequest, TitleRequest } from "./chart-frame.mjs"
 
@@ -29,8 +29,9 @@ export interface SankeyRequest extends ChartFrameRequest {
   /** Draw names where they fit. All names remain in the accessible table. */
   nodeLabels?: boolean
   orientation?: "horizontal" | "vertical"
-  /** Which group's theme color the flow inherits. */
-  edgeColorBy?: "source" | "target"
+  /** Align inferred columns. Omit when supplying explicit layers. */
+  nodeAlign?: "left" | "right" | "center" | "justify"
+  edgeColorBy?: "source" | "target" | "gradient"
   /** Inherit state styling without reclassifying the flow. Defaults to "none". Source wins ties. */
   edgeStyleBy?: EdgeStyleBy
   /** Follow a node's animated texture opacity without changing the flow's own data state. Defaults to "none". */
@@ -41,9 +42,9 @@ export interface SankeyRequest extends ChartFrameRequest {
   title?: TitleRequest
   description?: string
   perspective?: LayoutPerspective
-  animation?: SolverAnimation
+  animation?: FlowAnimation
 }
-export function mountSankey(container: HTMLElement, request?: SankeyRequest, options?: NodeLabelOptions<SankeyNode> & ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<SankeyRequest["data"]>>, "reset"> & TransitionHandle & {
+export function mountSankey(container: HTMLElement, request?: SankeyRequest, options?: NodeLabelOptions<SankeyNode> & ChartFrameOptions & TransitionOptionsForMount<FlowAnimation> & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<SankeyRequest["data"]>>, "reset"> & TransitionHandle & {
   setPerspective(perspective?: LayoutPerspective): void
   /** Change the state styling in place. */
   setEdgeStyleBy(value: EdgeStyleBy): void

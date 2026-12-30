@@ -30,12 +30,12 @@ function edgeStyles(value) {
   return { pending: direction(pending, "edgeStyleBy.pending"), projected: direction(projected, "edgeStyleBy.projected") }
 }
 
-function fadeGradient(ctx, fade, vertical, color) {
+function fadeGradient(ctx, fade, vertical, color, target = color) {
   const { in: incoming, out } = fade
   const span = out.x2 - incoming.x2
   const gradient = vertical ? ctx.createLinearGradient(0, incoming.x2, 0, out.x2) : ctx.createLinearGradient(incoming.x2, 0, out.x2, 0)
   gradient.addColorStop(0, "transparent")
-  gradient.addColorStop((incoming.x1 - incoming.x2) / span, color)
+  gradient.addColorStop((incoming.x1 - incoming.x2) / span, target)
   gradient.addColorStop((out.x1 - incoming.x2) / span, color)
   gradient.addColorStop(1, "transparent")
   return gradient
@@ -70,7 +70,7 @@ function linksOf(scene, fit, Path) {
     if (!links.has(edge.id)) links.set(edge.id, {
       id: "link:" + edge.id, source: edge.source, target: edge.target, value: edge.value, kind: "link", width,
       label: linkLabel(edge) + (edge.part ? " (overflow)" : edge.side ? " (return)" : ""),
-      x, y, path: new Path(), overflow: !!edge.part, anchorAtPointer: !!edge.side,
+      x, y, start: x1, end: x2, path: new Path(), overflow: !!edge.part, anchorAtPointer: !!edge.side,
       box: { left: x - width / 2, top: y - width / 2, width, height: width }
     })
     const { path } = links.get(edge.id)
@@ -101,14 +101,15 @@ function commits(input) {
 
 export async function mountSankey(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, edges, data, routing, plot: given, title = "Sankey", description, animation, perspective,
+  const { nodes, edges, data, routing, plot: given, title = "Sankey", description, animation, perspective, nodeAlign,
     nodeLabels = options.nodeLabel !== undefined, orientation = "horizontal", edgeColorBy = "source",
     edgeStyleBy = "none", edgePulseBy = "none", ...unknown } = own
   checkLabels(nodeLabels)
   let follow = direction(edgePulseBy, "edgePulseBy")
   let styles = edgeStyles(edgeStyleBy)
   if (!["vertical", "horizontal"].includes(orientation)) throw TypeError("Invalid sankey orientation")
-  if (!["source", "target"].includes(edgeColorBy)) throw TypeError("Invalid sankey edgeColorBy")
+  if (!["source", "target", "gradient"].includes(edgeColorBy)) throw TypeError("Invalid sankey edgeColorBy")
+  if (edgeColorBy === "gradient" && shared.theme === undefined) shared.theme = "light"
   const vertical = orientation === "vertical"
   if (Object.keys(unknown).length) throw TypeError("Unknown sankey option " + Object.keys(unknown)[0])
   // A sankey not told its size is drawn at the size its layout found; one that is, fills it.
@@ -215,6 +216,11 @@ export async function mountSankey(container, request = {}, options = {}) {
       context.drawImage(layer, 0, 0)
     }
   }
+  function endpointColor(look, id) {
+    const place = places.get(id)
+    const color = look.style(firstNode + place)?.fill ?? look.series(place, nodeFill)
+    return color === "none" ? "transparent" : color
+  }
   function link(context, index, look, emphasis) {
     const mark = drawn[index], style = look.style(index)
     if (!(mark.width > 0)) return
@@ -229,7 +235,17 @@ export async function mountSankey(container, request = {}, options = {}) {
       context.globalAlpha = emphasis ? 1 : (style?.opacity ?? 1) *
         (style?.strokeOpacity ?? (look.themed ? linkTint : 1)) * linkPulse(look, mark)
       context.strokeStyle = emphasis ? look.ink(emphasis === "selected" ? "selection" : "cursor", cursorStroke) : style?.stroke ?? own
-      if (mark.fade) context.strokeStyle = fadeGradient(context, mark.fade, vertical, context.strokeStyle)
+      if (!emphasis && !style?.stroke && edgeColorBy === "gradient") {
+        const start = endpointColor(look, mark.source), end = endpointColor(look, mark.target)
+        if (mark.fade) context.strokeStyle = fadeGradient(context, mark.fade, vertical, start, end)
+        else {
+          const gradient = vertical ? context.createLinearGradient(0, mark.start, 0, mark.end)
+            : context.createLinearGradient(mark.start, 0, mark.end, 0)
+          gradient.addColorStop(0, start)
+          gradient.addColorStop(1, end)
+          context.strokeStyle = gradient
+        }
+      } else if (mark.fade) context.strokeStyle = fadeGradient(context, mark.fade, vertical, context.strokeStyle)
       context.lineWidth = mark.width
       context.stroke(mark.path)
     }
@@ -246,6 +262,7 @@ export async function mountSankey(container, request = {}, options = {}) {
   }
   function draw(context, cursor, { look }) {
     for (const [index, mark] of drawn.entries()) if (mark.kind === "link") link(context, index, look, index === cursor && "cursor")
+    network.flow(context, look)
     for (const [index, mark] of drawn.entries()) if (mark.kind === "node") node(context, index, look, index === cursor && "cursor")
   }
   function emphasize(context, index, kind, look) {
@@ -255,9 +272,9 @@ export async function mountSankey(container, request = {}, options = {}) {
     for (const [other, mark] of drawn.entries()) if (mark.kind === "node") node(context, other, look, false)
   }
   /** Where the layout of one report is drawn. */
-  function place(scene) {
+  function place(scene, resize = true) {
     const space = { width: scene?.width, height: scene?.height }
-    if (!stated) {
+    if (resize && !stated) {
       if (Number.isFinite(space.width) && Number.isFinite(space.height)) {
         width = vertical ? space.height : space.width
         height = vertical ? space.width : space.height
@@ -265,10 +282,8 @@ export async function mountSankey(container, request = {}, options = {}) {
     }
     fit = networkFit(space, vertical ? { width: height, height: width } : { width, height }, "stretch", network.frame.sizes({ width, height }).point)
   }
-  function present(report) {
-    const scene = sceneOf(report)
-    place(scene)
-    view?.resize(width, height)
+  function geometry(scene, resize) {
+    place(scene, resize)
     const nodesDrawn = nodesOf(scene, fit)
     const links = linksOf(scene, fit, container.ownerDocument.defaultView.Path2D)
     drawn = [...links, ...nodesDrawn]
@@ -288,6 +303,11 @@ export async function mountSankey(container, request = {}, options = {}) {
       }
     }
     places = new Map(nodesDrawn.map((mark, index) => [mark.node, index]))
+    return { nodesDrawn, links }
+  }
+  function present(report) {
+    const { nodesDrawn, links } = geometry(sceneOf(report))
+    view.resize(width, height)
     const nodeText = nodesDrawn.length + (nodesDrawn.length === 1 ? " node" : " nodes")
     const linkText = links.length + (links.length === 1 ? " link" : " links")
     view.present(drawn, nodeText + ", " + linkText, {
@@ -302,14 +322,18 @@ export async function mountSankey(container, request = {}, options = {}) {
     const { maxFullLinks = 4, ...options } = routing
     layout = { kind: "circular", routing: { maxFullLinks, ...options } }
   }
-  network = await openNetwork("sankey", layout, { nodes, edges, data }, shared, options, stated ? plot : undefined)
+  if (nodeAlign !== undefined) layout.nodeAlign = nodeAlign
+  network = await openNetwork("sankey", layout, { nodes, edges, data }, shared, { ...options, animation: options.animation ?? animation }, stated ? plot : undefined)
   try {
     place(sceneOf(network.owner.snapshot()))
     view = networkCanvasView(container, {
       name: "sankey", nodeLabels, title, description, width, height, semantics, draw, emphasize, contains, columns: ["Mark", "Value"],
       frame: network.frame, relations: id => network.place.relationships?.(id)
     })
-    await network.prepareMotion(container, view, animation, perspective)
+    await network.prepareMotion(container, view, animation, perspective, {
+      project: ([x, y]) => vertical ? [fit.y(y), fit.x(x)] : [fit.x(x), fit.y(y)],
+      sample(scene) { geometry(scene, false); view.sample(drawn) }
+    })
     return network.handle(view, present, commits, {
       setEdgeStyleBy(value) {
         network.active()

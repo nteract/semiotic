@@ -28,6 +28,8 @@ pub(crate) struct Profile {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct FlowInput {
     kind: String,
+    #[serde(default, deserialize_with = "crate::present")]
+    node_align: Option<String>,
     #[serde(deserialize_with = "objects")]
     nodes: Vec<Node>,
     #[serde(deserialize_with = "objects")]
@@ -228,7 +230,7 @@ fn parse_flow(bytes: &[u8]) -> Result<AuthorFlow, String> {
     if input.routing.is_some() && kind != Kind::Circular {
         return Err("routing applies only to circular Sankey".into());
     }
-    let r = Request {
+    let mut r = Request {
         version: 1,
         kind,
         nodes: input.nodes,
@@ -238,6 +240,12 @@ fn parse_flow(bytes: &[u8]) -> Result<AuthorFlow, String> {
         overflow_side: None,
         overflow_gap: None,
     };
+    if let Some(alignment) = input.node_align {
+        if !matches!(input.kind.as_str(), "sankey" | "circular") {
+            return Err("nodeAlign requires Sankey".into());
+        }
+        crate::graph::align_sankey(&mut r, &alignment)?;
+    }
     Ok(AuthorFlow {
         profile: input.kind,
         request: r,

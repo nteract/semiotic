@@ -48,7 +48,7 @@ const mapGuide = { href: "/v4/reference/geo-frame", label: "Try GeoFrame and all
 function mapMount(name, behavior) {
   return partial("contracts/geo-frame.md", name + " " + behavior +
     ". Set animation: true to move symbols and fade changed map boundaries and routes on a push. The geo option adds a shared frame, six projections including a globe, named readings, contextual layers and an accessible data table." + shared,
-    "The v3 page also uses its own accessor and styling APIs. Animated particles remain in v3.", mapGuide)
+    "The v3 page also uses its own accessor and styling APIs.", mapGuide)
 }
 
 export const chartSupport = {
@@ -156,20 +156,20 @@ export const chartSupport = {
     "places subcategory bars in horizontal lanes"),
   "/charts/force-directed-graph": partial(
     "contracts/custom-charts.md",
-    "mountNetwork uses the force solver by default. Arc and radial layouts also work in all ten environments. Set nodeLabels to label the built-in disks. Set radius and edgeWidth with a number, field or function. Supply a nodeMark or edgeMark to change individual shapes. Enable zoomable to explore nodes and links. Enable draggable to move a node by pointer, touch or keyboard and keep it there. Press L and N to follow links from the keyboard." + shared,
-    "Interactive simulation forces and iteration controls still use v3. Moving a node does not push its neighbors away.",
+    "mountNetwork uses the force solver by default. Arc and radial layouts also work in all ten environments. Set nodeLabels to label the built-in disks. Set radius and edgeWidth with a number, field or function. Supply a nodeMark or edgeMark to change individual shapes. Enable zoomable to explore nodes and links. Enable draggable to pin nodes. Set simulation to adjust link distance, strength, repulsion and iteration count. Use chart.simulation to pause, step or restart. Press L and N to follow links from the keyboard." + shared,
+    "A layout returning a complete drawing controls its own positions.",
     custom,
   ),
   "/charts/chord-diagram": partial(
     network,
-    "mountChord paints grouped arcs and ribbons on Canvas. Use padAngle for the gap in radians, groupWidth for ring thickness and nodeLabels for names. An arc's angle follows outgoing value, and one ribbon collects both directions. relations(id) lists each directed transfer that touches a group. The plot is one tab stop; arrow keys move a cursor over the groups. L steps through a group's transfers and N goes to the group at the other end. Set animation: true to crossfade complete drawings on a push." + nodeWords + shared + placed,
-    "A legend and flow particles still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
+    "mountChord paints grouped arcs and ribbons on Canvas. Use padAngle for the gap in radians, groupWidth for ring thickness and nodeLabels for names. An arc's angle follows outgoing value, and one ribbon collects both directions. Use animation.flow to show both directions. relations(id) lists each directed transfer that touches a group. The plot is one tab stop; arrow keys move a cursor over the groups. L steps through a group's transfers and N goes to the group at the other end. Set animation to move matching connections and fade whole layouts when the connections change." + nodeWords + shared + placed,
+    "Mounted chord diagrams draw on Canvas and use group names in place of a legend.",
     animationGuide,
   ),
   "/charts/sankey-diagram": partial(
     flows,
-    "mountSankey draws horizontal or vertical flows. Set orientation, nodeLabels and edgeColorBy (source or target) to guide reading. Pass routing to include circular returns. After routing.maxFullLinks full returns (four by default), matching ends fade out and back in. The plot is one tab stop; arrow keys move a cursor over the nodes and links. Set animation: true to crossfade complete drawings on a push." + nodeWords + shared + placed,
-    "Alignment, gradient link colors and flow particles still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
+    "mountSankey draws horizontal or vertical flows. Use animation.flow for particles. Set orientation, nodeLabels, nodeAlign and edgeColorBy (source, target or gradient) to guide reading. Pass routing to include circular returns. After routing.maxFullLinks full returns (four by default), matching ends fade out and back in. The plot is one tab stop; arrow keys move a cursor over the nodes and links. With transitions enabled, matching bands move between layouts." + nodeWords + shared + placed,
+    "Native SVG exports preserve the gradients and return rails. Particles run in the browser.",
     animationGuide,
   ),
   "/charts/motif-braid-chart": solverMount("mountMotifBraid",
@@ -182,13 +182,13 @@ export const chartSupport = {
     "positions edge columns and records membership at each threshold"),
   "/charts/process-sankey": partial(
     flows,
-    "mountProcess draws stock as a band that grows on arrival, shrinks on departure and has gaps when empty. Curved transfers carry their amount between the two event times. Hover a band to read the stock held there. Lanes are named on the left and times along the bottom. The table lists every transfer with its value, start and end. Set axes.x.brush to brush along the times. Set animation: true to crossfade complete drawings on a push." + shared + placed,
-    "Tapering ribbons, vertical time and flow particles still use v3. createNetworkChart returns the same layout with animation.flow for an application that draws its own particles.",
+    "mountProcess draws stock as a band that grows on arrival, shrinks on departure and has gaps when empty. Curved transfers carry their amount between the two event times. Hover a band to read the stock held there. Set orientation to vertical for time flowing downward. Set taper to narrow transfers toward arrival. The table lists every transfer with its value, start and end. Set the brush on the time axis. Set animation: true to crossfade complete drawings on a push." + shared + placed,
+    "Use animation.flow to follow moving transfers in the browser. The native table lists nodes with their timed relationships.",
     animationGuide,
   ),
   "/charts/tree-diagram": partial(
     network,
-    "mountTree paints a tree or a cluster on Canvas. Pass layout: \"cluster\" to align every leaf; omission paints the depth tree. Set orientation to vertical, horizontal or radial and edgeStyle to line or curve. branchPlacement chooses centered or shortest-horizontal before projection. Turn on nodeLabels and colorByDepth to trace generations. The plot is one tab stop; arrow keys move a cursor over the nodes. L steps through a node's parent and children and N goes there. Set animation: true to crossfade complete drawings on a push." + nodeWords + shared + placed,
+    "mountTree paints a tree or a cluster on Canvas. Pass layout: \"cluster\" to align every leaf; omission paints the depth tree. Set orientation to vertical, horizontal or radial and edgeStyle to line or curve. branchPlacement chooses centered or shortest-horizontal before projection. Turn on nodeLabels and colorByDepth to trace generations. The plot is one tab stop; arrow keys move a cursor over the nodes. L steps through a node's parent and children and N goes there. Set animation to move matching connections and fade whole layouts when the connections change." + nodeWords + shared + placed,
     "The mounted marks use Canvas. The archived SVG example uses v3.",
   ),
   "/charts/treemap": partial(
@@ -204,15 +204,15 @@ export const chartSupport = {
   ),
   "/charts/orbit-diagram": partial(
     network,
-    "mountOrbit paints an orbit on Canvas. Set nodeLabels to name disks and colorByDepth to distinguish levels. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The plot is one tab stop; arrow keys move a cursor over the nodes. L steps through a node's parent and children and N goes there. Set animation: true to crossfade complete drawings on a push." + nodeWords + shared + placed,
-    "Continuous orbital rotation, perspective and disk-clearance scaling still use v3 or the unmounted owner. The mounted marks are not SVG elements.",
+    "Set rotation to true for a continuously turning orbit with a pause button, or set degreesPerSecond and paused on rotation. Set nodeLabels to name disks and colorByDepth to distinguish levels. Each parent draws a ring, each child sits on that ring, and each parent link is a straight branch. The plot is one tab stop; arrow keys move a cursor over the nodes. L steps through a node's parent and children and N goes there. Set animation: true to crossfade complete drawings on a push." + nodeWords + shared + placed,
+    "The browser can rotate the layout. Standalone exports show a single position.",
   ),
   "/charts/choropleth-map": mapMount("mountChoropleth",
     "projects closed region rings with holes and splits date-line crossings"),
   "/charts/proportional-symbol-map": mapMount("mountProportionalSymbolMap",
     "projects locations and scales symbol area to the source value"),
   "/charts/flow-map": mapMount("mountFlowMap",
-    "samples great-circle routes and splits paths at the date line"),
+    "samples great-circle routes, splits paths at the date line and shows projected particle trails with animation.flow"),
   "/charts/distance-cartogram": mapMount("mountDistanceCartogram",
     "places destinations by initial bearing and measured travel cost"),
   "/charts/tile-map": mapMount("mountTileMap",
@@ -275,7 +275,7 @@ export const chartSupport = {
   "/frames/network-frame": partial(
     "contracts/custom-charts.md",
     "mountNetwork accepts force, radial, arc, supplied positions and a layout function. Render composite marks on Canvas or SVG with pan, zoom, linked records and a tilted perspective.",
-    "The full StreamNetworkFrame plugin lifecycle and simulation controls remain in v3.",
+    "The StreamNetworkFrame plugin lifecycle remains in v3. Use simulation on a v4 network with positions.",
     custom,
   ),
   "/frames/geo-frame": partial("contracts/geo-frame.md",

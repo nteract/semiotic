@@ -20,9 +20,12 @@ export interface OrbitRequest extends ChartFrameRequest {
   title?: TitleRequest
   description?: string
   perspective?: LayoutPerspective
+  /** Positive angles turn counterclockwise, up to one revolution per second. */
+  rotation?: boolean | { degreesPerSecond?: number; paused?: boolean }
   animation?: SolverAnimation
 }
 export function mountOrbit(container: HTMLElement, request?: OrbitRequest, options?: NodeLabelOptions<TreemapNode> & ChartFrameOptions & TransitionOptionsForMount & { source?: string | URL | WebAssembly.Module | BufferSource }): Promise<Omit<ChartFrameHandle<NonNullable<OrbitRequest["data"]>>, "reset"> & TransitionHandle & {
+  readonly rotation?: { readonly degrees: number; readonly paused: boolean; setPaused(value: boolean): void }
   setPerspective(perspective?: LayoutPerspective): void
   /** Replace the data whole. Resolves with the new layout report; a refused replacement rejects and changes nothing. */
   reset(data?: NonNullable<OrbitRequest["data"]>): Promise<Record<string, unknown> | null>

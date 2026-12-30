@@ -128,6 +128,8 @@ export interface NetworkRequest<N extends object = Row, E extends object = Row>
   zoomable?: boolean
   /** Let a reader drag a node, or press M on it and use the arrow keys. Needs a layout that returns positions. */
   draggable?: boolean
+  /** Relax the positions returned by the layout. Mounted charts only. */
+  simulation?: boolean | { paused?: boolean; iterations?: number; distance?: number; repulsion?: number; strength?: number }
   /** Nodes to place by hand, in plot pixels. An id that is not in the data waits for its node. */
   pins?: readonly NetworkPin[]
   /** Look at the network from above and to one side. The default is flat. */
@@ -187,6 +189,14 @@ interface NetworkOptions extends DrawingOptions {
 }
 
 export interface NetworkPins {
+  readonly simulation?: {
+    readonly iteration: number
+    readonly paused: boolean
+    readonly error?: unknown
+    step(count?: number): number
+    restart(): void
+    setPaused(value: boolean): void
+  }
   /** The nodes placed by hand, in the pixels of the current plot. */
   readonly pins: { id: string; x: number; y: number }[]
   /** Place these nodes and route their links to them. The other pins stay. */

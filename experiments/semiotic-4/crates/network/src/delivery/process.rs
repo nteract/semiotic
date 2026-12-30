@@ -3,13 +3,18 @@
 use super::*;
 use crate::process_inventory::{Inventory, Strip};
 
-fn path(d: &mut String, strip: &Strip, plot: &Plot, unit: f64) {
+fn path(d: &mut String, strip: &Strip, plot: &Plot, unit: f64, taper: f64) {
     let (x, end) = (strip.left * plot.width, strip.right * plot.width);
     let third = (end - x) / 3.;
     let (a, b) = (x + third, end - third);
     let (y, z) = (strip.from * plot.height, strip.to * plot.height);
     let half = strip.amount as f64 * unit * plot.height / 2.;
-    let (u, v, w, t) = (y - half, z - half, z + half, y + half);
+    let (u, v, w, t) = (
+        y - half,
+        z - half * (1. - taper),
+        z + half * (1. - taper),
+        y + half,
+    );
     write!(
         d,
         "M{x} {u}C{a} {u} {b} {v} {end} {v}L{end} {w}C{b} {w} {a} {t} {x} {t}Z"
@@ -17,7 +22,14 @@ fn path(d: &mut String, strip: &Strip, plot: &Plot, unit: f64) {
     .unwrap();
 }
 
-fn axis(svg: &mut String, scene: &Value, inventory: &Inventory, plot: &Plot, look: &Appearance) {
+fn axis(
+    svg: &mut String,
+    scene: &Value,
+    inventory: &Inventory,
+    plot: &Plot,
+    look: &Appearance,
+    vertical: bool,
+) {
     let ink = look
         .theme
         .as_ref()
@@ -32,6 +44,17 @@ fn axis(svg: &mut String, scene: &Value, inventory: &Inventory, plot: &Plot, loo
     .unwrap();
     for (node, lane) in nodes.iter().zip(&inventory.lanes) {
         let label = node["label"].as_str().unwrap();
+        if vertical {
+            write!(
+                svg,
+                r#"<text data-axis="x" x="{}" y="{}" text-anchor="middle">{}</text>"#,
+                lane.center * h,
+                w + 16.,
+                xml(label)
+            )
+            .unwrap();
+            continue;
+        }
         write!(svg,r#"<text data-axis="y" x="-6" y="{}" dominant-baseline="middle" text-anchor="end">{}</text>"#,lane.center*h,xml(label)).unwrap();
     }
     let edges = scene["edges"].as_array().unwrap();
@@ -53,6 +76,7 @@ fn axis(svg: &mut String, scene: &Value, inventory: &Inventory, plot: &Plot, loo
         } else {
             1
         };
+        let (w, h) = if vertical { (h, w) } else { (w, h) };
         write!(
             svg,
             r#"<path fill="none" stroke="{ink}" stroke-opacity=".55" d="M0 0V{h}H{w}"/>"#
@@ -61,6 +85,10 @@ fn axis(svg: &mut String, scene: &Value, inventory: &Inventory, plot: &Plot, loo
         for k in 0..=steps {
             let time = lo + (hi - lo) * k / steps;
             let x = start + (end - start) * (time - lo) as f64 / (hi - lo) as f64;
+            if vertical {
+                write!(svg,r#"<text data-axis="y" x="-6" y="{x}" dominant-baseline="middle" text-anchor="end">{time}</text>"#).unwrap();
+                continue;
+            }
             write!(
                 svg,
                 r#"<text data-axis="x" x="{x}" y="{}" text-anchor="middle">{time}</text>"#,
@@ -78,6 +106,8 @@ pub(super) fn draw(
     plot: &Plot,
     look: &Appearance,
     index: &Index,
+    vertical: bool,
+    taper: f64,
 ) -> Result<(), String> {
     let plan: Inventory =
         serde_json::from_value(scene["inventory"].clone()).map_err(|e| e.to_string())?;
@@ -134,7 +164,10 @@ pub(super) fn draw(
         result
     };
     if let Some(svg) = &mut drawing.svg {
-        axis(svg, scene, &plan, plot, look);
+        axis(svg, scene, &plan, plot, look, vertical);
+        if vertical {
+            svg.push_str(r#"<g transform="matrix(0 1 1 0 0 0)">"#);
+        }
         let mut order = (0..edges.len()).collect::<Vec<_>>();
         order.sort_by_key(|&i| (edges[i]["startTime"].as_u64(), edges[i]["endTime"].as_u64()));
         for (position, i) in order.into_iter().enumerate() {
@@ -157,7 +190,7 @@ pub(super) fn draw(
                 strip.amount, edge["startTime"], edge["endTime"]
             );
             let mut d = String::new();
-            path(&mut d, strip, plot, plan.unit);
+            path(&mut d, strip, plot, plan.unit, taper);
             write!(svg,r#"<path data-transfer-id="{}" d="{d}"{style} tabindex="0" role="img" aria-label="{}"/>"#,xml(id),xml(&label)).unwrap();
         }
     }
@@ -165,6 +198,7 @@ pub(super) fn draw(
         let id = text(node, "id")?;
         let x = lane.anchor[0] * plot.width;
         let y = lane.anchor[1] * plot.height;
+        let (x, y) = if vertical { (y, x) } else { (x, y) };
         let mut details = json!({"inventory":{"opening":lane.opening,"peak":lane.peak,"closing":lane.closing,"levels":lane.levels}});
         details["relationships"] = index.node(id, false);
         drawing.details.push(details);
@@ -180,7 +214,7 @@ pub(super) fn draw(
             }
             let mut d = String::new();
             for strip in &lane.spans {
-                path(&mut d, strip, plot, plan.unit);
+                path(&mut d, strip, plot, plan.unit, 0.);
             }
             for &[at, top, height] in &lane.handoffs {
                 write!(
@@ -202,6 +236,11 @@ pub(super) fn draw(
                 lane.closing
             );
             write!(svg,r#"<path data-source-id="{}" d="{d}"{style} tabindex="0" role="img" aria-label="{}"/>"#,xml(id),xml(&name)).unwrap();
+        }
+    }
+    if vertical {
+        if let Some(svg) = &mut drawing.svg {
+            svg.push_str("</g>");
         }
     }
     Ok(())

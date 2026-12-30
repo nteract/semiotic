@@ -1,6 +1,6 @@
 # Animation and streaming encodings
 
-[Read motion in a still chart](motion-annotations.md) with speed bars, velocity arrows, sampled paths and signed torque. Try comparing two floats moving toward each other at the same speed.
+[Read motion in a still chart](motion-annotations.md) with speed bars, velocity arrows, sampled paths rotation and signed torque. Try comparing two floats moving toward each other at the same speed.
 
 Put `animation` next to `data` in a Semiotic 4 chart request. An ordinary chart can start with rows, accept pushes, or do both. Omit `animation` or use `false` for a still chart. Use `true` for a 300 ms keyed transition, or name the specific channels a reader needs. Each enabled channel has defaults. The JSON Schema includes descriptions, ranges and examples. [Author schema](animation.schema.json) · [Interactive harbor example](../examples/animation/README.md)
 
@@ -123,7 +123,9 @@ Use a style rule to give a reading meaning, then set `animation.texture` if acti
 
 ### Complete scenes
 
-For `mountPlot` and `mountNetwork`, use `animation: true` on a Canvas mount and call `chart.replace(data)` to transition to a complete dataset. `push` appends and `reset` starts a new generation immediately. The six specialized network mounts animate a push by crossfading complete layouts. Links always retain their actual endpoints. The scatterplot matrix uses a single transition for all panels. During a crossfade the incoming scene owns inspection. A still SVG remains available for export.
+For `mountPlot` and `mountNetwork`, use `animation: true` on a Canvas mount and call `chart.replace(data)` to transition to a complete dataset. `push` appends and `reset` starts a new generation immediately. On tree, chord and Sankey mounts, `reset(data)` transitions between complete layouts with matching nodes and connections. Tree branches follow parent and child IDs, chords interpolate angular ports on the ring, and Sankey strokes move their bends, endpoints and width together. Interrupting a move starts the next one from the displayed geometry. A changed parent, a different set of transfers or a switch from rail to stubs gets a whole-scene fade. Orbit, process and circle pack use that fade on pushes. The scatterplot matrix uses a single transition for all panels. During a crossfade the incoming scene owns inspection. A still SVG remains available for export.
+
+Use `animation: { transition: true, flow: { speed: 40, spacing: 30, byValue: "rate" } }` on `mountSankey`, `mountProcess` or `mountChord`. Particles wait for the route to settle. They follow each overflow half separately. Chords show both directions when the bundle contains opposing transfers. The band width, hover text and keyboard readings remain available at rest. Call `chart.animation.setReducedMotion("reduce")` for still arrows or `"system"` to follow the reader's preference. [Map trails](geo-frame.md) also follow projected routes.
 
 ```js
 const first = valueView({ label: "Orders", value: 870, animation: true })

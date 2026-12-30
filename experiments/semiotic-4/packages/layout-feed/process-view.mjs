@@ -19,32 +19,35 @@ const columns = ["Mark", "Value", "Start", "End"]
 
 // A cubic Hermite centerline with zero end slopes. Equally spaced control
 // times make the Bézier parameter exactly elapsed time, including for picking.
-function strip(path, piece, plot, unit) {
+function strip(path, piece, plot, unit, taper = 0) {
   const left = piece.left * plot.width, right = piece.right * plot.width
   const from = piece.from * plot.height, to = piece.to * plot.height
   const half = piece.amount * unit * plot.height / 2
+  const end = half * (1 - taper)
   const third = (right - left) / 3
   path.moveTo(left, from - half)
-  path.bezierCurveTo(left + third, from - half, right - third, to - half, right, to - half)
-  path.lineTo(right, to + half)
-  path.bezierCurveTo(right - third, to + half, left + third, from + half, left, from + half)
+  path.bezierCurveTo(left + third, from - half, right - third, to - end, right, to - end)
+  path.lineTo(right, to + end)
+  path.bezierCurveTo(right - third, to + end, left + third, from + half, left, from + half)
   path.closePath()
-  return { left, right, from, to, half, amount: piece.amount }
+  return { left, right, from, to, half, taper, amount: piece.amount }
 }
 
 function distance(piece, x, y) {
   if (x < piece.left || x > piece.right) return Infinity
   const t = (x - piece.left) / (piece.right - piece.left)
-  return Math.abs(y - (piece.from + (piece.to - piece.from) * t * t * (3 - 2 * t))) - piece.half
+  const u = t * t * (3 - 2 * t)
+  return Math.abs(y - (piece.from + (piece.to - piece.from) * u)) - piece.half * (1 - (piece.taper ?? 0) * u)
 }
 
 function anchor(piece) {
   const x = (piece.left + piece.right) / 2, y = (piece.from + piece.to) / 2
-  const half = Math.min((piece.right - piece.left) / 2, piece.half)
-  return { x, y, box: { left: x - half, top: y - piece.half, width: 2 * half, height: 2 * piece.half } }
+  const mid = piece.half * (1 - (piece.taper ?? 0) / 2)
+  const half = Math.min((piece.right - piece.left) / 2, mid)
+  return { x, y, box: { left: x - half, top: y - mid, width: 2 * half, height: 2 * mid } }
 }
 
-function marksOf(scene, plot, Path) {
+function marksOf(scene, plot, Path, taper) {
   if (!scene) return { lanes: [], transfers: [] }
   const { inventory, nodes, edges } = scene
   const domain = edges.length ? [Math.min(...edges.map(e => e.startTime)), Math.max(...edges.map(e => e.endTime))] : null
@@ -67,7 +70,7 @@ function marksOf(scene, plot, Path) {
       tipAtPointer: true, axis: stock.center * plot.height, stock, pieces, path, anchorAtPointer: true, ...(focus && anchor(focus)) }
   })
   const transfers = edges.map((edge, i) => {
-    const path = new Path(), piece = strip(path, inventory.links[i], plot, inventory.unit)
+    const path = new Path(), piece = strip(path, inventory.links[i], plot, inventory.unit, taper)
     return { id: "link:" + edge.id, source: edge.source, target: edge.target, kind: "link", value: edge.value,
       label: linkLabel(edge), start: edge.startTime, end: edge.endTime, anchorAtPointer: true, path, piece, ...anchor(piece) }
   }).sort((a, b) => a.start - b.start || a.end - b.end)
@@ -83,21 +86,24 @@ function commits(input) {
 
 export async function mountProcess(container, request = {}, options = {}) {
   const [shared, own] = splitFrameRequest(request)
-  const { nodes, edges, data, plot: given, title = "Process", description, animation, ...unknown } = own
+  const { nodes, edges, data, plot: given, title = "Process", description, animation, orientation = "horizontal", taper = 0, ...unknown } = own
+  if (!["vertical", "horizontal"].includes(orientation)) throw TypeError("Invalid process orientation")
+  if (!Number.isFinite(taper) || taper < 0 || taper > 1) throw TypeError("Expected taper between 0 and 1")
+  const vertical = orientation === "vertical"
   if (Object.keys(unknown).length) throw TypeError("Unknown process option " + Object.keys(unknown)[0])
   const legendInteraction = legendInteractionOf(shared)
   const { plot, stated } = networkPlot(shared, given)
   const { Path2D } = container.ownerDocument.defaultView
-  const { width } = plot
-  let { height } = plot
+  let { width, height } = plot
+  if (!stated && vertical) height = plot.width
   let network, view, drawn = [], series = new Map(), grouped = false
 
-  const word = value => value === null ? "" : network.frame.word("x", value)
+  const word = value => value === null ? "" : network.frame.word(vertical ? "y" : "x", value)
   const cells = mark => [mark.label, network.frame.word("value", mark.value), word(mark.start), word(mark.end)]
   const amount = value => network.frame.word("value", value)
   const tip = (mark, pointer) => {
     if (mark.kind === "link") return mark.label + " · " + amount(mark.value) + " · " + word(mark.start) + " to " + word(mark.end)
-    const piece = pointer && mark.pieces.find(p => distance(p, pointer.left, pointer.top) <= 0)
+    const piece = pointer && mark.pieces.find(p => distance(p, vertical ? pointer.top : pointer.left, vertical ? pointer.left : pointer.top) <= 0)
     const here = piece ? piece.amount ? amount(piece.amount) + " held · " : "Immediate handoff · " : ""
     return mark.label + " · " + here + "Opening " + amount(mark.stock.opening) +
       " · Peak " + amount(mark.stock.peak) + " · Closing " + amount(mark.stock.closing)
@@ -113,6 +119,7 @@ export async function mountProcess(container, request = {}, options = {}) {
       columns, width, height, revision: network.revision, ...network.place }, rows, offset, limit)
   }
   function pick(_context, x, y) {
+    if (vertical) [x, y] = [y, x]
     let nearest = -1, best = reach
     for (let i = drawn.length - 1; i >= 0; i--) {
       const mark = drawn[i]
@@ -162,6 +169,7 @@ export async function mountProcess(container, request = {}, options = {}) {
   }
   function draw(context, cursor, { look, highlighted }) {
     for (const [index, mark] of drawn.entries()) if (mark.kind === "link") transfer(context, index, look, index === cursor && "cursor", highlighted)
+    network.flow(context, look)
     for (const [index, mark] of drawn.entries()) if (mark.kind === "node") lane(context, index, look, index === cursor && "cursor", highlighted)
   }
   function emphasize(context, index, kind, look) {
@@ -171,13 +179,16 @@ export async function mountProcess(container, request = {}, options = {}) {
     for (const [other, mark] of drawn.entries()) if (mark.kind === "node") lane(context, other, look, false)
   }
   function size(scene) {
-    if (!stated) height = laneHeight * Math.max(1, scene?.nodes?.length ?? 0)
+    if (stated) return
+    const across = laneHeight * Math.max(1, scene?.nodes?.length ?? 0)
+    if (vertical) width = across
+    else height = across
   }
   function present(report) {
     const scene = selectedNetworkScene(report)
     size(scene)
     view.resize(width, height)
-    const { lanes, transfers, domain, range } = marksOf(scene, { width, height }, Path2D)
+    const { lanes, transfers, domain, range } = marksOf(scene, vertical ? { width: height, height: width } : { width, height }, Path2D, taper)
     const groups = pointGroups(lanes.map(mark => ({ category: mark.group ?? undefined })))
     grouped = groups.names.length > 0
     // A lane that names no group among lanes that do is a group of its own.
@@ -186,25 +197,39 @@ export async function mountProcess(container, request = {}, options = {}) {
     if (grouped && lanes.some(mark => mark.group == null)) key.push({ label: "No group", fill: seriesColor(other) })
     series = new Map(lanes.map((mark, index) => [mark.node, grouped ? groups.place({ category: mark.group ?? undefined }) ?? other : index]))
     drawn = [...transfers, ...lanes.sort((a, b) => a.axis - b.axis)]
+    if (vertical) for (const mark of drawn) {
+      const path = new Path2D()
+      path.addPath(mark.path, { a: 0, b: 1, c: 1, d: 0, e: 0, f: 0 })
+      mark.path = path
+      if (mark.box) {
+        const { left, top, width, height } = mark.box
+        mark.box = { left: top, top: left, width: height, height: width }
+        const x = mark.x
+        mark.x = mark.y
+        mark.y = x
+      }
+    }
     for (const mark of drawn) mark.series = grouped ? place(mark) : undefined
     const count = (n, name) => n + " " + name + (n === 1 ? "" : "s")
     const span = domain ? ", " + word(domain[0]) + " to " + word(domain[1]) : ""
-    const axes = [{ side: "left", scale: "band", dimension: "y", ticks: lanes.map(mark => ({ at: mark.axis, label: String(mark.label) })) }]
-    if (domain) axes.unshift({ side: "bottom", scale: "linear", dimension: "x", format: "x", domain, range, grid: true })
+    const axes = [{ side: vertical ? "bottom" : "left", scale: "band", dimension: vertical ? "x" : "y", ticks: lanes.map(mark => ({ at: mark.axis, label: String(mark.label) })) }]
+    if (domain) axes.unshift({ side: vertical ? "left" : "bottom", scale: "linear", dimension: vertical ? "y" : "x", format: vertical ? "y" : "x", domain, range, grid: true })
     view.present(drawn, count(lanes.length, "lane") + ", " + count(transfers.length, "transfer") + span, {
       axes: lanes.length ? axes : [], series: key, legend: grouped, keyless: !grouped,
       records: ruledRecords(network.frame, () => drawn.map(mark => ({ id: mark.id, value: mark.value,
         category: mark.kind, mark: "fill" })))
     }, network.source)
   }
-  network = await openNetwork("process", { kind: "process" }, { nodes, edges, data }, shared, options, stated ? plot : undefined, true, legendInteraction)
+  network = await openNetwork("process", { kind: "process" }, { nodes, edges, data }, shared, { ...options, animation: options.animation ?? animation }, stated ? plot : undefined, true, legendInteraction)
   try {
     size(selectedNetworkScene(network.owner.snapshot()))
     view = networkCanvasView(container, {
       name: "process", title, description, width, height, semantics, draw, emphasize, pick, columns, cells, tip, legendInteraction,
       frame: network.frame, relations: id => network.place.relationships?.(id)
     })
-    await network.prepareMotion(container, view, animation)
+    await network.prepareMotion(container, view, animation, undefined, {
+      project: ([x, y]) => vertical ? [y * width, x * height] : [x * width, y * height]
+    })
     return network.handle(view, present, commits, {
       semanticScene: semantics, contributorFrame: () => network.transferFrame(drawn)
     })
