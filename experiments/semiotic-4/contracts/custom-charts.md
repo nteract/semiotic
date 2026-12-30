@@ -390,7 +390,7 @@ const svg = (await renderPlot(trend.request())).svg
 const restored = detail.back()
 ```
 
-Supply at least two distinct sample IDs with finite values and strictly increasing x coordinates. The note names one of those IDs. Use `symbol(row, { x, y, small, annotated })` to draw custom glyphs. The whole compact rectangle accepts hits. The large chart has a target per sample, focuses the note and includes it in accessible text and SVG. Returning disposes the detail and focuses the original mark without redrawing it. If the parent has changed since opening, `back()` returns false and leaves focus recovery to the application.
+Supply at least two distinct sample IDs with finite values and strictly increasing x coordinates. The note names one of those IDs. Use `symbol(row, { x, y, small, annotated })` to draw custom glyphs. The whole compact rectangle accepts hits. The large chart has a target per sample, focuses the note and includes it in accessible text and SVG. Returning disposes the detail and focuses the original mark without redrawing it. If the parent data has changed or the parent has been unmounted since opening, `back()` returns false and leaves focus recovery to the application.
 
 ## Moving from Semiotic 3
 

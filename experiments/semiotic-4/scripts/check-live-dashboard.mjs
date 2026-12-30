@@ -363,6 +363,10 @@ async function trends(page) {
       await s.open()
       s.origin.reset(s.request.data)
       if (s.back()) throw Error("Stale return to reused ID")
+      await s.open()
+      s.origin.dispose()
+      if (s.back() || s.back()) throw Error("Returned focus to an unmounted trend")
+      if (document.querySelector("aside [tabindex='0']")) throw Error("Leaked detail chart")
       s.dispose()
     })
   }

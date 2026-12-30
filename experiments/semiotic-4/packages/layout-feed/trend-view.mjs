@@ -115,7 +115,9 @@ export function trendView(options) {
   }
   async function open(container, parent, settings) {
     const { generation, sourceRevision } = parent.state()
+    const surface = parent.highlightSurface()
     const active = () => {
+      if (!surface.element.isConnected) return false
       const now = parent.state()
       const mark = parent.contributorFrame().marks.find((m) => m.id === id)
       return (
@@ -143,7 +145,7 @@ export function trendView(options) {
         closed = true
         chart.dispose()
         if (!active()) return false
-        parent.highlightSurface().focusMark(id)
+        surface.focusMark(id)
         return true
       }
     }
