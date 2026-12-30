@@ -27,6 +27,48 @@ function directText(mark) {
   return String(mark.directLabel ?? (mark.bin === undefined ? mark.value : mark.cells.at(-1)))
 }
 
+// Rust selects the words on each axis independently. At fractional scales
+// the browser can round glyph heights up, joining the two rows at the corner.
+function clearTickCorner(axes, surface) {
+  const across = [], down = []
+  let title
+  for (const text of axes.children) {
+    if (text.localName !== "text") continue
+    if (text.dataset.layer === "axis-title") {
+      if (!text.hasAttribute("transform")) title = text
+    } else if (text.getAttribute("text-anchor") === "end") down.push(text)
+    else across.push(text)
+  }
+  if (!across.length || !down.length) return
+  // Always measure from the engine's centered row, including when widening.
+  const first = across[0]
+  if (first.hasAttribute("dy")) for (const text of across) text.removeAttribute("dy")
+  if (first.hasAttribute("dx")) first.removeAttribute("dx")
+  const box = first.getBoundingClientRect()
+  if (!box.width) return
+  let overlap = 0, inset = 0
+  for (const text of down) {
+    const other = text.getBoundingClientRect()
+    if (other.right > box.left && other.bottom > box.top) {
+      overlap = Math.max(overlap, other.bottom - box.top)
+      inset = Math.max(inset, other.right - box.left)
+    }
+  }
+  if (!overlap) return
+  const scale = surface.getScreenCTM()?.d
+  if (!(scale > 0)) return
+  const shift = Math.ceil(overlap / scale) + 1
+  const limit = title ? title.getBoundingClientRect().top : surface.getBoundingClientRect().bottom
+  if (box.bottom + shift * scale <= limit) {
+    for (const text of across) text.setAttribute("dy", String(shift))
+  } else {
+    // With no space below, the first word can read into the plot instead.
+    const end = across[1]?.getBoundingClientRect().left ?? surface.getBoundingClientRect().right
+    const dx = Math.ceil(inset / scale) + 1
+    if (box.right + dx * scale <= end) first.setAttribute("dx", String(dx))
+  }
+}
+
 // Rust emits opaque sRGB triplets for heat ramps, and hex colors for themes.
 function rgb(fill) {
   fill = canvasInk(fill, "#267582")
@@ -605,17 +647,20 @@ export function createRectView(container, options) {
     if (target) target.focus({ preventScroll: true })
     else roving.move({ kind: intent.key === "ArrowRight" || intent.key === "ArrowDown" ? "next" : "previous" }, from)
   })
+  const formatted = options.format?.x || options.format?.y
   let resizeFrame
   function schedulePosition() {
-    if ((!bitmap && !inspected) || resizeFrame !== undefined) return
+    if ((!bitmap && !inspected && !formatted) || resizeFrame !== undefined) return
     resizeFrame = win.requestAnimationFrame(() => {
       resizeFrame = undefined
+      if (formatted) clearTickCorner(axes, surface)
       if (bitmap) { bitmap.resize(); readPointer() }
       else positionTip()
     })
   }
   // Position relative to the final plot bounds, after resize delivery.
   const observer = observeSize(plot, schedulePosition)
+  if (formatted) doc.fonts?.addEventListener("loadingdone", schedulePosition, { signal: listeners.signal })
   // A bitmap follows its box whether or not it is read.
   if (!observer) win.addEventListener("resize", schedulePosition, { signal: listeners.signal })
   bitmap?.resize()
@@ -708,6 +753,7 @@ export function createRectView(container, options) {
     if (next?.localName !== "g" || next.nextElementSibling) throw new HostError({ error: "unexpectedSvg" }, "Invalid chart axes")
     axes.replaceWith(next)
     axes = next
+    if (formatted) clearTickCorner(axes, surface)
   }
   function motionMark(mark) {
     const { id, x, y, width, height, value, baseline, group, fingerprint } = mark

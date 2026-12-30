@@ -11,12 +11,13 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
   }, pkg)
   const fit = async () => {
     const labels = await page.evaluate(async () => {
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      // Allow delivery of the resize and the paint scheduled by its observer.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))
       const svg = window.host.querySelector("svg")
       const outer = svg.getBoundingClientRect()
       return Array.from(svg.querySelectorAll("text"), text => {
         const { x, y, right, bottom } = text.getBoundingClientRect()
-        return { name: text.textContent, x, y, right, bottom,
+        return { name: text.textContent, dx: text.getAttribute("dx"), dy: text.getAttribute("dy"), x, y, right, bottom,
           fits: x >= outer.x - 1 && right <= outer.right + 1 && y >= outer.y - 1 && bottom <= outer.bottom + 1 }
       })
     })
@@ -85,6 +86,30 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
       assert.ok((await fit()).some(text => text.startsWith("<Extended week>")))
       await page.evaluate(() => window.chart.dispose())
     }
+  }
+  // A larger fallback font can bring the x and y tick boxes together even
+  // after fitting each axis separately. Keep every name on both surfaces.
+  for (const renderer of ["svg", "canvas"]) {
+    await page.evaluate(async renderer => {
+      const { api, host } = window
+      window.chart = await api.mountHistogram(host, {
+        x: { start: 0, step: 1, bins: 4 }, data: [{ x: 0 }], animation: false
+      }, { renderer, format: { x: n => "X" + n, y: n => "Y" + n } })
+    }, renderer)
+    const names = await fit()
+    assert.ok(names.includes("X0") && names.includes("Y0"))
+    await page.evaluate(() => {
+      for (const text of window.host.querySelectorAll("svg text")) text.style.fontSize = "18px"
+      window.host.style.width = "254px"
+    })
+    assert.deepEqual(await fit(), names)
+    await page.evaluate(() => {
+      for (const text of window.host.querySelectorAll("svg text")) text.style.removeProperty("font-size")
+      window.host.style.width = "680px"
+    })
+    assert.deepEqual(await fit(), names)
+    assert.equal(await page.locator("main svg text[dy], main svg text[dx]").count(), 0)
+    await page.evaluate(() => window.chart.dispose())
   }
   await page.evaluate(async () => {
     const { api, host } = window
