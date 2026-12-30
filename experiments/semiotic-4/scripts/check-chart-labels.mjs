@@ -98,11 +98,13 @@ await withPackedBrowser(tarball, async ({ page, browserEngine }) => {
     }, renderer)
     const names = await fit()
     assert.ok(names.includes("X0") && names.includes("Y0"))
-    await page.evaluate(() => {
-      for (const text of window.host.querySelectorAll("svg text")) text.style.fontSize = "18px"
-      window.host.style.width = "254px"
-    })
-    assert.deepEqual(await fit(), names)
+    for (const [width, size] of [[254, 18], [253, 20]]) {
+      await page.evaluate(({ width, size }) => {
+        for (const text of window.host.querySelectorAll("svg text")) text.style.fontSize = size + "px"
+        window.host.style.width = width + "px"
+      }, { width, size })
+      assert.deepEqual(await fit(), names)
+    }
     await page.evaluate(() => {
       for (const text of window.host.querySelectorAll("svg text")) text.style.removeProperty("font-size")
       window.host.style.width = "680px"

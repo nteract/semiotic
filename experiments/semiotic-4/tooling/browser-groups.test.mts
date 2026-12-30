@@ -33,8 +33,8 @@ test("the streaming step checks every requested engine and propagates failures i
   // Run the actual job body with stand-ins for the independent browser commands.
   const body = workflow.split("      - name: Exercise ordinary data and push charts\n")[1]
     .split("        run: |\n")[1].split("\n      - ")[0].replace(/^ {10}/gm, "")
-  const script = `
-    ENGINES="chromium firefox webkit"
+  const script = (engines = "chromium firefox webkit") => `
+    ENGINES="${engines}"
     run_check() {
       echo "$SCATTER_BROWSER $1"
       if [[ "$1" == "$FAIL" ]]; then return 23; fi
@@ -43,16 +43,21 @@ test("the streaming step checks every requested engine and propagates failures i
     semiotic-xtask() { run_check "$2"; }
     ${body}
   `
-  const success = bash(script)
+  const success = bash(script())
   assert.equal(success.status, 0, success.stderr)
   for (const engine of ["chromium", "firefox", "webkit"])
     assert.ok(success.stdout.includes(engine + " chart-answers\n"))
+  const pr = bash(script("chromium"))
+  assert.equal(pr.status, 0, pr.stderr)
+  for (const engine of ["chromium", "firefox", "webkit"])
+    assert.ok(pr.stdout.includes(engine + " scripts/check-chart-labels.mjs\n"))
+  assert.equal(bash(script("chromium"), "scripts/check-chart-labels.mjs").status, 23)
   for (const [group, command] of [
     ["engines", "frame-annotations"],
     ["display", "scripts/check-chart-furniture.mjs"],
     ["adapters", "framework-chart-feeds"]
   ]) {
-    const failure = bash(script, command)
+    const failure = bash(script(), command)
     assert.equal(failure.status, 23, failure.stderr)
     assert.ok(failure.stdout.includes("Failed " + group + " checks"))
   }

@@ -27,46 +27,73 @@ function directText(mark) {
   return String(mark.directLabel ?? (mark.bin === undefined ? mark.value : mark.cells.at(-1)))
 }
 
-// Rust selects the words on each axis independently. At fractional scales
-// the browser can round glyph heights up, joining the two rows at the corner.
-function clearTickCorner(axes, surface) {
+// Rust fits each axis independently. A browser's font metrics and pixel
+// rounding can still clip the endpoints or join the two rows at the corner.
+function fitRenderedTicks(axes, surface) {
   const across = [], down = []
   let title
   for (const text of axes.children) {
     if (text.localName !== "text") continue
     if (text.dataset.layer === "axis-title") {
       if (!text.hasAttribute("transform")) title = text
-    } else if (text.getAttribute("text-anchor") === "end") down.push(text)
-    else across.push(text)
+      continue
+    }
+    // Measure from the engine's centered labels, including when widening.
+    text.removeAttribute("dx")
+    text.removeAttribute("dy")
+    const row = text.getAttribute("text-anchor") === "end" ? down : across
+    row.push({ text, dx: 0, dy: 0 })
   }
-  if (!across.length || !down.length) return
-  // Always measure from the engine's centered row, including when widening.
-  const first = across[0]
-  if (first.hasAttribute("dy")) for (const text of across) text.removeAttribute("dy")
-  if (first.hasAttribute("dx")) first.removeAttribute("dx")
-  const box = first.getBoundingClientRect()
-  if (!box.width) return
-  let overlap = 0, inset = 0
-  for (const text of down) {
-    const other = text.getBoundingClientRect()
-    if (other.right > box.left && other.bottom > box.top) {
-      overlap = Math.max(overlap, other.bottom - box.top)
-      inset = Math.max(inset, other.right - box.left)
+  if (!across.length && !down.length) return
+  const outer = surface.getBoundingClientRect()
+  const scale = surface.getScreenCTM()
+  if (!outer.width || !(scale?.a > 0 && scale.d > 0)) return
+  const bottom = title ? title.getBoundingClientRect().top : outer.bottom
+  const ticks = across.concat(down)
+  for (const tick of ticks) tick.box = tick.text.getBoundingClientRect()
+  across.sort((a, b) => a.box.left - b.box.left)
+  down.sort((a, b) => a.box.top - b.box.top)
+
+  // Only use space before the adjacent label. Tick positions stay fixed.
+  const top = down[0], last = across.at(-1)
+  if (top && top.box.top < outer.top) {
+    const dy = Math.ceil((outer.top - top.box.top) / scale.d)
+    if (top.box.bottom + dy * scale.d <= (down[1]?.box.top ?? bottom)) top.dy = dy
+  }
+  if (last && last.box.right > outer.right) {
+    const dx = Math.ceil((last.box.right - outer.right) / scale.a)
+    if (last.box.left - dx * scale.a >= (across.at(-2)?.box.right ?? outer.left)) last.dx = -dx
+  }
+
+  if (across.length) fitBottomRow(across, down, scale, bottom, outer.right)
+  for (const { text, dx, dy } of ticks) {
+    if (dx) text.setAttribute("dx", String(dx))
+    if (dy) text.setAttribute("dy", String(dy))
+  }
+}
+
+function fitBottomRow(across, down, scale, bottom, right) {
+  const [first, next] = across
+  const box = first.box
+  // All bottom labels share a baseline. Leave space for the tallest descender.
+  const room = Math.floor((bottom - Math.max(...across.map(tick => tick.box.bottom))) / scale.d)
+  const base = Math.min(room, 0)
+  let dy = base, inset = 0
+  for (const tick of down) {
+    const end = tick.box.bottom + tick.dy * scale.d
+    if (tick.box.right > box.left && end > box.top + base * scale.d) {
+      dy = Math.max(dy, Math.ceil((end - box.top) / scale.d) + 1)
+      inset = Math.max(inset, tick.box.right - box.left)
     }
   }
-  if (!overlap) return
-  const scale = surface.getScreenCTM()?.d
-  if (!(scale > 0)) return
-  const shift = Math.ceil(overlap / scale) + 1
-  const limit = title ? title.getBoundingClientRect().top : surface.getBoundingClientRect().bottom
-  if (box.bottom + shift * scale <= limit) {
-    for (const text of across) text.setAttribute("dy", String(shift))
-  } else {
-    // With no space below, the first word can read into the plot instead.
-    const end = across[1]?.getBoundingClientRect().left ?? surface.getBoundingClientRect().right
-    const dx = Math.ceil(inset / scale) + 1
-    if (box.right + dx * scale <= end) first.setAttribute("dx", String(dx))
+  // If the row cannot move down, use the gap before the next x tick.
+  if (dy > room) {
+    const limit = next ? next.box.left + next.dx * scale.a : right
+    const dx = Math.ceil(inset / scale.a) + 1
+    if (box.right + dx * scale.a <= limit) first.dx = dx
+    dy = base
   }
+  for (const tick of across) tick.dy = dy
 }
 
 // Rust emits opaque sRGB triplets for heat ramps, and hex colors for themes.
@@ -653,7 +680,7 @@ export function createRectView(container, options) {
     if ((!bitmap && !inspected && !formatted) || resizeFrame !== undefined) return
     resizeFrame = win.requestAnimationFrame(() => {
       resizeFrame = undefined
-      if (formatted) clearTickCorner(axes, surface)
+      if (formatted) fitRenderedTicks(axes, surface)
       if (bitmap) { bitmap.resize(); readPointer() }
       else positionTip()
     })
@@ -753,7 +780,7 @@ export function createRectView(container, options) {
     if (next?.localName !== "g" || next.nextElementSibling) throw new HostError({ error: "unexpectedSvg" }, "Invalid chart axes")
     axes.replaceWith(next)
     axes = next
-    if (formatted) clearTickCorner(axes, surface)
+    if (formatted) fitRenderedTicks(axes, surface)
   }
   function motionMark(mark) {
     const { id, x, y, width, height, value, baseline, group, fingerprint } = mark
