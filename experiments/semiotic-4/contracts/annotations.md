@@ -82,7 +82,7 @@ Notes accept separate `title` and `label`, wrapped or unwrapped text, color, des
 
 `anchor: "latest"` follows the most recent retained row, even when sorting moves it to a different rank. On a sorted line, a late arrival can own this note while the direction cue still describes the final displayed segment. `"semantic"` resolves a stable source ID, including `provenance.stableId`. `"sticky"` can keep the last resolved plot position after eviction. A retracted note and a note superseded by an active revision are filtered using the shared v3 status rule. Author, source, basis and editorial status may be included in the accessible description. [Common input and projection types](../packages/static-host/src/annotation-spec.ts)
 
-## Fixed labels in SVG exports
+## Portable annotations in SVG exports
 
 Use this subset when the first server response, a saved SVG and the mounted chart must point to the same observation. This example attaches the lead to the region that earned it, even if a sort moves the bar.
 
@@ -103,7 +103,20 @@ Use this subset when the first server response, a saved SVG and the mounted char
 
 Pass this request to `semiotic4-static frame`, `semiotic4-static svg` or the function returned by `await loadStaticRenderer()`. An ID refers to a displayed line point or the signed endpoint of a bar. A coordinate label uses either numeric `x` and `y` on a line or `category` and numeric `value` on a bar. Choose one anchor per label. A gap, evicted record, absent category or missing ID produces no note. Zero is a reading. The mounted chart and SVG export both check the projected anchor before applying offsets. An anchor on the plot edge is valid. If it projects outside the plot, the label is omitted even when its offset would move the text inside.
 
-The upper left of the box is offset from the anchor by `dx` and `dy` in pixels, each zero by default. Choose offsets that leave room inside the plot, especially near an edge. The export uses the intrinsic size and a conservative text width. A mounted chart measures the font and keeps the offsets in CSS pixels as the chart resizes. Fixed labels can overlap or clip. Use browser placement for automatic layout, wrapping, custom styles, widgets or callouts.
+Choose one of five single-line subjects. A `label` connects the box to the anchor. A `text` note has no leader. A `callout` or `callout-circle` draws a ring with a default radius of 12 pixels. The arrow stops at that ring. A `callout-rect` starts its rectangle at the anchor and defaults to 12 pixels for both width and height. Set `noWrap: true` and supply a unique ID and a printable label. A plot edge can clip part of the subject.
+
+For automatic placement omit `placement` or set it to `"auto"`. For example, replace the label above with the following note.
+
+```json
+{
+  "type": "callout-circle", "id": "lead", "pointId": "North", "label": "Lead $8",
+  "radius": 7, "priority": "high", "noWrap": true, "dx": -1, "dy": 1
+}
+```
+
+The signs of the offsets suggest a side, southwest in this case. The placement solver scores eight positions with the fixed boxes reserved and the bar or line marks as obstacles. Set `priority` to `"high"`, `"normal"`, `"low"` or a finite number. The optional `allowedDataOverlap` is a nonnegative safe integer in square pixels. Placement is a best effort when no position fits. A browser measures real text, can remember a previous placement and may choose another side. The stable comparison is which reading a note names.
+
+With `placement: "fixed"` the upper left of the box is offset from the anchor by `dx` and `dy` in pixels, each zero by default. Choose offsets that leave room inside the plot, especially near an edge. The export uses the intrinsic size and a conservative text width. A mounted chart measures the font and keeps the offsets in CSS pixels as the chart resizes. Fixed labels can overlap or clip. Use the mounted annotation API for wrapped text, custom styles, widgets, motion and other annotation types.
 
 The [linked dashboard](../../../docs/src/v4/RegionalComparison.jsx) saves the currently displayed totals. A correction or filter recalculates the winner and wording before publishing the new chart. Pins, temporary highlights and tooltips stay in the interactive view.
 

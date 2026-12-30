@@ -190,13 +190,13 @@ function furniture(props: Record<string, unknown>, x: string, y: string, extents
 
 // The native scale expands to keep all observations in view. Reject a
 // clipping v3 range instead of silently producing a different comparison.
-function extent<T>(value: unknown, field: string, rows: readonly T[], read: (row: T) => number | null): [number, number] | undefined {
+function extent<T>(value: unknown, field: string, rows: readonly T[], read: (row: T) => number | null, includeZero = field === "valueExtent"): [number, number] | undefined {
   if (value === undefined) return
   if (!Array.isArray(value) || value.length !== 2) fail(field, "expected two finite bounds")
   const low = number(value[0], field + "[0]")
   const high = number(value[1], field + "[1]")
   if (low >= high) fail(field, "expected increasing bounds")
-  if (field === "valueExtent" && (low > 0 || high < 0)) fail(field, "a bar scale must include zero")
+  if (includeZero && (low > 0 || high < 0)) fail(field, "a bar scale must include zero")
   let seen = false
   for (const row of rows) {
     const v = read(row)
@@ -406,12 +406,146 @@ function v3Order<T extends { x: number; y: number | null; series?: string }>(row
   return differs ? ordered : undefined
 }
 
+export interface V3PathProps extends CommonProps {
+  xAccessor?: string
+  yAccessor?: string
+  orderAccessor?: string
+}
+export interface V3SampleProps extends CommonProps {
+  categoryAccessor?: string
+  valueAccessor?: string
+  valueExtent?: [number, number]
+  orientation?: "horizontal" | "vertical"
+}
+export interface V3HistogramProps extends CommonProps { valueAccessor?: string; bins?: number }
+export interface V3HeatmapProps extends CommonProps { xAccessor?: string; yAccessor?: string; valueAccessor?: string }
+
+// Preserve readings in native requests. The migration package never imports
+// a renderer. Keep the host's axis, bin and sample policies explicit.
+function convertReadings(component: "ConnectedScatterplot" | "BoxPlot" | "ViolinPlot" | "Histogram" | "Heatmap",
+    props: CommonProps, options: ProfileOptions) {
+  const p = record(props, "props")
+  const fields = component === "ConnectedScatterplot" ? ["xAccessor", "yAccessor", "orderAccessor"]
+    : component === "Heatmap" ? ["xAccessor", "yAccessor", "valueAccessor"]
+    : component === "Histogram" ? ["valueAccessor", "bins"]
+    : ["categoryAccessor", "valueAccessor", "orientation", "valueExtent"]
+  admittedKeys(p, [...layoutFields, "data", "title", ...fields], "")
+  for (const key of fields) if (key.endsWith("Accessor")) name(p[key], "", key)
+  if (p.showLegend) fail("showLegend", "set a legend on the target view after conversion")
+  const { plot, data, identity, idField } = input(p, options)
+  const title = p.title === undefined ? {} : { title: text(p.title, "title") }
+  const rows = Array.from(data, (item, i) => {
+    const path = "data[" + i + "]"
+    const row = record(item, path)
+    const id = identity(row, path + "." + idField)
+    function field(key: "x" | "y" | "value" | "category" | "order") {
+      const column = name(p[key + "Accessor"], key, key + "Accessor")
+      return { value: own(row, column), field: path + "." + column }
+    }
+    function read(key: "x" | "y" | "value" | "order") {
+      const cell = field(key)
+      return key === "order" ? coordinate(cell.value, cell.field) : number(cell.value, cell.field)
+    }
+    return { id, field, read }
+  })
+  if (component === "ConnectedScatterplot") {
+    const path = rows.map(({ id, read }, i) => ({
+      id, x: read("x"), y: read("y"), order: p.orderAccessor === undefined ? i : read("order")
+    }))
+    path.sort((a, b) => a.order - b.order)
+    return { version: 4 as const, chart: "connected-scatterplot" as const, plot, ...title,
+      rows: path.map(({ id, x, y }) => ({ id, x, y })) }
+  }
+  if (component === "Histogram") {
+    const bins = p.bins === undefined ? 25 : number(p.bins, "bins")
+    if (!Number.isInteger(bins) || bins < 1 || bins > 1_000_000) fail("bins", "expected 1 to 1000000 equal bins")
+    const chart = "histogram" as const
+    const samples = rows.map(({ id, field, read }) => {
+      if (field("category").value != null) fail("categoryAccessor", "choose how to group the distributions before binning")
+      return { id, x: read("value") }
+    })
+    // A v3 histogram partitions the observed extent and includes its maximum.
+    // V4 automatic grids round to powers of two and fixed numeric grids exclude
+    // the last endpoint. Materialize the original classes once per snapshot.
+    const values = samples.map(sample => sample.x)
+    const min = values.length ? Math.min(...values) : 0
+    const max = values.length ? Math.max(...values) : 0
+    const step = min === max ? 1 : (max - min) / bins
+    if (!Number.isFinite(step) || step <= 0) fail("bins", "the extent needs a representable bin width")
+    const categories = Array.from({ length: bins }, (_, i) => {
+      const left = min + i * step
+      const last = i === bins - 1 && min !== max
+      const right = last ? max : min + (i + 1) * step
+      if (!(right > left) || !Number.isFinite(right)) fail("bins", "adjacent bin boundaries must be distinct")
+      return "[" + left + ", " + right + (last ? "]" : ")")
+    })
+    const x = { categories }
+    const binned = samples.map(({ id, x }) => {
+      const index = Math.min(Math.floor((x - min) / step), bins - 1)
+      return { id, x: categories[index] }
+    })
+    const source = { chart, x, idField: "id", data: binned }
+    const view = { chart, x, plot, ...title }
+    if (utf8.encode(JSON.stringify({ source, view })).length > 16 * 1024 * 1024)
+      fail("bins", "choose fewer bins to fit the native request size")
+    return { source, view }
+  }
+  if (component === "Heatmap") {
+    const seen = new Set<string>()
+    const cells = rows.map(({ id, read }, i) => {
+      const x = read("x"), y = read("y"), value = read("value")
+      const key = JSON.stringify([x, y])
+      if (seen.has(key)) fail("data[" + i + "]", "choose a reduction for repeated heatmap cells")
+      seen.add(key)
+      return { id, x: String(x), y: String(y), value }
+    })
+    const axis = (key: "x" | "y") => {
+      const categories = [...new Set(cells.map(cell => cell[key]))].sort((a, b) => Number(a) - Number(b))
+      if (!categories.length) fail("data", "a heatmap needs observations to determine the axes")
+      const start = Number(categories[0])
+      const step = categories.length === 1 ? 0 : (Number(categories.at(-1)) - start) / (categories.length - 1)
+      if (!Number.isFinite(step) || categories.some((v, i) => Math.abs(Number(v) - (start + i * step)) >
+        Number.EPSILON * Math.max(Math.abs(start), Math.abs(Number(v)), step * i) * 4))
+        fail(key + "Accessor", "supply a regular grid or choose explicit bin boundaries")
+      return { categories }
+    }
+    const grid = { chart: "heatmap" as const, aggregation: "sum" as const, x: axis("x"), y: axis("y") }
+    if (grid.x.categories.length * grid.y.categories.length > 1_000_000) fail("data", "grid exceeds the cell limit")
+    return { source: { ...grid, valueField: "value", idField: "id", data: cells }, view: { ...grid, plot, ...title } }
+  }
+  if (rows.length > 4096) fail("data", "use at most 4096 samples")
+  const groups = new Map<string, { id: string; value: number }[]>()
+  for (const { id, field, read } of rows) {
+    const key = field("category")
+    const group = text(key.value, key.field, true)
+    const samples = groups.get(group) ?? []
+    const value = read("value")
+    if (Math.abs(value) > 1e100) fail(field("value").field, "outside the sample range")
+    samples.push({ id, value })
+    groups.set(group, samples)
+  }
+  const orientation = p.orientation ?? "vertical"
+  if (orientation !== "vertical" && orientation !== "horizontal") fail("orientation", "use horizontal or vertical")
+  const valueExtent = extent(p.valueExtent, "valueExtent", rows, row => row.read("value"), false)
+  return { version: 1 as const, chart: component === "BoxPlot" ? "box" as const : "violin" as const,
+    plot, ...title, data: { orientation: orientation as "horizontal" | "vertical", ...(valueExtent && { valueExtent }),
+      groups: Array.from(groups, ([id, samples]) => ({ id, samples })) } }
+}
+
+type ReadingRequest = ReturnType<typeof convertReadings>
+export function fromV3Chart(component: "BoxPlot" | "ViolinPlot", props: V3SampleProps, options?: ProfileOptions): Extract<ReadingRequest, { version: 1 }>
+export function fromV3Chart(component: "Histogram", props: V3HistogramProps, options?: ProfileOptions): Extract<ReadingRequest, { source: { chart: "histogram" } }>
+export function fromV3Chart(component: "Heatmap", props: V3HeatmapProps, options?: ProfileOptions): Extract<ReadingRequest, { source: { chart: "heatmap" } }>
+export function fromV3Chart(component: "ConnectedScatterplot", props: V3PathProps, options?: ProfileOptions): Extract<ReadingRequest, { version: 4 }>
 export function fromV3Chart(component: "LineChart", props: V3LineProps, options?: SeriesOptions): ConvertedChart<"line">
 export function fromV3Chart(component: "BarChart", props: V3BarProps, options?: ProfileOptions): ConvertedChart<"bar">
 export function fromV3Chart(component: "Scatterplot", props: V3ScatterProps, options?: ScatterOptions): V3ScatterRequest
 export function fromV3Chart(component: "GroupedBarChart", props: V3GroupedBarProps, options?: MatrixOptions): MatrixRequest
 export function fromV3Chart(component: "StackedBarChart", props: V3StackedBarProps, options?: MatrixOptions): MatrixRequest
-export function fromV3Chart(component: string, props: CommonProps, options: ScatterOptions = {}): ConvertedChart<"line" | "bar"> | MatrixRequest | V3ScatterRequest {
+export function fromV3Chart(component: string, props: CommonProps, options: ScatterOptions = {}): ConvertedChart<"line" | "bar"> | MatrixRequest | V3ScatterRequest | ReadingRequest {
+  if (component === "BoxPlot" || component === "ViolinPlot" || component === "Histogram" ||
+      component === "Heatmap" || component === "ConnectedScatterplot")
+    return convertReadings(component, props, options)
   if (options && Object.hasOwn(options, "trace") && ["BarChart", "GroupedBarChart", "StackedBarChart"].includes(component))
     fail("options.trace", "use prepareV3Bars to retain a contributor trace")
   if (component === "GroupedBarChart") return prepareV3Bars(component, props as V3GroupedBarProps, options).request

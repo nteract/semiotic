@@ -9,7 +9,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { buildFrameworkConsumer, packPackage } from "./build-framework-consumer.mjs"
 import { serve } from "./serve-consumer.mjs"
-import { checkShipments, writeShipments } from "./shipment-review.mjs"
+import { checkShipments, writeShipments, upgradeShipments, buildDomShipments } from "./shipment-review.mjs"
 import { checkGallery, writeGallery } from "./consumer-gallery.mjs"
 
 const { chromium, expect } = createRequire(import.meta.url)("@playwright/test")
@@ -184,6 +184,7 @@ try {
   for (const kind of ["react", "vue", "angular"]) {
     const { app, rebuild } = await buildFrameworkConsumer(kind, experiment, work, scatter, {
       staticTarball, feedsTarball, title: "Chart updates",
+      upgrade: kind === "react" ? undefined : upgradeShipments,
       async prepare(app, framework) {
         await cp(join(fixtures, framework), app, { recursive: true })
         await cp(join(fixtures, "readings.ts"), join(app, "readings.ts"))
@@ -198,6 +199,7 @@ try {
     }
     console.log(kind + " hydrated, pushed, replaced in place and disposed histogram, heatmap, line, connected scatterplot, scatterplot and waterfall charts, and kept a bump chart through its inline tooltip and state listener.")
   }
+  await buildDomShipments(browser, experiment, work, feedsTarball)
 } finally {
   if (browser) await browser.close()
   await rm(work, { recursive: true, force: true })

@@ -96,9 +96,19 @@ export interface FixedLabel {
   dx?: number
   dy?: number
 }
+/** Portable single-line subjects. On automatic notes dx and dy indicate a preferred side. */
+export type PortableNote = Omit<FixedLabel, "placement" | "type"> & {
+  placement?: "auto" | "fixed"
+  priority?: number | "high" | "normal" | "low"
+  allowedDataOverlap?: number
+} & (
+  | { type: "label" | "text" }
+  | { type: "callout" | "callout-circle"; radius?: number }
+  | { type: "callout-rect"; width?: number; height?: number }
+)
 type ById = { pointId: string; x?: never; y?: never; category?: never; value?: never }
-export type StaticLineLabel = FixedLabel & (ById | { x: number; y: number; pointId?: never })
-export type StaticBarLabel = FixedLabel & (ById | { category: string; value: number; pointId?: never })
+export type StaticLineLabel = PortableNote & (ById | { x: number; y: number; pointId?: never })
+export type StaticBarLabel = PortableNote & (ById | { category: string; value: number; pointId?: never })
 
 type BaseRequest = StaticOptions & (
   | (LineIngestionOptions & {
@@ -241,7 +251,7 @@ interface Tick { label: string; pixel: number }
 
 export interface StaticScene {
   /** Intrinsic plot-local anchors and label boxes of the exported frame. */
-  annotations?: Array<{ id: string; label: string; pointId?: string; x: number; y: number; left: number; top: number; width: number }>
+  annotations?: Array<{ id: string; label: string; pointId?: string; x: number; y: number; left: number; top: number; width: number; side?: string }>
   ingestion?: { latestEventTime: number | null; releasedThrough: number | null; held: number; lateCount: number }
   version: 3
   chart: "line" | "bar"

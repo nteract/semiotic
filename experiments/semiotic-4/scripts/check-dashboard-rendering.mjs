@@ -6,12 +6,13 @@ import { withDashboard } from "./dashboard-browser.mjs"
 
 const engine = process.env.UPGRADE_BROWSER ?? "chromium"
 
-await withDashboard(process.argv[2], engine, async (page, reports) => {
+for (const density of [1, 2]) await withDashboard(process.argv[2], engine, async (page, reports) => {
   page.setDefaultTimeout(4000)
+  assert.equal(await page.evaluate(() => devicePixelRatio), density)
   for (const report of reports) for (const theme of ["semiotic", "semiotic-dark"]) {
     const background = theme === "semiotic" ? [255, 255, 255] : [18, 29, 40]
     for (const width of [440, 230]) for (const [id, { request, rows }] of Object.entries(report)) {
-      const name = [engine, id, theme, width, report.regional.request.annotations[0].label].join(" ")
+      const name = [engine, density, id, theme, width, report.regional.request.annotations[0].label].join(" ")
       const config = { ...request, theme, plot: { ...request.plot, width } }
       const scatter = id === "posted"
       const input = scatter ? { ...config, commands: [{ op: "replace", expectedRevision: 0, rows }] } : { ...config, rows }
@@ -64,6 +65,8 @@ await withDashboard(process.argv[2], engine, async (page, reports) => {
             ? await window.scatterHost.mountScatterplot(root, { ...config, data: rows, idField: "id" }, options)
             : window.staticHost.mountChart(root, { ...config, rows }, options)
           await window.owner.ready
+          // Let the first resize delivery and its scheduled text measurement settle.
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
           return (await window.owner.semanticScene()).table.rows
         }, { renderer, scatter, config, rows })
         assert.deepEqual(actual, expected, path)
@@ -71,7 +74,17 @@ await withDashboard(process.argv[2], engine, async (page, reports) => {
         const png = await page.screenshot({ scale: "css",
           clip: { x: 0, y: 0, width: Math.ceil(evidence.width), height: evidence.height } })
         const live = await pixels(png, evidence)
-        checkInk(live, background, labels, path)
+        // Automatic notes can change sides after measuring the actual browser font.
+        if (config.annotations?.some(note => note.placement !== "fixed")) {
+          const measured = await page.locator("[data-annotation-text]").evaluateAll(texts => texts.map(node => {
+            const { x, y, width, height } = node.getBoundingClientRect()
+            return { text: node.textContent, x, y, width, height, annotation: true }
+          }))
+          assert.deepEqual(measured.map(label => label.text), labels.filter(label => label.annotation).map(label => label.text))
+          for (const label of measured) assert.ok(label.x >= 0 && label.y >= 0 &&
+            label.x + label.width <= evidence.width && label.y + label.height <= evidence.height, path)
+          checkInk(live, background, [...labels.filter(label => !label.annotation), ...measured], path + " " + JSON.stringify(measured))
+        } else checkInk(live, background, labels, path)
         for (const row of expected) {
           const [x, y] = center(evidence.plot, row.shape)
           const color = native(x, y)
@@ -98,5 +111,5 @@ await withDashboard(process.argv[2], engine, async (page, reports) => {
       }
     }
   }
-  console.log(engine, "matched 48 packed charts to native evidence and PNGs")
-})
+  console.log(engine, density, "matched 48 packed charts to native evidence and PNGs")
+}, undefined, density)

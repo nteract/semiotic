@@ -5,13 +5,13 @@ import { serve } from "./serve-consumer.mjs"
 
 // Keep the packed import map, data and server requests. Mount the owners ourselves
 // so the dashboard's own resize and correction handlers cannot race these checks.
-export async function withDashboard(artifact, engine, check, init) {
+export async function withDashboard(artifact, engine, check, init, deviceScaleFactor = 1) {
   assert.ok(artifact, "Pass the regional-upgrade artifact directory")
   const browser = await createRequire(import.meta.url)("playwright")[engine].launch()
   try {
     const site = await serve(resolve(artifact))
     try {
-      const page = await browser.newPage({ deviceScaleFactor: 1, reducedMotion: "reduce" })
+      const page = await browser.newPage({ deviceScaleFactor, reducedMotion: "reduce" })
       const errors = []
       page.on("pageerror", error => errors.push(error.message))
       if (init) await page.addInitScript(init)

@@ -460,3 +460,91 @@ fn fixed_bar_labels_keep_category_and_signed_endpoint_after_ranking() {
         }
     }
 }
+
+#[test]
+fn portable_notes_choose_clear_sides_and_leave_with_their_subject() {
+    let mut request = json!({
+      "version":4,"chart":"line","plot":{"width":240,"height":140},"capacity":3,
+      "rows":[{"id":"a","x":0,"y":1},{"id":"b","x":1,"y":3},{"id":"c","x":2,"y":5}],
+      "annotations":[
+        {"id":"first","type":"callout-circle","pointId":"a","label":"Low","radius":6,"noWrap":true},
+        {"id":"last","type":"callout-rect","pointId":"c","label":"High","width":8,"height":9,"noWrap":true},
+        {"id":"fixed","type":"label","pointId":"b","label":"Fixed","placement":"fixed","dx":4,"dy":-28,"noWrap":true},
+        {"id":"auto","type":"text","pointId":"b","label":"Center","priority":"high","placement":"auto","noWrap":true}
+      ]
+    });
+    let bytes = serde_json::to_vec(&request).unwrap();
+    let (mut feed, raw) = RowFeed::open(&bytes, Mode::Frame).unwrap();
+    let frame = json(&raw);
+    let notes = frame["scene"]["annotations"].as_array().unwrap();
+    assert_eq!(notes.len(), 4);
+    assert_eq!(notes[0]["side"], "ne");
+    assert_eq!(notes[1]["side"], "sw");
+    assert_eq!(notes[2]["side"], "fixed");
+    assert_ne!(notes[3]["side"], "ne");
+    for note in notes {
+        let x = note["left"].as_f64().unwrap();
+        let y = note["top"].as_f64().unwrap();
+        assert!(x >= 0. && x + note["width"].as_f64().unwrap() <= 240.);
+        assert!((0.0..=116.).contains(&y));
+    }
+    let svg = frame["svg"].as_str().unwrap();
+    assert!(
+        svg.contains("<circle data-annotation-subject")
+            && svg.contains("<rect data-annotation-subject")
+    );
+    let mut dark = request.clone();
+    dark["theme"] = json!("semiotic-dark");
+    let dark =
+        json(&semiotic4_static::render(&serde_json::to_vec(&dark).unwrap(), Mode::Frame).unwrap());
+    let ink = dark["scene"]["theme"]["colors"]["text"].as_str().unwrap();
+    assert!(dark["svg"].as_str().unwrap().contains(&format!(
+        r#"data-annotation-subject="" fill="none" stroke="{ink}""#
+    )));
+    // The circle touches the box. A leader to its center would hide the mark.
+    assert_eq!(svg.matches("data-annotation-leader").count(), 2);
+    let evidence = json(&semantic::render(&bytes, 0, 3, true).unwrap());
+    assert_eq!(evidence["svg"], svg);
+    assert_eq!(evidence["evidence"]["annotationCount"], 4);
+    let changed = json(
+        &feed
+            .push(br#"[{"id":"d","x":3,"y":0}]"#, Mode::Frame)
+            .unwrap(),
+    );
+    assert_eq!(changed["scene"]["annotations"].as_array().unwrap().len(), 3);
+    assert!(!changed["svg"].as_str().unwrap().contains("Low"));
+    assert_eq!(
+        json(&feed.semantic_page(0, 3).unwrap())["evidence"]["annotationCount"],
+        3
+    );
+    for bad in [
+        json!({"radius":-1}),
+        json!({"width":15}),
+        json!({"priority":"top"}),
+        json!({"noWrap":false}),
+        json!({"type":"widget"}),
+        json!({"placement":"somewhere"}),
+    ] {
+        let mut invalid = request.clone();
+        invalid["annotations"][0]
+            .as_object_mut()
+            .unwrap()
+            .extend(bad.as_object().unwrap().clone());
+        assert_eq!(
+            semiotic4_static::render(&serde_json::to_vec(&invalid).unwrap(), Mode::Svg),
+            Err("invalidAnnotation")
+        );
+    }
+    request["chart"] = json!("bar");
+    request["orientation"] = json!("horizontal");
+    request["rows"] =
+        json!([{"id":"a","category":"Loss","value":-10},{"id":"c","category":"Gain","value":5}]);
+    let bar = json(
+        &semiotic4_static::render(&serde_json::to_vec(&request).unwrap(), Mode::Frame).unwrap(),
+    );
+    let notes = bar["scene"]["annotations"].as_array().unwrap();
+    assert_eq!(notes.len(), 2);
+    assert_eq!(notes[0]["x"], 0.);
+    assert_eq!(notes[1]["x"], 240.);
+    assert!(notes[0]["left"].as_f64().unwrap() > 0. && notes[1]["left"].as_f64().unwrap() < 240.);
+}

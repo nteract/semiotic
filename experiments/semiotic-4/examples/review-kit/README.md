@@ -14,7 +14,7 @@ Unzip the whole kit on the facilitator’s computer. Use Node 22.23.2. Record th
 - For touch, speech and later recall use the reader address. Start with the unassisted prompts in the facilitator guide. Ask the return question before reopening the page.
 - For device memory run `node preview.mjs profile --lan` and open /profile.html separately. A platform profiler is required to record memory.
 - For dashboard authors follow author/README.md. Keep any help and missing steps in the author pass.
-- After the primary session try `node preview.mjs vue` or `node preview.mjs angular`. Use the corresponding deliveries pass. For a notebook author give them only the shipment folder and the matching native download. In the Semiotic 4 native downloads workflow find this same revision and choose semiotic4-native-ubuntu-24.04 or semiotic4-native-macos-15 for a compatible platform. Follow shipment/README.md. These extra exercises are experimental.
+- After the primary session try `node preview.mjs vue`, `node preview.mjs angular`, `node preview.mjs svelte` or `node preview.mjs web-components`. Use the corresponding deliveries pass. For a notebook author give them only the shipment folder and the matching native download. In the Semiotic 4 native downloads workflow find this same revision and choose semiotic4-native-ubuntu-24.04 or semiotic4-native-macos-15 for a compatible platform. Follow shipment/README.md. These extra exercises are experimental.
 
 ## After each session
 

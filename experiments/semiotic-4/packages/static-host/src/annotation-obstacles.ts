@@ -31,6 +31,11 @@ export type PathInk = ReturnType<typeof pathInk>
 export function annotationObstacles(scene: StaticScene, ink?: PathInk): AnnotationRect[] {
   const { width, height } = scene.plotRect
   if (scene.chart === "bar") return scene.bars.map(b => {
+    if (scene.orientation === "horizontal") {
+      const w = b.value === 0 ? Math.min(width, 1) : b.width
+      const x = b.value === 0 ? Math.max(0, Math.min(b.x - w / 2, width - w)) : b.x
+      return { x, y: b.y, width: w, height: b.height }
+    }
     const h = b.value === 0 ? Math.min(height, 1) : b.height
     const y = b.value === 0 ? Math.max(0, Math.min(b.y - h / 2, height - h)) : b.y
     return { x: b.x, y, width: b.width, height: h }

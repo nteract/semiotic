@@ -827,6 +827,9 @@ fn category_width(text: &str) -> f64 {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlacedLabel<'a> {
+    #[serde(skip)]
+    pub source: &'a crate::input::PortableNote,
+    pub side: &'static str,
     pub id: &'a str,
     pub label: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -839,7 +842,7 @@ pub struct PlacedLabel<'a> {
 }
 
 impl<'a> Scene<'a> {
-    fn place_label(&self, note: &'a crate::input::FixedLabel) -> Option<PlacedLabel<'a>> {
+    fn place_label(&self, note: &'a crate::input::PortableNote) -> Option<PlacedLabel<'a>> {
         let g = &self.geometry;
         let Size { width, height } = self.plot;
         let scale = |v: f64, [lo, hi]: [f64; 2], size, reverse| {
@@ -886,6 +889,8 @@ impl<'a> Scene<'a> {
             )
         };
         Some(PlacedLabel {
+            source: note,
+            side: "fixed",
             id: &note.id,
             label: &note.label,
             point_id: note.point_id.as_deref(),
@@ -1393,6 +1398,13 @@ pub fn prepare(req: &Request) -> Result<Scene<'_>, Error> {
         .iter()
         .filter_map(|a| scene.place_label(a))
         .collect();
+    if scene
+        .annotations
+        .iter()
+        .any(|a| a.source.placement == "auto")
+    {
+        crate::annotation_placement::place_export(&mut scene)?;
+    }
     if req.direction {
         scene.direction = scene.path_direction(req.trajectory);
     }

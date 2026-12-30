@@ -97,6 +97,10 @@ try {
   }
   async function checkTooltip() {
     const mark = chart.locator("[data-mark='3']")
+    // Scroll dismisses the tooltip. Complete the scroll before sending
+    // pointer input, especially after the zoom changes the available width.
+    await mark.evaluate(node => node.scrollIntoView({ block: "center", inline: "nearest" }))
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
     await mark.hover()
     const tip = page.locator("#tip")
     await tip.waitFor()
@@ -189,7 +193,9 @@ try {
   await verifyDecision()
   await checkTooltip()
   await page.evaluate(() => { document.body.style.zoom = "1.15" })
-  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await page.waitForFunction(() => Number(document.querySelector("#chart").getAttribute("width")) ===
+    Math.floor(Math.min(Number(document.querySelector("#width").value), document.querySelector("#chart-box").clientWidth - 2)))
+  await verifyDecision()
   await checkTooltip()
   assert.deepEqual(errors, [])
   console.log(engine + ": measured projections contain painted text, native/WASM agree, controls, reflow and mark inspections pass")

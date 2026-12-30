@@ -1,5 +1,5 @@
 import { archivesFor, deliveryPackages } from "./native-packages.mts"
-import { consumerCases } from "../scripts/native-chart-requests.mjs"
+import { consumerCases, migrationCases, rejectedCases } from "../scripts/native-chart-requests.mjs"
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -66,6 +66,20 @@ try {
   assert.equal(maximum.coverage.complete, true)
   assert.deepEqual(maximum.citations.map((row: { id: string }) => row.id), ["sample-118"])
   assert.equal(maximum.chart.rows[0].value, 700)
+  const network = join(dir, "bin/semiotic4-network")
+  for (const { name, component, input } of migrationCases) {
+    const engine = component === "SankeyDiagram" ? network : binary
+    const frame = JSON.parse(execFileSync(engine, ["evidence"], { input: JSON.stringify(input), encoding: "utf8" }))
+    const row = frame.semanticScene.table.rows[component === "LineChart" ? 1 : 0]
+    const result = JSON.parse(execFileSync(cli, ["answer"], {
+      cwd: join(temp, "consumer-communication"),
+      input: JSON.stringify({ nativeSource: input, request: { sourceId: name, question: { kind: "lookup", id: row.id } } }),
+      env: { ...process.env, NODE_PATH: "", SEMIOTIC_STATIC_BINARY: binary, SEMIOTIC_NETWORK_BINARY: network }, encoding: "utf8"
+    }))
+    assert.equal(result.status, "answered", name)
+    assert.equal(result.citations[0].id, row.id, name)
+    assert.deepEqual(result.citations[0].cells, row.cells, name)
+  }
   const frame = JSON.parse(execFileSync(binary, ["evidence"], { input: source, encoding: "utf8" }))
   assert.equal(frame.evidence.markCount, 3)
   assert.equal(frame.semanticScene.evidence.markCount, 3)
@@ -103,6 +117,9 @@ try {
       const nativeBinary = join(dir, "bin/semiotic4-" + engine)
       const pool = createBoundedRenderer({ nativeBinary })
       try {
+        for (const sample of rejectedCases.filter(c => c.engine === engine))
+          await assert.rejects(pool.native(JSON.stringify(sample.input)), sample.component)
+        // A rejected command must not poison the next request on the same pool.
         for (const sample of consumerCases.filter(c => c.engine === engine)) {
           const input = JSON.stringify(sample.input)
           const expected = JSON.parse(execFileSync(nativeBinary, ["evidence"], { input, encoding: "utf8" }))

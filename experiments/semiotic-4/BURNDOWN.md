@@ -5,12 +5,11 @@
 | Work | Person-days | What determines the schedule |
 | --- | ---: | --- |
 | [Dashboard candidate](#dashboard-candidate) | 4–8 | Independent participants, a physical phone and a return visit |
-| [Migration and rendering](#migration-and-rendering) | 22–42 | Clean upgrades and agreement across runtimes |
 | [Networks, maps and motion](#networks-maps-and-motion) | 31–58 | Matching geometry, interaction and still output during updates |
 | [Live data and linked views](#live-data-and-linked-views) | 25–50 | Keeping records, selections and exports consistent |
 | [Chart choice and reader studies](#chart-choice-and-reader-studies) | 21–42 | Unseen tasks and independent readers |
 | [Additional Lean verification](#additional-lean-verification) | 20–40 | Model boundaries and executable counterexamples |
-| **Total including the candidate** | **123–240** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
+| **Total including the candidate** | **101–198** | Excludes [conditional work](#conditional-work) and fixes discovered during review |
 
 These are planning estimates for one experienced contributor, including focused tests and documentation. Count hands-on time only. Scheduling, CI queues and external review add elapsed time. **Low** means a local change or repeatable check. **Medium** spans components or requires a supervised exercise. **High** crosses runtimes, changes state during updates or requires a new model. Only the first section gates the dashboard candidate.
 
@@ -18,23 +17,12 @@ These are planning estimates for one experienced contributor, including focused 
 
 | ID | Remaining work, in order | Days | Complexity |
 | --- | --- | ---: | --- |
-| M1 / M2 | Observe an independent author install the [React and JavaScript starters](examples/review-kit/author/README.md), upgrade from v3 and recover from an unsupported option. Record missing dependencies, confusing defaults and any help for each client. | 1–2 | Medium |
+| M1 / M2 | Observe an independent author install the [React and JavaScript starters](examples/review-kit/author/README.md), upgrade from v3 and recover from an unsupported option. Ask which [conversions](contracts/v3-react-profile.md#converting-other-families) their own work requires. Record missing dependencies, confusing defaults and any help for each client. | 1–2 | Medium |
 | H1 / H2 | Run the [regional exercise](REGIONAL-SESSION.md) on a physical phone and with a screen-reader user. Capture the first answer, refund correction, actual filter announcements, focus after removal, transfer to another ledger and unaided recall on a later visit. | 2–4 | High |
-| S1h | [Profile the target phone](REGIONAL-SESSION.md#device-profile) through six replacements. Record process and graphics peaks where measurable, teardown and tap latency. | 0.5–1 | Medium |
+| S1h | [Profile the target phone](REGIONAL-SESSION.md#device-profile) through six replacements. Record process and graphics peaks where measurable, teardown and tap latency. Include the [paired v3, v4 and worker scatter benchmark](contracts/migration-measurements.md) on the same physical device. | 0.5–1 | Medium |
 | M4 | Review the observations privately. Add anonymized findings and limits to the [decision](RELEASE-CANDIDATE.md) and candidate PR. Reconsider the hold after retesting any blockers. | 0.5–1 | Low |
 
 **If a session exposes a wrong reading, lost data or focus, inaccessible recovery, blocked install or reproducible slowdown, hold the candidate.** Budget 1–3 additional days per local fix or 3–10 per cross-runtime fix. Rebuild and repeat affected checks and sessions.
-
-## Migration and rendering
-
-| ID | Remaining work | Days | Complexity |
-| --- | --- | ---: | --- |
-| M1 / M2 | Compare [released v3 tasks](contracts/v3-react-profile.md) for grouped and stacked bars, distributions, bins and connected scatter. Test omitted rows, defaults, clipping, ref updates and refusals. Identify which conversions authors actually need. | 4–7 | High |
-| M3 | Rehearse upgrades and cleanup in Vue, Angular, Svelte and Web Components. Repeat the [delivery correction](examples/frameworks/shipments/README.md), resize and recovery with the same routes in each host. | 4–8 | High |
-| M3 / M4 | Exercise clean Rust, Python and Node installs and MCP requests. Compare changed rows, rejected inputs, SVG, PNG and citations on the same fixtures. | 4–8 | High |
-| M4 | Compare Canvas, SVG, server output and hydration at additional device scales for the proposed chart families. Check theme, text, clipping and fallback behavior. List unsupported paths before extending support. | 3–6 | Medium |
-| M4 / C3 | Carry more [annotation types and automatic placement](contracts/annotations.md) through server output, hydration and export. Test subjects near plot edges and IDs that disappear. | 4–8 | High |
-| M2 / P2 | Benchmark the same v3 and v4 dashboard on fixed devices. Compare download size, memory after disposal and time from push to an inspectable frame, including worker scatter on phones, Firefox and WebKit. | 3–5 | Medium |
 
 ## Networks, maps and motion
 

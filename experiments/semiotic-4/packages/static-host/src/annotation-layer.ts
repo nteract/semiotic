@@ -38,9 +38,18 @@ const safeColor = (value: string | undefined, fallback: string) =>
   value && /^(?:#[a-f\d]{3,8}|[a-z]+|(?:rgb|hsl)a?\([\d.,%\s/+\-]+\))$/i.test(value) ? value : fallback
 
 function drawLeader(doc: Document, group: SVGGElement, a: ProjectedAnnotation, rect: AnnotationRect, color: string, sx: number, sy: number) {
-  const ax = a.x * sx, ay = a.y * sy
+  let ax = a.x * sx, ay = a.y * sy
   const x = Math.min(rect.x + rect.width, Math.max(rect.x, ax))
   const y = Math.min(rect.y + rect.height, Math.max(rect.y, ay))
+  // Stop at a callout ring. Extending to the center paints over the very
+  // data point the reader needs to see. Measure in the subject's coordinates.
+  const ring = a.shapes?.[0]
+  if ((a.kind === "callout" || a.kind === "callout-circle") && ring?.kind === "circle") {
+    const length = Math.hypot((x - ax) / sx, (y - ay) / sy)
+    if (length <= ring.r) return
+    ax += (x - ax) * ring.r / length
+    ay += (y - ay) * ring.r / length
+  }
   const dx = ax - x, dy = ay - y, distance = Math.hypot(dx, dy)
   if (!distance) return
   const bend = a.leader?.type === "curve" ? Math.min(12, distance / 4) : 0

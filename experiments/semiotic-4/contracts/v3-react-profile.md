@@ -21,12 +21,15 @@ Keep the initial migration recommendation to the following paths. Expanding a ro
 
 | Path | Evidence to preserve | Boundary |
 | --- | --- | --- |
-| Line, bar and scatter in JavaScript and React | Server image and table, live Canvas and SVG, keyboard and hover, correction, retry, download and removal of v3 | React hydration and direct JavaScript mounting are distinct. Vue, Angular and other language bindings need their own upgrade evidence. |
-| Connected scatterplot and histogram | Packed Canvas and SVG, native SVG and raster, readings, geometry and tooltip | Experimental browser paths. No hydration or clean framework migration claim. |
+| Line, bar and scatter in JavaScript and React | Server image and table, live Canvas and SVG, keyboard and hover, correction, retry, download and removal of v3 | React hydration and direct JavaScript mounting are distinct. The [delivery rehearsal](../examples/frameworks/shipments/README.md) covers a different task in Vue, Angular, Svelte and Web Components. |
+| Connected scatterplot, histogram and heatmap | Packed Canvas and SVG, native SVG and raster, readings, geometry and tooltip | Experimental browser paths. No hydration or clean framework migration claim. |
 | Grouped and stacked bars | Packed Canvas, both orientations, signed cells, native SVG and raster | Live marks are Canvas. The SVG layer supplies axes and keys. |
+| Box and violin plots | Sample counts, quartiles, whiskers, density ink, hover and native SVG and PNG | Live Canvas only. Neither distribution has a hydrated chart here. |
 | Contributor traces and model answers | Evidence can disclose records. Keep publication opt-in and citations verifiable. | No automated answer guarantee. Preserve a path to inspect the records. |
 
-The [family comparison](../scripts/check-family-rendering.mjs) checks the four experimental views at 230 and 440 plot pixels in light and dark. The connected path changes direction, the histogram has unequal counts, and the two bar views contain a negative cell. The [shared probes](../scripts/rendering-probes.mjs) sample just outside each visible rectangle edge, including adjacent bins or series. A deliberately enlarged rectangle must fail that comparison while the reported geometry stays unchanged. From the experiment, with a release static binary and packed experiment hosts, run `node scripts/check-family-rendering.mjs <static-host.tgz> <chart-feeds.tgz>`. Set `SCATTER_BROWSER` to chromium, firefox or webkit.
+The [family comparison](../scripts/check-family-rendering.mjs) checks seven experimental families at 230 and 440 plot pixels in light and dark, at 1× and 2×. The [dashboard checks](../scripts/check-dashboard-rendering.mjs) cover the three candidate families at those same sizes and densities. The connected path changes direction, the histogram has unequal counts, and the two bar views contain a negative cell. The [shared probes](../scripts/rendering-probes.mjs) sample just outside each visible rectangle edge, including adjacent bins or series. A deliberately enlarged rectangle must fail that comparison while the reported geometry stays unchanged. From the experiment, with a release static binary and packed experiment hosts, run `node scripts/check-family-rendering.mjs <static-host.tgz> <chart-feeds.tgz>`. Set `SCATTER_BROWSER` to chromium, firefox or webkit.
+
+See the [paired dashboard measurements](migration-measurements.md) for the cost of an initial download, memory after disposal and time to read a new observation.
 
 ## Convert at the data boundary
 
@@ -68,9 +71,36 @@ Lines default to a straight path with a break at a missing or null y. The [smoot
 
 To carry a scale across snapshots, pass two increasing finite bounds that include every drawable observation. A bar's `valueExtent` must also include zero. The adapter maps it to `axes.y.extent` for vertical bars and `axes.x.extent` for horizontal bars. The table always reads category first. A partial, clipping or empty-data range raises `V3ProfileError` because an expanding v4 domain would change the comparison.
 
+### Converting other families
+
+Use `fromV3Chart` for a static snapshot. The converter returns a native request, so it works before any browser engine loads. Run `semiotic4-static evidence` on the result to inspect the image and rows. Keep the original records alongside it. Reconvert when the data changes, particularly if the new values change a bin edge. For a live ref, take a snapshot with `getData()` or use the corresponding v4 feed for continuing updates.
+
+| Task | Input and result |
+| --- | --- |
+| Compare categories or account for a total | Use `GroupedBarChart` or `StackedBarChart`. Specify the reducer for a repeated cell and decide whether a missing cell means zero. Use `prepareV3Bars` to keep a contributor trace. |
+| Follow a path that doubles back | Use `ConnectedScatterplot` with numeric x and y. Input order is preserved. `orderAccessor` names a numeric or Date field for a stable ascending sort. In the browser pass the converted `rows` as `data` to `mountConnectedScatterplot` along with the plot and title. |
+| Inspect quartiles or compare densities | Use `BoxPlot` or `ViolinPlot` with string categories and numeric samples. Set `categoryAccessor`, `valueAccessor`, `orientation` or a complete `valueExtent` if needed. The result groups samples by first category appearance and preserves their IDs. Pass the data, plot and title to `mountBox` or `mountViolin`. V4 computes the summaries and density from the samples. |
+| Keep a histogram’s classes | Give `Histogram` ungrouped raw values and optional `valueAccessor` and `bins` (default 25). The converter assigns each ID to a named interval, including the maximum in the last interval. For a fresh numeric stream choose v4 bin edges explicitly. Grouped, normalized and pre-binned data require an author decision. |
+| Keep measured cells, including zero | Give `Heatmap` unique, regularly spaced numeric coordinates and numeric values. Field names default to `x`, `y` and `value`. The axes are ordered categories. A duplicate cell requires a reduction before conversion. Empty cells stay absent. |
+
+For example, the following histogram has counts 1, 2 and 1.
+
+```ts
+import { fromV3Chart } from "@semiotic/migrate/v3"
+import { mountHistogram } from "@semiotic-experiment/chart-feeds"
+
+const data = [0, 1, 1.5, 3].map((value, i) => ({ id: "trial-" + i, value }))
+const { source, view } = fromV3Chart("Histogram", { data, bins: 3 })
+const chart = await mountHistogram(element, {
+  plot: view.plot, x: view.x, data: source.data, idField: source.idField
+})
+```
+
+The chart-feeds mounts use the separate experimental packages. For a heatmap pass both axes, aggregation, value field, ID field and data. The [released checks](../scripts/check-migration-families.mjs) exercise omitted and incomplete rows, default sizes, clipping, ref pushes and clearing in 3.15.2 and 3.15.3. The converter reports the offending field for missing or duplicate IDs, incomplete readings, callbacks and unsupported clipping. The tests establish what carries over. Which tasks independent authors need most remains a question for the [author session](../BURNDOWN.md#dashboard-candidate).
+
 ### Moving a narrow plot
 
-Omit `options.plot` to convert the outer size on all five profiles. The released default is 600 by 400, with margins of 50 above, 40 right, 60 below and 70 left. Without a legend that gives a 490 by 290 plot. Omit `margin`, use `"auto"`, give one number for every side or override individual sides. The title reserves at least 36 pixels above and a bottom axis label reserves at least 40 pixels below. The converter accounts for the default right legend, including multiple columns and the overflow summary. Set `showLegend: false` to reclaim that space.
+Omit `options.plot` to convert the outer size across the profiles. The released default is 600 by 400, with margins of 50 above, 40 right, 60 below and 70 left. Without a legend that gives a 490 by 290 plot. Omit `margin`, use `"auto"`, give one number for every side or override individual sides. The title reserves at least 36 pixels above and a bottom axis label reserves at least 40 pixels below. The converter accounts for the default right legend, including multiple columns and the overflow summary. Set `showLegend: false` to reclaim that space.
 
 With `lineBy`, `directLabel: true` replaces the default legend and reserves space on the right for the longest visible series name. Use `position: "start"` to reserve space on the left, or set `showLegend: true` to keep the legend too. An explicit margin on the label side overrides the label estimate. In the 320 by 210 example, “Nord-Ouest” at the default 11 pixels leaves 168.5 by 100 for the plot. A series with only missing values takes no label space unless `gapStrategy: "zero"` gives it an endpoint.
 
@@ -197,7 +227,7 @@ const request = fromV3Chart("BarChart", {
 }, { plot: { width: 360, height: 180 } })
 ```
 
-The converter produces [fixed single-line labels](annotations.md#fixed-labels-in-svg-exports). An unsupported option raises `V3ProfileError` with the field path and a remedy. For example, `annotations[0].color` can be removed for export or kept on the mounted host. Missing point IDs leave the note out of the image and its alternative text.
+The converter produces [fixed single-line labels](annotations.md#portable-annotations-in-svg-exports). Attach automatic notes and callouts to the converted v4 request when needed. An unsupported option raises `V3ProfileError` with the field path and a remedy. For example, `annotations[0].color` can be removed for export or kept on the mounted host. Missing point IDs leave the note out of the image and its alternative text.
 
 The [released comparison](../scripts/check-v3-profile.mjs) checks the same regional ranking in 3.15.2 and 3.15.3. Both draw the line's coordinate control on the server and omit its ID-only note. The v4 converter resolves both. The [packed React check](../scripts/check-regional-export.mjs) follows the [order ledger](../examples/regional-orders.mjs) from a server image and table to resized SVG and Canvas charts. It checks the label against the actual bar endpoint, including a replacement source whose ledger revision repeats.
 

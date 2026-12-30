@@ -26,6 +26,7 @@ export function staticAnnotations(doc: Document, solve: AnnotationSolve, specs: 
     paint(plot: SVGSVGElement, next: StaticScene, foreground?: SVGSVGElement) {
       if (scene !== next) {
         const annotations = resolveAnnotations(next, visible, sticky)
+        for (const note of annotations) note.color ??= next.theme?.colors.text
         const sizes = ink
         projected = { ...next.plotRect, annotations,
           cue: direction && sizes ? (sx, sy, labels) => pathDirection(next, annotations, sizes, sx, sy, labels) : undefined,

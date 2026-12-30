@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url"
 
 import { reviewCases } from "../scripts/review-chart-requests.mjs"
 import { regionalLead } from "../examples/regional-orders.mjs"
-import { styledNativeCharts, nativeCharts as fixtures, networkChoices, networkCharts, pagedScatter, directionCases } from "../scripts/native-chart-requests.mjs"
+import { migrationCases, rejectedCases, styledNativeCharts, nativeCharts as fixtures, networkChoices, networkCharts, pagedScatter, directionCases } from "../scripts/native-chart-requests.mjs"
 
 const { rows } = fixtures.LineChart
 
@@ -29,7 +29,15 @@ export async function checkNativeViews(bin: string) {
   }))
   try {
     const sharp = require("sharp")
-    const reviewed = reviewCases.map(({ component, input }) => [component, input] as const)
+    for (const { component, input: nativeSource } of rejectedCases) {
+      for (const format of ["svg", "png"]) {
+        const refused = await render({ component, nativeSource, format })
+        assert.equal(refused.isError, true, component + " should refuse the invalid correction")
+        assert(!refused.content.some((part: { type: string }) => part.type === "image"))
+        assert(!refused.structuredContent?.chartAnswer)
+      }
+    }
+    const reviewed = [...reviewCases, ...migrationCases].map(({ component, input }) => [component, input] as const)
     const labeled = [
       ["TreeDiagram", { ...networkCharts.TreeDiagram, kind: "cluster", orientation: "radial", edgeStyle: "curve",
         branchPlacement: "centered", nodeLabels: true, colorByDepth: true }],
@@ -71,8 +79,18 @@ export async function checkNativeViews(bin: string) {
       if (highlighted.has(nativeSource))
         assert.match(frame.svg, /#e83571/i, component + " renders the requested color")
       assert.equal(command("svg"), frame.svg)
-      const row = frame.semanticScene.table.rows[1]
-      assert.deepEqual(JSON.parse(command("semantics", "1", "1")).table.rows, [row])
+      const change = migrationCases.find(c => c.input === nativeSource)
+      const offset = change && component !== "LineChart" ? 0 : 1
+      const row = frame.semanticScene.table.rows[offset]
+      if (change) {
+        const after = change.name.endsWith("after")
+        assert.equal(row.cells[1], component === "LineChart" ? (after ? 7 : 4) : (after ? 10 : 18))
+        if (component === "LineChart") {
+          assert.equal(frame.evidence.annotationCount, after ? 1 : 2)
+          assert.equal(frame.svg.includes("Inspection"), !after)
+        }
+      }
+      assert.deepEqual(JSON.parse(command("semantics", String(offset), "1")).table.rows, [row])
       const nativeAnswer = { sourceId: "sample", question: { kind: "lookup", id: row.id } }
       const result = await render({ component, nativeSource, nativeAnswer })
       assert(!result.isError, JSON.stringify(result.content))
@@ -320,7 +338,7 @@ export async function checkNativeViews(bin: string) {
       const result = await render(bad)
       assert(result.isError && !result.structuredContent?.evidence, JSON.stringify(bad))
     }
-    console.log("Verified " + Object.keys(fixtures).length + " default and " + styledNativeCharts.length + " styled and " + reviewed.length + " review and " + labeled.length + " labeled and " + formatted.length + " formatted MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
+    console.log("Verified " + Object.keys(fixtures).length + " default and " + styledNativeCharts.length + " styled and " + reviewCases.length + " review and " + migrationCases.length + " migration and " + labeled.length + " labeled and " + formatted.length + " formatted MCP sources against native SVG and semantic pages, PNG, grounded answers, intent, fallback and refusals.")
   } finally {
     await client.close()
   }

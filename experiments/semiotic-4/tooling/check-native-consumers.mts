@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { closeSync, copyFileSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
-import { consumerCases, nativeCharts, readingIds } from "../scripts/native-chart-requests.mjs"
+import { rejectedCases, consumerCases, nativeCharts, readingIds } from "../scripts/native-chart-requests.mjs"
 
 const directory = resolve(process.argv[2])
 const work = resolve(process.argv[3])
@@ -35,7 +35,7 @@ serde_json = "1"
 // before the consumer reads stdin. Pass the batch through a file in its
 // disposable workspace and leave the ordinary stdin interface unchanged.
 const batch = join(app, "cases.json")
-writeFileSync(batch, JSON.stringify(consumerCases))
+writeFileSync(batch, JSON.stringify([...consumerCases, ...rejectedCases]))
 const input = openSync(batch, "r")
 let results: string[]
 try {
@@ -44,7 +44,11 @@ try {
 } finally {
   closeSync(input)
 }
-assert.equal(results.length, consumerCases.length)
+assert.equal(results.length, consumerCases.length + rejectedCases.length)
+for (const [i, sample] of rejectedCases.entries()) {
+  assert.deepEqual(JSON.parse(results[consumerCases.length + i]), { error: sample.reason })
+}
+writeFileSync(join(work, "rejections.json"), JSON.stringify(rejectedCases))
 assert.deepEqual(Object.keys(readingIds).sort(), Object.keys(nativeCharts).sort())
 const expectedIds: Record<string, readonly string[]> = readingIds
 const references = consumerCases.map((sample, i) => {
