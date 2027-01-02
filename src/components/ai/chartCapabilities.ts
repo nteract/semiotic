@@ -159,21 +159,30 @@ const BUILT_IN_CAPABILITIES: ReadonlyArray<ChartCapability> = [
   BigNumberCapability
 ]
 
-const userCapabilities = new Map<string, ChartCapability>()
+// The AI and core public entries are bundled separately. Share only the
+// runtime extension registry within the same global realm.
+const CAPABILITIES_KEY = Symbol.for("semiotic.chartCapabilities")
+
+function userCapabilityStore(): Map<string, ChartCapability> {
+  const root = globalThis as typeof globalThis & {
+    [CAPABILITIES_KEY]?: Map<string, ChartCapability>
+  }
+  return (root[CAPABILITIES_KEY] ??= new Map())
+}
 
 /**
  * Register a capability for a chart (built-in or third-party). Re-registering by
  * component name replaces the previous descriptor — useful for overriding defaults.
  */
 export function registerChartCapability(capability: ChartCapability): void {
-  userCapabilities.set(capability.component, capability)
+  userCapabilityStore().set(capability.component, capability)
   registerNumericContracts(capability.component, capability.numericContracts)
   setRegisteredSemanticViability(capability.component, capability.semanticViability)
 }
 
 /** Remove a previously-registered capability. Does not affect built-ins. */
 export function unregisterChartCapability(component: string): void {
-  userCapabilities.delete(component)
+  userCapabilityStore().delete(component)
   unregisterNumericContracts(component)
   deleteRegisteredSemanticViability(component)
 }
@@ -183,6 +192,7 @@ export function unregisterChartCapability(component: string): void {
  * overriding built-ins by component name.
  */
 export function getCapabilities(): ReadonlyArray<ChartCapability> {
+  const userCapabilities = userCapabilityStore()
   if (userCapabilities.size === 0 && !hasRegisteredRecipeCapabilities()) {
     return BUILT_IN_CAPABILITIES
   }

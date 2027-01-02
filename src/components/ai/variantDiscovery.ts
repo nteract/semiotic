@@ -188,7 +188,15 @@ export type EvaluateVariantProposalFn = (
 
 // ── Plug point for external discovery models ─────────────────────────
 
-const discoveryFns = new Set<ProposeVariantFn>()
+// Separate public entry bundles must observe the same registered proposers.
+const DISCOVERY_KEY = Symbol.for("semiotic.variantDiscovery")
+
+function discoveryStore(): Set<ProposeVariantFn> {
+  const root = globalThis as typeof globalThis & {
+    [DISCOVERY_KEY]?: Set<ProposeVariantFn>
+  }
+  return (root[DISCOVERY_KEY] ??= new Set())
+}
 
 function clamp(n: number, min: number, max: number): number {
   if (!Number.isFinite(n)) return min
@@ -425,7 +433,7 @@ function collectProposals(
 
   addAll(builtInHeuristicProposals(component, capability, context))
 
-  for (const fn of discoveryFns) {
+  for (const fn of discoveryStore()) {
     try {
       addAll(fn(component, capability, context) ?? [])
     } catch (err) {
@@ -588,9 +596,9 @@ export const evaluateVariantProposal: EvaluateVariantProposalFn = (
  * registry is the extension surface for consumers and model integrations.
  */
 export function registerVariantDiscovery(fn: ProposeVariantFn): () => void {
-  discoveryFns.add(fn)
+  discoveryStore().add(fn)
   return () => {
-    discoveryFns.delete(fn)
+    discoveryStore().delete(fn)
   }
 }
 
@@ -599,7 +607,7 @@ export function registerVariantDiscovery(fn: ProposeVariantFn): () => void {
  * and for the engine implementation to iterate registered proposers.
  */
 export function getRegisteredVariantDiscovery(): ReadonlyArray<ProposeVariantFn> {
-  return Array.from(discoveryFns)
+  return Array.from(discoveryStore())
 }
 
 /**
@@ -607,5 +615,5 @@ export function getRegisteredVariantDiscovery(): ReadonlyArray<ProposeVariantFn>
  * for consumers who need to swap discovery models between sessions.
  */
 export function clearVariantDiscovery(): void {
-  discoveryFns.clear()
+  discoveryStore().clear()
 }
