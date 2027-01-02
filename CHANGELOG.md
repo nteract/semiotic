@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Chart capability and variant discovery registrations are visible across the AI and core public entry bundles in the same realm. [source: #1477]
+- Chart and stream capability and variant discovery registrations are visible across the AI and core public entry bundles in the same realm. [source: #1477]
 
 ## [3.15.3] - 2026-12-17
 

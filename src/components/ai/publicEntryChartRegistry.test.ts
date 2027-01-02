@@ -30,8 +30,8 @@ describe("chart extensions across public entry bundles", () => {
         })
         return import("data:text/javascript;base64," + Buffer.from(result.outputFiles[0].text).toString("base64"))
       }
-      const core = await bundle('export { suggestCharts, proposeVariant, profileData } from "semiotic/ai/core"')
-      const ai = await bundle('export { registerChartCapability, unregisterChartCapability, LineChartCapability, registerVariantDiscovery, getRegisteredVariantDiscovery, clearVariantDiscovery } from "semiotic/ai"')
+      const core = await bundle('export { suggestCharts, proposeVariant, profileData, suggestStreamCharts, suggestStreamDashboard, explainStreamCapabilityFit, registerStreamChartCapability, unregisterStreamChartCapability } from "semiotic/ai/core"')
+      const ai = await bundle('export { registerChartCapability, unregisterChartCapability, LineChartCapability, registerVariantDiscovery, getRegisteredVariantDiscovery, clearVariantDiscovery, suggestStreamCharts, registerStreamChartCapability, unregisterStreamChartCapability } from "semiotic/ai"')
       const cap = { ...ai.LineChartCapability, component: "PublicEntryProbe" }
       const rows = [{x: 1, y: 2}, {x: 2, y: 5}, {x: 3, y: 4}]
       const opts = { allow: [cap.component], minScore: 0, includeVariants: false }
@@ -63,11 +63,39 @@ describe("chart extensions across public entry bundles", () => {
         ai.unregisterChartCapability(cap.component)
         ai.clearVariantDiscovery()
       }
+      const schema = {
+        fields: [{ name: "ts", kind: "date" }, { name: "latency_ms", kind: "numeric" }, { name: "endpoint", kind: "categorical" }],
+        throughput: "medium", retention: "windowed"
+      }
+      const streamCap = {
+        component: "PublicEntryStreamProbe", family: "custom", importPath: "@acme/charts",
+        rubric: { familiarity: 1, accuracy: 5, precision: 5 }, fits: () => null,
+        intentScores: { trend: 5 }, buildProps: () => ({ marker: "original" })
+      }
+      const streamOptions = { allow: [streamCap.component], intent: "trend", minScore: 0 }
+      const stream = (entry, opts = streamOptions) =>
+        entry.suggestStreamCharts(schema, opts).suggestions.map(s => s.props.marker)
+      try {
+        results.push(stream(core).length === 0)
+        results.push(stream(core, { ...streamOptions, capabilities: [streamCap] })[0] === "original")
+        ai.registerStreamChartCapability(streamCap)
+        results.push(stream(core)[0] === "original")
+        results.push(core.explainStreamCapabilityFit(schema, streamCap.component, streamOptions).status === "suggested")
+        results.push(core.suggestStreamDashboard(schema, { ...streamOptions, budget: 1 }).panels[0]?.suggestion.props.marker === "original")
+        results.push(!core.suggestCharts(rows, { allow: [streamCap.component], minScore: 0 }).length)
+        core.registerStreamChartCapability({ ...streamCap, buildProps: () => ({ marker: "replacement" }) })
+        results.push(stream(ai)[0] === "replacement")
+        core.unregisterStreamChartCapability(streamCap.component)
+        results.push(stream(ai).length === 0)
+      } finally {
+        ai.unregisterStreamChartCapability(streamCap.component)
+        core.unregisterStreamChartCapability(streamCap.component)
+      }
       console.log(JSON.stringify(results))
     `
     const { stdout } = await execFileAsync(process.execPath, ["--input-type=module", "--eval", script], {
       cwd: repoRoot, timeout: 30_000,
     })
-    expect(JSON.parse(stdout)).toEqual([false, true, true, false, true, false, false, true, true, false, false])
+    expect(JSON.parse(stdout)).toEqual([false, true, true, false, true, false, false, true, true, false, false, true, true, true, true, true, true, true, true])
   }, 30_000)
 })
