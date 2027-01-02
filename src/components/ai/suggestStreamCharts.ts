@@ -58,17 +58,26 @@ const BUILT_IN_STREAM_CAPABILITIES: ReadonlyArray<StreamChartCapability> = [
   ScatterplotStreamCapability,
 ]
 
-const userStreamCapabilities = new Map<string, StreamChartCapability>()
+// AI and core are independently bundled; share runtime extensions in this realm.
+const STREAM_CAPABILITIES_KEY = Symbol.for("semiotic.streamChartCapabilities")
+
+function userStreamCapabilityStore(): Map<string, StreamChartCapability> {
+  const root = globalThis as typeof globalThis & {
+    [STREAM_CAPABILITIES_KEY]?: Map<string, StreamChartCapability>
+  }
+  return (root[STREAM_CAPABILITIES_KEY] ??= new Map())
+}
 
 export function registerStreamChartCapability(capability: StreamChartCapability): void {
-  userStreamCapabilities.set(capability.component, capability)
+  userStreamCapabilityStore().set(capability.component, capability)
 }
 
 export function unregisterStreamChartCapability(component: string): void {
-  userStreamCapabilities.delete(component)
+  userStreamCapabilityStore().delete(component)
 }
 
 export function getStreamCapabilities(): ReadonlyArray<StreamChartCapability> {
+  const userStreamCapabilities = userStreamCapabilityStore()
   if (userStreamCapabilities.size === 0) return BUILT_IN_STREAM_CAPABILITIES
   const merged = new Map<string, StreamChartCapability>()
   for (const c of BUILT_IN_STREAM_CAPABILITIES) merged.set(c.component, c)
